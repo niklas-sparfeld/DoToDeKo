@@ -944,7 +944,18 @@ function broadcast(run) {
     return { result: cachedResult, message: cachedMessage }
   }
   for (const session of run.sessions) {
-    if (session.res.writableNeedDrain) continue
+    if (session.res.writableNeedDrain) {
+      // A catalog reload or first snapshot can fill the socket in a room
+      // with no simulation ticks. Retry once the stream can take the update.
+      if (!session.flushOnDrain) {
+        session.flushOnDrain = true
+        session.res.once('drain', () => {
+          session.flushOnDrain = false
+          if (run.sessions.has(session)) broadcast(run)
+        })
+      }
+      continue
+    }
     const previous = session.wireState
     const sameKeys = !!previous && Object.keys(previous).length === keys.length &&
       keys.every(key => Object.hasOwn(previous, key))

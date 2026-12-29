@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { step, sectorEnd } from './public/game.js'
-import { GREATWOOD_HEIGHT, GREATWOOD_WIDTH, GREATWOOD_KEEP, greatwoodLocal } from './public/world.js'
+import { mapAt, greatwoodLocal } from './public/world.js'
+import { FOREST_HEIGHT, FOREST_WIDTH } from './public/forest-layout.js'
 import { watches } from './tools/remote/watches.mjs'
 import { waves } from './public/config.js'
 import { nextForest } from './public/deep-wood.js'
@@ -17,11 +18,11 @@ function playWatch(g, { id, stateKey }) {
     const { a, b } = g.party[0]
     step(g)
     checkNorthRoad(g, 2)
-    assert.deepEqual([g.party[0].a, g.party[0].b], [a, b + GREATWOOD_HEIGHT])
+    assert.deepEqual([g.party[0].a, g.party[0].b], [a, b + FOREST_HEIGHT])
   } else {
     assert.equal(act(g, { kind: 'departGate', type: id }), undefined)
-    assert.deepEqual([g.width, g.height], [GREATWOOD_WIDTH, GREATWOOD_HEIGHT])
-    assert.equal(sectorEnd(g), GREATWOOD_KEEP.row * g.width + GREATWOOD_KEEP.col)
+    assert.deepEqual([g.width, g.height], [FOREST_WIDTH, FOREST_HEIGHT])
+    assert.equal(sectorEnd(g), mapAt(g, 0).keep.row * g.width + mapAt(g, 0).keep.col)
     assert.equal(g.party[0].i, sectorEnd(g) - 2)
   }
   assert.equal(g.branch, id)
@@ -31,7 +32,7 @@ function playWatch(g, { id, stateKey }) {
   assert.ok(!g.continuation?.approach)
   assert.equal(act(g, { kind: 'trade', type: 'bowyer' }), undefined)
   const bot = createBot({ towerWeights: [1, 1, 1], diversity: 0.3 }, { role: -1 })
-  playUntil(g, 'secure ' + id, 25000, () => g[stateKey].secured, () => bot.act(g))
+  playUntil(g, 'secure ' + id, 50000, () => g[stateKey].secured, () => bot.act(g))
   assert.ok(g.cleared && g.hp > 0)
   assert.equal(g.wave, waves(g).length - 1, id + ' reached the final wave')
 }

@@ -1,3 +1,5 @@
+import { rebalancedForest, forestColumn } from './forest-layout.js'
+import { forestWidth, forestDepth } from './world.js'
 import { W, H, WOODS, FIELD_H, northWidth, roadWidth, GREATWOOD_WIDTH, GREATWOOD_HEIGHT, GREATWOOD_KEEP, GREATWOOD_ID, THREE_WATCHES_ID } from './world.js'
 import { remapGroundItems } from './inventory.js'
 
@@ -20,8 +22,8 @@ export function continuationOld(game) {
 }
 
 // Align the south entrance with the muster point five tiles into Timberwatch.
-export function northOrigin(old) {
-  return (old.blocks?.indexOf(5) ?? old.frontier - 5) * W + 5 - GREATWOOD_KEEP.col
+export function northOrigin(old, game) {
+  return (old.blocks?.indexOf(5) ?? old.frontier - 5) * W + 5 - forestColumn(game, GREATWOOD_KEEP.col)
 }
 export function validContinuation(state) {
   const c = state?.continuation
@@ -42,10 +44,14 @@ export function validContinuation(state) {
       old.fold % W || old.fold > old.width / 2)) return false
   if (c.version === 2) {
     const count = state.branch === THREE_WATCHES_ID ? 2 : 1
-    return !old.fold && c.left === northOrigin(old) && c.left + GREATWOOD_WIDTH <= old.width &&
-      c.yOffset === count * GREATWOOD_HEIGHT + WOODS && state.width === northWidth(old, count) &&
-      c.forests?.length === count - 1 && c.forests.every(f => f.top === GREATWOOD_HEIGHT &&
-        f.left === c.left && f.branch === GREATWOOD_ID)
+    const previous = c.forests?.[0]
+    const legacyPrevious = count === 2 && !rebalancedForest(previous)
+    const previousHeight = previous ? forestDepth(previous) : 0
+    return !old.fold && c.left === northOrigin(old, state) && c.left + forestWidth(state) <= old.width &&
+      c.yOffset === forestDepth(state) + previousHeight + WOODS &&
+      state.width === northWidth(old, count, rebalancedForest(state), rebalancedForest(state) && legacyPrevious) &&
+      c.forests?.length === count - 1 && c.forests.every(f => f.top === forestDepth(state) &&
+        f.left === northOrigin(old, f) && f.branch === GREATWOOD_ID)
   }
   return state.width === c.left + roadWidth(old)
 }

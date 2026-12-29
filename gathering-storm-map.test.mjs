@@ -1,3 +1,4 @@
+import { FOREST_WIDTH, FOREST_HEIGHT } from './public/forest-layout.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { freshGatheringStorm } from './public/state.js'
@@ -51,11 +52,11 @@ test('Gathering Storm map validates the reserved deployment strip and three sepa
     assert.equal(new Set(GATHERING_STORM_ROADS.map(road => road.shortcut)).size, 3)
   }
   const g = freshGatheringStorm(7)
-  assert.equal(g.width, GATHERING_STORM_WIDTH)
-  assert.equal(g.height, GATHERING_STORM_HEIGHT)
+  assert.equal(g.width, FOREST_WIDTH)
+  assert.equal(g.height, FOREST_HEIGHT)
   assert.equal(sectorOf(g, 1), 1)
   assert.equal(localTile(g, 100), 100)
-  assert.equal(sectorEnd(g), GATHERING_STORM_KEEP.row * g.width + GATHERING_STORM_KEEP.col)
+  assert.equal(sectorEnd(g), mapAt(g, 0).keep.row * g.width + mapAt(g, 0).keep.col)
   for (const road of GATHERING_STORM_ROADS) {
     const entry = greatwoodEntryTile(g, road.entry)
     assert.ok(g.next[entry] >= 0, road.id + ' entry connected')

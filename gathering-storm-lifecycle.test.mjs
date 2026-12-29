@@ -150,7 +150,7 @@ test('Gathering Storm resumes reveal and fight, keeps readiness and grants, and 
   assert.equal(restoreState(restored, revealSave), true)
   assert.equal(restored.gatheringStorm.phase, 'reveal')
   assert.equal(restored.gatheringStorm.army.length, g.gatheringStorm.army.length)
-  assert.equal(restored.gatheringStorm.secret.schedule.length, 10)
+  assert.equal(restored.gatheringStorm.secret.schedule.length, 20)
   for (let n = 0; n < 60 && g.gatheringStorm.phase === 'reveal'; n++) { step(g); step(restored) }
   assert.equal(g.gatheringStorm.phase, 'fight')
   assert.equal(restored.gatheringStorm.phase, 'fight')

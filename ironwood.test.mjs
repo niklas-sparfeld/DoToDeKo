@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { act as rawAct, step, snapshotState, restoreState, preview } from './public/game.js'
-import { freshIronwood } from './public/state.js'
+import { freshIronwood as createIronwood } from './public/state.js'
 import { rules, towerStats } from './public/config.js'
 import { mapAt, buildableAt, boardTiles, sectorEnd, x, y, greatwoodEntryTile, IRONWOOD_ROADS, IRONWOOD_ENTRIES } from './public/world.js'
 import {
@@ -20,6 +20,9 @@ import { enemyInfo } from './public/enemyInfo.js'
 import { towerInfo } from './public/towerInfo.js'
 import { reap } from './public/rewards.js'
 import { act, deploy, stand, findSite, build, finishConstruction, spawnEnemy } from './tests/three-watches.mjs'
+
+// The legacy fixture pins the original map and wave contract.
+const freshIronwood = (seed, difficulty, mode) => createIronwood(seed, difficulty, mode, null)
 
 const towerType = id => rules.towers.findIndex(t => t.id === id)
 

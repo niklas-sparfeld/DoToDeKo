@@ -1,3 +1,6 @@
+import { detectorRange } from './invisible.js'
+import { isResonatorDetector } from './watch-trades.js'
+import { forestWidth, forestDepth } from './world.js'
 import { gatheringStormPendingUnits } from './gathering-storm.js'
 import * as T from './vendor/three.module.min.js'
 import { t } from './i18n.js'
@@ -22,7 +25,7 @@ import { clearing, rangeBaseCamp, yardCamp, rangerView } from './camp-scene.js'
 import { lightTrails, nightMist, terrainGround } from './land.js'
 import { coarseTerrain, terrainBytes, terrainLod, trimDetails, unpackMesh } from './terrain-lod.js'
 import {
-  isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, isForestBoard, mapAt, elevationAt, fieldCell, cell, regionX, sectorWidth, areaAt, areaOf, sectorOf, localTile, fieldTile, forestX, isContinuation, GREATWOOD_WIDTH, GREATWOOD_HEIGHT,
+  isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, isForestBoard, mapAt, elevationAt, fieldCell, cell, regionX, sectorWidth, areaAt, areaOf, sectorOf, localTile, fieldTile, forestX, isContinuation,
   sectorMap, modelScale, yardFires, yardBarricades, yardBarricadeHeight, yardBarricadeCrossing, yardBarricadeRaised,
   W, H,
   START, END,
@@ -462,9 +465,9 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
           const lo = (row * g.width + a) >> 2, hi = Math.ceil((row * g.width + endX) / 4)
           key += explored.slice(lo, hi) + sight.slice(lo, hi)
         } else {
-          if (a < origin + GREATWOOD_WIDTH && endX > origin && row < GREATWOOD_HEIGHT) {
-            const localStart = row * GREATWOOD_WIDTH + Math.max(0, a - origin)
-            const localEnd = row * GREATWOOD_WIDTH + Math.min(endX - origin, GREATWOOD_WIDTH)
+          if (a < origin + forestWidth(g) && endX > origin && row < forestDepth(g)) {
+            const localStart = row * forestWidth(g) + Math.max(0, a - origin)
+            const localEnd = row * forestWidth(g) + Math.min(endX - origin, forestWidth(g))
             const lo = localStart >> 2, hi = Math.ceil(localEnd / 4)
             key += explored.slice(lo, hi) + sight.slice(lo, hi)
           }
@@ -488,7 +491,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
         if (isHidden(g, i)) {
           // A continuous silhouette under fog, independent of hidden terrain.
           if (map.camp?.north) {
-            const edge = Math.min(x - origin, origin + GREATWOOD_WIDTH - 1 - x, z, GREATWOOD_HEIGHT - 1 - z)
+            const edge = Math.min(x - origin, origin + forestWidth(g) - 1 - x, z, forestDepth(g) - 1 - z)
             const ripple = Math.sin(z * .31 + x * .26) + Math.cos(z * .14 - x * .37)
             const tone = Math.min(1, Math.max(.18, (edge + ripple + 1) / 7)) * (.8 + (i * 13 % 11) / 55)
             batch.at(x, z)(0, 0, 0, unit, 0, unit, '#203e35', tone)
@@ -1394,6 +1397,15 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     rookArena(g, time)
     drawGroundItems(g, time)
     if (flagBattle(g)) drawRifles([...g.party, ...g.units, ...(g.light?.fillers ?? [])], g.light, pov, g)
+    for (const tower of g.towers) {
+      if (!isResonatorDetector(g, tower.type)) continue
+      const radius = detectorRange(g, tower)
+      if (!radius) continue
+      const col = x(tower.i, g.width), row = y(tower.i, g.width), base = elevationAt(g, tower.i)
+      circle(col, row, radius, paint('#527d83'), ring, base + 0.016)
+      const phase = ((g.tick + tower.i) % 46) / 46
+      if (phase > 0.12) circle(col, row, radius * phase, paint('#7be4e9'), ring, base + 0.025)
+    }
     const enemies = g.units.filter(u => targetableUnit(g, u) && (!isForestBoard(g) || isVisible(g, u.i)))
     if (isGreatwood(g)) {
       drawRifles([...g.party, ...enemies, ...(g.greatwood.rifle?.fillers ?? [])], g.greatwood.rifle, pov, g)
@@ -1440,6 +1452,14 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       const base = elevationAt(g,u.i)
       const field = rules.wave.enemies?.[u.type]?.shieldField
       if (field) circle(a, b, field.radius, paint(u.boss ? '#b28cff' : '#63c9de'), ring, base + 0.03)
+      if (u.tradeShield) {
+        circle(a, b, 0.53, paint('#eac568'), ring, base + 0.035)
+        const marks = ['rigger', 'bowyer', 'bellfounder']
+        const colors = ['#9de16d', '#70d4ec', '#edbd65']
+        for (const [index, mark] of marks.entries())
+          put(pixel, paint(u.tradeMarks?.includes(mark) ? colors[index] : '#384550'),
+            a + (index - 1) * 0.18, base + 1.18, b, 0.12, 0.12, 0.12)
+      }
       if (u.task === 'bearer') put(pingModel('#ff4343'),lit,a,base,b)
       if (u.task === 'officer' && !u.warded && g.depth === 6) {
         put(pingModel('#ff4931'),lit,a,base+0.84,b,0.72,0.72,0.72)

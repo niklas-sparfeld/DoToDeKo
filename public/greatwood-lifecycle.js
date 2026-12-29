@@ -1,3 +1,5 @@
+import { FOREST_REVISION, rebalancedForest } from './forest-layout.js'
+import { forestWidth, forestDepth } from './world.js'
 import { rules, heroStats, saveHeroProgress, normalizeHeroProgress, meetHeroes } from './config.js'
 import { W, x, y, WOODS, northWidth, roadRise, hashSeed, randomSeed, boardHeight, boardTiles, greatwoodKeepTile, isGreatwood } from './world.js'
 import {
@@ -39,8 +41,8 @@ export function restoreGreatwoodWorld(world) {
   if (continuous) {
     world.height = boardHeight(world)
   } else {
-    world.width = GREATWOOD_WIDTH
-    world.height = GREATWOOD_HEIGHT
+    world.width = forestWidth(world)
+    world.height = forestDepth(world)
     delete world.continuation
   }
   world.branch = GREATWOOD_ID
@@ -212,7 +214,7 @@ export function unfoldGreatwoodApproach(g) {
   g.pings = []
 }
 
-export function enterGreatwood(g, { seed, parked = null } = {}) {
+export function enterGreatwood(g, { seed, parked = null, revision = FOREST_REVISION } = {}) {
   if (isGreatwood(g)) return g
   const camp = campSnapshotWithoutBranch(g, 'greatwood')
   const branchMeta = g.greatwood && typeof g.greatwood === 'object' ? g.greatwood : null
@@ -235,15 +237,18 @@ export function enterGreatwood(g, { seed, parked = null } = {}) {
   const chosenSeed = Number.isInteger(seed) ? seed >>> 0
     : legacyParked && Number.isInteger(legacyParked.seed) ? legacyParked.seed >>> 0
       : hashSeed(campSeed, 0x6777)
-  const tuning = greatwoodTuning()
+  const layout = { forestRevision: revision }
+  const tuning = greatwoodTuning(layout)
   const parent = camp
   const continuous = camp.mode === 'journey' && camp.width > W && camp.frontier >= 10
   const oldMeta = continuous ? continuationOld(camp) : null
-  const left = continuous ? northOrigin(oldMeta) : 0
-  const yOffset = GREATWOOD_HEIGHT + WOODS
-  const width = continuous ? northWidth(oldMeta, 1) : GREATWOOD_WIDTH
+  const left = continuous ? northOrigin(oldMeta, layout) : 0
+  const yOffset = forestDepth(layout) + WOODS
+  const width = continuous ? northWidth(oldMeta, 1, rebalancedForest(layout)) : forestWidth(layout)
   if (continuous) remapToContinuation(g, oldMeta, 0, yOffset, width)
   // Keep the parent Journey's depth/frontier/routeVersion and gates untouched.
+  if (revision) g.forestRevision = revision
+  else delete g.forestRevision
   g.branch = GREATWOOD_ID
   g.branchVersion = GREATWOOD_VERSION
   g.mode = parent.mode === 'endless' ? 'endless' : 'journey'
@@ -370,7 +375,7 @@ export function leaveGreatwood(g, { park = true } = {}) {
   return parkForestBranch(g, 'greatwood', GREATWOOD_VERSION, park)
 }
 
-export function freshGreatwood(seed = randomSeed(), difficulty = 'normal', mode = 'journey') {
+export function freshGreatwood(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION) {
   const g = freshBase('journey', 1, seed, difficulty)
   // A compact, valid Camp snapshot for the standalone branch fixture.
   g.discovered = 4
@@ -388,5 +393,5 @@ export function freshGreatwood(seed = randomSeed(), difficulty = 'normal', mode 
     g.mode = 'endless'
     g.world = GREATWOOD_ID
   }
-  return enterGreatwood(g, { seed: seed >>> 0 })
+  return enterGreatwood(g, { seed: seed >>> 0, revision })
 }

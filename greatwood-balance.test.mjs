@@ -210,9 +210,10 @@ test('Greatwood rotation holds ties, recovers red rings and intercepts without a
   assert.equal(act(g, { kind: 'deploy', type: 0 }), undefined)
   fillBoard(g)
   const ring = greatwoodRingAt(g, 'a')
-  const mid = 31 * g.width + 77
+  const { a, b } = mapAt(g, 0).midpoint
+  const mid = b * g.width + a
   const h = g.party[0]
-  const heroTile = 29 * g.width + 75
+  const heroTile = (b + 2) * g.width + a
   const bearerTile = mid
   h.level = 3; h.points = 2
   h.a = heroTile % g.width; h.b = Math.floor(heroTile / g.width)
@@ -288,7 +289,7 @@ test('live runner tracks automatic columns after a single host start, reconciles
   assert.deepEqual(result.waveStarts.map(log => log.wave), [0, 1])
   assert.ok(result.startLogs.every(log => log.accepted))
   assert.equal(result.economy.reconciliation.delta, 0)
-  assert.equal(result.economy.startingGold, rules.wave.greatwood.gold)
+  assert.equal(result.economy.startingGold, rules.wave.forestRebalance.greatwood.gold)
   assert.ok(result.clocks.planningTicks > 0 && result.clocks.playTicks > 0)
   assert.equal(Array.isArray(result.bearers), true)
 
@@ -613,37 +614,33 @@ test('matched-board fresh and Camp fixtures spawn the same HP under locked wave 
     seed: camp.boardSeed, mode: 'live', fixture: 'fresh', roster, strategy: 'mixed', difficulty: 'easy',
     planningTicks: 300, maxTicks: 60000,
   })
-  // The initial Builder owns 34 of 100 slots. Friendly fire can
-  // shift when each fixture falls, but both still share the same locked wave
-  // scaling and spawn health for every wave both reached.
-  const commonWave = Math.min(camp.failure?.wave ?? Infinity, fresh.failure?.wave ?? Infinity)
+  // The two matches can end at different times. Compare only observed
+  // columns present in both reports, including the opening columns.
+  const commonWave = Math.min(camp.waveScaling.at(-1)?.wave ?? -1, fresh.waveScaling.at(-1)?.wave ?? -1)
+  assert.ok(commonWave >= 1)
   assert.deepEqual(
     fresh.waveScaling.filter(w => w.wave <= commonWave)
       .map(w => ({ wave: w.wave, world: w.worldScaling, scale: w.waveScale })),
     camp.waveScaling.filter(w => w.wave <= commonWave)
       .map(w => ({ wave: w.wave, world: w.worldScaling, scale: w.waveScale })),
   )
-  const sig = run => {
-    const out = {}
-    for (const spawn of run.spawns) {
-      if (spawn.wave > commonWave) continue
-      const key = `${spawn.wave}:${spawn.unitType}:${spawn.maxHp}`
-      out[key] = (out[key] ?? 0) + 1
-    }
-    return out
-  }
-  assert.deepEqual(Object.keys(sig(fresh)).sort(), Object.keys(sig(camp)).sort())
+  // The last common column may be interrupted. Every earlier column
+  // had finished spawning when the next column was observed.
+  const signature = run => [...new Set(run.spawns
+    .filter(spawn => spawn.wave < commonWave)
+    .map(spawn => `${spawn.wave}:${spawn.unitType}:${spawn.maxHp}`))].sort()
+  assert.deepEqual(signature(fresh), signature(camp))
   assert.ok(camp.entry.resources.kit.heroes['0'].level > (fresh.entry.resources.kit.heroes['0']?.level ?? 1))
 })
 
 test('Greatwood rotates a nearly full companion Builder out during the construction window', () => {
   const { g, run } = greatwoodRun(0, 2)
   g.greatwood.phase = 'field'
-  g.wave = 8
+  g.wave = g.greatwood.tuning.windows[0]
   g.greatwood.windowTicks = 200
   const builder = g.party.find(h => h.type === -1)
   const ranger = g.party.find(h => h.type === 'ranger')
-  g.towers = Array.from({ length: 26 }, (_, n) => ({
+  g.towers = Array.from({ length: Math.floor(g.greatwood.tuning.slots / g.party.length) - 5 }, (_, n) => ({
     i: n + 1, type: 0, level: 0, owner: builder.player,
   }))
   for (let i = 0; i < 3; i++) assignRoles(run)

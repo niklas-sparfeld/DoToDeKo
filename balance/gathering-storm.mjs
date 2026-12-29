@@ -23,7 +23,7 @@ export const GATHERING_STORM_PROFILES = Object.keys(GATHERING_STORM_TRADES)
 
 export function runGatheringStormMatch({
   seed = 1, difficulty = 'normal', profile = 'solo-bowyer',
-  trades = null, maxTicks = 40000, policy = {},
+  trades = null, maxTicks = 65000, policy = {},
 } = {}) {
   const picks = trades ?? GATHERING_STORM_TRADES[profile]
   if (!picks?.length) throw new Error('Unknown Gathering Storm profile: ' + profile)

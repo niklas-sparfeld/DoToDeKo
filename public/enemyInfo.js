@@ -31,6 +31,11 @@ function taskBadge(task) {
 }
 function statusTags(unit) {
   const tags = []
+  if (unit.tradeShield) {
+    const trades = (unit.tradeMarks ?? []).map(id => t('commands.tradeMark.' + id))
+    tags.push({ icon: 'shield', text: t(unit.tradeShield === 'partial' ? 'enemy.tag.tradePartial' : 'enemy.tag.tradeShield',
+      { marks: trades.length, trades: trades.join(' · ') }) })
+  }
   if (unit.warded) tags.push({ icon: 'shield', text: t('enemy.tag.warded') })
   if (unit.stun > 0) tags.push({ icon: 'stun', text: t('enemy.tag.stunned') })
   if (unit.rootTicks > 0) tags.push({ icon: 'stun', text: t('enemy.tag.rooted') })

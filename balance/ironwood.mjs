@@ -23,7 +23,7 @@ export const IRONWOOD_PROFILES = Object.keys(IRONWOOD_TRADES)
 
 export function runIronwoodMatch({
   seed = 1, difficulty = 'normal', profile = 'solo-bowyer',
-  trades = null, recipes = null, maxTicks = 16000, policy = {},
+  trades = null, recipes = null, maxTicks = 26000, policy = {},
 } = {}) {
   const picks = trades ?? IRONWOOD_TRADES[profile]
   if (!picks?.length) throw new Error('Unknown Ironwood profile: ' + profile)

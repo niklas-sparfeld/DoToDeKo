@@ -1,3 +1,4 @@
+import { rebalancedForest } from './forest-layout.js'
 // Watch trades and local aura derivation for The Three Watches. Pure,
 // serializable-state helpers shared by simulation, actions, bots and UI.
 import { rules } from './config.js'
@@ -27,6 +28,27 @@ export function watchTrade(id) {
   return watchTrades(null).find(trade => trade.id === id) ?? null
 }
 
+export function watchSupport(g) {
+  const state = watchTradeState(g)
+  return rebalancedForest(g) ? state?.support : null
+}
+
+export function supportTowerIndices(g) {
+  const support = watchSupport(g)
+  if (!support) return []
+  const aura = watchTrade(support.loan)?.aura
+  return rules.towers.flatMap((tower, type) =>
+    (aura && tower.id === aura) || (support.eye && tower.detect) ? [type] : [])
+}
+
+export const isResonatorDetector = (g, type) =>
+  rebalancedForest(g) && isWatchWorld(g) && rules.towers[type]?.id === 'resonator'
+
+export function watchTowerAura(g, type) {
+  const aura = towerAura(type)
+  return aura && isResonatorDetector(g, type) ? { ...aura, kind: 'detect', value: aura.radius } : aura
+}
+
 export function ordinaryTowerCount() {
   return (rules.towers ?? []).filter(tower => !tower.trade).length
 }
@@ -39,6 +61,8 @@ export function towerTrade(type) {
 // reserves one, while a locked or chosen plan admits only matching posts.
 export function tradeTowerAllowed(g, player, type) {
   if (!isWatchWorld(g)) return true
+  if (supportTowerIndices(g).includes(type)) return true
+  if (rebalancedForest(g) && rules.towers[type]?.detect) return false
   const trade = towerTrade(type)
   if (!trade) return true
   const value = watchTradeState(g)?.trades?.[String(player)] ?? null
@@ -81,6 +105,7 @@ export function tradeLocked(g, seat) {
 
 export function tradePlanError(g, player, type) {
   if (!isWatchWorld(g)) return null
+  if (supportTowerIndices(g).includes(type)) return null
   const trade = towerTrade(type)
   if (!trade) return null
   const chosen = tradeFor(g, player)
@@ -98,6 +123,7 @@ export function reserveWatchTrade(g, player, types) {
   const state = watchTradeState(g)
   if (!state) return null
   const trades = [...new Set((Array.isArray(types) ? types : [types])
+    .filter(type => !supportTowerIndices(g).includes(type))
     .map(type => towerTrade(type)).filter(Boolean))]
   if (!trades.length) return null
   if (trades.length > 1) return 'Trade does not match this plan'
@@ -127,7 +153,7 @@ export function lockWatchTrades(g) {
   if (!state) return
   const seats = new Set()
   for (const h of g.party ?? [])
-    if (Number.isInteger(h?.player) && h.player > 0) seats.add(h.player)
+    if (Number.isInteger(h?.player) && h.player > 0 && h.active !== false) seats.add(h.player)
   // Count explicit picks first, even when their seat deploys later.
   const counts = new Map(WATCH_TRADE_IDS.map(id => [id, 0]))
   for (const seat of seats) {
@@ -141,6 +167,13 @@ export function lockWatchTrades(g) {
       counts.set(pick, counts.get(pick) + 1)
     }
     state.lockedTrades[seat] = true
+  }
+  if (rebalancedForest(g) && !state.support) {
+    const picked = WATCH_TRADE_IDS.filter(id => counts.get(id) > 0)
+    state.support = {
+      loan: isThreeWatches(g) && picked.length === 1 ? (picked[0] === 'rigger' ? 'bowyer' : 'rigger') : null,
+      eye: !picked.includes('bellfounder'),
+    }
   }
 }
 
@@ -160,12 +193,13 @@ export function deriveWatchAuras(g, excludeTile = null) {
   const width = g.width ?? 155
   const auras = []
   for (const tower of g.towers) {
-    if (!tower || tower.i === excludeTile || !auraActive(g, tower)) continue
-    const aura = towerAura(tower.type)
+    if (!tower || tower.fixed || tower.i === excludeTile || !auraActive(g, tower)) continue
+    const aura = watchTowerAura(g, tower.type)
     if (!aura) continue
     const col = tower.i % width, row = Math.floor(tower.i / width)
     auras.push({ tower, aura, col, row })
   }
+  const markTrades = rebalancedForest(g) && isThreeWatches(g)
   const attackTowers = g.towers.filter(t => t && isAttackTower(t.type) &&
     (t.hp == null || t.hp > 0) && !t.fixed && !(t.building > 0) &&
     !isCombinedComponent(g, t))
@@ -173,15 +207,17 @@ export function deriveWatchAuras(g, excludeTile = null) {
     const col = tower.i % width, row = Math.floor(tower.i / width)
     let range = 0, delayReduction = 0, damage = 0
     let rangeSeen = false
-    for (const { aura, col: ac, row: ar } of auras) {
+    const trades = new Set()
+    for (const { tower: source, aura, col: ac, row: ar } of auras) {
       if (Math.hypot(col - ac, row - ar) > radius) continue
+      if (markTrades) trades.add(towerTrade(source.type))
       if (aura.kind === 'range') {
         if (!rangeSeen) { range += aura.value; rangeSeen = true }
       } else if (aura.kind === 'delay') delayReduction = Math.max(delayReduction, aura.value)
       else if (aura.kind === 'damage') damage = Math.max(damage, aura.value)
     }
-    if (range || delayReduction || damage)
-      bonuses.set(tower.id ?? tower.i, { range, delayReduction, damage })
+    if (range || delayReduction || damage || trades.size)
+      bonuses.set(tower.id ?? tower.i, { range, delayReduction, damage, ...(trades.size ? { trades: [...trades] } : {}) })
   }
   return bonuses
 }
@@ -198,11 +234,14 @@ export function towerDelayWithAura(g, tower, baseDelay, bonus = towerAuraBonus(g
 
 export function towerDamageWithAura(g, tower, stats, bonus = towerAuraBonus(g, tower)) {
   const factor = 1 + (bonus?.damage ?? 0)
-  if (!(factor > 1)) return stats
+  const trades = rebalancedForest(g) && isThreeWatches(g)
+    ? [...new Set([towerTrade(tower.type), ...(bonus?.trades ?? [])].filter(Boolean))] : []
+  if (!(factor > 1) && !trades.length) return stats
   return {
     ...stats,
     attack: (stats.attack ?? 0) * factor,
     magic: (stats.magic ?? 0) * factor,
+    ...(trades.length ? { tradeMarks: trades } : {}),
   }
 }
 
@@ -210,7 +249,7 @@ export function towerDamageWithAura(g, tower, stats, bonus = towerAuraBonus(g, t
 // towers an aura at a site reaches, planned versus active, and which already
 // receive the same bonus from another post.
 export function watchAuraCoverage(g, tile, type) {
-  const aura = towerAura(type)
+  const aura = watchTowerAura(g, type)
   if (!aura || !Number.isInteger(tile)) return null
   const width = g.width ?? 155
   const col = tile % width, row = Math.floor(tile / width)

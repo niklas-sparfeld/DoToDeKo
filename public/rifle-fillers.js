@@ -230,14 +230,16 @@ export function reconcileMixedFillers(g) {
     return
   }
   const target = Math.max(FILLER_MIN_SIDE, human[0], human[1])
+  const openingOpponents = g.greatwood?.tuning?.openingOpponents
   // Existing scripted red bearers already occupy red side slots.
   const redBearers = mixedRedBearers(g).length
   for (const team of [0, 1]) {
     const occupied = team === 0 ? human[0] : human[1] + redBearers
     const fillers = store.fillers.filter(f => f.team === team)
     const total = occupied + fillers.length
-    markExcessBots(fillers, total - target)
-    for (let i = total; i < target; i++) makeMixedFiller(g, store, team, nextFreeSlot(g, store, team))
+    const desired = team === 1 && openingOpponents ? Math.max(occupied, human[0], openingOpponents) : target
+    markExcessBots(fillers, total - desired)
+    for (let i = total; i < desired; i++) makeMixedFiller(g, store, team, nextFreeSlot(g, store, team))
   }
 }
 

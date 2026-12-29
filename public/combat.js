@@ -1,3 +1,5 @@
+import { targetableUnit } from './invisible.js'
+import { rebalancedForest } from './forest-layout.js'
 import { aimPoint, exposed } from './attack-ray.js'
 import { enemy, heroArmor, heroStats, item } from './config.js'
 import { isNamedHero } from './inventory.js'
@@ -30,6 +32,13 @@ function mitigated(source, bonus, armor, resist) {
 // Armor and resistance are percentages. Equipment augments matching damage only.
 export function damage(u, source, bonus, role, killer, scale = 1) {
   if (u.locked || u.warded) return
+  if (u.tradeShield) {
+    const marks = [...new Set([...(u.tradeMarks ?? []), ...(source.tradeMarks ?? [])])]
+    if (marks.length) u.tradeMarks = marks
+    if (marks.length >= 2) delete u.tradeShield
+    else if (u.tradeShield === 'full') return
+    else scale *= 0.55
+  }
   const stats = enemy(u)
   const { armor, resist, heroFinish } = stats
   const attack = source.attack ? source.attack + (bonus?.attack ?? 0) : 0
@@ -106,7 +115,7 @@ function immuneTo(u, kind) {
 export function impact(g, target, source, width = g.width, killer) {
   const origin = source.radius && aimPoint(g, target)
   for (const u of g.units) {
-    if (u.warded || u.task === 'officer') continue
+    if (u.warded || u.task === 'officer' || (rebalancedForest(g) && !targetableUnit(g, u))) continue
     if (u.structure && killer?.source === 'tower') continue
     if (u.arenaBoss && killer?.source === 'tower') continue
     if (u === target || (source.radius && exposed(g, origin, u, source.radius))) {

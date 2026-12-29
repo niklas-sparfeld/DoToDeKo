@@ -8,7 +8,7 @@ import { towerIcons, towerIconKey } from './icons.js'
 import { statGrid } from './statView.js'
 import { isForkedPath } from './forked-path-map.js'
 import { isThreeWatches } from './three-watches-map.js'
-import { tradeFor, tradeLocked, watchTrades, isWatchWorld } from './watch-trades.js'
+import { tradeFor, tradeLocked, watchTrades, isWatchWorld, supportTowerIndices } from './watch-trades.js'
 import { isBlueprintType } from './builders.js'
 import { itemDisplayName, itemDisplayDescription } from './roster.js'
 import { enemyStats } from './hud-status.js'
@@ -24,7 +24,7 @@ export function createConstructionHud(app, {
   function towerButtonKey(g) {
     const player = g?.hero?.player ?? app.seat
     return JSON.stringify([isWatchWorld(g)
-      ? [tradeFor(g, player), tradeLocked(g, player), tradeTowerIndices(g, player), watchTrades(g).length]
+      ? [tradeFor(g, player), tradeLocked(g, player), tradeTowerIndices(g, player), watchTrades(g).length, supportTowerIndices(g)]
       : 'ordinary'])
   }
 
@@ -47,7 +47,10 @@ export function createConstructionHud(app, {
     button.type = 'button'
     button.dataset.index = String(index)
     if (slotKind) button.dataset[slotKind + 'Slot'] = String(slot)
-    button.dataset.description = towerDescription(index) + (key ? ' (' + key + ')' : '')
+    const description = towerDescription(index, app.g) + (key ? ' (' + key + ')' : '')
+    button.dataset.description = slotKind === 'trade' && slot >= 2
+      ? tr('commands.supportPlan', { plan: description }) : description
+    button.title = button.dataset.description
     button.setAttribute('aria-label', button.dataset.description)
     button.setAttribute('data-tower-index', String(index))
     button.innerHTML =
@@ -101,12 +104,12 @@ export function createConstructionHud(app, {
         }
         tradeHost.append(button)
       } else {
-        const indices = chosen ? tradeTowerIndices(g, player) : []
+        const indices = [...(chosen ? tradeTowerIndices(g, player) : [null, null]), ...supportTowerIndices(g)]
         for (let slot = 0; slot < 4; slot++) {
+          const index = indices[slot]
           const key = slot < 2
             ? (app.bindingLabel?.('builder', 'trade' + slot) ?? 'as'[slot].toUpperCase())
-            : 'df'[slot - 2].toUpperCase()
-          const index = indices[slot]
+            : index == null ? 'DF'[slot - 2] : ''
           if (index == null || !rules.towers[index]) tradeHost.append(emptyCommandButton(key))
           else appendTowerButton(tradeHost, index, key, 'trade', slot)
         }

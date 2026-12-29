@@ -1,3 +1,7 @@
+import { isResonatorDetector } from './watch-trades.js'
+import { watchTowerAura } from './watch-trades.js'
+import { targetableUnit } from './invisible.js'
+import { forestTuning } from './forest-tuning.js'
 // World 14 · The Ironwood simulation module: wide forest waves, two-trade
 // weapons, shield fields, broodmothers, colossi and shared recipe proposals.
 import { availableGold, spendGold } from './gold.js'
@@ -33,7 +37,7 @@ import { blankGreatwoodMask, GREATWOOD_MASK_CHARS } from './greatwood-map.js'
 
 export const isRecipeWorld = g => isIronwood(g) || isGatheringStorm(g)
 export const recipeState = g => isIronwood(g) ? g?.ironwood : isGatheringStorm(g) ? g?.gatheringStorm : null
-export const ironwoodTuning = () => rules.wave.ironwood ?? {}
+export const ironwoodTuning = g => forestTuning(g, 'ironwood')
 export const ironwoodRecipes = (g = null) =>
   recipeState(g)?.tuning?.recipes ?? rules.wave.ironwood?.recipes ?? []
 export const ironwoodRecipe = (id, g = null) =>
@@ -60,7 +64,7 @@ function fullMask() {
 }
 
 export function newIronwoodState(g, { completed = false } = {}) {
-  const tuning = ironwoodTuning()
+  const tuning = ironwoodTuning(g)
   const explored = fullMask()
   const trades = tuning.trades ?? rules.wave.threeWatches?.trades ?? []
   return {
@@ -156,6 +160,7 @@ export function ironwoodWavePackets(g, waveIndex) {
     packets.push({
       road: packet.road, type: packet.type, count: packet.count,
       intervalTicks: packet.intervalTicks ?? 20, leak: packet.leak ?? stats.leak ?? 1,
+      ...(packet.immune ? { immune: packet.immune } : {}),
       at: packet.at, wave: waveIndex, startTick: waveStart + Math.round((packet.at ?? 0) * 20),
       order: order++,
     })
@@ -177,6 +182,7 @@ export function ironwoodSchedule(g) {
           entryId: packet.road,
           wave: waveIndex,
           leak: packet.leak,
+          ...(packet.immune ? { immune: packet.immune } : {}),
           intervalTicks: packet.intervalTicks,
           cycle: 0,
           order: order++,
@@ -239,6 +245,7 @@ export function spawnIronwoodUnit(g, spawn) {
     leak: spawn.leak ?? stats.leak ?? 1,
     spawnedTick: g.tick,
   }
+  if (spawn.immune) unit.immune = spawn.immune
   if (stats.heal) unit.nextHealTick = g.tick + (stats.heal.intervalTicks ?? 60)
   if (stats.brood) {
     unit.broodBorn = 0
@@ -606,7 +613,7 @@ function auraBonusAt(g, centerA, centerB, excludeTiles = null) {
   for (const tower of g.towers ?? []) {
     if (!tower || !towerAuraActive(g, tower)) continue
     if (excluded && excluded.has(tower.i)) continue
-    const aura = towerAura(tower.type)
+    const aura = watchTowerAura(g, tower.type)
     if (!aura) continue
     const ac = tower.i % g.width, ar = Math.floor(tower.i / g.width)
     if (Math.hypot(ac - centerA, ar - centerB) > (aura.radius ?? radius)) continue
@@ -742,7 +749,8 @@ export function ironwoodRecipePreview(g, recipeId, anchor, player = null) {
     if (tiles.includes(tower.i)) continue
     const bonusNow = bonuses.get(tower.id ?? tower.i)
     for (const def of squareAuras) {
-      const aura = def.levels[0].aura
+      const aura = watchTowerAura(g, rules.towers.indexOf(def))
+      if (aura.kind === 'detect') continue
       if (!bonusNow) continue
       if (aura.kind === 'range' && !bonusNow.range) continue
       if (aura.kind === 'delay' && !bonusNow.delayReduction) continue
@@ -756,7 +764,7 @@ export function ironwoodRecipePreview(g, recipeId, anchor, player = null) {
       for (const source of g.towers ?? []) {
         if (!source || source.weapon != null || source.borrowed || tiles.includes(source.i)) continue
         if (!towerAuraActive(g, source)) continue
-        const sourceAura = towerAura(source.type)
+        const sourceAura = watchTowerAura(g, source.type)
         if (!sourceAura || sourceAura.kind !== aura.kind) continue
         const sc = source.i % g.width, sr = Math.floor(source.i / g.width)
         if (Math.hypot(tc - sc, tr - sr) <= (sourceAura.radius ?? radius)) { other = true; break }
@@ -764,6 +772,8 @@ export function ironwoodRecipePreview(g, recipeId, anchor, player = null) {
       if (!other) lostAuras.push({ tile: tower.i, kind: aura.kind, source: tile })
     }
   }
+  const losesDetection = existing.some(entry => isResonatorDetector(g, entry.towerType ?? entry.type) &&
+    g.towers.some(tower => tower.i === entry.tile && !tower.fixed && towerAuraActive(g, tower)))
   const usingRecipePlan = !!recipePlanBySquare(g, tiles)
   const possibleRecipes = ironwoodRecipes(g)
     .filter(candidate => existing.every(entry => candidate.components.includes(entry.type)))
@@ -771,7 +781,7 @@ export function ironwoodRecipePreview(g, recipeId, anchor, player = null) {
   return {
     recipe: recipe.id, name: recipe.name, tiles, center: [centerA, centerB],
     existing, missing, owners, invalid, overlap: invalid.length > 0,
-    possibleRecipes, lostAuras: [...new Map(lostAuras.map(entry => [entry.tile + ':' + entry.kind, entry])).values()],
+    possibleRecipes, losesDetection, lostAuras: [...new Map(lostAuras.map(entry => [entry.tile + ':' + entry.kind, entry])).values()],
     reach, cost, fee, missingCost, additionalGold: cost, goldNeeded: Math.max(0, cost - availableGold(g, player)),
     affordable: availableGold(g, player) >= cost, shortfall: Math.max(0, cost - availableGold(g, player)),
     slots: missing.length, usingRecipePlan,
@@ -992,7 +1002,7 @@ function eligibleWeaponTarget(g, u, centerA, centerB, reach) {
       u.locked || u.arenaBoss) return false
   const finish = enemy(u).heroFinish ? 1 : 0
   if (!(u.hp > finish)) return false
-  if (!isVisible(g, u.i)) return false
+  if (!isVisible(g, u.i) || !targetableUnit(g, u)) return false
   const [ua, ub] = position(u, g.width)
   return Math.hypot(ua - centerA, ub - centerB) <= reach
 }
@@ -1084,7 +1094,7 @@ export function fireIronwoodWeapons(g) {
         for (const u of g.units ?? []) {
           if (!(u.hp > 0) || hit.has(u.id)) continue
           if (u.task === 'officer' || u.warded || u.locked || u.structure || u.arenaBoss) continue
-          if (!isVisible(g, u.i)) continue
+          if (!isVisible(g, u.i) || !targetableUnit(g, u)) continue
           const [ua, ub] = position(u, g.width)
           const d = Math.hypot(ua - la, ub - lb)
           if (d > jumpReach) continue

@@ -1,3 +1,5 @@
+import { FOREST_REVISION, rebalancedForest } from './forest-layout.js'
+import { forestWidth, forestDepth } from './world.js'
 import { rules, heroStats, normalizeHeroProgress, meetHeroes } from './config.js'
 import {
   W, x, y, WOODS, northWidth, roadWidth, hashSeed, randomSeed, boardHeight, boardTiles,
@@ -63,8 +65,8 @@ export function restoreThreeWatchesWorld(world) {
   if (continuous) {
     world.height = boardHeight(world)
   } else {
-    world.width = GREATWOOD_WIDTH
-    world.height = GREATWOOD_HEIGHT
+    world.width = forestWidth(world)
+    world.height = forestDepth(world)
     delete world.continuation
   }
   world.branch = THREE_WATCHES_ID
@@ -152,7 +154,7 @@ function seatPartyAtKeep(g) {
   }
 }
 
-export function enterThreeWatches(g, { seed, parked = null, party = g.party } = {}) {
+export function enterThreeWatches(g, { seed, parked = null, party = g.party, revision = FOREST_REVISION } = {}) {
   if (isThreeWatches(g)) return g
   const expanding = isGreatwood(g) && !!g.continuation && g.greatwood.secured
   const camp = campSnapshotWithoutBranch(expanding ? g.savedCamp : g, 'threeWatches')
@@ -178,14 +180,24 @@ export function enterThreeWatches(g, { seed, parked = null, party = g.party } = 
   const continuous = camp.mode === 'journey' && camp.width > W && camp.frontier >= 10
   const oldMeta = expanding ? g.continuation.old : continuous ? continuationOld(camp) : null
   const legacy = expanding && g.continuation.version === 1
-  const left = legacy ? 2 * GREATWOOD_WIDTH : continuous ? northOrigin(oldMeta) : 0
-  const yOffset = legacy ? 67 : 2 * GREATWOOD_HEIGHT + WOODS
-  const width = legacy ? left + roadWidth(oldMeta) : continuous ? northWidth(oldMeta, 2) : GREATWOOD_WIDTH
-  const previousGreatwoodSeed = expanding ? g.seed : Number.isInteger(g.greatwood?.parked?.game?.seed)
-    ? g.greatwood.parked.game.seed >>> 0 : hashSeed(campSeed, 0x6777)
+  if (legacy) revision = undefined
+  const layout = { forestRevision: revision }
+  const previous = expanding ? g : g.greatwood?.parked?.game ?? layout
+  const previousDepth = forestDepth(previous)
+  const left = legacy ? 2 * GREATWOOD_WIDTH : continuous ? northOrigin(oldMeta, layout) : 0
+  const yOffset = legacy ? 67 : forestDepth(layout) + previousDepth + WOODS
+  const width = legacy ? left + roadWidth(oldMeta) : continuous
+    ? northWidth(oldMeta, 2, rebalancedForest(layout), rebalancedForest(layout) && !rebalancedForest(previous))
+    : forestWidth(layout)
+  const previousGreatwoodSeed = expanding ? g.seed : Number.isInteger(previous.seed)
+    ? previous.seed >>> 0 : hashSeed(campSeed, 0x6777)
+  const previousLeft = continuous && !legacy ? northOrigin(oldMeta, previous) : GREATWOOD_WIDTH
+  const previousRevision = previous.forestRevision
   if (legacy) remapToContinuation(g, null, GREATWOOD_WIDTH, 0, width)
-  else if (expanding) remapToContinuation(g, null, 0, GREATWOOD_HEIGHT, width)
+  else if (expanding) remapToContinuation(g, null, 0, forestDepth(layout), width)
   else if (continuous) remapToContinuation(g, oldMeta, 0, yOffset, width)
+  if (revision) g.forestRevision = revision
+  else delete g.forestRevision
   g.branch = THREE_WATCHES_ID
   g.branchVersion = THREE_WATCHES_VERSION
   g.mode = parent.mode === 'endless' ? 'endless' : 'journey'
@@ -198,7 +210,8 @@ export function enterThreeWatches(g, { seed, parked = null, party = g.party } = 
     g.continuation = {
       version: legacy ? 1 : 2, left, yOffset, old: oldMeta,
       forests: [{ branch: GREATWOOD_ID, seed: previousGreatwoodSeed,
-        ...(legacy ? { left: GREATWOOD_WIDTH } : { left, top: GREATWOOD_HEIGHT }) }],
+        left: previousLeft, ...(legacy ? {} : { top: forestDepth(layout) }),
+        ...(previousRevision ? { forestRevision: previousRevision } : {}) }],
     }
   } else delete g.continuation
   g.seed = chosenSeed
@@ -321,7 +334,7 @@ export function leaveThreeWatches(g, { park = true } = {}) {
   return parkForestBranch(g, 'threeWatches', THREE_WATCHES_VERSION, park)
 }
 
-export function freshThreeWatches(seed = randomSeed(), difficulty = 'normal', mode = 'journey') {
+export function freshThreeWatches(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION) {
   const g = freshBase('journey', 1, seed, difficulty)
   g.discovered = 4
   g.frontier = 10
@@ -339,7 +352,7 @@ export function freshThreeWatches(seed = randomSeed(), difficulty = 'normal', mo
     g.mode = 'endless'
     g.world = THREE_WATCHES_ID
   }
-  return enterThreeWatches(g, { seed: seed >>> 0 })
+  return enterThreeWatches(g, { seed: seed >>> 0, revision })
 }
 
 export function beginThreeWatches(g) {

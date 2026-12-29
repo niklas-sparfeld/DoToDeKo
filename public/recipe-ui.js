@@ -92,6 +92,7 @@ export function createRecipeHud(app, send, update) {
         const slotError = constructionSlotError(g, mine, preview.slots)
         if (slotError) label(reasonText(slotError))
         label(t('recipe.quote', { slots: preview.slots, range: preview.reach, lost: preview.lostAuras.length }))
+        if (preview.losesDetection) label(t('recipe.losesDetection'))
         action(t('recipe.combine') + ' · ' + t('common.goldShort', { amount: preview.cost }),
           'combine', { recipe }, !preview.affordable || !!slotError)
       }

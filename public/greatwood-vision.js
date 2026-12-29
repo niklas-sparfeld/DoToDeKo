@@ -1,6 +1,8 @@
+import { forestRow, forestColumn, rebalancedForest } from './forest-layout.js'
+import { forestWidth, forestDepth } from './world.js'
 import { rules, buffTotal } from './config.js'
-import { x, worldCell, mapAt, greatwoodKeepTile, greatwoodLocal, greatwoodGlobal, activeForestTile, GREATWOOD_WIDTH, GREATWOOD_HEIGHT } from './world.js'
-import { isGreatwood, greatwoodMaskBit, setGreatwoodMaskBits, GREATWOOD_TILES, GREATWOOD_CLEARING } from './greatwood-map.js'
+import { x, worldCell, mapAt, greatwoodKeepTile, greatwoodLocal, greatwoodGlobal, activeForestTile } from './world.js'
+import { isGreatwood, greatwoodMaskBit, setGreatwoodMaskBits, GREATWOOD_CLEARING } from './greatwood-map.js'
 
 
 export function greatwoodExplored(g, i) {
@@ -34,11 +36,12 @@ function towerTileSet(g) {
 }
 
 function structureBlocks(g, map, towers) {
+  const width = forestWidth(g), depth = forestDepth(g)
   const extra = new Set()
   for (const u of g.allies ?? []) if (u.structure && Number.isInteger(u.i)) extra.add(u.i)
   return (col, row, sourceTile) => {
-    if (col < 0 || col >= GREATWOOD_WIDTH || row < 0 || row >= GREATWOOD_HEIGHT) return true
-    const local = row * GREATWOOD_WIDTH + col
+    if (col < 0 || col >= width || row < 0 || row >= depth) return true
+    const local = row * width + col
     if (local === sourceTile) return false
     const i = greatwoodGlobal(g, local)
     if (i < 0) return true
@@ -60,7 +63,8 @@ export function updateGreatwoodVision(g) {
   if (!isGreatwood(g) || !g.greatwood) return
   const map = mapAt(g, 0)
   const towers = towerTileSet(g)
-  const seen = new Uint8Array(GREATWOOD_TILES)
+  const width = forestWidth(g), depth = forestDepth(g)
+  const seen = new Uint8Array(width * depth)
   const base = rules.exploration?.sight ?? 3.2
   const bodySight = base + buffTotal(g, 'vision')
   const views = []
@@ -88,18 +92,18 @@ export function updateGreatwoodVision(g) {
   const cached = visionCache.get(g)
   if (cached && cached.gw === g.greatwood && cached.signature === signature) return
   for (const view of views) {
-    if (view.tile == null || view.tile < 0 || view.tile >= GREATWOOD_TILES) continue
-    const cx = view.tile % GREATWOOD_WIDTH, cy = Math.floor(view.tile / GREATWOOD_WIDTH)
+    if (view.tile == null || view.tile < 0 || view.tile >= seen.length) continue
+    const cx = view.tile % width, cy = Math.floor(view.tile / width)
     const r = Math.ceil(view.radius)
     const blocked = structureBlocks(g, map, towers)
     const key = (col, row) => {
-      if (col < 0 || col >= GREATWOOD_WIDTH || row < 0 || row >= GREATWOOD_HEIGHT) return true
+      if (col < 0 || col >= width || row < 0 || row >= depth) return true
       return blocked(col, row, view.tile)
     }
-    for (let b = Math.max(0, cy - r); b <= Math.min(GREATWOOD_HEIGHT - 1, cy + r); b++) {
-      for (let a = Math.max(0, cx - r); a <= Math.min(GREATWOOD_WIDTH - 1, cx + r); a++) {
+    for (let b = Math.max(0, cy - r); b <= Math.min(depth - 1, cy + r); b++) {
+      for (let a = Math.max(0, cx - r); a <= Math.min(width - 1, cx + r); a++) {
         if ((a - cx) ** 2 + (b - cy) ** 2 > view.radius ** 2) continue
-        const i = b * GREATWOOD_WIDTH + a
+        const i = b * width + a
         if (seen[i]) continue
         if (traceVisible(cx, cy, a, b, key)) seen[i] = 1
       }
@@ -111,37 +115,38 @@ export function updateGreatwoodVision(g) {
   if (phase === 'opening') {
     if (g.continuation?.version === 2) {
       // Reveal the winding middle road all the way from Camp to the rings.
-      for (let b = 77; b < GREATWOOD_HEIGHT; b++)
-        for (let a = 24; a <= 38; a++)
-          seen[b * GREATWOOD_WIDTH + a] = 1
+      for (let b = forestRow(g, 77); b < depth; b++)
+        for (let a = forestColumn(g, 24); a <= forestColumn(g, 38); a++)
+          seen[b * width + a] = 1
     } else if (g.continuation) {
       for (let b = 75; b <= 79; b++)
-        for (let a = 38; a < GREATWOOD_WIDTH; a++) seen[b * GREATWOOD_WIDTH + a] = 1
+        for (let a = 38; a < width; a++) seen[b * width + a] = 1
     }
+    const cx = forestColumn(g, GREATWOOD_CLEARING.a), cy = forestRow(g, GREATWOOD_CLEARING.b)
     const rx = GREATWOOD_CLEARING.rx + 0.8, ry = GREATWOOD_CLEARING.ry + 0.8
-    for (let b = Math.max(0, Math.floor(GREATWOOD_CLEARING.b - ry)); b <= Math.min(GREATWOOD_HEIGHT - 1, Math.ceil(GREATWOOD_CLEARING.b + ry)); b++) {
-      for (let a = Math.max(0, Math.floor(GREATWOOD_CLEARING.a - rx)); a <= Math.min(GREATWOOD_WIDTH - 1, Math.ceil(GREATWOOD_CLEARING.a + rx)); a++) {
-        const u = (a - GREATWOOD_CLEARING.a) / rx
-        const v = (b - GREATWOOD_CLEARING.b) / ry
-        if (u * u + v * v <= 1) seen[b * GREATWOOD_WIDTH + a] = 1
+    for (let b = Math.max(0, Math.floor(cy - ry)); b <= Math.min(depth - 1, Math.ceil(cy + ry)); b++) {
+      for (let a = Math.max(0, Math.floor(cx - rx)); a <= Math.min(width - 1, Math.ceil(cx + rx)); a++) {
+        const u = (a - cx) / rx
+        const v = (b - cy) / ry
+        if (u * u + v * v <= 1) seen[b * width + a] = 1
       }
     }
     // Follow the road around the clearing so the first creeps are revealed.
     for (const tile of map.pathTiles?.centre ?? []) {
       const local = greatwoodLocal(g, tile)
       if (local < 0) continue
-      const row = Math.floor(local / GREATWOOD_WIDTH)
-      if (row >= 64 && row <= 94) seen[local] = 1
+      const row = Math.floor(local / width)
+      if (row >= forestRow(g, 64) && row <= forestRow(g, 94)) seen[local] = 1
     }
   }
   // The one-time reveal adds the northern muster yard, columns and foundation
   // sites to persistent discovery.
   if (phase === 'reveal' && (gw.revealTicks ?? 0) > 0) {
-    for (let b = 1; b <= 40; b++)
-      for (let a = 1; a < GREATWOOD_WIDTH - 1; a++) seen[b * GREATWOOD_WIDTH + a] = 1
+    for (let b = 1; b <= forestRow(g, 40); b++)
+      for (let a = 1; a < width - 1; a++) seen[b * width + a] = 1
   }
   const fresh = []
-  for (let i = 0; i < GREATWOOD_TILES; i++)
+  for (let i = 0; i < seen.length; i++)
     if (seen[i] && !greatwoodMaskBit(g.greatwood.explored, i)) fresh.push(i)
   if (fresh.length) g.greatwood.explored = setGreatwoodMaskBits(g.greatwood.explored, fresh)
   g.greatwood.sight = g.greatwood.explored

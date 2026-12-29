@@ -29,7 +29,8 @@ export function towerStatChips(level, rangeValue = level.range) {
     if (aura.kind === 'range') add('range', tr('stats.auraRange'), '+' + aura.value)
     else if (aura.kind === 'delay') add('delay', tr('stats.auraDelay'), Math.round(aura.value * 100), '%')
     else if (aura.kind === 'damage') add('attack', tr('stats.auraDamage'), Math.round(aura.value * 100), '%')
-    if (aura.radius) add('radius', tr('stats.auraRadius'), aura.radius)
+    if (aura.kind === 'detect') add('radius', tr('stats.detectionRadius'), aura.radius)
+    else if (aura.radius) add('radius', tr('stats.auraRadius'), aura.radius)
     return stats
   }
   add('attack', tr('stats.attack'), level.attack)

@@ -1,3 +1,5 @@
+import { targetableUnit } from './invisible.js'
+import { forestTuning } from './forest-tuning.js'
 // World 13 · The Forked Path simulation module: open forest waves, explicit
 // level IV tower branches, targeting priorities and three tactical enemies.
 import {
@@ -30,7 +32,7 @@ import {
   blankGreatwoodMask, GREATWOOD_MASK_CHARS,
 } from './greatwood-map.js'
 
-export const forkedPathTuning = () => rules.wave.forkedPath ?? {}
+export const forkedPathTuning = g => forestTuning(g, 'forkedPath')
 export const isForkWorld = g => isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)
 export const forkState = g => isIronwood(g) ? g?.ironwood : isGatheringStorm(g) ? g?.gatheringStorm : g?.forkedPath
 const forkEntries = g => isIronwood(g) ? IRONWOOD_ENTRIES
@@ -54,7 +56,7 @@ function fullMask() {
 }
 
 export function newForkedPathState(g, { completed = false } = {}) {
-  const tuning = forkedPathTuning()
+  const tuning = forkedPathTuning(g)
   const explored = fullMask()
   const trades = tuning.trades ?? rules.wave.threeWatches?.trades ?? []
   return {
@@ -139,6 +141,7 @@ export function forkedPathWavePackets(g, waveIndex) {
     packets.push({
       road: packet.road, type: packet.type, count: packet.count,
       intervalTicks: packet.intervalTicks ?? 20, leak: packet.leak ?? stats.leak ?? 1,
+      ...(packet.immune ? { immune: packet.immune } : {}),
       at: packet.at, wave: waveIndex, startTick: waveStart + Math.round((packet.at ?? 0) * 20),
       order: order++,
     })
@@ -160,6 +163,7 @@ export function forkedPathSchedule(g) {
           entryId: packet.road,
           wave: waveIndex,
           leak: packet.leak,
+          ...(packet.immune ? { immune: packet.immune } : {}),
           intervalTicks: packet.intervalTicks,
           cycle: 0,
           order: order++,
@@ -220,6 +224,7 @@ export function spawnForkedUnit(g, spawn) {
     leak: spawn.leak ?? stats.leak ?? 1,
     spawnedTick: g.tick,
   }
+  if (spawn.immune) unit.immune = spawn.immune
   if (stats.heal) unit.nextHealTick = g.tick + (stats.heal.intervalTicks ?? 60)
   g.units.push(unit)
   g.spawned++
@@ -616,7 +621,7 @@ function tickContinuousSlow(g) {
     const tx = x(tower.i, g.width), ty = y(tower.i, g.width)
     for (const u of g.units ?? []) {
       if (!(u.hp > 0) || u.structure || enemyImmune(u, 'ice')) continue
-      if (!isVisible(g, u.i)) continue
+      if ((!isVisible(g, u.i) || !targetableUnit(g, u))) continue
       const [ua, ub] = position(u, g.width)
       if (Math.hypot(ua - tx, ub - ty) > reach) continue
       const current = (u.slowTicks ?? 0) > 0 ? (u.slow ?? 0) : 0
@@ -643,7 +648,7 @@ function tickBurnFields(g) {
       field.nextTick += interval
       for (const u of g.units ?? []) {
         if (!(u.hp > 0) || u.structure || u.warded) continue
-        if (!isVisible(g, u.i)) continue
+        if ((!isVisible(g, u.i) || !targetableUnit(g, u))) continue
         const [ua, ub] = position(u, g.width)
         if (Math.hypot(ua - field.a, ub - field.b) > field.radius) continue
         damage(u, { attack: 0, magic: field.magic }, undefined, undefined,
@@ -666,7 +671,7 @@ function eligibleForkCandidate(g, tower, u, tx, ty, origin, reach) {
   if (u.task === 'officer' || u.warded || u.locked || u.structure || u.arenaBoss) return null
   const finish = enemy(u).heroFinish ? 1 : 0
   if (!(u.hp > finish)) return null
-  if (!isVisible(g, u.i)) return null
+  if ((!isVisible(g, u.i) || !targetableUnit(g, u))) return null
   const [ua, ub] = position(u, g.width)
   if (Math.hypot(ua - tx, ub - ty) > reach) return null
   const ray = attackRay(g, tower, u, origin)
@@ -748,7 +753,7 @@ function fireForkedBranch(g, tower, stats, bonus) {
       if (!(u.hp > 0) || seen.has(u.id)) continue
       if (u.task === 'officer' || u.warded || u.locked || u.structure || u.arenaBoss) continue
       const finish = enemy(u).heroFinish ? 1 : 0
-      if (!(u.hp > finish) || !isVisible(g, u.i)) continue
+      if (!(u.hp > finish) || (!isVisible(g, u.i) || !targetableUnit(g, u))) continue
       const [ua2, ub2] = position(u, g.width)
       const rx = ua2 - tx, ry = ub2 - ty
       const along = rx * dx + ry * dy
@@ -789,7 +794,7 @@ function fireForkedBranch(g, tower, stats, bonus) {
     const hits = []
     for (const u of g.units ?? []) {
       if (!(u.hp > 0) || u.structure || u.warded || u.locked || u.task === 'officer' || u.arenaBoss) continue
-      if (!isVisible(g, u.i)) continue
+      if ((!isVisible(g, u.i) || !targetableUnit(g, u))) continue
       const [ua2, ub2] = position(u, g.width)
       if (Math.hypot(ua2 - ca, ub2 - cb) > radius) continue
       hits.push(u)

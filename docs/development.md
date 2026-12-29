@@ -11,6 +11,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 |---|---|---|---|
 | Tower cost or stats | [towers.json](../config/towers.json), [towers guide](../config/README.md#towers) | config, content, `balance/` | content, game, balance |
 | World name, objective or hint | [worlds.json](../config/worlds.json), [progression.json](../config/progression.json), [progression guide](../config/README.md#progression) | German copy in [locales/de/content.js](../public/locales/de/content.js), discovery, expedition | content, discovery, i18n, journey |
+| [Forest rebalancing](design/forest-rebalance.md) | forest-layout, forest-tuning, watch-trades, invisible | world, continuation, save-validation, combat, light-ui, `balance/bot.mjs` | forest-rebalance, forest-lifecycle, journey-playthrough |
 | Forest waves and timing | [wave.json](../config/wave.json), [waves guide](../config/README.md#waves), greatwood, three-watches, forked-path | config, sim, `catalog.mjs` | content, game, balance, greatwood, greatwood-balance, three-watches, three-watches-balance, forked-path, forked-path-balance |
 | Content and balance | [JSON guide](../config/README.md), `catalog.mjs` | config, [simulation](balance-simulation.md) | content, game, balance |
 | Personal and team gold | gold, rewards, lane | command-construction, command-blueprint, rifle-skills, hud, balance/bot.mjs | gold, hero, lane, blueprint, rifle-buy, roster |

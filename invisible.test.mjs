@@ -21,7 +21,7 @@ test('invisible creeps enter only on every eighth round', () => {
   assert.equal(invisibleRoundFor({ wave: 7 }), 8)
   assert.equal(invisibleRoundFor({ wave: 6 }), 7)
   assert.ok(rules.wave.enemies[INVISIBLE_ENEMY].invisible)
-  assert.deepEqual(invisibleRoundNumbers(freshThreeWatches(11)), [8])
+  assert.deepEqual(invisibleRoundNumbers(freshThreeWatches(11)), [5, 10, 15])
   assert.deepEqual(invisibleRoundNumbers(fresh('endless', 1, 7, 'normal', undefined, 'old-foundry')),
     [8, 16, 24, 32, 40, 48])
 })

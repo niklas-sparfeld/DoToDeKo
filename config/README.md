@@ -79,6 +79,10 @@ placement preview and battlefield follow the entry.
 
 ## Waves
 
+Fresh Deep Wood boards use the `forestRebalance` overrides in `wave.json`.
+The original forest definitions remain available to saved legacy outings.
+Fresh schedules have 20 entries and first introduce immunities on wave 5.
+
 [wave.json](wave.json) also controls [scaling](#scaling), [construction](#construction)
 and [the lane](#sunken-road). Set initial `gold`, keep `hearts`, `turnPause` and player `respawn` here.
 

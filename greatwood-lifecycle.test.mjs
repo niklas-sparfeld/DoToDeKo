@@ -1,3 +1,7 @@
+import { FOREST_HEIGHT } from './public/forest-layout.js'
+import { GREATWOOD_RINGS } from './public/greatwood-map.js'
+import { northOrigin } from './public/continuation.js'
+import { northWidth } from './public/world.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, step, snapshotState, restoreState, act as rawAct } from './public/game.js'
@@ -32,7 +36,7 @@ test('Greatwood Camp gate action preserves West/East flags, saves the outing, pa
   assert.equal(camp.frontier, 10)
   assert.equal(camp.depth, 5)
   assert.equal(camp.routeVersion, 1)
-  assert.equal(camp.gold, 380)
+  assert.equal(camp.gold, 480)
   assert.equal(camp.light, undefined)
   assert.equal(camp.camp, undefined)
   assert.equal(camp.greatwood.explored.length, 2442)
@@ -41,7 +45,7 @@ test('Greatwood Camp gate action preserves West/East flags, saves the outing, pa
   const restored = {}
   assert.equal(restoreState(restored, saved), true)
   assert.equal(restored.branch, 'greatwood')
-  assert.equal(restored.width, 11 * W + 3)
+  assert.equal(restored.width, 11 * W + 5)
   assert.equal(restored.continuation?.old?.width, 341)
   assert.equal(restored.greatwood.explored.length, 2442)
   assert.equal('savedCamp' in saved.checkpoint, false, 'checkpoint holds the battlefield only')
@@ -193,12 +197,13 @@ test('retired Greatwood v1 saves restart the new version at its opening', () => 
   assert.equal(restored.greatwood.phase, 'opening')
   assert.equal(restored.wave, 0)
   assert.equal(restored.phase, 'plan')
-  assert.equal(restored.gold, rules.wave.greatwood.gold)
+  assert.equal(restored.gold, rules.wave.forestRebalance.greatwood.gold)
   assert.equal(restored.hp, rules.wave.hearts)
   assert.equal(restored.towers.length, 0)
-  assert.equal(restored.greatwood.waves.length, 26)
+  assert.equal(restored.greatwood.waves.length, 20)
   assert.deepEqual(restored.party.map(p => p.player), [1, 2])
-  assert.ok(restored.party.every(p => Math.hypot(p.a - 31, p.b - 77) < 16))
+  const midpoint = mapAt(restored, 0).midpoint
+  assert.ok(restored.party.every(p => Math.hypot(p.a - midpoint.a, p.b - midpoint.b) < 16))
   assert.deepEqual(restored.savedCamp, source.savedCamp)
   // The replacement starts from a fresh checkpoint.
   restored.hp = 0
@@ -222,12 +227,12 @@ test('Rook opens a walk from Timberwatch to Greatwood and the Nexus extends it i
   reload()
   step(g)
   assert.equal(g.branch, 'greatwood')
-  assert.equal(g.width, 11 * W + 3)
+  assert.equal(g.width, 11 * W + 5)
   assert.equal(g.continuation.old.width, 11 * W)
   assert.equal(sectorOf(g, g.party[0].i), 5)
   const { camp, connections, midpoint } = mapAt(g, 0)
   assert.equal(camp.a, 5 * W)
-  assert.equal(camp.b, GREATWOOD_HEIGHT + WOODS)
+  assert.equal(camp.b, FOREST_HEIGHT + WOODS)
   assert.equal(g.party[0].a, midpoint.a)
   assert.equal(g.party[0].b, camp.b + 10)
   const gate = connections.south.b * g.width + connections.south.a
@@ -258,17 +263,17 @@ test('Rook opens a walk from Timberwatch to Greatwood and the Nexus extends it i
   assert.equal(g.branch, 'three-watches')
   assert.equal(g.continuation.forests[0].seed, seed)
   assert.equal(g.party[0].a, before)
-  assert.equal(g.party[0].b, b + GREATWOOD_HEIGHT)
+  assert.equal(g.party[0].b, b + FOREST_HEIGHT)
   const entry = mapAt(g, 0).connections.south
   assert.equal(entry.a, connections.north.a)
-  assert.equal(entry.b + 1, connections.north.b + GREATWOOD_HEIGHT)
+  assert.equal(entry.b + 1, connections.north.b + FOREST_HEIGHT)
   reload()
   const countdown = g.countdown
   for (let n = 0; n < countdown + 1; n++) step(g)
   assert.equal(g.countdown, countdown)
   assert.equal(act(g, { kind: 'move', i: (entry.b - 4) * g.width + entry.a }), undefined)
   for (let n = 0; n < 1800 && g.countdown === countdown; n++) step(g)
-  assert.ok(g.party[0].b < GREATWOOD_HEIGHT)
+  assert.ok(g.party[0].b < FOREST_HEIGHT)
   assert.equal(g.countdown, countdown - 1)
 })
 
@@ -292,7 +297,7 @@ test('Rifleman can walk through the open north gate, and bots cannot trigger the
     } }), undefined)
     step(g)
   }
-  assert.ok(g.party[0].b < GREATWOOD_HEIGHT)
+  assert.ok(g.party[0].b < FOREST_HEIGHT)
   assert.equal(g.phase, 'plan')
   const paths = walkRoute(g, b * g.width + a)
   for (let n = 0; n < 1200 && g.phase === 'plan'; n++) {
@@ -314,7 +319,11 @@ test('a folded post-Rook approach reloads at the north gate with its original fo
   const saved = snapshotState(g)
   for (const world of [saved.game, saved.checkpoint]) {
     const c = world.continuation
-    for (const ring of world.greatwood.rings) ring.a -= c.left
+    delete world.forestRevision
+    world.greatwood.rings.forEach((ring, index) => {
+      ring.a = GREATWOOD_RINGS[index].a
+      ring.b = GREATWOOD_RINGS[index].b
+    })
     Object.assign(c, { version: 1, left: GREATWOOD_WIDTH, yOffset: 67 })
     c.old.fold = 5 * W
     world.width = GREATWOOD_WIDTH + 6 * W
@@ -327,8 +336,11 @@ test('a folded post-Rook approach reloads at the north gate with its original fo
   const restored = {}
   assert.ok(restoreState(restored, saved))
   assert.equal(restored.seed, g.seed)
-  assert.equal(restored.party[0].i, g.party[0].i)
-  assert.deepEqual(restored.greatwood.rings, g.greatwood.rings)
-  assert.equal(checkpoints.get(restored).width, g.width)
+  const old = restored.continuation.old
+  const width = northWidth(old, 1)
+  assert.equal(restored.party[0].i, (GREATWOOD_HEIGHT + WOODS + 10) * width + 5 * W + 5)
+  assert.deepEqual(restored.greatwood.rings.map(ring => [ring.a, ring.b]),
+    GREATWOOD_RINGS.map(ring => [northOrigin(old) + ring.a, ring.b]))
+  assert.equal(checkpoints.get(restored).width, width)
   assert.equal(restored.continuation.version, 2)
 })

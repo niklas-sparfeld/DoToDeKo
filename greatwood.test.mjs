@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { step, snapshotState, restoreState, act as rawAct } from './public/game.js'
 import { camera } from './public/camera.js'
-import { freshGreatwood, buildingCap } from './public/state.js'
+import { freshGreatwood as createGreatwood, buildingCap } from './public/state.js'
 import { buildingSlotUsage } from './public/building-slots.js'
 import { rules, waves, waveSize, heroArmor } from './public/config.js'
 import { x, y, fieldCell, mapAt, buildableAt, sectorEnd, boardTiles, greatwoodKeepTile, greatwoodEntryTile, GREATWOOD_ENTRIES } from './public/world.js'
@@ -12,6 +12,9 @@ import { isVisible, isHidden, isExplored } from './public/explore.js'
 import { routeFor, refreshRaiderRoute } from './public/pathing.js'
 import { preview } from './public/actions.js'
 import { reach } from './tests/journey.mjs'
+
+// The legacy fixture pins the original map and wave contract.
+const freshGreatwood = (seed, difficulty, mode) => createGreatwood(seed, difficulty, mode, null)
 
 const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
 

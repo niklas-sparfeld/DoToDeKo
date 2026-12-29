@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { act as rawAct, step, snapshotState, restoreState } from './public/game.js'
-import { freshGatheringStorm } from './public/state.js'
+import { freshGatheringStorm as createGatheringStorm } from './public/state.js'
 import { rules } from './public/config.js'
 import {
   x, y, boardTiles, mapAt, buildableAt, GATHERING_STORM_STRIP,
@@ -23,6 +23,9 @@ import { routeFor } from './public/pathing.js'
 import { spawnSplitOnDeath } from './public/forked-path.js'
 import { enemyInfo } from './public/enemyInfo.js'
 import { act, deploy, stand, findSite, build } from './tests/three-watches.mjs'
+
+// The legacy fixture pins the original map and wave contract.
+const freshGatheringStorm = (seed, difficulty, mode) => createGatheringStorm(seed, difficulty, mode, null)
 
 const play = (g, command, player = 1) => rawAct(g, command, undefined, player)
 const STORM_ROADS = GATHERING_STORM_ROADS.map(road => road.id)

@@ -1,3 +1,4 @@
+import { forestColumn } from './forest-layout.js'
 // World 15 · The Gathering Storm. A broad forest edge with three long
 // approaches and a reserved deployment strip behind the entry tiles. The
 // enemy grows visibly in ranks there while the builder shapes the maze.
@@ -106,7 +107,7 @@ export function deploymentSlot(roadId, slotIndex) {
 
 export function formationPosition(g, group, unitIndex = 0) {
   const road = GATHERING_STORM_ROADS.find(item => item.id === (group.road ?? group.entry)) ?? GATHERING_STORM_ROADS[1]
-  const centerA = road.entry.a + (group.offset ?? 0)
+  const centerA = forestColumn(g, road.entry.a) + (group.offset ?? 0)
   const centerB = road.entry.b - 1 - (group.rank ?? 0)
   const count = Math.max(1, Math.round(group.count ?? 1))
   const columns = Math.min(3, count)

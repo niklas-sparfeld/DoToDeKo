@@ -1,3 +1,5 @@
+import { isResonatorDetector, towerAuraActive, watchTowerAura, isWatchWorld, watchTradeState } from './watch-trades.js'
+import { rebalancedForest, FOREST_EYE_RANGE } from './forest-layout.js'
 // Invisible creep rounds and eye-tower detection shared by simulation, UI and chat.
 import { rules, range, waves } from './config.js'
 import { W, x, y, position } from './world.js'
@@ -30,6 +32,14 @@ export function waveSpawnType(roundNumber, index, fallback) {
 }
 
 export function invisibleRoundNumbers(g, fallbackLimit = 48) {
+  if (rebalancedForest(g) && isWatchWorld(g)) {
+    const tuning = watchTradeState(g)?.tuning
+    return (waves(g) ?? []).flatMap((wave, index) => {
+      const entries = wave.packets ?? wave.groups ?? []
+      return entries.some(entry => (entry.type ?? tuning?.[entry.kind]?.type) === INVISIBLE_ENEMY)
+        ? [index + 1] : []
+    })
+  }
   const total = Array.isArray(waves(g)) ? waves(g).length : 0
   const list = []
   for (let round = INVISIBLE_INTERVAL; round <= total; round += INVISIBLE_INTERVAL) list.push(round)
@@ -51,6 +61,15 @@ export function eyeTowerActive(g, tower) {
   return true
 }
 
+export function detectorRange(g, tower) {
+  if (isResonatorDetector(g, tower?.type) && towerAuraActive(g, tower) && !tower.fixed)
+    return watchTowerAura(g, tower.type).radius
+  if (!eyeTowerActive(g, tower)) return 0
+  if (rebalancedForest(g) && isWatchWorld(g))
+    return watchTradeState(g)?.support?.eye ? FOREST_EYE_RANGE : 0
+  return range(tower, g)
+}
+
 export function revealedByEye(g, unit) {
   if (!isInvisibleUnit(unit)) return true
   if (!g || !Array.isArray(g.towers) || !g.towers.length) return false
@@ -58,9 +77,10 @@ export function revealedByEye(g, unit) {
   const point = position(unit, width)
   const ua = point[0], ub = point[1]
   for (const tower of g.towers) {
-    if (!eyeTowerActive(g, tower)) continue
+    const radius = detectorRange(g, tower)
+    if (!radius) continue
     const tx = x(tower.i, width), ty = y(tower.i, width)
-    if (Math.hypot(ua - tx, ub - ty) <= range(tower, g)) return true
+    if (Math.hypot(ua - tx, ub - ty) <= radius) return true
   }
   return false
 }

@@ -1,3 +1,5 @@
+import { FOREST_REVISION, rebalancedForest } from './forest-layout.js'
+import { forestWidth, forestDepth } from './world.js'
 import { rules, heroStats, normalizeHeroProgress, meetHeroes } from './config.js'
 import {
   W, x, y, hashSeed, randomSeed, boardHeight, boardTiles,
@@ -72,8 +74,8 @@ export function restoreForkedPathWorld(world) {
   if (world.mode === 'endless') world.world = FORKED_PATH_ID
   else delete world.world
   world.area = 'forest'
-  world.width = GREATWOOD_WIDTH
-  world.height = GREATWOOD_HEIGHT
+  world.width = forestWidth(world)
+  world.height = forestDepth(world)
   delete world.continuation
   world.branch = FORKED_PATH_ID
   world.branchVersion = FORKED_PATH_VERSION
@@ -164,7 +166,7 @@ function seatPartyAtKeep(g) {
   }
 }
 
-export function enterForkedPath(g, { seed, parked = null, party = g.party } = {}) {
+export function enterForkedPath(g, { seed, parked = null, party = g.party, revision = FOREST_REVISION } = {}) {
   if (isForkedPath(g)) return g
   const camp = campSnapshotWithoutBranch(g, 'forkedPath')
   const branchMeta = g.forkedPath && typeof g.forkedPath === 'object' ? g.forkedPath : null
@@ -185,14 +187,16 @@ export function enterForkedPath(g, { seed, parked = null, party = g.party } = {}
     : Number.isInteger(parked?.seed) ? parked.seed >>> 0
       : hashSeed(campSeed, 0x464b)
   const parent = camp
+  if (revision) g.forestRevision = revision
+  else delete g.forestRevision
   g.branch = FORKED_PATH_ID
   g.branchVersion = FORKED_PATH_VERSION
   g.mode = parent.mode === 'endless' ? 'endless' : 'journey'
   if (g.mode === 'endless') g.world = FORKED_PATH_ID
   else delete g.world
   g.area = 'forest'
-  g.width = GREATWOOD_WIDTH
-  g.height = GREATWOOD_HEIGHT
+  g.width = forestWidth(g)
+  g.height = forestDepth(g)
   delete g.continuation
   g.seed = chosenSeed
   suspendCamp(g, camp)
@@ -288,7 +292,7 @@ export function leaveForkedPath(g, { park = true } = {}) {
   return parkForestBranch(g, 'forkedPath', FORKED_PATH_VERSION, park)
 }
 
-export function freshForkedPath(seed = randomSeed(), difficulty = 'normal', mode = 'journey') {
+export function freshForkedPath(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION) {
   if (!Number.isInteger(seed)) throw new Error('Invalid seed')
   if (!rules.wave.difficulties?.[difficulty]) throw new Error('Unknown difficulty')
   const g = freshBase('journey', 1, seed, difficulty)
@@ -309,7 +313,7 @@ export function freshForkedPath(seed = randomSeed(), difficulty = 'normal', mode
     g.mode = 'endless'
     g.world = FORKED_PATH_ID
   }
-  return enterForkedPath(g, { seed: seed >>> 0 })
+  return enterForkedPath(g, { seed: seed >>> 0, revision })
 }
 
 export function beginForkedPath(g) {

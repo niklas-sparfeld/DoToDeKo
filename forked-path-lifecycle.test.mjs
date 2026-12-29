@@ -31,7 +31,7 @@ test('Camp opens The Forked Path only after a recorded Three Watches victory and
   assert.equal(forkedPathUnlocked(camp), true)
   assert.equal(act(camp, { kind: 'departForkedPath' }), undefined)
   assert.equal(isForkedPath(camp), true)
-  assert.equal(camp.gold, rules.wave.forkedPath.gold)
+  assert.equal(camp.gold, rules.wave.forestRebalance.forkedPath.gold)
   assert.equal(camp.hp, rules.wave.forkedPath.hearts)
   assert.equal(camp.countdown, rules.wave.forkedPath.planTicks)
   assert.ok(Number.isInteger(camp.seed) && camp.seed >= 0)

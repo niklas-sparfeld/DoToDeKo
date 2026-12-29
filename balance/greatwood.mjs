@@ -289,6 +289,9 @@ function makeTelemetry(g, config) {
     lastParty: partyMap(g),
     lastUnits: unitMap(g),
     lastGold: g.gold,
+    lastGreatwoodPhase: g.greatwood.phase,
+    lastWave: g.wave,
+    supplyGrants: 0,
     lastHp: g.hp,
     lastRings: ringProgressState(g),
     seenShots: new WeakSet(),
@@ -668,6 +671,16 @@ function makeTelemetry(g, config) {
       }
     }
     expectedDelta += rewardsNow
+    const gw = g.greatwood
+    const grant = (state.lastGreatwoodPhase === 'reveal' && gw.phase === 'field' ? gw.tuning.reopenGold ?? 0 : 0) +
+      (state.lastWave === 5 && g.wave === 6 ? gw.tuning.regroupGold ?? 0 : 0)
+    if (grant > 0) {
+      expectedDelta += grant
+      state.supplyGrants += grant
+      event('supply-grant', { gold: grant })
+    }
+    state.lastGreatwoodPhase = gw.phase
+    state.lastWave = g.wave
     // Existing bearers: sight, intercept, radius entry, and live death markers.
     for (const [id, now] of units) {
       if (now.task !== 'bearer') continue
@@ -1232,7 +1245,7 @@ function makeTelemetry(g, config) {
     const upgrades = state.upgrades
     const refunds = state.saleRefunds
     const endingGold = g.gold
-    const expected = state.initialGold + rewards + refunds - purchases - upgrades
+    const expected = state.initialGold + rewards + state.supplyGrants + refunds - purchases - upgrades
     const ledgerDelta = endingGold - expected
     const bearerRows = [...state.bearers.values()].map(b => {
       const waveLog = state.waveLogs.find(w => w.wave === b.wave)
@@ -1365,6 +1378,7 @@ function makeTelemetry(g, config) {
           startingGold: state.initialGold,
           rewards,
           killRewards: rewards,
+          supplyGrants: state.supplyGrants,
           rewardEvents: state.rewardEvents,
           completedPurchases: state.completedPurchases,
           placedPurchases: purchases,

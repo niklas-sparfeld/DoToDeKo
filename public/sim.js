@@ -1,3 +1,5 @@
+import { grantGreatwoodGold } from './greatwood.js'
+import { forestRow } from './forest-layout.js'
 import { attackRay, aimPoint, endpoints, exposed, muzzle } from './attack-ray.js'
 import { pointOpen, slide, overlapsSite, reachablePoint } from './navigation.js'
 import {
@@ -775,7 +777,7 @@ function tickThreeWatchesOpenClock(g, threeWatchesPlay, forkedPathPlay = false, 
 function stepApproach(g, threeWatchesPlay) {
   if (!g.continuation?.approach) return false
   const arrived = g.party.some(h => h.active && !h.respawn && !g.seats?.bots?.includes(h.player) &&
-    (threeWatchesPlay ? activeForestTile(g, h.i) : Math.hypot(h.a - x(greatwoodEntryTile(g, GREATWOOD_MIDPOINT), g.width), h.b - GREATWOOD_MIDPOINT.b) <= 8))
+    (threeWatchesPlay ? activeForestTile(g, h.i) : Math.hypot(h.a - x(greatwoodEntryTile(g, GREATWOOD_MIDPOINT), g.width), h.b - forestRow(g, GREATWOOD_MIDPOINT.b)) <= 8))
   if (!arrived) return true
   delete g.continuation.approach
   if (threeWatchesPlay) saveCheckpoint(g)
@@ -798,7 +800,7 @@ function tickPlanPhase(g) {
 function tickGreatwoodPlan(g) {
   let changed = tickGreatwoodRespawns(g)
   if (tickGreatwoodReveal(g)) {
-    if (g.greatwood.revealDone) beginWave(g)
+    if (g.greatwood.revealDone && !g.greatwood.windowTicks) beginWave(g)
     return
   }
   const gw = g.greatwood
@@ -1132,6 +1134,7 @@ function advanceGreatwoodColumn(g) {
   gw.worldPlayTicks++
   g.tick++
   g.wave++
+  if (g.wave === 6) grantGreatwoodGold(g, gw.tuning.regroupGold)
   g.spawned = 0
   if (gw.tuning.windows.includes(g.wave) && gw.tuning.windowTicks > 0) {
     gw.windowWave = g.wave

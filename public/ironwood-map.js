@@ -159,7 +159,7 @@ function gladeTiles(map, glade) {
   for (let b = Math.max(1, Math.floor(glade.cy - glade.ry)); b <= Math.min(map.height - 2, Math.ceil(glade.cy + glade.ry)); b++) {
     for (let a = Math.max(1, Math.floor(glade.cx - glade.rx)); a <= Math.min(map.width - 2, Math.ceil(glade.cx + glade.rx)); a++) {
       if (!inEllipse(glade, a, b)) continue
-      const i = id(a, b)
+      const i = id(a, b, map.width)
       if (!map.tree[i] && !map.unbuildable[i]) tiles.push([a, b])
     }
   }
@@ -172,7 +172,7 @@ export function gladeSquareSites(map, glade) {
   const squares = []
   for (const [a, b] of tiles) {
     if (set.has((a + 1) + ',' + b) && set.has(a + ',' + (b + 1)) && set.has((a + 1) + ',' + (b + 1)))
-      squares.push(id(a, b))
+      squares.push(id(a, b, map.width))
   }
   return squares
 }

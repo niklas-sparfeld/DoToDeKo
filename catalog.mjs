@@ -149,7 +149,8 @@ export function validate(config) {
       }),
     )
   })
-  check('wave', wave, {
+  const validForestImmunity = kind => kind === undefined || kind === 'ice' || kind === 'plant'
+  const waveSchema = {
     buildingSlots: (v) => list(v, 32) && v.length >= 10 && v.every(int) && v[0] > 0,
     act1Gold: (v) => Array.isArray(v) && v.length === 10 && v.every(int),
     act1Slots: (v) => Array.isArray(v) && v.length === 10 && v.every(int),
@@ -245,13 +246,13 @@ export function validate(config) {
     forest: list,
     lane: record,
     enemies: record,
-    greatwood: (v) => {
+    greatwood: (v, revised = false) => {
       if (!record(v)) return false
       const allowed = [
         'version', 'gold', 'slots', 'respawn', 'deathDelay', 'deathTimeDivisor', 'waves',
         'supplyBonus', 'supplyTicks', 'openingHoldTicks', 'revealTicks', 'reinforcementInterval',
-        'siegeWave', 'tailTicks', 'windowTicks', 'windows', 'siegeTowerHp', 'siegeTowerAttack',
-        'siegeTowerRange', 'siegeTowerDelay', 'siegeNexusHp', 'cycleRewardCap', 'heroDamageScale',
+        'siegeWave', 'tailTicks', 'siegeTailTicks', 'windowTicks', 'windows', 'siegeTowerHp', 'siegeTowerAttack',
+        'siegeTowerRange', 'siegeTowerDelay', 'siegeNexusHp', 'cycleRewardCap', 'heroDamageScale', 'reopenGold', 'regroupGold', 'fieldHealth', 'openingOpponents', 'reopenWindowTicks',
       ]
       if (Object.keys(v).some(key => !allowed.includes(key))) return false
       if (v.version !== 2) return false
@@ -259,27 +260,30 @@ export function validate(config) {
       if (!positive(v.deathDelay) || !positive(v.deathTimeDivisor)) return false
       if (v.heroDamageScale !== undefined && !number(0.05, 1)(v.heroDamageScale)) return false
       for (const key of ['supplyBonus', 'supplyTicks', 'openingHoldTicks', 'revealTicks',
-        'reinforcementInterval', 'siegeWave', 'tailTicks', 'windowTicks'])
+        'reinforcementInterval', 'siegeWave', 'tailTicks', 'siegeTailTicks', 'windowTicks'])
         if (v[key] !== undefined && !int(v[key])) return false
+      for (const key of ['reopenGold', 'regroupGold', 'openingOpponents', 'reopenWindowTicks']) if (v[key] !== undefined && !int(v[key])) return false
+      if (v.fieldHealth !== undefined && !number(0.1, 3)(v.fieldHealth)) return false
       if (v.windows !== undefined && (!Array.isArray(v.windows) || !v.windows.every(n => positive(n)))) return false
-      if (!list(v.waves, 32) || v.waves.length !== 26) return false
+      if (!list(v.waves, 32) || v.waves.length !== (revised ? 20 : 26)) return false
       for (const wave of v.waves) {
         if (!record(wave)) return false
-        if (Object.keys(wave).some(key => !['id', 'name', 'interval', 'growth', 'minionScale', 'groups', 'stage'].includes(key))) return false
+        if (Object.keys(wave).some(key => !['id', 'name', 'interval', 'growth', 'minionScale', 'groups', 'stage', 'alignArrivals'].includes(key))) return false
         if (typeof wave.id !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(wave.id)) return false
         if (typeof wave.name !== 'string' || !wave.name.trim() || wave.name.length > 24) return false
         if (!positive(wave.interval) || !int(wave.growth) || !number(0.01, 1)(wave.minionScale)) return false
         if (wave.stage !== undefined && !number(1, 150)(wave.stage)) return false
+        if (wave.alignArrivals !== undefined && (!revised || wave.alignArrivals !== true)) return false
         if (!Array.isArray(wave.groups) || !wave.groups.length || wave.groups.length > 3) return false
         const bands = new Set()
         for (const group of wave.groups) {
           if (!record(group)) return false
-          if (Object.keys(group).some(key => !['band', 'pattern', 'repeats', 'delay', 'bearers'].includes(key))) return false
+          if (Object.keys(group).some(key => !['band', 'pattern', 'repeats', 'delay', 'bearers', 'immune'].includes(key))) return false
           if (!['north', 'centre', 'south'].includes(group.band) || bands.has(group.band)) return false
           bands.add(group.band)
           if (!Array.isArray(group.pattern) || !group.pattern.length || !group.pattern.every(id =>
             typeof id === 'string' && Object.hasOwn(config.wave.enemies, id) && !config.wave.enemies[id].heroFinish)) return false
-          if (!positive(group.repeats)) return false
+          if (!positive(group.repeats) || !validForestImmunity(group.immune)) return false
           if (group.delay !== undefined && !int(group.delay)) return false
           if (group.bearers !== undefined) {
             if (!Array.isArray(group.bearers) || group.bearers.length > 2) return false
@@ -295,13 +299,13 @@ export function validate(config) {
       }
       return true
     },
-    threeWatches: (v) => {
+    threeWatches: (v, revised = false) => {
       if (!record(v)) return false
       const allowed = [
         'version', 'gold', 'slots', 'hearts', 'planTicks', 'waveIntervalTicks',
         'grantFirstTick', 'grantEveryTicks', 'grantLastTick', 'grantGold', 'grantSlots',
         'newPlanCost', 'newPlanBuildTicks', 'auraRadius', 'rangeBonus', 'delayReduction',
-        'damageBonus', 'leakSmall', 'leakHeavy', 'pack', 'pair', 'trades', 'waves',
+        'damageBonus', 'leakSmall', 'leakHeavy', 'pack', 'pair', 'scouts', 'trades', 'waves',
       ]
       if (Object.keys(v).some(key => !allowed.includes(key))) return false
       if (v.version !== 1) return false
@@ -309,11 +313,11 @@ export function validate(config) {
       for (const key of ['slots', 'hearts', 'planTicks', 'waveIntervalTicks',
         'grantFirstTick', 'grantEveryTicks', 'grantLastTick', 'grantGold', 'grantSlots',
         'newPlanCost', 'newPlanBuildTicks', 'auraRadius', 'leakSmall', 'leakHeavy'])
-        if (!positive(v[key])) return false
+        if (!(key === 'grantLastTick' && revised ? number(1, 60000, true)(v[key]) : positive(v[key]))) return false
       for (const key of ['rangeBonus', 'delayReduction', 'damageBonus'])
         if (!number(0, 10)(v[key])) return false
       if (!v.grantEveryTicks > 0 || !v.grantFirstTick > 0 || v.grantLastTick < v.grantFirstTick) return false
-      for (const kind of ['pack', 'pair']) {
+      for (const kind of revised ? ['pack', 'pair', 'scouts'] : ['pack', 'pair']) {
         const def = v[kind]
         if (!record(def) || Object.keys(def).some(k => !['type', 'count', 'intervalTicks', 'leak'].includes(k))) return false
         if (typeof def.type !== 'string' || !Object.hasOwn(config.wave.enemies, def.type)) return false
@@ -336,22 +340,23 @@ export function validate(config) {
           set.add(id)
         }
       }
-      if (!Array.isArray(v.waves) || v.waves.length !== 8) return false
+      if (!Array.isArray(v.waves) || v.waves.length !== (revised ? 20 : 8)) return false
       for (const wave of v.waves) {
         if (!record(wave) || Object.keys(wave).some(k => !['id', 'name', 'packets'].includes(k))) return false
         if (typeof wave.id !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(wave.id)) return false
         if (typeof wave.name !== 'string' || !wave.name.trim() || wave.name.length > 24) return false
         if (!Array.isArray(wave.packets) || !wave.packets.length || wave.packets.length > 24) return false
         for (const packet of wave.packets) {
-          if (!record(packet) || Object.keys(packet).some(k => !['road', 'at', 'kind', 'immune'].includes(k))) return false
+          if (!record(packet) || Object.keys(packet).some(k => !['road', 'at', 'kind', 'immune', 'protection'].includes(k))) return false
           if (!['north', 'middle', 'south'].includes(packet.road)) return false
-          if (!int(packet.at) || !['pack', 'pair'].includes(packet.kind)) return false
-          if (packet.immune !== undefined && !['ice', 'plant'].includes(packet.immune)) return false
+          if (!int(packet.at) || !(revised ? ['pack', 'pair', 'scouts'] : ['pack', 'pair']).includes(packet.kind)) return false
+          if (!validForestImmunity(packet.immune)) return false
+          if (packet.protection !== undefined && (!revised || packet.kind !== 'pair' || packet.protection !== true)) return false
         }
       }
       return true
     },
-    forkedPath: (v) => {
+    forkedPath: (v, revised = false) => {
       if (!record(v)) return false
       const allowed = [
         'version', 'gold', 'slots', 'hearts', 'planTicks', 'waveIntervalTicks',
@@ -365,11 +370,11 @@ export function validate(config) {
       for (const key of ['slots', 'hearts', 'planTicks', 'waveIntervalTicks',
         'grantFirstTick', 'grantEveryTicks', 'grantLastTick', 'grantGold', 'grantSlots',
         'newPlanCost', 'newPlanBuildTicks', 'auraRadius', 'leakSmall', 'leakHeavy'])
-        if (!positive(v[key])) return false
+        if (!(key === 'grantLastTick' && revised ? number(1, 60000, true)(v[key]) : positive(v[key]))) return false
       for (const key of ['rangeBonus', 'delayReduction', 'damageBonus'])
         if (!number(0, 10)(v[key])) return false
       if (!v.grantEveryTicks > 0 || !v.grantFirstTick > 0 || v.grantLastTick < v.grantFirstTick) return false
-      if (!Array.isArray(v.waves) || v.waves.length !== 8) return false
+      if (!Array.isArray(v.waves) || v.waves.length !== (revised ? 20 : 8)) return false
       for (const wave of v.waves) {
         if (!record(wave) || Object.keys(wave).some(k => !['id', 'name', 'packets'].includes(k))) return false
         if (typeof wave.id !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(wave.id)) return false
@@ -377,7 +382,8 @@ export function validate(config) {
         if (!Array.isArray(wave.packets) || !wave.packets.length || wave.packets.length > 24) return false
         for (const packet of wave.packets) {
           if (!record(packet) || Object.keys(packet).some(k =>
-            !['road', 'at', 'type', 'count', 'intervalTicks', 'leak'].includes(k))) return false
+            !['road', 'at', 'type', 'count', 'intervalTicks', 'leak', 'immune'].includes(k))) return false
+          if (!validForestImmunity(packet.immune)) return false
           if (!['north', 'middle', 'south'].includes(packet.road)) return false
           if (!int(packet.at) || !positive(packet.count) || !positive(packet.intervalTicks)) return false
           if (packet.leak !== undefined && !positive(packet.leak)) return false
@@ -387,7 +393,7 @@ export function validate(config) {
       }
       return true
     },
-    ironwood: (v) => {
+    ironwood: (v, revised = false) => {
       if (!record(v)) return false
       const allowed = [
         'version', 'gold', 'slots', 'hearts', 'planTicks', 'waveIntervalTicks',
@@ -401,7 +407,7 @@ export function validate(config) {
       for (const key of ['slots', 'hearts', 'planTicks', 'waveIntervalTicks',
         'grantFirstTick', 'grantEveryTicks', 'grantLastTick', 'grantGold', 'grantSlots',
         'newPlanCost', 'newPlanBuildTicks', 'auraRadius', 'leakSmall', 'leakHeavy'])
-        if (!positive(v[key])) return false
+        if (!(key === 'grantLastTick' && revised ? number(1, 60000, true)(v[key]) : positive(v[key]))) return false
       for (const key of ['rangeBonus', 'delayReduction', 'damageBonus'])
         if (!number(0, 10)(v[key])) return false
       if (!v.grantEveryTicks > 0 || !v.grantFirstTick > 0 || v.grantLastTick < v.grantFirstTick) return false
@@ -439,7 +445,7 @@ export function validate(config) {
           if (s[key] !== undefined && !positive(s[key])) return false
         if (!(s.attack + s.magic > 0)) return false
       }
-      if (!Array.isArray(v.waves) || v.waves.length !== 8) return false
+      if (!Array.isArray(v.waves) || v.waves.length !== (revised ? 20 : 8)) return false
       for (const wave of v.waves) {
         if (!record(wave) || Object.keys(wave).some(k => !['id', 'name', 'packets'].includes(k))) return false
         if (typeof wave.id !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(wave.id)) return false
@@ -447,7 +453,8 @@ export function validate(config) {
         if (!Array.isArray(wave.packets) || !wave.packets.length || wave.packets.length > 24) return false
         for (const packet of wave.packets) {
           if (!record(packet) || Object.keys(packet).some(k =>
-            !['road', 'at', 'type', 'count', 'intervalTicks', 'leak'].includes(k))) return false
+            !['road', 'at', 'type', 'count', 'intervalTicks', 'leak', 'immune'].includes(k))) return false
+          if (!validForestImmunity(packet.immune)) return false
           if (!['north', 'middle', 'south'].includes(packet.road)) return false
           if (!int(packet.at) || !positive(packet.count) || !positive(packet.intervalTicks)) return false
           if (packet.leak !== undefined && !positive(packet.leak)) return false
@@ -457,7 +464,7 @@ export function validate(config) {
       }
       return true
     },
-    gatheringStorm: (v) => {
+    gatheringStorm: (v, revised = false) => {
       if (!record(v)) return false
       const allowed = [
         'version', 'gold', 'slots', 'hearts', 'roundGold', 'roundSlots', 'revealTicks',
@@ -482,7 +489,8 @@ export function validate(config) {
       const validGroup = (group) => {
         if (!record(group)) return false
         if (Object.keys(group).some(k => !['type', 'count', 'road', 'roads', 'choose',
-          'options', 'oppositeOf', 'sameRoadAs'].includes(k))) return false
+          'options', 'oppositeOf', 'sameRoadAs', 'immune'].includes(k))) return false
+        if (!validForestImmunity(group.immune)) return false
         if (group.options !== undefined) {
           if (!Array.isArray(group.options) || !group.options.length || group.options.length > 4) return false
           for (const option of group.options) {
@@ -501,7 +509,7 @@ export function validate(config) {
       }
       if (!Array.isArray(v.initialArmy) || !v.initialArmy.length || v.initialArmy.length > 8 ||
           !v.initialArmy.every(validGroup)) return false
-      if (!Array.isArray(v.rounds) || v.rounds.length !== 10) return false
+      if (!Array.isArray(v.rounds) || v.rounds.length !== (revised ? 20 : 10)) return false
       const roundIds = new Set()
       for (const round of v.rounds) {
         if (!record(round) || Object.keys(round).some(k => !['id', 'name', 'final', 'groups'].includes(k))) return false
@@ -517,7 +525,24 @@ export function validate(config) {
       if (v.trades !== undefined && !Array.isArray(v.trades)) return false
       return true
     },
-  })
+  }
+  waveSchema.forestRebalance = value => value === undefined || record(value)
+
+  check('wave', wave, waveSchema)
+  if (wave.forestRebalance !== undefined) {
+    const keys = ['greatwood', 'threeWatches', 'forkedPath', 'ironwood', 'gatheringStorm']
+    check('forestRebalance', wave.forestRebalance, Object.fromEntries(keys.map(key => [key, overrides => {
+      if (!record(overrides)) return false
+      const tuning = { ...wave[key], ...overrides }
+      if (!waveSchema[key](tuning, true)) return false
+      const waves = tuning.waves ?? tuning.rounds
+      const spawns = definition => definition.packets ?? definition.groups
+      const protectedSpawn = entry => !!(entry.immune || entry.protection)
+      return waves.slice(0, 4).every(definition => !spawns(definition).some(protectedSpawn)) &&
+        spawns(waves[4]).some(entry => entry.immune) &&
+        !(tuning.initialArmy ?? []).some(protectedSpawn)
+    }])))
+  }
   for (const [id, e] of Object.entries(wave.enemies)) {
     check('enemy ' + id, e, {
       name,

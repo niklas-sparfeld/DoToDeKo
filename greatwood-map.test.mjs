@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { step, act as rawAct } from './public/game.js'
 import { camera } from './public/camera.js'
-import { freshGreatwood } from './public/state.js'
+import { freshGreatwood as createGreatwood } from './public/state.js'
 import { rules } from './public/config.js'
 import { W, H, x, y, cell, fieldCell, worldCell, localTile, sectorOf, mapAt, treeAt, buildableAt, sectorEnd, boardHeight, boardTiles, greatwoodKeepTile, greatwoodEntryTile, GREATWOOD_WIDTH, GREATWOOD_HEIGHT, GREATWOOD_VERSION, GREATWOOD_ENTRIES } from './public/world.js'
 import { greatwoodMap, validateGreatwoodMap, GREATWOOD_TILES } from './public/greatwood-map.js'
@@ -13,6 +13,8 @@ import { topAt, raycast } from './public/voxel-world.js'
 const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
 
 function kwargsChecks() { return true }
+
+const freshGreatwood = seed => createGreatwood(seed, 'normal', 'journey', null)
 
 test('Greatwood keeps one continuous 63 x 155 board and preserves old woodland rows', () => {
   const g = freshGreatwood(23)

@@ -1,3 +1,5 @@
+import { FOREST_REVISION, rebalancedForest } from './forest-layout.js'
+import { forestWidth, forestDepth } from './world.js'
 import { rules, heroStats, normalizeHeroProgress, meetHeroes } from './config.js'
 import {
   x, y, hashSeed, randomSeed, boardTiles,
@@ -98,6 +100,7 @@ function normalizeGroup(raw, world, maxId = 0) {
     id: raw.id, type: raw.type, count: raw.count,
     road, entry: road,
     rank: raw.rank, offset: raw.offset, order,
+    ...(['ice', 'plant'].includes(raw.immune) ? { immune: raw.immune } : {}),
     ...(Number.isInteger(raw.revealedRound) ? { revealedRound: raw.revealedRound } : {}),
     ...(raw.starting === true ? { starting: true } : {}),
   }
@@ -162,6 +165,7 @@ function normalizeRelease(raw, army, world) {
     if (!ROAD_IDS.includes(item.road)) continue
     out.push({
       at: item.at, groupId: item.groupId, type: item.type, road: item.road,
+      ...(['ice', 'plant'].includes(item.immune) ? { immune: item.immune } : {}),
       unitIndex: Number.isInteger(item.unitIndex) && item.unitIndex >= 0 ? item.unitIndex : 0,
       order: Number.isInteger(item.order) ? item.order : 0,
     })
@@ -320,8 +324,8 @@ export function restoreGatheringStormWorld(world) {
   if (world.mode === 'endless') world.world = GATHERING_STORM_ID
   else delete world.world
   world.area = 'forest'
-  world.width = GREATWOOD_WIDTH
-  world.height = GREATWOOD_HEIGHT
+  world.width = forestWidth(world)
+  world.height = forestDepth(world)
   delete world.continuation
   world.branch = GATHERING_STORM_ID
   world.branchVersion = GATHERING_STORM_VERSION
@@ -493,7 +497,7 @@ function clearOtherBranchStates(g) {
   delete g.continuation
 }
 
-export function enterGatheringStorm(g, { seed, parked = null, party = g.party } = {}) {
+export function enterGatheringStorm(g, { seed, parked = null, party = g.party, revision = FOREST_REVISION } = {}) {
   if (isGatheringStorm(g)) return g
   const camp = campSnapshotWithoutBranch(g, 'gatheringStorm')
   const branchMeta = g.gatheringStorm && typeof g.gatheringStorm === 'object' ? g.gatheringStorm : null
@@ -513,14 +517,16 @@ export function enterGatheringStorm(g, { seed, parked = null, party = g.party } 
   const chosenSeed = Number.isInteger(seed) ? seed >>> 0
     : Number.isInteger(parked?.seed) ? parked.seed >>> 0
       : hashSeed(campSeed, 0x5374)
+  if (revision) g.forestRevision = revision
+  else delete g.forestRevision
   g.branch = GATHERING_STORM_ID
   g.branchVersion = GATHERING_STORM_VERSION
   g.mode = camp.mode === 'endless' ? 'endless' : 'journey'
   if (g.mode === 'endless') g.world = GATHERING_STORM_ID
   else delete g.world
   g.area = 'forest'
-  g.width = GREATWOOD_WIDTH
-  g.height = GREATWOOD_HEIGHT
+  g.width = forestWidth(g)
+  g.height = forestDepth(g)
   g.seed = chosenSeed
   suspendCamp(g, camp)
   delete g.continuation
@@ -611,7 +617,7 @@ export function leaveGatheringStorm(g, { park = true } = {}) {
   return parkForestBranch(g, 'gatheringStorm', GATHERING_STORM_VERSION, park)
 }
 
-export function freshGatheringStorm(seed = randomSeed(), difficulty = 'normal', mode = 'journey') {
+export function freshGatheringStorm(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION) {
   if (!Number.isInteger(seed)) throw new Error('Invalid seed')
   if (!rules.wave.difficulties?.[difficulty]) throw new Error('Unknown difficulty')
   const g = freshBase('journey', 1, seed, difficulty)
@@ -634,7 +640,7 @@ export function freshGatheringStorm(seed = randomSeed(), difficulty = 'normal', 
     g.mode = 'endless'
     g.world = GATHERING_STORM_ID
   }
-  return enterGatheringStorm(g, { seed: seed >>> 0 })
+  return enterGatheringStorm(g, { seed: seed >>> 0, revision })
 }
 
 export function beginGatheringStorm(g) {

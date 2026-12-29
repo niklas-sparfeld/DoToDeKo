@@ -85,12 +85,12 @@ test('Endless offers every campaign world with its map, roster and rules', () =>
       assert.deepEqual(availableCharacters(g), [-1, -2])
     } else if (world.id === 'forked-path') {
       assert.equal(g.branch, 'forked-path')
-      assert.equal(g.gold, rules.wave.forkedPath.gold)
+      assert.equal(g.gold, rules.wave.forestRebalance.forkedPath.gold)
       assert.equal(g.hp, rules.wave.forkedPath.hearts)
       assert.deepEqual(availableCharacters(g), [-1, -2])
     } else if (world.id === 'ironwood') {
       assert.equal(g.branch, 'ironwood')
-      assert.equal(g.gold, rules.wave.ironwood.gold)
+      assert.equal(g.gold, rules.wave.forestRebalance.ironwood.gold)
       assert.equal(g.hp, rules.wave.ironwood.hearts)
       assert.deepEqual(availableCharacters(g), [-1, -2])
     } else if (world.id === 'gathering-storm') {
@@ -145,7 +145,7 @@ test('Journey can start at any selected world and Greatwood runs in both modes',
   assert.equal(endless.mode, 'endless')
   assert.equal(endless.world, 'greatwood')
   assert.equal(act(endless, { kind: 'deploy', type: -1 }), undefined)
-  assert.equal(buildingCap(endless, 1), 100)
+  assert.equal(buildingCap(endless, 1), rules.wave.forestRebalance.greatwood.slots)
   assert.equal(act(endless, { kind: 'returnCamp' }), 'No camp in Endless')
   endless.greatwood.phase = 'field'
   endless.wave = endless.greatwood.tuning.siegeWave - 1

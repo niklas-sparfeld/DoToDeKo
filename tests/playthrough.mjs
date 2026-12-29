@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { fresh, step, W, sectorStart, sectorEnd } from '../public/game.js'
-import { FIELD_H, WOODS, GREATWOOD_HEIGHT, GREATWOOD_WIDTH, GREATWOOD_KEEP } from '../public/world.js'
+import { FIELD_H, WOODS, greatwoodEntryTile } from '../public/world.js'
+import { FOREST_HEIGHT, FOREST_WIDTH } from '../public/forest-layout.js'
 import { GREATWOOD_MIDPOINT } from '../public/greatwood-map.js'
 import { waves } from '../public/config.js'
 import { createBot } from '../balance/bot.mjs'
@@ -74,12 +75,12 @@ function playRoad(g, bot, depth) {
 // the west edge, directly south of the two continuous forest boards.
 const gate = 5 * W + 5
 export function checkNorthRoad(g, count) {
-  assert.equal(g.width, 11 * W + 2 + count)
+  assert.equal(g.width, 11 * W + 4 + count)
   assert.equal(g.continuation.approach, true)
-  assert.equal(g.continuation.left + GREATWOOD_KEEP.col, gate)
-  assert.equal(g.continuation.yOffset, count * GREATWOOD_HEIGHT + WOODS)
-  assert.equal(g.height, count * GREATWOOD_HEIGHT + FIELD_H)
-  assert.equal(sectorEnd(g), GREATWOOD_KEEP.row * g.width + gate)
+  assert.equal(g.continuation.left + Math.floor(FOREST_WIDTH / 2), gate)
+  assert.equal(g.continuation.yOffset, count * FOREST_HEIGHT + WOODS)
+  assert.equal(g.height, count * FOREST_HEIGHT + FIELD_H)
+  assert.equal(sectorEnd(g), 108 * g.width + gate)
   assert.ok(act(g, { kind: 'start' }), 'cannot skip the approach')
 }
 
@@ -94,11 +95,11 @@ function playGreatwood(g) {
   deploy(g, -1)
   assert.equal(act(g, { kind: 'move', i: sectorEnd(g) - 2 * g.width }), undefined)
   // Fortify the keep before entering the clearing.
-  playUntil(g, 'build home defence', 1500, () => !g.gold && !g.party[0].destination,
+  playUntil(g, 'build home defence', 1500, () => !g.party[0].destination && (g.gold < 20 || g.towers.slice(firstTower).length >= 12),
     n => { if (n % 5 === 0) opening.act(g) })
   assert.ok(g.continuation.approach)
   deploy(g, 0)
-  const mid = GREATWOOD_MIDPOINT.b * g.width + gate
+  const mid = greatwoodEntryTile(g, GREATWOOD_MIDPOINT)
   walkTo(g, mid)
   assert.ok(!g.continuation.approach)
   assert.equal(g.phase, 'play')
@@ -110,7 +111,7 @@ function playGreatwood(g) {
   })
   assert.ok(g.greatwood.holdBanked)
   deploy(g, -1)
-  const field = builder()
+  const field = createBot({ greatwoodStrategy: 'split' }, { role: -1 })
   playUntil(g, 'survive to the siege', 24000, () => g.greatwood.siege.started, n => {
     if (g.wave < 7) {
       if (n % 5 === 0) field.act(g)

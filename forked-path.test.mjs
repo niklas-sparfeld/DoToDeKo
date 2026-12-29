@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { act as rawAct, step, preview, snapshotState, restoreState } from './public/game.js'
-import { freshForkedPath, freshThreeWatches } from './public/state.js'
+import { freshForkedPath as createForkedPath, freshThreeWatches } from './public/state.js'
 import { rules, waves, towerStats, range } from './public/config.js'
 import { mapAt, buildableAt, boardTiles, sectorEnd, x, y, greatwoodEntryTile, FORKED_PATH_ROADS, FORKED_PATH_ENTRIES, FORKED_PATH_KEEP } from './public/world.js'
 import {
@@ -18,6 +18,9 @@ import { relocatePreview } from './public/actions.js'
 import { tower as towerModel } from './public/voxel-models.js'
 import { Batch } from './public/voxels.js'
 import { act, deploy, stand, findSite, nearestRoad, findStand, build, finishConstruction, spawnEnemy } from './tests/three-watches.mjs'
+
+// The legacy fixture pins the original map and wave contract.
+const freshForkedPath = (seed, difficulty, mode) => createForkedPath(seed, difficulty, mode, null)
 
 const towerType = id => rules.towers.findIndex(t => t.id === id)
 

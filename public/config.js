@@ -1,3 +1,4 @@
+import { rebalancedForest, FOREST_EYE_RANGE } from './forest-layout.js'
 // The server sends a complete, validated catalog before the first snapshot of each round.
 import { awardBounty } from './gold.js'
 import { configureWorld, hashSeed, seededRandom, specialAt, isForestBoard } from './world.js'
@@ -170,7 +171,7 @@ export function waveSize(g) {
     const tuning = g.threeWatches?.tuning ?? rules.wave.threeWatches ?? {}
     const solo = g.threeWatches?.solo ?? ((g.party?.length ?? 0) <= 1)
     const roads = [...new Set((wave?.packets ?? []).map(packet => packet.road))]
-    const active = new Set(solo ? roads.slice(0, 2) : roads)
+    const active = new Set(solo && !rebalancedForest(g) ? roads.slice(0, 2) : roads)
     let total = 0
     for (const packet of wave?.packets ?? []) {
       if (!active.has(packet.road)) continue
@@ -699,6 +700,8 @@ function watchAuraRange(t, g) {
 export const range = (t, g, auraRange) => {
   const stats = towerStats(t)
   if (stats.aura) return stats.aura.radius
+  if (rules.towers[t.type]?.detect && g?.forestRevision &&
+      (g.threeWatches ?? g.forkedPath ?? g.ironwood ?? g.gatheringStorm)?.support?.eye) return FOREST_EYE_RANGE
   return stats.range + (t.rangeBonus ?? (g ? specialAt(g, t.i)?.range : 0) ?? 0) +
     (g ? buffTotal(g, 'range') : 0) + (auraRange ?? watchAuraRange(t, g))
 }

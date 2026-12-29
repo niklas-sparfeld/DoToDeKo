@@ -1,3 +1,5 @@
+import { rebalancedForest } from './forest-layout.js'
+import { forestTuning } from './forest-tuning.js'
 // World 15 · The Gathering Storm simulation module: a recurring visible
 // deployment army, secret round additions, ready/commit rounds, a short reveal
 // and a timed release into the shared maze. Permanent deployment records stay
@@ -24,7 +26,7 @@ import { blankGreatwoodMask, GREATWOOD_MASK_CHARS } from './greatwood-map.js'
 import { isBuilderType } from './builders.js'
 
 export const gatheringStormTuning = (g = null) =>
-  g?.gatheringStorm?.tuning ?? rules.wave.gatheringStorm ?? {}
+  g?.gatheringStorm?.tuning ?? forestTuning(g, 'gatheringStorm')
 export const gatheringStormRounds = (g = null) => {
   const tuning = gatheringStormTuning(g)
   return Array.isArray(tuning.rounds) ? tuning.rounds : []
@@ -127,7 +129,7 @@ function buildSchedule(g, state, rng, initial = true) {
       }
       chosenRoadsByRound.push(roads)
       for (const road of roads) {
-        const group = makeGroup(option.type, option.count, road, { revealedRound: index })
+        const group = makeGroup(option.type, option.count, road, { revealedRound: index, ...(spec.immune ? { immune: spec.immune } : {}) })
         if (group) additions.push(group)
       }
     }
@@ -144,7 +146,7 @@ function buildSchedule(g, state, rng, initial = true) {
 }
 
 export function newGatheringStormState(g, { completed = false } = {}) {
-  const source = rules.wave.gatheringStorm ?? {}
+  const source = forestTuning(g, 'gatheringStorm')
   const explored = fullMask()
   const trades = rules.wave.threeWatches?.trades ?? []
   const tuning = {
@@ -287,6 +289,8 @@ export function inspectGatheringStormGroup(g, id) {
     id: group.id,
     type: group.type,
     name: stats.name ?? group.type,
+    immune: group.immune,
+    invisible: stats.invisible === true,
     color: stats.color ?? '#ba3941',
     count: group.count,
     alive,
@@ -459,10 +463,12 @@ export function commitGatheringStorm(g) {
   const state = g?.gatheringStorm
   if (!isGatheringStorm(g) || !state) return 'Action unavailable'
   if (state.phase !== 'plan') return 'Round locked'
+  if (rebalancedForest(g) && state.round === 0) lockWatchTrades(g)
   const roundDef = state.secret?.schedule?.[state.round]
   const additions = roundDef?.groups ?? []
-  const newcomers = []
+  const newcomers = [...state.newcomerIds]
   for (const source of additions) {
+    if (newcomers.includes(source.id)) continue
     const group = { ...source, revealedRound: state.round }
     state.army.push(group)
     newcomers.push(group.id)
@@ -524,6 +530,7 @@ function buildReleaseQueue(g) {
           at: g.tick + cursor,
           groupId: group.id,
           type: group.type,
+          ...(group.immune ? { immune: group.immune } : {}),
           road,
           unitIndex: n,
           order: group.order,
@@ -581,6 +588,7 @@ export function spawnGatheringStormUnit(g, item) {
     leak: stats.leak ?? 1,
     ...(stats.boss ? { boss: true } : {}),
   }
+  if (item.immune) unit.immune = item.immune
   if (stats.boss) state.bossSpawned = true
   if (stats.heal) unit.nextHealTick = g.tick + (stats.heal.intervalTicks ?? 60)
   if (stats.brood) {
@@ -693,6 +701,13 @@ export function resolveGatheringStormRound(g) {
     if (weapon.ready < g.tick) weapon.ready = g.tick
   }
   grantGatheringStormBudget(g)
+  // Show the scouts on the field for one planning turn before they join the
+  // returning formation. Other reinforcements stay hidden until commitment.
+  if (rebalancedForest(g)) {
+    const scouts = state.secret.schedule[state.round]?.groups.filter(group => group.type === 'shade') ?? []
+    state.army.push(...scouts.map(group => ({ ...group })))
+    state.newcomerIds = scouts.map(group => group.id)
+  }
   const definition = gatheringStormRounds(g)[state.round]
   pushNotice(g, {
     kind: 'bonus',

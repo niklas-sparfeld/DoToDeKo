@@ -7,7 +7,7 @@ import { isForkedPath } from './forked-path-map.js'
 import { isIronwood } from './ironwood-map.js'
 import { isGatheringStorm } from './gathering-storm-map.js'
 import {
-  ordinaryTowerCount, tradeFor, tradeLocked, tradeTowerAllowed, tradeTowerIndices, watchTrades,
+  ordinaryTowerCount, tradeFor, tradeLocked, tradeTowerAllowed, tradeTowerIndices, watchTrades, supportTowerIndices,
 } from './watch-trades.js'
 import { worldDefFor, worldProgressionIndex } from './modes.js'
 import { content } from './i18n.js'
@@ -117,7 +117,7 @@ export function availableTowerIndices(g, player) {
   }
   const chosen = new Set(tradeTowerIndices(g, player))
   return (rules.towers ?? []).flatMap((tower, index) =>
-    !tower.trade || chosen.has(index) ? [index] : [])
+    (!tower.trade && towerAllowed(g, index, player)) || chosen.has(index) || supportTowerIndices(g).includes(index) ? [index] : [])
 }
 export const levelLimit = g => isSprengplatz(g) ? 0 : learning(g) ? rules.progression[g.discovered - 1]?.levels ?? 0 : Infinity
 export const areaName = g => {

@@ -1,3 +1,5 @@
+import { supportTowerIndices } from './watch-trades.js'
+import { forestColumn, forestRow, rebalancedForest } from './forest-layout.js'
 import { rules, waves, currentWave } from './config.js'
 import {
   winchTicks, lightReady, crankHeld, shutterGoal, yardTarget, poweredSignals, waveStep,
@@ -167,6 +169,16 @@ export function lightHud(g, start, phase, count, threats) {
 }
 
 
+function forestPacketLabel(g, packet, namespace, showEnemy = true) {
+  const name = tr(namespace + packet.road, undefined, packet.road)
+  const enemyName = showEnemy ? ' ' + content('enemy', packet.type, 'name', packet.type) : ''
+  const immune = packet.immune ? ' ' + (packet.immune === 'ice' ? '❄' : '🌿') : ''
+  const shield = packet.protection ? ' ⛨' : ''
+  const detector = supportTowerIndices(g).some(type => rules.towers[type].detect) ? 'eye' : 'resonator'
+  const warning = packet.type === 'shade' ? ' · ' + tr('light.prepareDetection.' + detector) : ''
+  return name + ' ' + packet.count + enemyName + immune + shield + warning
+}
+
 function threeWatchesHud(g, start, phase, count, threats) {
   const tw = g.threeWatches ?? {}
   const plan = g.phase === 'plan'
@@ -190,14 +202,17 @@ function threeWatchesHud(g, start, phase, count, threats) {
   if (plan) {
     count.textContent = tr('hud.waveHold', { wave: g.wave + 1, total }) +
       ' · ' + tr('light.threeWatchesPlan', { seconds: Math.ceil((g.countdown ?? 0) / 20) })
-    threats.textContent = g.paused ? tr('light.paused') : roads + ' · ' + grantText
+    const packets = threeWatchesNextTwo(g).current?.packets ?? []
+    threats.textContent = g.paused ? tr('light.paused') : rebalancedForest(g)
+      ? packets.map(p => forestPacketLabel(g, p, 'light.forkedRoad.')).join(', ') + ' · ' + grantText
+      : roads + ' · ' + grantText
     return
   }
   const upcoming = threeWatchesNextTwo(g)
   const current = (upcoming.current?.packets ?? []).map(packet =>
-    tr('light.forkedRoad.' + packet.road) + ' ' + packet.count)
+    forestPacketLabel(g, packet, 'light.forkedRoad.', packet.type === 'shade'))
   const next = (upcoming.next?.packets ?? []).map(packet =>
-    tr('light.forkedRoad.' + packet.road) + ' ' + packet.count)
+    forestPacketLabel(g, packet, 'light.forkedRoad.', packet.type === 'shade'))
   count.textContent = tr('hud.waveHold', { wave: g.wave + 1, total }) + ' · ' + grantText
   threats.textContent = g.paused ? tr('light.paused')
     : tr('light.threeWatchesScripts', {
@@ -230,8 +245,7 @@ function forkedPathHud(g, start, phase, count, threats) {
     const upcoming = forkedPathNextTwo(g)
     const next = upcoming.current?.packets ?? []
     const summary = next.map(packet =>
-      tr('light.forkedRoad.' + packet.road, undefined, packet.road) + ' ' + packet.count + ' ' +
-      content('enemy', packet.type, 'name', rules.wave.enemies?.[packet.type]?.name ?? packet.type))
+      forestPacketLabel(g, packet, 'light.forkedRoad.'))
     count.textContent = tr('hud.waveHold', { wave: g.wave + 1, total }) +
       ' · ' + tr('light.forkedPathPlan', { seconds: Math.ceil((g.countdown ?? 0) / 20) })
     threats.textContent = g.paused ? tr('light.paused') : roads + ' · ' + summary.join(', ') + ' · ' + grantText
@@ -239,8 +253,7 @@ function forkedPathHud(g, start, phase, count, threats) {
   }
   const upcoming = forkedPathNextTwo(g)
   const describe = list => (list ?? []).map(packet =>
-    tr('light.forkedRoad.' + packet.road, undefined, packet.road) + ' ' + packet.count + ' ' +
-    content('enemy', packet.type, 'name', rules.wave.enemies?.[packet.type]?.name ?? packet.type)).join(', ') || '—'
+    forestPacketLabel(g, packet, 'light.forkedRoad.')).join(', ') || '—'
   count.textContent = tr('hud.waveHold', { wave: g.wave + 1, total }) + ' · ' + grantText
   threats.textContent = g.paused ? tr('light.paused')
     : tr('light.forkedPathScripts', {
@@ -269,8 +282,7 @@ function ironwoodHud(g, start, phase, count, threats) {
   }) : ''
   const roads = IRONWOOD_ROADS.map(road => tr('light.ironwoodRoad.' + road.id, undefined, road.short)).join(' · ')
   const describe = list => (list ?? []).map(packet =>
-    tr('light.ironwoodRoad.' + packet.road, undefined, packet.road) + ' ' + packet.count + ' ' +
-    content('enemy', packet.type, 'name', rules.wave.enemies?.[packet.type]?.name ?? packet.type)).join(', ') || '—'
+    forestPacketLabel(g, packet, 'light.ironwoodRoad.')).join(', ') || '—'
   if (plan) {
     const upcoming = ironwoodNextTwo(g)
     count.textContent = tr('hud.waveHold', { wave: g.wave + 1, total }) +
@@ -435,7 +447,7 @@ function drawThreeWatchesRoads(c, g, view, ring, z) {
   const map = mapAt(g, 0)
   const gold = '#ffdb83'
   for (const road of THREE_WATCHES_ROADS) {
-    const [u, v] = view.project(forestX(g) + road.entry.a, road.entry.b, 0.8)
+    const [u, v] = view.project(forestX(g) + forestColumn(g, road.entry.a), forestRow(g, road.entry.b), 0.8)
     c.save()
     c.translate(u, v)
     const scale = Math.min(2, 1 / z)
@@ -464,7 +476,7 @@ function drawTradeRoads(c, g, view, ring, z, roads, prefix) {
   const map = mapAt(g, 0)
   const gold = '#ffdb83'
   for (const road of roads) {
-    const [u, v] = view.project(forestX(g) + road.entry.a, road.entry.b, 0.8)
+    const [u, v] = view.project(forestX(g) + forestColumn(g, road.entry.a), forestRow(g, road.entry.b), 0.8)
     c.save()
     c.translate(u, v)
     const scale = Math.min(2, 1 / z)
@@ -493,7 +505,7 @@ function drawGatheringStormRoads(c, g, view, ring, z) {
   const map = mapAt(g, 0)
   const gold = '#ffdb83'
   for (const road of GATHERING_STORM_ROADS) {
-    const [u, v] = view.project(road.entry.a, road.entry.b, 0.8)
+    const [u, v] = view.project(forestColumn(g, road.entry.a), forestRow(g, road.entry.b), 0.8)
     c.save()
     c.translate(u, v)
     const scale = Math.min(2, 1 / z)

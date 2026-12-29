@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { act as rawAct, step, preview, buildingCap } from './public/game.js'
-import { freshThreeWatches } from './public/state.js'
+import { freshThreeWatches as createThreeWatches } from './public/state.js'
 import { rules, waves, range } from './public/config.js'
 import { mapAt, buildableAt, boardTiles, sectorEnd, x, y, greatwoodEntryTile, THREE_WATCHES_ROADS, THREE_WATCHES_ENTRIES } from './public/world.js'
 import { threeWatchesSchedule, threeWatchesScript, threeWatchesArrivalTicks, threeWatchesNextTwo, threeWatchesThreatened, threeWatchesPlacementWarning, threeWatchesRemaining, threeWatchesNextGrant, threeWatchesGrantTicks, applyRoot, rooted, fireWatchTower } from './public/three-watches.js'
@@ -15,6 +15,9 @@ import { reach } from './tests/journey.mjs'
 import { assignRoles } from './companions.mjs'
 import { createBot } from './balance/bot.mjs'
 import { act, deploy, stand, gladeTiles, findSite, nearestRoad, findStand, build, finishConstruction, spawnEnemy } from './tests/three-watches.mjs'
+
+// The legacy fixture pins the original map and wave contract.
+const freshThreeWatches = (seed, difficulty, mode) => createThreeWatches(seed, difficulty, mode, null)
 
 function rngPlacement() { return false }
 

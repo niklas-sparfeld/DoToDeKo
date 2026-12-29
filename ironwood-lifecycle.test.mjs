@@ -41,7 +41,7 @@ test('Camp opens The Ironwood only after a recorded Forked Path victory and pres
   assert.equal(ironwoodUnlocked(camp), true)
   assert.equal(act(camp, { kind: 'departIronwood' }), undefined)
   assert.equal(isIronwood(camp), true)
-  assert.equal(camp.gold, rules.wave.ironwood.gold)
+  assert.equal(camp.gold, rules.wave.forestRebalance.ironwood.gold)
   assert.equal(camp.hp, rules.wave.ironwood.hearts)
   assert.equal(camp.countdown, rules.wave.ironwood.planTicks)
   assert.ok(Number.isInteger(camp.seed) && camp.seed >= 0)

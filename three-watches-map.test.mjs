@@ -1,3 +1,4 @@
+import { FOREST_WIDTH, FOREST_HEIGHT } from './public/forest-layout.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { freshThreeWatches, freshGreatwood } from './public/state.js'
@@ -39,11 +40,11 @@ test('Three Watches map validates six glades, restricted sites and separated roa
     assert.equal(new Set(THREE_WATCHES_ROADS.map(road => road.shortcut)).size, 3)
   }
   const g = freshThreeWatches(7)
-  assert.equal(g.width, THREE_WATCHES_WIDTH)
-  assert.equal(g.height, THREE_WATCHES_HEIGHT)
+  assert.equal(g.width, FOREST_WIDTH)
+  assert.equal(g.height, FOREST_HEIGHT)
   assert.equal(sectorOf(g, 1), 1)
   assert.equal(localTile(g, 100), 100)
-  assert.equal(sectorEnd(g), THREE_WATCHES_KEEP.row * g.width + THREE_WATCHES_KEEP.col)
+  assert.equal(sectorEnd(g), mapAt(g, 0).keep.row * g.width + mapAt(g, 0).keep.col)
   for (const road of THREE_WATCHES_ROADS) {
     const entry = greatwoodEntryTile(g, road.entry)
     assert.ok(g.next[entry] >= 0, road.id + ' entry connected')

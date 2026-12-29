@@ -389,14 +389,17 @@ test('mixed Journey flag fights reconcile fillers, count bearers, clean up and s
   g.light.flagsLost = true
   reconcileMixedFillers(g)
   assert.equal(g.light.fillers.length, 0)
-  // Greatwood opening uses the same reconciliation, then clears on reveal.
-  const gw = freshGreatwood(7)
-  assert.equal(act(gw, { kind: 'deploy', type: 'ranger' }, 1), undefined)
-  assert.equal(gw.greatwood.rifle.fillers.filter(f => f.team === 0).length, 4)
-  assert.equal(gw.greatwood.rifle.fillers.filter(f => f.team === 1).length, 5)
-  gw.greatwood.phase = 'reveal'
-  step(gw)
-  assert.equal(gw.greatwood.rifle.fillers.length, 0)
+  // The compact Greatwood opening has fewer opponents. Saved legacy
+  // openings still fill both squads to five and both clear on reveal.
+  for (const [revision, redCount] of [[undefined, 3], [null, 5]]) {
+    const gw = freshGreatwood(7, 'normal', 'journey', revision)
+    assert.equal(act(gw, { kind: 'deploy', type: 'ranger' }, 1), undefined)
+    assert.equal(gw.greatwood.rifle.fillers.filter(f => f.team === 0).length, 4)
+    assert.equal(gw.greatwood.rifle.fillers.filter(f => f.team === 1).length, redCount)
+    gw.greatwood.phase = 'reveal'
+    step(gw)
+    assert.equal(gw.greatwood.rifle.fillers.length, 0)
+  }
 })
 
 test('empty grenade slot stops automatic fire even when the client drops the release', () => {

@@ -47,6 +47,9 @@ export function gatheringStormGroupInfo(g, inspect) {
     title: t('gs.group.leakTitle', { count: stats.leak ?? 1 }),
   })
   const tags = (inspect.abilities ?? []).map(ability => ({ text: abilityText(ability) }))
+  if (inspect.immune) tags.push({ icon: inspect.immune === 'ice' ? 'slow' : 'pull',
+    text: t(inspect.immune === 'ice' ? 'enemy.tag.iceImmune' : 'enemy.tag.plantImmune') })
+  if (inspect.invisible) tags.push({ text: t('light.prepareDetection.' + (g.gatheringStorm?.support?.eye ? 'eye' : 'resonator')) })
   const status = inspect.pending > 0 && inspect.alive > 0
     ? t('gs.group.marching', { alive: inspect.alive, pending: inspect.pending })
     : inspect.pending > 0 ? t('gs.group.waiting', { pending: inspect.pending })

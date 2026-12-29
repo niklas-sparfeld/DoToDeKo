@@ -1,3 +1,5 @@
+import { isResonatorDetector, watchSupport, watchTowerAura, towerAuraBonus, towerTrade } from './watch-trades.js'
+import { rebalancedForest, FOREST_EYE_RANGE } from './forest-layout.js'
 import {
   rules, heroStats, skillDef, skillRank, skillRankLevel, rankedSkill, levelOf, range, towerStats, refund, itemKind, itemTint,
 } from './config.js'
@@ -21,26 +23,43 @@ function towerTitle(tower, fallback = '') {
 function towerDescriptionText(tower) {
   return tower.id ? content('tower', tower.id, 'description', tower.description ?? '') : (tower.description ?? '')
 }
+function towerDescriptionFor(g, type) {
+  if (isResonatorDetector(g, type)) return t('commands.resonatorDetection')
+  if (rules.towers[type].detect && watchSupport(g)?.eye) return t('commands.shortEye')
+  return towerDescriptionText(rules.towers[type])
+}
+function towerMarkTags(g, type, tower = null) {
+  if (!rebalancedForest(g) || !g.threeWatches) return []
+  const marks = [...new Set([towerTrade(type), ...(towerAuraBonus(g, tower)?.trades ?? [])].filter(Boolean))]
+  return marks.length ? [{ icon: 'shield', text: t('commands.shotTrade', {
+    trades: marks.map(trade => t('commands.tradeMark.' + trade)).join(' · '),
+  }) }] : []
+}
+function towerDisplayStats(g, type, stats) {
+  if (isResonatorDetector(g, type)) return { ...stats, aura: watchTowerAura(g, type) }
+  if (rules.towers[type].detect && watchSupport(g)?.eye) return { ...stats, range: FOREST_EYE_RANGE }
+  return stats
+}
 export const towerLabel = (type) => {
   const tower = rules.towers[type]
   return towerTitle(tower) + ' · ' + t('choices.goldCost', { cost: tower.levels[0].cost })
 }
-export function towerCard(type) {
+export function towerCard(type, g) {
   const tower = rules.towers[type]
-  const base = tower.levels[0]
+  const base = towerDisplayStats(g, type, tower.levels[0])
   return {
     kind: 'tower',
     title: towerTitle(tower),
     color: tower.color,
     iconArt: towerIcons[towerIconKey(tower)],
     badge: { icon: 'gold', label: t('choices.cost'), value: base.cost },
-    description: towerDescriptionText(tower),
+    description: towerDescriptionFor(g, type),
     stats: towerStatChips(base),
-    tags: [accessTag(tower)],
+    tags: [accessTag(tower), ...towerMarkTags(g, type)],
   }
 }
-export function towerDescription(type) {
-  const card = towerCard(type)
+export function towerDescription(type, g) {
+  const card = towerCard(type, g)
   return [
     card.title + ' · ' + t('choices.goldCost', { cost: card.badge.value }),
     card.description,
@@ -193,7 +212,7 @@ export function inspectTip(g, i) {
         color: tower.color,
         iconArt: towerIcons[towerIconKey(tower)],
         description: t('choices.guardingBuilder', { guarding, builder }),
-        tags: [accessTag(tower)],
+        tags: [accessTag(tower), ...towerMarkTags(g, towerHit.type, towerHit)],
         foot: [{ text: guarding }, { text: t('choices.builderRole', { builder }) }],
       }
     }
@@ -207,8 +226,9 @@ export function inspectTip(g, i) {
       title: towerTitle(tower) + (branchName ? ' · ' + branchName : recipeName ? ' · ' + recipeName : '') + ' ' + t('common.lvCompact', { level }),
       color: tower.color,
       iconArt: towerIcons[towerIconKey(tower)],
-      stats: towerStatChips(towerStats(towerHit), +range(towerHit, g).toFixed(2)),
-      tags: [accessTag(tower), ...(weapon ? [{ icon: 'shield', text: t('tower.weaponComponent') }] : [])],
+      stats: towerStatChips(towerDisplayStats(g, towerHit.type, towerStats(towerHit)), +range(towerHit, g).toFixed(2)),
+      tags: [accessTag(tower), ...towerMarkTags(g, towerHit.type, towerHit),
+        ...(weapon ? [{ icon: 'shield', text: t('tower.weaponComponent') }] : [])],
       foot: towerHit.fixed ? [{ text: t('choices.fixedDevice') }] : weapon
         ? [{ text: t('tower.weaponComponent') }]
         : [

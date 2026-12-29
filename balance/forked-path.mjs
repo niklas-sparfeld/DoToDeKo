@@ -23,7 +23,7 @@ export const FORKED_PATH_PROFILES = Object.keys(FORKED_PATH_TRADES)
 
 export function runForkedPathMatch({
   seed = 1, difficulty = 'normal', profile = 'solo-bowyer',
-  trades = null, maxTicks = 14000, policy = {},
+  trades = null, maxTicks = 24000, policy = {},
 } = {}) {
   const picks = trades ?? FORKED_PATH_TRADES[profile]
   if (!picks?.length) throw new Error('Unknown Forked Path profile: ' + profile)

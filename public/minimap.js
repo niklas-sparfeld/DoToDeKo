@@ -87,7 +87,7 @@ function drawMinimapMarkers(c, g, t) {
   const ringEnd = g.mode === 'journey' ? sectorEnd(g, ringDepth) : sectorEnd(g)
   const ringRadius = Math.max(3.5, unit * 0.8)
   const endpoints = isForestBoard(g)
-    ? [...GREATWOOD_ENTRIES.map(e => e.b * g.width + e.a + forestX(g)), ringEnd]
+    ? [...mapAt(g, 0).entries.map(e => e.b * g.width + e.a), ringEnd]
     : [ringStart, ringEnd]
   for (const i of endpoints) {
     if (!tileIn(i) || isHidden(g, i)) continue
@@ -136,10 +136,11 @@ function drawMinimapMarkers(c, g, t) {
         c.restore()
       }
       if (phase === 'opening') {
-        arrow((forestX(g) + GREATWOOD_MIDPOINT.a), GREATWOOD_MIDPOINT.b, '#ff806d', 1.05)
-        markerDiamond(c, ...tileCenter(GREATWOOD_MIDPOINT.b * g.width + (forestX(g) + GREATWOOD_MIDPOINT.a)), '#ff5142', Math.max(3, unit * 0.7))
+        const { a, b } = mapAt(g, 0).midpoint
+        arrow(a, b, '#ff806d', 1.05)
+        markerDiamond(c, ...tileCenter(b * g.width + a), '#ff5142', Math.max(3, unit * 0.7))
       } else if (phase === 'reveal' || phase === 'field') {
-        for (const entry of GREATWOOD_ENTRIES) arrow(forestX(g) + entry.a + 2, entry.b, '#bd53ff', 0.8)
+        for (const entry of mapAt(g, 0).entries) arrow(entry.a + 2, entry.b, '#bd53ff', 0.8)
       }
       for (const [index, site] of (mapAt(g, 0).supplies ?? GREATWOOD_SUPPLIES).entries()) {
         const tile = site.b * g.width + site.a

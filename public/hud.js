@@ -140,7 +140,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
               key: app.bindingLabel?.('hero', 'useItem') ?? 'U',
             }) : null
           })()
-        : towerCard(tip.index)
+        : towerCard(tip.index, app.g)
     if (!model) return hideTip()
     const key = JSON.stringify(model)
     const changed = $('tooltip').dataset.tipKey !== key

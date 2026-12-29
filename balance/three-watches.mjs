@@ -24,7 +24,7 @@ export const THREE_WATCHES_PROFILES = Object.keys(THREE_WATCHES_TRADES)
 
 export function runThreeWatchesMatch({
   seed = 1, difficulty = 'normal', profile = 'solo-bowyer',
-  trades = null, maxTicks = 14000, policy = {},
+  trades = null, maxTicks = 24000, policy = {},
 } = {}) {
   const picks = trades ?? THREE_WATCHES_TRADES[profile]
   if (!picks?.length) throw new Error('Unknown Three Watches profile: ' + profile)

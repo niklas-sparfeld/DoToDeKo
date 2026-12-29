@@ -18,7 +18,7 @@ test('Normal Gathering Storm clears solo, duplicate and mixed trades with heart 
     assert.equal(result.outcome, 'win', profile + ' clears Normal')
     assert.ok(result.hearts > 0, profile + ' keeps hearts')
     assert.ok(result.weapons > 0, profile + ' forms a trade weapon')
-    assert.equal(result.round, 10, profile + ' reaches the final round')
+    assert.equal(result.round, 20, profile + ' reaches the final round')
     return result
   })
   const summary = summarizeGatheringStorm(results)

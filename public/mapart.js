@@ -683,24 +683,13 @@ function buildMapScene(g, t) {
   }
   const objects = [], lanterns = []
   const add = (u, v, e, kind, data) => objects.push({ u, v, e, kind, ...data })
-  if (isThreeWatches(g)) {
-    add(forestX(g) + THREE_WATCHES_KEEP.col, THREE_WATCHES_KEEP.row, 0, 'keep', {})
-    for (const road of THREE_WATCHES_ROADS) add(forestX(g) + road.entry.a, road.entry.b, 0, 'portal', {})
-  } else if (isForkedPath(g)) {
-    add(forestX(g) + FORKED_PATH_KEEP.col, FORKED_PATH_KEEP.row, 0, 'keep', {})
-    for (const road of FORKED_PATH_ROADS) add(forestX(g) + road.entry.a, road.entry.b, 0, 'portal', {})
-  } else if (isIronwood(g)) {
-    add(forestX(g) + IRONWOOD_KEEP.col, IRONWOOD_KEEP.row, 0, 'keep', {})
-    for (const road of IRONWOOD_ROADS) add(forestX(g) + road.entry.a, road.entry.b, 0, 'portal', {})
-  } else if (isGatheringStorm(g)) {
-    add(forestX(g) + GATHERING_STORM_KEEP.col, GATHERING_STORM_KEEP.row, 0, 'keep', {})
-    for (const road of GATHERING_STORM_ROADS) add(forestX(g) + road.entry.a, road.entry.b, 0, 'portal', {})
-  } else if (isGreatwood(g)) {
-    add(forestX(g) + GREATWOOD_KEEP.col, GREATWOOD_KEEP.row, 0, 'keep', {})
-    for (const entry of GREATWOOD_ENTRIES) add(forestX(g) + entry.a, entry.b, 0, 'portal', {})
+  if (isForestBoard(g)) {
+    const forest = mapAt(g, 0)
+    add(forest.keep.col, forest.keep.row, 0, 'keep', {})
+    for (const entry of forest.entries) add(entry.a, entry.b, 0, 'portal', {})
     for (const ring of g.greatwood?.rings ?? GREATWOOD_RINGS) add(ring.a, ring.b, 0, 'flag', {})
-    {
-      const map = mapAt(g, 0)
+    if (isGreatwood(g)) {
+      const map = forest
       for (const site of map.supplies ?? [])
         add(site.a, site.b, 0, 'crate', { item: { w: 0.55, d: 0.55 } })
       for (const sign of map.signs ?? [])

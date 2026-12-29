@@ -1,3 +1,5 @@
+import { rebalancedForest } from './forest-layout.js'
+import { forestTuning } from './forest-tuning.js'
 // The Three Watches simulation module: trade seating, wave packets, local
 // economy grants, automatic watch towers and aura-derived combat helpers.
 import {
@@ -26,7 +28,7 @@ import {
   blankGreatwoodMask, GREATWOOD_MASK_CHARS, GREATWOOD_TILES,
 } from './greatwood-map.js'
 
-export const threeWatchesTuning = () => rules.wave.threeWatches ?? {}
+export const threeWatchesTuning = g => forestTuning(g, 'threeWatches')
 
 // Normal uses the raw prototype stats from the design (14 HP skitter, 480 HP
 // ox); other run difficulties scale relative to that Normal baseline.
@@ -43,7 +45,7 @@ function fullMask() {
 }
 
 export function newThreeWatchesState(g, { completed = false } = {}) {
-  const tuning = threeWatchesTuning()
+  const tuning = threeWatchesTuning(g)
   const explored = fullMask()
   return {
     version: THREE_WATCHES_VERSION,
@@ -81,6 +83,7 @@ export function newThreeWatchesState(g, { completed = false } = {}) {
       leakHeavy: tuning.leakHeavy ?? 4,
       pack: tuning.pack ? structuredClone(tuning.pack) : { type: 'skitter', count: 12, intervalTicks: 4, leak: 1 },
       pair: tuning.pair ? structuredClone(tuning.pair) : { type: 'ox', count: 2, intervalTicks: 40, leak: 4 },
+      ...(tuning.scouts ? { scouts: structuredClone(tuning.scouts) } : {}),
       trades: tuning.trades ? structuredClone(tuning.trades) : [],
     },
   }
@@ -136,7 +139,7 @@ export function threeWatchesWavePackets(g, waveIndex, { solo = threeWatchesIsSol
   const roads = []
   for (const packet of wave.packets ?? [])
     if (!roads.includes(packet.road)) roads.push(packet.road)
-  const active = new Set(solo ? roads.slice(0, 2) : roads)
+  const active = new Set(solo && !rebalancedForest(g) ? roads.slice(0, 2) : roads)
   const packets = []
   let order = 0
   for (const packet of wave.packets ?? []) {
@@ -148,6 +151,7 @@ export function threeWatchesWavePackets(g, waveIndex, { solo = threeWatchesIsSol
     packets.push({
       road: packet.road, kind: packet.kind, at: packet.at,
       immune: packet.immune ?? null,
+      ...(packet.protection ? { protection: true } : {}),
       type: def.type, count, intervalTicks: def.intervalTicks ?? 4, leak: def.leak ?? 1,
       wave: waveIndex, startTick: waveStart + Math.round(packet.at * 20),
       order: order++,
@@ -171,6 +175,7 @@ export function threeWatchesSchedule(g, { solo = threeWatchesIsSolo(g) } = {}) {
           entryId: packet.road,
           wave: waveIndex,
           immune: packet.immune,
+          ...(packet.protection ? { protection: true } : {}),
           leak: packet.leak,
           intervalTicks: packet.intervalTicks,
           cycle: 0,
@@ -234,6 +239,7 @@ function spawnThreeWatchesUnit(g, spawn) {
     spawnedTick: g.tick,
   }
   if (spawn.immune) unit.immune = spawn.immune
+  if (spawn.protection) unit.tradeShield = g.difficulty === 'easy' ? 'partial' : 'full'
   g.units.push(unit)
   g.spawned++
 }
@@ -270,6 +276,8 @@ export function tickThreeWatchesClock(g) {
       code: 'waveBegins', params: { wave: targetWave + 1, name: wave?.name ?? '' },
     })
   }
+  if (advanced && targetWave === 3 && rebalancedForest(g))
+    pushNotice(g, { kind: 'breach', text: 'Wave 5 · Trade shields and invisible scouts', code: 'watchShieldWarning' })
   // Gold and slots arrive on the local combat clock regardless of leaks.
   const grants = threeWatchesGrantTicks(g)
   while ((tw.nextGrant ?? 0) < grants.length && tw.combatTicks >= grants[tw.nextGrant]) {
@@ -630,7 +638,7 @@ export function fireWatchTower(g, tower, bonus = towerAuraBonus(g, tower)) {
       for (const u of g.units) {
         if (!(u.hp > 0) || hit.has(u.id)) continue
         if (u.task === 'officer' || u.warded || u.locked || u.structure || u.arenaBoss) continue
-        if (!isVisible(g, u.i)) continue
+        if (!isVisible(g, u.i) || !targetableUnit(g, u)) continue
         const [ua, ub] = position(u, g.width)
         const d = Math.hypot(ua - la, ub - lb)
         if (d > reach) continue
@@ -670,7 +678,7 @@ export function fireWatchTower(g, tower, bonus = towerAuraBonus(g, tower)) {
     const hits = []
     for (const u of g.units) {
       if (!(u.hp > 0) || u.structure || u.warded || u.locked || u.task === 'officer' || u.arenaBoss) continue
-      if (!isVisible(g, u.i)) continue
+      if (!isVisible(g, u.i) || !targetableUnit(g, u)) continue
       const [ua, ub] = position(u, g.width)
       if (Math.hypot(ua - ca, ub - cb) > radius) continue
       hits.push(u)

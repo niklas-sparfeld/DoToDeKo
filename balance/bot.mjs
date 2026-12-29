@@ -22,7 +22,9 @@ import { isGatheringStorm, GATHERING_STORM_ENTRIES, GATHERING_STORM_ROADS } from
 import { threeWatchesWavePackets } from '../public/three-watches.js'
 import { forkedPathWavePackets } from '../public/forked-path.js'
 import { ironwoodWavePackets, ironwoodRecipe, ironwoodRecipes, ironwoodRecipePreview, ironwoodSquareTiles, cleanupIronwoodProposals, isRecipeWorld, recipeState } from '../public/ironwood.js'
-import { tradeFor } from '../public/watch-trades.js'
+import { tradeFor, towerTrade, deriveWatchAuras, isResonatorDetector, watchTowerAura } from '../public/watch-trades.js'
+import { detectorRange } from '../public/invisible.js'
+import { rebalancedForest, forestColumn, forestRow, FOREST_EYE_RANGE } from '../public/forest-layout.js'
 import { isVisible, isExplored } from '../public/explore.js'
 import { campOpen, topAt } from '../public/voxel-world.js'
 import { attackRay } from '../public/attack-ray.js'
@@ -217,11 +219,8 @@ function threeWatchesPacketProfile(g, packets, interval = 4, waveInterval = null
     const entry = types.get(packet.type) ?? { id: packet.type, ...stats, count: 0, hpTotal: 0 }
     const hp = Math.max(1, source.hp ?? 1)
     const count = Math.max(1, packet.count ?? 1)
-    const waveTicks = waveInterval ?? (isIronwood(g)
-      ? (rules.wave.ironwood?.waveIntervalTicks ?? 900)
-      : isForkedPath(g)
-        ? (rules.wave.forkedPath?.waveIntervalTicks ?? 900)
-        : (rules.wave.threeWatches?.waveIntervalTicks ?? 900))
+    const tuning = (g.threeWatches ?? g.forkedPath ?? g.ironwood)?.tuning
+    const waveTicks = waveInterval ?? tuning?.waveIntervalTicks ?? 900
     const start = packet.startTick != null
       ? packet.startTick - Math.max(0, Number(g.wave) || 0) * waveTicks
       : Math.round((packet.at ?? 0) * 20)
@@ -908,15 +907,15 @@ function gwRingTile(g, ring) { return ring.b * g.width + ring.a }
 
 export function greatwoodRegion(g, tile) {
   const col = x(tile, g.width) - forestX(g), row = y(tile, g.width)
-  if (row >= 124) return 'home'
-  if (col >= 40) return 'north'
-  if (col >= 21) return 'centre'
+  if (row >= forestRow(g, 124)) return 'home'
+  if (col >= forestColumn(g, 40)) return 'north'
+  if (col >= forestColumn(g, 21)) return 'centre'
   return 'south'
 }
 
 function gwHomeZone(g, tile) {
   const col = x(tile, g.width) - forestX(g), row = y(tile, g.width)
-  return row >= 118 || (row >= 108 && col >= 24 && col <= 38)
+  return row >= forestRow(g, 118) || (row >= forestRow(g, 108) && col >= forestColumn(g, 24) && col <= forestColumn(g, 38))
 }
 
 function gwExplored(g, i) { return isExplored(g, 1, i) }
@@ -978,9 +977,9 @@ function gwBandFrontierList(g, band, fallbackBand = null) {
   const cols = band ? (GW_BAND_COLS[band] ?? [1, GREATWOOD_WIDTH - 2]) : [1, GREATWOOD_WIDTH - 2]
   const centerBand = fallbackBand ?? band
   const centerCols = centerBand ? (GW_BAND_COLS[centerBand] ?? [1, GREATWOOD_WIDTH - 2]) : [1, GREATWOOD_WIDTH - 2]
-  const center = forestX(g) + (centerCols[0] + centerCols[1]) / 2
+  const center = forestX(g) + (forestColumn(g, centerCols[0]) + forestColumn(g, centerCols[1])) / 2
   const list = []
-  for (let col = forestX(g) + cols[0]; col <= forestX(g) + cols[1]; col++) {
+  for (let col = forestX(g) + forestColumn(g, cols[0]); col <= forestX(g) + forestColumn(g, cols[1]); col++) {
     for (let row = 1; row < boardHeight(g) - 1; row++) {
       const i = row * g.width + col
       if (!gwIsExploredCached(g, cache, i) || map.tree[i] || cache.towerSet.has(i)) continue
@@ -1731,26 +1730,26 @@ function gwChosenForwardBands(g, policy, context, seat) {
 
 function gwStrategyWeight(g, tile, policy, seat, context) {
   const strategy = gwEffectiveStrategy(g, policy, seat)
-  const col = x(tile, g.width)
+  const row = y(tile, g.width)
   const home = gwHomeZone(g, tile)
   if (strategy === 'home' || strategy === 'unattended') {
     if (home) return 3.4
-    return col >= 90 ? 0.42 : 0.08
+    return row >= forestRow(g, 90) ? 0.42 : 0.08
   }
   const chosen = gwChosenForwardBands(g, policy, context, seat)
   const { distance, band } = gwBandDistance(context, tile)
   const near = distance <= 6.5
   if (strategy === 'split') {
     if (home) return 0.2
-    if (near && chosen.includes(band) && col < 123) return 3.5
+    if (near && chosen.includes(band) && row < forestRow(g, 123)) return 3.5
     if (near) return 0.38
     return 0.12
   }
   // Mixed: one forward bend on the first known/announced lane, then a modest
   // common fallback around the merge and keep.
   if (greatwoodPhase(g) === 'field') return home ? 1 : near ? 3 : 0.16
-  const forwardBuilt = (g.towers ?? []).some(t => !gwHomeZone(g, t.i))
-  if (!forwardBuilt && near && chosen.includes(band) && !home && col < 123) return 3.3
+  const forwardBuilt = (g.towers ?? []).some(t => !t.fixed && !gwHomeZone(g, t.i))
+  if (!forwardBuilt && near && chosen.includes(band) && !home && row < forestRow(g, 123)) return 3.3
   if (forwardBuilt && home) return 2.7
   if (home) return 0.75
   if (near && chosen.includes(band)) return forwardBuilt ? 0.32 : 2.4
@@ -2053,6 +2052,70 @@ function threeWatchesBuildContext(g, entries = activeTowerEntries(g), next = g.n
   }
 }
 
+function watchSupportChoices(g, player, blocked, failed) {
+  if (!rebalancedForest(g)) return []
+  const waves = [g.wave, g.wave + 1]
+  const packets = isThreeWatches(g) ? waves.flatMap(wave => threeWatchesWavePackets(g, wave))
+    : isIronwood(g) ? waves.flatMap(wave => ironwoodWavePackets(g, wave))
+      : isForkedPath(g) ? waves.flatMap(wave => forkedPathWavePackets(g, wave))
+        : (g.gatheringStorm?.army ?? []).filter(group => group.type === 'shade')
+  const threats = packets.filter(packet => packet.protection || packet.type === 'shade')
+  if (!threats.length) return []
+  const map = mapAt(g, 0)
+  const towers = g.towers.filter(tower => !tower.fixed && !tower.weapon && !tower.borrowed && tower.hp !== 0)
+  const bonuses = deriveWatchAuras(g)
+  const attacks = towers.filter(tower => !tower.building && (towerStats(tower).attack || towerStats(tower).magic))
+  const allowed = rules.towers.flatMap((definition, type) =>
+    towerAllowed(g, type, player) ? [{ definition, type }] : [])
+  const distanceTiles = (first, second) =>
+    Math.hypot(x(first, g.width) - x(second, g.width), y(first, g.width) - y(second, g.width))
+  const choices = []
+  for (const { road, path } of threeWatchesRoutePaths(g)) {
+    const localThreats = threats.filter(packet => packet.road === road.id)
+    if (!localThreats.length) continue
+    const gladePath = path.filter(tile => map.gladeMask[tile])
+    const inReach = (tile, radius) => gladePath.some(cell => distanceTiles(tile, cell) <= radius)
+    const firing = attacks.filter(tower => inReach(tower.i, towerStats(tower).range ?? 0))
+    const marks = new Set(firing.flatMap(tower =>
+      [towerTrade(tower.type), ...(bonuses.get(tower.id ?? tower.i)?.trades ?? [])].filter(Boolean)))
+    const needsMarks = localThreats.some(packet => packet.protection) && marks.size < 2
+    const detection = localThreats.some(packet => packet.type === 'shade') &&
+      !towers.some(tower => {
+        const radius = detectorRange(g, { ...tower, building: 0 })
+        return radius && inReach(tower.i, radius)
+      })
+    if (!needsMarks && !detection) continue
+    for (const { definition, type } of allowed) {
+      const stats = definition.levels[0]
+      const aura = watchTowerAura(g, type)
+      const detector = detection && (definition.detect || isResonatorDetector(g, type))
+      const addTrade = needsMarks && definition.trade && !marks.has(definition.trade)
+      if (!detector && !addTrade) continue
+      if (addTrade && !detector && towers.some(tower => tower.building && tower.type === type &&
+          inReach(tower.i, aura?.radius ?? stats.range ?? 0))) continue
+      let best = null
+      for (const tile of gladePath) {
+        const col = x(tile, g.width), row = y(tile, g.width)
+        for (const [da, db] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-2, 0], [2, 0]]) {
+          const site = worldCell(g, col + da, row + db)
+          if (site == null || !map.gladeMask[site] || blocked.has(site) || failed?.has(site + ':' + type) ||
+              !buildableCached(g, site) || path.includes(site)) continue
+          const radius = detector ? (aura?.radius ?? FOREST_EYE_RANGE) : (stats.range ?? aura?.radius ?? 0)
+          const affected = firing.filter(tower => distanceTiles(site, tower.i) <= radius).length
+          if (!detector && aura && !affected) continue
+          const coverage = gladePath.filter(cell => distanceTiles(site, cell) <= radius).length
+          if (!coverage) continue
+          const efficiency = 1e4 + (detector ? 100 : 0) + coverage + affected * 2
+          if (!best || efficiency > best.efficiency)
+            best = { kind: 'build', i: site, type, cost: stats.cost, efficiency }
+        }
+      }
+      if (best) choices.push(best)
+    }
+  }
+  return choices
+}
+
 function threeWatchesBuildChoices(g, h, policy, failed, context) {
   const canBuild = usesBuildingShares(g) ? hasBuildingSlot(g, h.player)
     : builtBuilds(g, h.player) < buildingCap(g, h.player)
@@ -2095,7 +2158,7 @@ function threeWatchesBuildChoices(g, h, policy, failed, context) {
     }
     nearTiles.set(item, list)
   }
-  const choices = []
+  const choices = watchSupportChoices(g, h.player, blocked, failed)
   const auras = context.auras ?? []
   for (const type of types) {
     const base = rules.towers[type].levels[0]
@@ -2103,7 +2166,8 @@ function threeWatchesBuildChoices(g, h, policy, failed, context) {
     const weight = (policy.towerWeights[type] ?? (type >= 4 ? 0.8 : 1)) /
       (1 + (policy.diversity ?? 0) * counts[type])
     if (base.aura) {
-      const aura = base.aura
+      const aura = watchTowerAura(g, type)
+      if (aura.kind === 'detect') continue
       const radius = aura.radius ?? (g.threeWatches ?? g.forkedPath ?? g.ironwood ?? g.gatheringStorm)?.tuning?.auraRadius ?? 3
       const attackEntries = context.entries.filter(entry =>
         (entry.stats.attack ?? 0) > 0 || (entry.stats.magic ?? 0) > 0)
@@ -2300,7 +2364,7 @@ function threeWatchesBuilderAct(g, seat, policy, bot, h) {
   const comfortable = margin > 0 && cache.threat > 0 &&
     cache.potential >= cache.threat * margin
   const bankCap = policy.bankCap ?? 0
-  if (comfortable && !(availableGold(g, seat) > bankCap)) {
+  if (comfortable && cache.choices[0]?.efficiency < 1e4 && !(availableGold(g, seat) > bankCap)) {
     bot.macroKey = stateKey
     return
   }
@@ -2360,7 +2424,7 @@ function greatwoodBuilderAct(g, seat, policy, bot, h) {
     return
   }
   if (earlyStrategy === 'mixed' && !forwardSeen &&
-      (g.towers ?? []).filter(t => gwHomeZone(g, t.i)).length >= 2) {
+      (g.towers ?? []).filter(t => !t.fixed && gwHomeZone(g, t.i)).length >= 2) {
     gwNoteFallback(bot, g, 'mixed: forward bend not yet discovered, holding fallback budget')
     bot.macroKey = stateKey
     return
@@ -2373,8 +2437,9 @@ function greatwoodBuilderAct(g, seat, policy, bot, h) {
     const context = gwBuildContext(g, entries, g.next)
     const strategy = gwEffectiveStrategy(g, policy, h.player)
     const forwardKnown = context.items.some(item => item.path.some(tile => !gwHomeZone(g, tile)))
-    const forwardTowers = (g.towers ?? []).filter(t => !gwHomeZone(g, t.i)).length
-    const homeTowers = (g.towers ?? []).filter(t => gwHomeZone(g, t.i)).length
+    const localTowers = g.towers.filter(tower => !tower.fixed)
+    const forwardTowers = localTowers.filter(t => !gwHomeZone(g, t.i)).length
+    const homeTowers = localTowers.length - forwardTowers
     if (strategy === 'split' && !forwardKnown) {
       bot.macroCache = { key: structureKey, failedSize: bot.failed.size, choices: [], potential: context.totalPotential, context }
       bot.macroKey = stateKey
@@ -2393,9 +2458,9 @@ function greatwoodBuilderAct(g, seat, policy, bot, h) {
       // The short patrol's two forward towers cannot cover three roads.
       // Favor extending the least defended lane over upgrading the fallback.
       const counts = { north: 0, centre: 0, south: 0 }
-      for (const t of g.towers) if (!gwHomeZone(g, t.i)) counts[greatwoodRegion(g, t.i)]++
+      for (const t of localTowers) if (!gwHomeZone(g, t.i)) counts[greatwoodRegion(g, t.i)]++
       const least = Math.min(...Object.values(counts))
-      const expanding = g.towers.length < 20 + 4 * g.wave &&
+      const expanding = localTowers.length < 20 + 4 * g.wave &&
         choices.some(option => option.kind === 'build' && !gwHomeZone(g, option.i))
       choices = choices.filter(option => {
         if (option.kind !== 'build') return !expanding
@@ -2406,7 +2471,7 @@ function greatwoodBuilderAct(g, seat, policy, bot, h) {
       })
     } else if (strategy === 'split') {
       const laneCounts = {}
-      for (const t of g.towers ?? []) {
+      for (const t of localTowers) {
         if (gwHomeZone(g, t.i)) continue
         const region = greatwoodRegion(g, t.i)
         laneCounts[region] = (laneCounts[region] ?? 0) + 1
@@ -2414,9 +2479,9 @@ function greatwoodBuilderAct(g, seat, policy, bot, h) {
       // While only one forward lane is announced, keep roughly half the
       // opening budget for a second lane that will become known later.
       const multiLane = context.bands.length >= 2
-      const invested = (g.towers ?? []).reduce((sum, t) => sum + (t.spent ?? 0), 0) + gwPendingCost(g)
+      const invested = localTowers.reduce((sum, t) => sum + (t.spent ?? 0), 0) + gwPendingCost(g)
       const spendCap = multiLane ? Infinity : (g.greatwood?.tuning?.gold ?? 380) * 0.55
-      if ((g.towers ?? []).some(t => !gwHomeZone(g, t.i) &&
+      if (localTowers.some(t => !gwHomeZone(g, t.i) &&
           (laneCounts[greatwoodRegion(g, t.i)] ?? 0) >= 8))
         gwNoteFallback(bot, g, 'split: forward lane cap reached')
       choices = choices.filter(option => {
@@ -2430,7 +2495,7 @@ function greatwoodBuilderAct(g, seat, policy, bot, h) {
       })
     } else if (strategy === 'mixed') {
       // Keep enough of the initial gold to start both side lanes.
-      const invested = g.towers.reduce((sum, t) => sum + (t.spent ?? 0), 0) + gwPendingCost(g)
+      const invested = localTowers.reduce((sum, t) => sum + (t.spent ?? 0), 0) + gwPendingCost(g)
       const beforeFilter = choices.length
       if (homeTowers >= 10) gwNoteFallback(bot, g, 'mixed: home fallback cap reached')
       if (forwardTowers >= 2) gwNoteFallback(bot, g, 'mixed: forward bend cap reached')

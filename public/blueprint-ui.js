@@ -1,3 +1,4 @@
+import { supportTowerIndices } from './watch-trades.js'
 // Blueprint Builder role UI: preview, clipboard, planner, walking, pointer and
 // keyboard actions plus the quickbar and tool panel. Input keeps event
 // registration and dispatch precedence; this owner keeps the role behavior.
@@ -743,12 +744,13 @@ export function createBlueprintHud(app, { emptyButton, showTip = () => {}, hideT
     if (!host) return
     const hand = app.blueprint?.hand
     const slots = blueprintQuickbarSlots(g, g.hero?.player ?? app.seat)
-    const key = JSON.stringify([g.hero?.type, rules.towers, slots, hand?.kind, hand?.type])
+    const support = supportTowerIndices(g).map(index => ({ kind: 'tower', index, support: true }))
+    const key = JSON.stringify([g.hero?.type, rules.towers, slots, support, hand?.kind, hand?.type])
     if (blueprintKey === key) return
     blueprintKey = key
     host.replaceChildren()
-    for (const [slot, entry] of slots.entries()) {
-      const keyLabel = String(slot + 1)
+    for (const [slot, entry] of [...slots, ...support].entries()) {
+      const keyLabel = entry?.support ? '' : String(slot + 1)
       if (!entry) {
         host.append(emptyButton(keyLabel))
         continue
@@ -779,10 +781,12 @@ export function createBlueprintHud(app, { emptyButton, showTip = () => {}, hideT
       button.type = 'button'
       button.dataset.index = String(index)
       button.dataset.slot = keyLabel
-      button.dataset.description = towerDescription(index) + ' (' + keyLabel + ')'
+      const description = towerDescription(index, g)
+      button.dataset.description = entry.support ? t('commands.supportPlan', { plan: description })
+        : description + ' (' + keyLabel + ')'
       button.setAttribute('aria-label', button.dataset.description)
       button.setAttribute('aria-pressed', String(hand?.kind === 'type' && hand.type === index))
-      button.title = towerDescription(index) + t('hud.keySuffix', { key: slot + 1 })
+      button.title = button.dataset.description
       button.style.color = tower.color
       button.innerHTML =
         '<svg viewBox="0 0 24 24" aria-hidden="true">' +

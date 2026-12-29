@@ -1,12 +1,15 @@
+import { forestTuning } from './forest-tuning.js'
+import { forestColumn, forestRow, rebalancedForest } from './forest-layout.js'
+import { forestDepth } from './world.js'
 import { rules, buffTotal, heroStats, enemy, waveScale, difficultyAttack, currentWave, waves, waveSize } from './config.js'
 import {
   x, y, position, mapAt, treeAt, boardHeight, boardTiles, greatwoodKeepTile, greatwoodEntryTile,
-  forestX, fieldCell, worldCell, sectorEnd, isGreatwood, GREATWOOD_WIDTH, GREATWOOD_HEIGHT,
+  forestX, fieldCell, worldCell, sectorEnd, isGreatwood, GREATWOOD_WIDTH,
   GREATWOOD_ENTRIES, GREATWOOD_RINGS, GREATWOOD_KEEP, greatwoodLocal,
 } from './world.js'
 import { radius, capture, surface, rifleRadius } from './camp-map.js'
 import { pushNotice } from './notices.js'
-import { routeFor, walkRoute, closestGround, stepLength } from './pathing.js'
+import { routeFor, walkRoute, closestGround, stepLength, raiderRouteFor } from './pathing.js'
 import { slide, pointOpen } from './navigation.js'
 import { station, halt, clearOrders, clearBuffs, clearStatus } from './units.js'
 import { slowFactor } from './combat.js'
@@ -15,20 +18,20 @@ import { clearRangerPurchases } from './rifle-skills.js'
 import { isBuilderType } from './builders.js'
 import { clearBuilderCombat } from './builder-health.js'
 import {
-  greatwoodOpeningMask, setGreatwoodMaskBits, greatwoodSlotTotal,
+  blankGreatwoodMask, greatwoodOpeningMask, setGreatwoodMaskBits, greatwoodSlotTotal,
   GREATWOOD_MIDPOINT, GREATWOOD_SUPPLIES, GREATWOOD_SIEGE, GREATWOOD_VERSION,
 } from './greatwood-map.js'
 
 export { isGreatwood }
 
-export const greatwoodTuning = () => rules.wave.greatwood ?? {}
+export const greatwoodTuning = g => forestTuning(g, 'greatwood')
 export const greatwoodWaves = waves
 
 export function newGreatwoodState(g, { completed = false } = {}) {
-  const tuning = greatwoodTuning()
+  const tuning = greatwoodTuning(g)
   const supplies = Object.fromEntries(GREATWOOD_SUPPLIES.map(site => [site.id, false]))
   const supplyProgress = Object.fromEntries(GREATWOOD_SUPPLIES.map(site => [site.id, 0]))
-  const explored = greatwoodOpeningMask(Number.isInteger(g?.seed) ? g.seed : 0)
+  const explored = rebalancedForest(g) ? blankGreatwoodMask() : greatwoodOpeningMask(Number.isInteger(g?.seed) ? g.seed : 0)
   return {
     version: GREATWOOD_VERSION,
     completed: !!completed,
@@ -36,7 +39,7 @@ export function newGreatwoodState(g, { completed = false } = {}) {
     explored,
     sight: explored,
     rings: GREATWOOD_RINGS.map(ring => ({
-      id: ring.id, band: ring.band, name: ring.name, a: ring.a + forestX(g), b: ring.b,
+      id: ring.id, band: ring.band, name: ring.name, a: forestColumn(g, ring.a) + forestX(g), b: forestRow(g, ring.b),
       entry: ring.entry, progress: 0, powered: false, inside: [0, 0],
     })),
     waves: tuning.waves ? structuredClone(tuning.waves) : [],
@@ -56,12 +59,18 @@ export function newGreatwoodState(g, { completed = false } = {}) {
       deathTimeDivisor: tuning.deathTimeDivisor ?? 5,
       supplyBonus: tuning.supplyBonus ?? 4,
       supplyTicks: tuning.supplyTicks ?? 100,
+      openingOpponents: tuning.openingOpponents ?? 0,
       openingHoldTicks: tuning.openingHoldTicks ?? 160,
       revealTicks: tuning.revealTicks ?? 120,
       reinforcementInterval: tuning.reinforcementInterval ?? 300,
       siegeWave: tuning.siegeWave ?? 21,
       tailTicks: tuning.tailTicks ?? 200,
+      siegeTailTicks: tuning.siegeTailTicks ?? tuning.tailTicks ?? 200,
       windowTicks: tuning.windowTicks ?? 200,
+      reopenWindowTicks: tuning.reopenWindowTicks ?? 0,
+      reopenGold: tuning.reopenGold ?? 0,
+      regroupGold: tuning.regroupGold ?? 0,
+      fieldHealth: tuning.fieldHealth ?? 1,
       windows: Array.isArray(tuning.windows) ? [...tuning.windows] : [8, 14, 20],
       siegeTowerHp: tuning.siegeTowerHp ?? 220,
       siegeTowerAttack: tuning.siegeTowerAttack ?? 20,
@@ -187,8 +196,8 @@ function greatwoodStageTile(g, band, row) {
 
 function greatwoodBandAt(g, i) {
   const col = x(i, g.width) - forestX(g)
-  if (col >= 40) return 'north'
-  if (col <= 18) return 'south'
+  if (col >= forestColumn(g, 40)) return 'north'
+  if (col <= forestColumn(g, 18)) return 'south'
   return 'centre'
 }
 
@@ -196,12 +205,26 @@ function openingWave(g) {
   return greatwoodPhase(g) === 'opening' && g.wave < 2
 }
 
+function greatwoodColumnDelays(g, groups, entries) {
+  // Sync the lead units on the unbuilt roads. Player mazes can delay one
+  // road further without causing the game to move its spawns forward.
+  const goal = sectorEnd(g)
+  const { next } = raiderRouteFor(g, [], goal)
+  const arrivals = groups.map(group => {
+    const entry = entries.get(group.band)
+    const speed = rules.wave.enemies[group.pattern?.[0]]?.speed ?? 0.075
+    return pathSteps(next, greatwoodEntryTile(g, entry), goal, g.width) / speed
+  })
+  const last = Math.max(...arrivals)
+  return Number.isFinite(last) ? arrivals.map(tick => Math.round(last - tick)) : []
+}
+
 function scheduleWave(g, wave) {
   const width = g.width
   const baseTick = g.tick
   const interval = Math.max(1, Math.round(wave.interval ?? 20))
   const growth = wave.growth ?? 0
-  const mid = GREATWOOD_MIDPOINT.b * width + (forestX(g) + GREATWOOD_MIDPOINT.a)
+  const mid = greatwoodEntryTile(g, GREATWOOD_MIDPOINT)
   const entriesById = new Map(GREATWOOD_ENTRIES.map(entry => [entry.id, entry]))
   const schedule = []
   let maxBearerArrival = 0
@@ -210,14 +233,15 @@ function scheduleWave(g, wave) {
     ? wave.groups
     : [{ band: 'north', pattern: wave.pattern ?? ['raider'], repeats: wave.repeats ?? 1 }]
   const opening = openingWave(g)
-  for (const group of groups) {
+  const delays = wave.alignArrivals ? greatwoodColumnDelays(g, groups, entriesById) : []
+  for (const [index, group] of groups.entries()) {
     const entryDef = entriesById.get(group.band ?? group.entry ?? 'north') ?? GREATWOOD_ENTRIES[0]
     const entry = { ...entryDef }
     const entryTile = opening ? mid : greatwoodEntryTile(g, entry)
     const pattern = group.pattern ?? ['raider']
     const repeats = group.repeats ?? 1
-    const delay = Math.max(0, Math.round(group.delay ?? 0))
-    const stageCol = Number.isFinite(wave.stage) ? wave.stage : null
+    const delay = delays[index] ?? Math.max(0, Math.round(group.delay ?? 0))
+    const stageCol = Number.isFinite(wave.stage) ? forestRow(g, wave.stage) : null
     const count = pattern.length * repeats
     for (let n = 0; n < count; n++) {
       const spawn = {
@@ -226,6 +250,7 @@ function scheduleWave(g, wave) {
         entryId: entry.id,
         band: entry.band,
         role: 'column',
+        ...(group.immune && n % pattern.length === 0 ? { immune: group.immune } : {}),
         cycle: Math.floor(n / pattern.length),
         growth,
         order: order++,
@@ -260,7 +285,7 @@ function scheduleWave(g, wave) {
       const bearerSpeed = 0.085
       const bearerTicks = Number.isFinite(bearerSteps)
         ? bearerSteps / bearerSpeed
-        : Math.hypot(ring.a - forestX(g) - entry.a, ring.b - entry.b) / bearerSpeed
+        : Math.hypot(ring.a - forestX(g) - forestColumn(g, entry.a), ring.b - forestRow(g, entry.b)) / bearerSpeed
       const target = delay + Math.round(columnTicks * (bearerDef.lead ?? 0.55))
       const offset = Math.max(delay, Math.round(target - bearerTicks))
       const at = baseTick + offset
@@ -301,7 +326,9 @@ export function prepareGreatwoodWave(g) {
   g.greatwood.waveStarted = true
   g.spawned = 0
   {
-    const tail = g.greatwood.tuning?.tailTicks ?? rules.wave.greatwood?.tailTicks ?? 200
+    const tuning = g.greatwood.tuning
+    const inSiege = g.wave >= (tuning.siegeWave ?? 21) - 1
+    const tail = (inSiege ? tuning.siegeTailTicks : null) ?? tuning.tailTicks ?? 200
     const last = schedule.reduce((max, spawn) => Math.max(max, spawn.at), g.tick)
     g.greatwood.waveEndsAt = last + tail
     g.greatwood.tailAt = last
@@ -340,7 +367,8 @@ function spawnGreatwoodUnit(g, spawn) {
   const i = Number.isInteger(spawn.spawnI) ? spawn.spawnI : greatwoodEntryTile(g, entry)
   const scaling = waveScale(g, wave)
   const hp = (stats.hp ?? 100) + (spawn.cycle ?? 0) * (spawn.growth ?? wave.growth ?? 0)
-  const max = Math.max(1, Math.round(hp * scaling.healthScale))
+  const pressure = g.wave >= 6 && g.difficulty !== 'easy' ? g.greatwood.tuning.fieldHealth ?? 1 : 1
+  const max = Math.max(1, Math.round(hp * scaling.healthScale * pressure))
   const attack = Math.max(1, Math.round((stats.attack ?? 1) * scaling.areaScale * difficultyAttack(g)))
   const step = g.next[i] >= 0 ? g.next[i] : i
   const unit = {
@@ -354,6 +382,7 @@ function spawnGreatwoodUnit(g, spawn) {
     attack,
     spawnedAt: g.tick,
   }
+  if (spawn.immune) unit.immune = spawn.immune
   if (spawn.unpaid) unit.unpaid = true
   if (spawn.reinforcement) unit.reinforcement = true
   if (spawn.designated) unit.designated = true
@@ -398,7 +427,7 @@ export function moveGreatwoodPatrols(g) {
     if (paths[u.i] < 0) {
       const [na, nb] = closestGround(paths, u, u.a, u.b, g)
       u.a = na; u.b = nb
-      u.i = u.to = fieldCell(na, nb, g.width, GREATWOOD_HEIGHT)
+      u.i = u.to = fieldCell(na, nb, g.width, forestDepth(g))
     }
     if (Math.hypot(ring.a - u.a, ring.b - u.b) <= 0.12) {
       u.a = ring.a; u.b = ring.b
@@ -424,7 +453,7 @@ export function moveGreatwoodPatrols(g) {
     const na = u.a + dx / d * distance
     const nb = u.b + dy / d * distance
     slide(g, paths, u, na, nb)
-    u.i = fieldCell(u.a, u.b, g.width, GREATWOOD_HEIGHT) ?? u.i
+    u.i = fieldCell(u.a, u.b, g.width, forestDepth(g)) ?? u.i
     const ahead = paths[u.i] >= 0 ? paths[u.i] : u.to
     u.to = Number.isInteger(ahead) && ahead >= 0 && ahead !== u.i ? ahead : u.i
     u.facing = Math.atan2(dx, dy)
@@ -471,7 +500,7 @@ function scheduleOpeningReinforcement(g) {
   gw.reinforcementAt = g.tick + interval
   gw.reinforcementCount = (gw.reinforcementCount ?? 0) + 1
   const width = g.width
-  const mid = GREATWOOD_MIDPOINT.b * width + (forestX(g) + GREATWOOD_MIDPOINT.a)
+  const mid = greatwoodEntryTile(g, GREATWOOD_MIDPOINT)
   const rings = gw.rings ?? []
   // A bearer targeting an already red flag would immediately despawn.
   const ring = rings.filter(r => r.progress > -capture)
@@ -576,11 +605,11 @@ export function beginGreatwoodReveal(g) {
   const tiles = Object.values(map.pathTiles).flat()
   for (const { kind, cx, cy, rx, ry } of map.glades) {
     if (kind !== 'inner') continue
-    for (let b = cy - ry; b <= cy + ry; b++)
-      for (let a = cx - rx; a <= cx + rx; a++)
+    for (let b = Math.ceil(cy - ry); b <= cy + ry; b++)
+      for (let a = Math.ceil(cx - rx); a <= cx + rx; a++)
         if (((a - cx) / rx) ** 2 + ((b - cy) / ry) ** 2 <= 1) tiles.push(b * g.width + a)
   }
-  gw.explored = setGreatwoodMaskBits(gw.explored, tiles)
+  gw.explored = setGreatwoodMaskBits(gw.explored, tiles.map(tile => greatwoodLocal(g, tile)))
   gw.phase = 'reveal'
   gw.revealTicks = gw.tuning?.revealTicks ?? rules.wave.greatwood?.revealTicks ?? 120
   gw.revealDone = false
@@ -616,10 +645,22 @@ export function tickGreatwoodReveal(g) {
   if (gw.revealTicks === 0) {
     gw.revealDone = true
     gw.phase = 'field'
+    grantGreatwoodGold(g, gw.tuning.reopenGold)
+    if (gw.tuning.reopenWindowTicks > 0) {
+      g.countdown = gw.windowTicks = gw.tuning.reopenWindowTicks
+      gw.windowWave = g.wave
+    }
     pushNotice(g, { kind: 'bonus', text: 'All three roads open · Raids begin at wave 3', code: 'allRoads' })
   }
   updateGreatwoodVision(g)
   return true
+}
+
+export function grantGreatwoodGold(g, gold) {
+  if (!(gold > 0)) return
+  g.gold += gold
+  pushNotice(g, { kind: 'bonus', text: 'Greatwood supplies · +' + gold + ' gold',
+    code: 'greatwoodSupply', params: { gold } })
 }
 
 export function greatwoodSupplySites(g) {
@@ -666,7 +707,7 @@ export function raiseGreatwoodSiege(g) {
   const delay = gw.tuning?.siegeTowerDelay ?? tuning.siegeTowerDelay ?? 24
   gw.siege = {
     ...(gw.siege ?? {}), active: true, started: true, foundations: true,
-    wave: tuning.siegeWave ?? 21, towersDown: 0, shielded: true,
+    wave: gw.tuning?.siegeWave ?? tuning.siegeWave ?? 21, towersDown: 0, shielded: true,
   }
   for (const site of sites.towers ?? []) {
     const i = site.b * g.width + site.a
@@ -685,7 +726,7 @@ export function raiseGreatwoodSiege(g) {
     hp: nexusHp, max: nexusHp, attack: 0, warded: true, reward: 0, xp: 0,
   })
   if ((g.party ?? []).every(h => isBuilderType(h.type)))
-    pushNotice(g, { kind: 'breach', text: 'Enemy siege rises · Switch a builder to a field role before wave 21', code: 'siegeRises' })
+    pushNotice(g, { kind: 'breach', text: 'Enemy siege rises · Switch a builder to a field role', code: 'siegeRises' })
   pushNotice(g, { kind: 'breach', text: 'Enemy siege towers and the shield Nexus rise in the north', code: 'siegeTowersRise' })
   updateGreatwoodVision(g)
 }
@@ -768,14 +809,14 @@ export function keepSpawnTiles(g) {
   const col = keep % g.width, row = Math.floor(keep / g.width)
   const offsets = [[-2, 0], [-1, 0], [-3, 0], [-2, -1], [-2, 1], [-3, -1], [-3, 1], [-4, 0], [-4, -1], [-4, 1]]
   return offsets.map(([da, db]) => ({ col: col + da, row: row + db }))
-    .filter(p => p.col >= 0 && p.col < g.width && p.row >= 0 && p.row < GREATWOOD_HEIGHT)
+    .filter(p => p.col >= 0 && p.col < g.width && p.row >= 0 && p.row < forestDepth(g))
     .map(p => p.row * g.width + p.col)
 }
 
 export function ringSpawnTiles(g, ring) {
   const offsets = [[3, 0], [3, -1], [3, 1], [4, 0], [4, -1], [4, 1], [2, 2], [2, -2], [5, 0]]
   return offsets.map(([da, db]) => [ring.a + da, ring.b + db])
-    .filter(([a, b]) => a >= 1 && a < g.width - 1 && b >= 1 && b < GREATWOOD_HEIGHT - 1)
+    .filter(([a, b]) => a >= 1 && a < g.width - 1 && b >= 1 && b < forestDepth(g) - 1)
     .map(([a, b]) => b * g.width + a)
 }
 export function greatwoodOpeningStartTiles(g, h) {
@@ -788,8 +829,8 @@ export function greatwoodOpeningStartTiles(g, h) {
   const map = mapAt(g, 0)
   const out = []
   for (const [da, db] of offsets) {
-    const a = (forestX(g) + GREATWOOD_MIDPOINT.a) + da, b = GREATWOOD_MIDPOINT.b + db
-    if (a < 1 || a >= g.width - 1 || b < 1 || b >= GREATWOOD_HEIGHT - 1) continue
+    const a = forestX(g) + forestColumn(g, GREATWOOD_MIDPOINT.a + da), b = forestRow(g, GREATWOOD_MIDPOINT.b + db)
+    if (a < 1 || a >= g.width - 1 || b < 1 || b >= forestDepth(g) - 1) continue
     const i = b * g.width + a
     if (!map.tree[i]) out.push(i)
   }
@@ -798,8 +839,8 @@ export function greatwoodOpeningStartTiles(g, h) {
 
 export function clearingSpawnTiles(g) {
   const offsets = [[5, -2], [5, 2], [6, -1], [6, 1], [7, 0], [4, -3], [4, 3], [3, 0], [2, -2], [2, 2]]
-  return offsets.map(([da, db]) => [(forestX(g) + GREATWOOD_MIDPOINT.a) + da, GREATWOOD_MIDPOINT.b + db])
-    .filter(([a, b]) => a >= 1 && a < g.width - 1 && b >= 1 && b < GREATWOOD_HEIGHT - 1)
+  return offsets.map(([da, db]) => [(forestX(g) + forestColumn(g, GREATWOOD_MIDPOINT.a)) + da, forestRow(g, GREATWOOD_MIDPOINT.b) + db])
+    .filter(([a, b]) => a >= 1 && a < g.width - 1 && b >= 1 && b < forestDepth(g) - 1)
     .map(([a, b]) => b * g.width + a)
 }
 
@@ -857,8 +898,8 @@ export function greatwoodSpawnOptions(g, h, { includeHidden = false } = {}) {
   const phase = greatwoodPhase(g)
   if (phase !== 'opening' && phase !== 'reveal') {
     const redNear = (g.units ?? []).some(u => u.hp > 0 && !u.structure &&
-      Math.hypot((u.a ?? x(u.i, g.width)) - (forestX(g) + GREATWOOD_MIDPOINT.a),
-        (u.b ?? y(u.i, g.width)) - GREATWOOD_MIDPOINT.b) <= radius + 2)
+      Math.hypot((u.a ?? x(u.i, g.width)) - (forestX(g) + forestColumn(g, GREATWOOD_MIDPOINT.a)),
+        (u.b ?? y(u.i, g.width)) - forestRow(g, GREATWOOD_MIDPOINT.b)) <= radius + 2)
     if (!redNear)
       sites.push({ id: 'clearing', label: 'Clearing', labelKey: 'draft.spawnSite.clearing', ring: null, tiles: clearingSpawnTiles(g) })
   }
@@ -953,7 +994,7 @@ export function greatwoodRevive(g, h, reserved = new Set(), { forcedSite = null 
         for (let da = -radius; da <= radius; da++) {
           if (Math.max(Math.abs(da), Math.abs(db)) !== radius) continue
           const col = kc + da, row = kr + db
-          if (col < 0 || col >= g.width || row < 0 || row >= GREATWOOD_HEIGHT) continue
+          if (col < 0 || col >= g.width || row < 0 || row >= forestDepth(g)) continue
           const tile = row * g.width + col
           if (spawnTileOpen(g, h, tile, paths, reserved)) { fallback = tile; break }
         }

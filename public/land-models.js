@@ -14,6 +14,14 @@ function withMeta(emit, meta) {
 
 const mapCol = (map, id) => x(id, map.width ?? W)
 const mapRow = (map, id) => isForestMap(map) ? Math.floor(id / (map.width ?? W)) : y(id, map.width ?? W)
+function modelTile(map, id) {
+  const active = map.activeForest
+  const col = mapCol(map, id), row = mapRow(map, id)
+  if (active && row < active.height && col >= active.left && col < active.left + active.width)
+    return row * active.width + col - active.left
+  return id
+}
+
 const mapTileCount = map => (map.width ?? W) * (map.height ?? H)
 
 const sunkenPlanks = ['#a87744', '#9b6b3c', '#b5834d', '#8e6137']
@@ -134,7 +142,7 @@ export function mediumTreeModel(map, id, footprint, b, r, simple = false) {
 // Rock scatter consumes the same random stream as the tree above it.
 export function foundationModel(map, id, b) {
   const stone = withMeta(b, stoneMeta)
-  const i = mapCol(map, id), j = mapRow(map, id), r = seededRandom(hashSeed(map.seed, 47, id * 251))
+  const i = mapCol(map, id), j = mapRow(map, id), r = seededRandom(hashSeed(map.seed, 47, modelTile(map, id) * 251))
   const bank = map.elevation[id] * 8
   stone(0, -26, 0, 32, 22, 32, '#90654b', 0.86 + r(5) * 0.05)
   const width = map.width ?? W, height = map.height ?? H
@@ -158,13 +166,20 @@ export function trailBed(map, id, b, r) {
   stone(0, terrainBase(map, id) - 4, 0, 32, 4, 32, '#506139', 0.94 + r(12) / 100)
 }
 
+function forestEdge(map, col, row, width, height) {
+  const active = map.activeForest
+  if (active && row < active.height && col >= active.left && col < active.left + active.width)
+    return col === active.left || col === active.left + active.width - 1 || row === 0 || row === active.height - 1
+  return col === 0 || row === 0 || col === width - 1 || row === height - 1
+}
+
 export function treeModel(map, id, footprint, b, r) {
   const width = map.width ?? W, height = map.height ?? H
   const i = mapCol(map, id), j = mapRow(map, id), area = map.area, ruins = area === 'ruins'
   const main = id < mapTileCount(map)
   if (!r) {
     if (!main) {
-      r = seededRandom(hashSeed(map.seed, 47, id * 251))
+      r = seededRandom(hashSeed(map.seed, 47, modelTile(map, id) * 251))
       trailBed(map, id, () => {}, r)
     } else r = foundationModel(map, id, () => {})
   }
@@ -180,7 +195,7 @@ export function treeModel(map, id, footprint, b, r) {
     // Coppiced trees frame the site, even when the camera turns.
     const scale = 0.36 + r(18) / 100
     grove((a, h, d, w, height, ...rest) => raised(a, h * scale, d, w, height * scale, ...rest), r)
-  } else if (!i || !j || i === width - 1 || j === height - 1) {
+  } else if (forestEdge(map, i, j, width, height)) {
     const dx = r(17) - 8, dz = r(17) - 8, size = 0.8 + r(55) / 100
     // Break up long stretches of impassable trees with low thickets.
     const height = tree === grove && !r(3) ? 0.45 : size
