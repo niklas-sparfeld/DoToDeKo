@@ -122,6 +122,7 @@ test('orders reserve and refund gold, reorder and cancel before lock, commit onc
   assert.equal(g.maul.sides[0].orders.length, 1)
   assert.equal(act(g, { kind: 'send', orderId: 'patrol' }, 1), undefined)
   assert.equal(g.maul.sides[0].orders.length, 2)
+  assert.equal(act(g, { kind: 'send', orderId: 'patrol', requestId: 'same' }), undefined)
   assert.equal(g.gold, startGold - 30)
   assert.equal(act(g, { kind: 'send', orderId: 'runners' }, 1), 'Order locked')
   assert.equal(act(g, { kind: 'send', orderId: 'guard' }, 1), 'Order locked')
@@ -380,7 +381,7 @@ test('filtered observation hides drafts, gold, cursors and captain intentions, a
   assert.deepEqual(a.maul.sides[1].orders, b.maul.sides[1].orders)
   assert.deepEqual(a.maul.sides[1].launches, b.maul.sides[1].launches)
   assert.equal(a.maul.captain.rngState, b.maul.captain.rngState)
-  assert.equal(a.maul.captain.lastObservationTick, a.maul.captain.lastObservationTick)
+  assert.equal(a.maul.captain.lastObservationTick, b.maul.captain.lastObservationTick)
 })
 
 function captainFixture(towers, { tick = 4000, gold = 120, style = 'mason', seed = 42 } = {}) {
@@ -483,6 +484,8 @@ test('co-op shares one budget and queue, tracks issuer editing and preserves com
   const goldAfter = g.gold
   assert.equal(g.maul.sides[0].orders[0].issuer, 1)
   assert.equal(act(g, { kind: 'send', action: 'cancel', id: g.maul.sides[0].orders[0].id }, 3), 'Not your order')
+  assert.equal(act(g, { kind: 'clearSend', __maulCaptain: true }, 3), undefined)
+  assert.equal(g.maul.sides[0].orders.length, 1)
   assert.equal(g.gold, goldAfter)
   assert.equal(act(g, { kind: 'send', action: 'cancel', id: g.maul.sides[0].orders[0].id }, 1), undefined)
   assert.equal(g.gold, rules.wave.maul.openingGold)

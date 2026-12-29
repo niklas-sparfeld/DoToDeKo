@@ -986,3 +986,62 @@ test('server rejects returnCamp and keeps the active forest instead of teleporti
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('Maul War teammates share orders without taking over the captain on join or reconnect', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  let server, a, b, c
+  try {
+    server = await startServer(join(dir, 'world.json'))
+    const { cookie } = await login(server.port)
+    const run = await createRun(server.port, cookie, 'maul')
+    const joinRoom = seat => connect(server.port, { cookie, run: run.id, seat })
+    a = await joinRoom()
+    b = await joinRoom()
+    const captain = a.snapshot.maul.sides[1].seat
+    assert.notEqual(b.seat, captain)
+    await beginRun(server.port, a)
+    assert.equal(await action(server.port, b, { kind: 'send', orderId: 'patrol' }), 204)
+    await waitFor(() => a.snapshot.maul.sides[0].orders[0]?.issuer === b.seat)
+    assert.equal(await action(server.port, a, { kind: 'send', action: 'clear', __maulCaptain: true }), 204)
+    c = await joinRoom(captain)
+    assert.notEqual(c.seat, captain)
+    assert.equal(await action(server.port, c, { kind: 'deploy', type: -1 }), 204)
+    await waitFor(() => a.snapshot.party.some(h => h.player === c.seat))
+    for (const tab of [a, b, c]) {
+      assert.equal(tab.snapshot.maul.captain.enabled, true)
+      assert.equal(tab.snapshot.maul.rival.gold, 0)
+      assert.deepEqual(tab.snapshot.maul.sides[1].orders, [])
+      assert.equal(tab.snapshot.maul.sides[0].orders[0].issuer, b.seat)
+    }
+  } finally {
+    a?.close()
+    b?.close()
+    c?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('switching a two-player room to Maul War keeps both human seats', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  let server, a, b
+  try {
+    server = await startServer(join(dir, 'world.json'))
+    const { cookie } = await login(server.port)
+    const run = await createRun(server.port, cookie)
+    a = await connect(server.port, { cookie, run: run.id })
+    b = await connect(server.port, { cookie, run: run.id })
+    assert.equal(await action(server.port, a, { kind: 'mode', mode: 'maul' }), 204)
+    assert.equal(await action(server.port, b, { kind: 'deploy', type: -1 }), 204)
+    await waitFor(() => b.snapshot.maul && b.snapshot.party.some(h => h.player === b.seat))
+    const { captain, sides, rival } = b.snapshot.maul
+    assert.equal(captain.enabled, true)
+    assert.notEqual(sides[1].seat, b.seat)
+    assert.equal(sides[1].seat, rival.party[0].player)
+  } finally {
+    a?.close()
+    b?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

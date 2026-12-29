@@ -318,7 +318,7 @@ function rosterFor(run) {
   const party = new Map()
   for (const h of game.party ?? [])
     if (Number.isInteger(h.player) && h.player > 0) party.set(h.player, h)
-  if (isMaulMatch(game))
+  if (isMaulMatch(game) && !game.maul.captain?.enabled)
     for (const h of game.maul.rival.party ?? [])
       if (Number.isInteger(h.player) && h.player > 0) party.set(h.player, h)
   const seats = new Map()
@@ -700,6 +700,7 @@ function maulWireFilter(game, seat, snapshot) {
   }
   const sides = m.sides.map((state, side) => ({
     ...state,
+    orderSerial: side === viewerSide ? state.orderSerial : 0,
     orders: side === viewerSide ? state.orders.map(order => ({ ...order })) : [],
     requestIds: side === viewerSide ? [...(state.requestIds ?? [])] : [],
     launches: state.launches.map(launch => ({
@@ -1094,7 +1095,9 @@ function startRoom(run, seat) {
   return
 }
 async function chooseSeat(run, requested, nickname = '') {
-  const usable = Number.isInteger(requested) && requested > 0 && requested <= run.serial && !run.bots.has(requested)
+  const m = run.game.maul
+  const reserved = m?.captain?.enabled ? m.sides[m.captain.side].seat : null
+  const usable = requested !== reserved && Number.isInteger(requested) && requested > 0 && requested <= run.serial && !run.bots.has(requested)
   if (usable && !seatTaken(run, requested)) return { seat: requested }
   if (usable) {
     // Give a reloading tab a moment to drop its previous connection, then
@@ -1108,10 +1111,11 @@ async function chooseSeat(run, requested, nickname = '') {
   }
   if (nickname) {
     for (const [seat, name] of run.names) {
-      if (name !== nickname || seat > run.serial || run.bots.has(seat) || seatTaken(run, seat)) continue
+      if (seat === reserved || name !== nickname || seat > run.serial || run.bots.has(seat) || seatTaken(run, seat)) continue
       return { seat }
     }
   }
+  if (run.serial + 1 === reserved) run.serial++
   return { seat: ++run.serial }
 }
 function removeRun(run) {
@@ -1565,6 +1569,18 @@ const route = async (req, res) => {
       if (error) {
         if (reloading && rules !== previousRules) configure(previousRules)
         return replyActionError(409, error)
+      }
+      // Switching an existing room can put a connected human in the default AI seat.
+      if ((kind === 'mode' || kind === 'reset') && game.maul?.captain?.enabled) {
+        const m = game.maul
+        const captain = m.sides[m.captain.side]
+        if (seatTaken(run, captain.seat)) {
+          const builder = m.rival.party.find(h => h.player === captain.seat)
+          delete m.seatSides[captain.seat]
+          captain.seat = builder.player = run.serial + 1
+          captain.seats = [captain.seat]
+          m.seatSides[captain.seat] = captain.side
+        }
       }
       if (['deploy', 'redeploy', 'reset', 'mode'].includes(kind)) cancelSwaps(run, session.seat)
       if (management || ['departGate', 'deploy', 'discover', 'reset', 'trade', 'chooseTrade', 'pickTrade', 'combine', 'combineRecipe', 'combineTowers', 'buildRecipe', 'recipe', 'placeRecipe', 'proposeRecipe', 'accept', 'acceptProposal', 'decline', 'declineProposal', 'dismantle', 'mark', 'markSquare', 'cancelRecipePlan', 'cancelRecipeOrder', 'cancelRecipe'].includes(kind)) assignRoles(run)

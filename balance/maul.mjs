@@ -7,7 +7,7 @@ import { configure, rules } from '../public/config.js'
 import { fresh, act, step, maulSlotsAt, maulOrderCatalog } from '../public/game.js'
 import { boardForSide } from '../public/maul.js'
 
-const W = 31
+import { W } from '../public/world.js'
 const T = (col, row = 10) => row * W + col
 
 const FIXED_MAZE = [
@@ -101,11 +101,11 @@ function opponentAct(g, side, seat, strategyName, tick, state) {
   const board = boardForSide(g, side)
   const sideState = g.maul.sides[side]
   const slots = maulSlotsAt(g, tick)
-  const locked = new Set(maulOrderCatalog(g).filter(order => order.locked).map(order => order.key))
+  const catalog = maulOrderCatalog(g)
   const countOrders = () => sideState.orders.length
   // Priority: build the fixed maze unless the strategy is pure economy.
   if (plan.towers && !g.maul.ordersClosed) {
-    const budgetTowers = plan.towers === 'one' ? 1 : board.towers.length < FIXED_MAZE.length
+    const budgetTowers = board.towers.length < (plan.towers === 'one' ? 1 : FIXED_MAZE.length)
     if (budgetTowers) {
       for (const [tile, type] of FIXED_MAZE) {
         if (board.towers.some(t => t.i === tile)) continue
@@ -119,16 +119,16 @@ function opponentAct(g, side, seat, strategyName, tick, state) {
   }
   if (g.maul.ordersClosed || g.maul.result) return
   // Fill free queue slots in the strategy's preferred order.
-  for (const orderId of plan.orders) {
-    while (countOrders() < slots) {
-      const order = maulOrderCatalog(g).find(o => o.orderId === orderId && o.tier === 0)
-      if (!order || order.locked) break
-      if (board.gold < order.cost) break
-      const error = act(g, { kind: 'send', action: 'queue', orderId }, undefined, seat)
-      if (error) break
-      state.ordersQueued++
+  while (countOrders() < slots) {
+    const index = countOrders() % plan.orders.length
+    const priorities = [...plan.orders.slice(index), ...plan.orders.slice(0, index)]
+    const orderId = priorities.find(id => catalog.some(order =>
+      order.orderId === id && order.tier === 0 && !order.locked && order.cost <= board.gold))
+    if (!orderId) break
+    if (act(g, { kind: 'send', action: 'queue', orderId }, undefined, seat)) {
+      state.failedOrders++
+      break
     }
-    if (countOrders() >= slots) break
   }
 }
 
@@ -141,8 +141,7 @@ function runDuel({ seed, difficulty, style, opponent, captainSide, scout, greedy
   const g = fresh('maul', 1, seed, difficulty, undefined, undefined, options)
   const opponentSide = 1 - captainSide
   const opponentSeat = opponentSide === 0 ? 1 : 2
-  const state = { ordersQueued: 0 }
-  const start = { hp: [g.maul.sides[0].side === 0 ? g.hp : g.hp, g.maul.rival.hp] }
+  const state = { failedOrders: 0 }
   let firstLeakCaptain = null, firstLeakOpponent = null
   let maxOrdersCaptain = 0, maxOrdersOpponent = 0
   let stepMs = 0
@@ -214,7 +213,7 @@ function runDuel({ seed, difficulty, style, opponent, captainSide, scout, greedy
     decisionMs: decisions ? Math.round(stepMs / decisions * 1000) / 1000 : 0,
     timeout: result.timeout === true,
     failedCaptainOrders: g.maul.sides[captainSide].rejected ?? 0,
-    failedOpponentOrders: 0,
+    failedOpponentOrders: state.failedOrders,
     towers: { captain: board(captainSide).towers.length, opponent: board(opponentSide).towers.length },
   }
 }

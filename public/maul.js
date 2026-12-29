@@ -15,6 +15,7 @@ import { impact, near, slowFactor } from './combat.js'
 import { targetableUnit } from './invisible.js'
 import { WORKER, isBuilderType } from './builders.js'
 import { station } from './units.js'
+import { tickPings } from './ping.js'
 import { freshBase } from './fresh.js'
 
 export const MAUL_VERSION = 1
@@ -54,7 +55,8 @@ export function maulSeatSide(g, player) {
   if (m.seatSides && Number.isInteger(m.seatSides[key])) return m.seatSides[key]
   if (m.sides?.[0]?.seats?.includes(player)) return 0
   if (m.sides?.[1]?.seats?.includes(player)) return 1
-  return player === 2 ? 1 : (player - 1) & 1 ? 1 : 0
+  if (m.captain?.enabled) return 1 - m.captain.side
+  return (player - 1) & 1
 }
 
 export function maulSideForSeat(g, player, assign = true) {
@@ -419,6 +421,7 @@ function moveMaulRaiders(board, tick, g) {
   for (const u of board.units) {
     if (u.structure || !(u.hp > 0) || u.reachedKeep) continue
     if (u.stun > 0) {
+      u.stun--
       u.moving = false
       continue
     }
@@ -560,6 +563,7 @@ function reapMaulUnits(g, board, side, tick) {
 
 function tickMaulBoard(g, board, side, tick) {
   board.tick = tick
+  tickPings(board)
   board.shots = board.shots.filter(shot => {
     shot.life = (shot.life ?? 1) - 1
     return shot.life > 0
@@ -749,19 +753,7 @@ export function stepMaul(g) {
 
 // ---------- actions ----------
 
-function markHumanControl(g, side, player) {
-  const m = g.maul
-  const state = m.sides[side]
-  if (!state) return
-  if (state.controller === 'captain') state.controller = 'human'
-  if (m.captain?.side === side && m.captain.enabled) {
-    m.captain.enabled = false
-    m.captain.plan = null
-    m.captain.save = null
-  }
-}
-
-function maulOrderEntryInput(g, side, player, command, internal = false) {
+function maulOrderEntryInput(g, side, player, command) {
   const m = g.maul
   const tuning = cfg()
   if (m.result) return { error: 'Match over' }
@@ -776,11 +768,11 @@ function maulOrderEntryInput(g, side, player, command, internal = false) {
   if (!def) return { error: 'Unknown order' }
   if (g.tick < def.unlockTick) return { error: 'Order locked' }
   const cap = maulSlotsAt(g, g.tick)
-  if (state.orders.length >= cap) return { error: 'Send queue full' }
   if (command.requestId != null) {
     const key = String(command.requestId).slice(0, 80)
     if (state.requestIds?.includes(key)) return { ok: true, duplicate: true }
   }
+  if (state.orders.length >= cap) return { error: 'Send queue full' }
   const board = boardForSide(g, side)
   if (!spendGold(board, player, def.cost)) return { error: 'Need more gold' }
   const entry = {
@@ -834,10 +826,10 @@ function canEditOrder(board, state, entry, player) {
 }
 
 export function maulQueueOrder(g, side, player, orderId, tier = 0, requestId = null) {
-  return maulOrderEntryInput(g, side, player, { orderId, tier, requestId }, true)
+  return maulOrderEntryInput(g, side, player, { orderId, tier, requestId })
 }
 
-export function maulCancelOrder(g, side, player, entryId, internal = false) {
+export function maulCancelOrder(g, side, player, entryId) {
   const m = g.maul
   if (m.result) return { error: 'Match over' }
   if (m.ordersClosed) return { error: 'Orders closed' }
@@ -846,13 +838,13 @@ export function maulCancelOrder(g, side, player, entryId, internal = false) {
   const index = state.orders.findIndex(entry => entry.id === entryId)
   if (index < 0) return { error: 'Choose an order' }
   const entry = state.orders[index]
-  if (!internal && !canEditOrder(board, state, entry, player)) return { error: 'Not your order' }
+  if (!canEditOrder(board, state, entry, player)) return { error: 'Not your order' }
   board.gold += entry.cost
   state.orders.splice(index, 1)
   return { ok: true }
 }
 
-export function maulMoveOrder(g, side, player, entryId, to, internal = false) {
+export function maulMoveOrder(g, side, player, entryId, to) {
   const m = g.maul
   if (m.result) return { error: 'Match over' }
   if (m.ordersClosed) return { error: 'Orders closed' }
@@ -860,14 +852,14 @@ export function maulMoveOrder(g, side, player, entryId, to, internal = false) {
   const board = boardForSide(g, side)
   const index = state.orders.findIndex(entry => entry.id === entryId)
   if (index < 0) return { error: 'Choose an order' }
-  if (!internal && !canEditOrder(board, state, state.orders[index], player)) return { error: 'Not your order' }
+  if (!canEditOrder(board, state, state.orders[index], player)) return { error: 'Not your order' }
   if (!Number.isInteger(to) || to < 0 || to >= state.orders.length) return { error: 'Invalid position' }
   const [entry] = state.orders.splice(index, 1)
   state.orders.splice(to, 0, entry)
   return { ok: true }
 }
 
-export function maulClearOrders(g, side, player, internal = false) {
+export function maulClearOrders(g, side, player) {
   const m = g.maul
   if (m.result) return { error: 'Match over' }
   if (m.ordersClosed) return { error: 'Orders closed' }
@@ -875,7 +867,7 @@ export function maulClearOrders(g, side, player, internal = false) {
   const board = boardForSide(g, side)
   const keep = []
   for (const entry of state.orders) {
-    if (!internal && !canEditOrder(board, state, entry, player)) {
+    if (!canEditOrder(board, state, entry, player)) {
       keep.push(entry)
       continue
     }
@@ -1005,10 +997,10 @@ export function runMaulCommand(g, command, player, receipt) {
   const kind = command?.kind
   if (!isMaulMatch(g)) return 'Unknown mode'
   if (!Number.isInteger(player) || player <= 0) return 'Missing player'
+  if (m.captain?.enabled && maulSeatSide(g, player) === m.captain.side)
+    return 'Side is commanded by a captain'
   const side = maulSideForSeat(g, player, true)
   const board = boardForSide(g, side)
-  const internal = command?.__maulCaptain === true
-  if (!internal) markHumanControl(g, side, player)
   if (kind === 'deploy') {
     const type = command.type ?? WORKER
     if (!isBuilderType(type)) return 'Choose an available character'
@@ -1046,7 +1038,7 @@ export function runMaulCommand(g, command, player, receipt) {
     action = String(action).toLowerCase()
     const state = m.sides[side]
     if (action === 'queue' || action === 'enqueue' || action === 'order' || action === 'add') {
-      const result = maulOrderEntryInput(g, side, player, command, internal)
+      const result = maulOrderEntryInput(g, side, player, command)
       if (result.error) return result.error
       if (receipt && result.entry) receipt.order = { ...result.entry }
       return undefined
@@ -1059,7 +1051,7 @@ export function runMaulCommand(g, command, player, receipt) {
         if (slot >= 0 && slot < state.orders.length) entryId = state.orders[slot].id
       }
       if (!Number.isInteger(entryId)) return 'Choose an order'
-      const result = maulCancelOrder(g, side, player, entryId, internal)
+      const result = maulCancelOrder(g, side, player, entryId)
       return result.error
     }
     if (action === 'move' || action === 'reorder' || action === 'up' || action === 'down') {
@@ -1071,11 +1063,11 @@ export function runMaulCommand(g, command, player, receipt) {
       else if (action === 'down') to = index + 1
       if (!Number.isInteger(to) && Number.isInteger(command.slot) && Number.isInteger(command.to))
         to = command.to
-      const result = maulMoveOrder(g, side, player, entry.id, to, internal)
+      const result = maulMoveOrder(g, side, player, entry.id, to)
       return result.error
     }
-    if (action === 'clear' || action === 'clearAll' || action === 'cancelAll') {
-      const result = maulClearOrders(g, side, player, internal)
+    if (action === 'clear' || action === 'clearall' || action === 'cancelall') {
+      const result = maulClearOrders(g, side, player)
       return result.error
     }
     return 'Unknown send action'
@@ -2421,8 +2413,8 @@ function executeCaptainAction(g, c, side, tick) {
     error = maulUpgrade(g, side, player, { id: action.id, i: action.i })
   } else if (action.kind === 'send') {
     const result = maulOrderEntryInput(g, side, player, {
-      orderId: action.orderId, tier: action.tier, __maulCaptain: true,
-    }, true)
+      orderId: action.orderId, tier: action.tier,
+    })
     error = result.error
   } else {
     error = 'Unknown action'
