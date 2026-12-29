@@ -33,7 +33,7 @@ import {
 } from './save-normalize.js'
 import { saveCheckpoint } from './checkpoints.js'
 import { freshBase } from './fresh.js'
-import { suspendCamp, campSnapshotWithoutBranch, installParkedForest, completeForestBranch } from './forest-state.js'
+import { suspendCamp, campSnapshotWithoutBranch, completeForestBranch } from './forest-state.js'
 
 function normalizeTrades(raw) {
   const out = {}
@@ -360,26 +360,13 @@ function seatPartyAtKeep(g) {
   }
 }
 
-export function enterIronwood(g, { seed, parked = null, party = g.party, revision = FOREST_REVISION } = {}) {
+export function enterIronwood(g, { seed, party = g.party, revision = FOREST_REVISION } = {}) {
   if (isIronwood(g)) return g
   const camp = campSnapshotWithoutBranch(g, 'ironwood')
   const branchMeta = g.ironwood && typeof g.ironwood === 'object' ? g.ironwood : null
-  const parkedGame = parked?.game && parked.game.branch === IRONWOOD_ID ? parked.game : null
-  const completed = !!((branchMeta && Number(branchMeta.version) === IRONWOOD_VERSION && branchMeta.completed) ||
-    parkedGame?.ironwood?.secured)
-  if (parkedGame) {
-    installParkedForest(g, parked, {
-      branch: IRONWOOD_ID,
-      branchVersion: IRONWOOD_VERSION,
-      savedCamp: camp,
-      restoreWorld: restoreIronwoodWorld,
-    })
-    return g
-  }
+  const completed = !!(branchMeta && Number(branchMeta.version) === IRONWOOD_VERSION && branchMeta.completed)
   const campSeed = (camp.seed ?? 0) >>> 0
-  const chosenSeed = Number.isInteger(seed) ? seed >>> 0
-    : Number.isInteger(parked?.seed) ? parked.seed >>> 0
-      : hashSeed(campSeed, 0x4977)
+  const chosenSeed = Number.isInteger(seed) ? seed >>> 0 : hashSeed(campSeed, 0x4977)
   const parent = camp
   if (revision) g.forestRevision = revision
   else delete g.forestRevision
@@ -402,7 +389,7 @@ export function enterIronwood(g, { seed, parked = null, party = g.party, revisio
   g.depth = parent.depth
   g.frontier = parent.frontier
   g.routeVersion = 1
-  g.gates = parent.gates ? structuredClone(parent.gates) : g.gates
+  if (parent.gates) g.gates = true
   g.discovered = parent.discovered ?? g.discovered
   g.firstCamp = parent.firstCamp ?? g.firstCamp
   g.difficulty = parent.difficulty ?? g.difficulty ?? 'normal'
@@ -495,7 +482,7 @@ export function freshIronwood(seed = randomSeed(), difficulty = 'normal', mode =
   g.area = 'camp'
   g.phase = 'plan'
   g.cleared = true
-  g.gates = { west: {}, east: {} }
+  g.gates = true
   g.light = { sites: [], location: 'timberwatch', deaths: [] }
   delete g.personalGold
   g.gold = 0

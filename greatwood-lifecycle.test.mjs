@@ -23,11 +23,10 @@ test('standalone Greatwood can generate its own seed', () => {
   assert.ok(isGreatwood(g))
 })
 
-test('Greatwood continuous Camp road preserves gates, saves the active field and secures it', () => {
+test('Greatwood continuous Camp road saves the active field and secures it', () => {
   const camp = legalCamp({
     seed: 7,
     difficulty: 'normal',
-    gates: { west: { scouted: true, visited: true }, east: { scouted: true } },
     roles: [[1, -1]],
   })
   camp.gold = 456
@@ -52,14 +51,14 @@ test('Greatwood continuous Camp road preserves gates, saves the active field and
   // modify the field and restore the active outing without leaving it
   camp.gold = 275
   camp.towers.push({ id: 1, i: greatwoodKeepTile(camp) - 2, type: 0, level: 0, hp: 100, max: 100, spent: 10, owner: 1, ready: 0 })
-  assert.deepEqual(camp.gates, { west: { scouted: true, visited: true }, east: { scouted: true } })
+  assert.equal(camp.gates, true)
   const activeSaved = JSON.parse(JSON.stringify(snapshotState(camp)))
   const activeRestored = {}
   assert.equal(restoreState(activeRestored, activeSaved), true)
   assert.equal(activeRestored.branch, 'greatwood')
   assert.equal(activeRestored.gold, 275)
   assert.equal(activeRestored.towers.length, 1)
-  assert.deepEqual(activeRestored.gates, camp.gates)
+  assert.equal(activeRestored.gates, true)
   // secures the field without exporting local gold
   camp.gold = 999
   secureGreatwood(camp)

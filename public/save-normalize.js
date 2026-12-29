@@ -12,6 +12,20 @@ import { characterAvailable } from './expedition.js'
 import { isRecord, isTile } from './save-validation.js'
 import { isSprengplatz } from './world-policy.js'
 
+const BRANCH_SAVE_KEYS = ['greatwood', 'threeWatches', 'forkedPath', 'ironwood', 'gatheringStorm']
+
+// Drop retired parked-battle snapshots and collapse the old gate record to the
+// boolean "Camp road open" marker when loading older saves.
+export function stripLegacySaveFields(state, depth = 0) {
+  if (!isRecord(state) || depth > 16) return
+  for (const key of BRANCH_SAVE_KEYS) {
+    const meta = state[key]
+    if (isRecord(meta)) delete meta.parked
+  }
+  if (isRecord(state.gates)) state.gates = true
+  if (isRecord(state.savedCamp)) stripLegacySaveFields(state.savedCamp, depth + 1)
+}
+
 export function sanitizeCatalogState(g) {
   if (Array.isArray(g.towers)) {
     const towers = []

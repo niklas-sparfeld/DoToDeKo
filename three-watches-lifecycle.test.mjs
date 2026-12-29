@@ -15,7 +15,6 @@ test('Camp opens the new trail only from a recorded Greatwood victory and keeps 
   const camp = legalCamp({
     seed: 7,
     difficulty: 'normal',
-    gates: { west: { scouted: true, visited: true }, east: { scouted: true } },
     roles: [[1, -1], [2, 0], [3, 1]],
   })
   const seats = camp.party.map(h => h.player)

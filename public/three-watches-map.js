@@ -46,10 +46,7 @@ const id = (a, b, width = GREATWOOD_WIDTH) => b * width + a
 // The Camp trail records victory separately from visits. Never infer a win
 // simply because the Greatwood map was visited.
 export function greatwoodVictoryRecorded(g) {
-  const parked = g?.greatwood?.parked
-  return g?.greatwood?.completed === true || g?.greatwood?.secured === true ||
-    parked?.secured === true ||
-    parked?.game?.greatwood?.completed === true || parked?.game?.greatwood?.secured === true
+  return g?.greatwood?.completed === true || g?.greatwood?.secured === true
 }
 
 export function threeWatchesUnlocked(g) {

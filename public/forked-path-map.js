@@ -47,11 +47,7 @@ export const isForkedPath = g => g?.branch === FORKED_PATH_ID &&
 // scouting does not. Earlier wins in existing saves count.
 export function threeWatchesVictoryRecorded(g) {
   const watched = g?.threeWatches
-  const parked = watched?.parked
-  return watched?.completed === true || watched?.secured === true ||
-    parked?.secured === true ||
-    parked?.game?.threeWatches?.completed === true || parked?.game?.threeWatches?.secured === true ||
-    g?.savedCamp?.threeWatches?.completed === true || g?.savedCamp?.threeWatches?.secured === true
+  return watched?.completed === true || watched?.secured === true
 }
 
 export function forkedPathUnlocked(g) {

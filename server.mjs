@@ -1,4 +1,3 @@
-import { deepWood } from './public/deep-wood.js'
 import { initParty, cancelSwaps, requestFor, partyAction, assignRoles, playCompanions, syncSeats } from './companions.mjs'
 import { configure, rules, ranger, skillRank, skillDef, skillId } from './public/config.js'
 import { readCatalog } from './catalog.mjs'
@@ -463,50 +462,6 @@ function serialFor(game, savedSerial) {
 }
 const isPlainRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 
-function validateParkedBranches(state, label, depth = 0) {
-  if (depth > 16) throw new Error(label + ' exceeds parked branch nesting limit')
-  const branch = deepWood.some(({ id }) => state.branch === id)
-  const containers = branch
-    ? (isPlainRecord(state.savedCamp) ? [state.savedCamp] : [])
-    : [state, ...(isPlainRecord(state.camp) ? [state.camp] : [])]
-  for (const container of containers) {
-    for (const { id, key } of deepWood) {
-      const meta = container[key]
-      if (!isPlainRecord(meta) || meta.parked === undefined) continue
-      const parked = meta.parked
-      const parkedLabel = label + ' ' + key + '.parked'
-      if (!isPlainRecord(parked) || !isPlainRecord(parked.game))
-        throw new Error(parkedLabel + ' has no saved game')
-      if (parked.game.branch !== id)
-        throw new Error(parkedLabel + ' has the wrong branch')
-      if (parked.checkpoint != null && !isPlainRecord(parked.checkpoint))
-        throw new Error(parkedLabel + ' has an invalid checkpoint')
-      const camp = { ...container }
-      delete camp[key]
-      const candidate = { ...parked.game, savedCamp: camp }
-      const resolved = resolveMode(candidate.mode, candidate.area, candidate.world)
-      if (!resolved) throw new Error(parkedLabel + ' has an unknown mode or world')
-      let target
-      try {
-        target = fresh(resolved.mode, 1, undefined, 'normal', resolved.area, resolved.world)
-      } catch (error) {
-        throw new Error(parkedLabel + ' could not be instantiated: ' + error.message)
-      }
-      let restored = false
-      try {
-        restored = restoreState(target, { game: candidate, checkpoint: parked.checkpoint ?? null })
-      } catch (error) {
-        throw new Error(parkedLabel + ' could not be restored: ' + error.message)
-      }
-      if (!restored) throw new Error(parkedLabel + ' is invalid or has an invalid checkpoint')
-      // Only descend into actual saved data. The temporary Camp above
-      // includes every sibling, already checked by this loop.
-      validateParkedBranches(parked.game, parkedLabel, depth + 1)
-      if (parked.checkpoint) validateParkedBranches(parked.checkpoint, parkedLabel + ' checkpoint', depth + 1)
-    }
-  }
-}
-
 function prepareRun(saved, label = 'Saved run') {
   if (!isPlainRecord(saved)) throw new Error(label + ' is not a run object')
   if (typeof saved.id !== 'string' || !saved.id.trim()) throw new Error(label + ' has no run id')
@@ -530,8 +485,6 @@ function prepareRun(saved, label = 'Saved run') {
     throw new Error(label + ' could not be restored: ' + error.message)
   }
   if (!restored) throw new Error(label + ' is invalid or has an invalid checkpoint')
-  validateParkedBranches(savedGame, label + ' game')
-  if (saved.checkpoint) validateParkedBranches(saved.checkpoint, label + ' checkpoint')
   const now = Date.now()
   const name = cleanName(saved.name) || defaultName(mode, area, world)
   const createdAt = Number.isFinite(saved.createdAt) ? saved.createdAt : now
@@ -739,12 +692,6 @@ function snapshotForWire(run) {
   if (snapshot.camp) snapshot.camp = { ...snapshot.camp, bots: (snapshot.camp.bots ?? []).map(wireBot) }
   // The suspended camp is only needed by the server to return to it later.
   delete snapshot.savedCamp
-  // Camp needs completion and resume markers only. Parked games include
-  // checkpoints and the unrevealed Storm schedule.
-  for (const { key } of deepWood) {
-    const meta = snapshot[key]
-    if (meta?.parked) snapshot[key] = { ...meta, parked: { secured: !!meta.parked.secured } }
-  }
   if (snapshot.gatheringStorm) {
     const state = snapshot.gatheringStorm
     const wire = { ...state }

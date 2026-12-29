@@ -70,14 +70,13 @@ export function freshEncounter(branch, { seed = 7, difficulty = 'normal', mode =
 }
 
 // Legal Camp state reached from a real post-Rook Journey snapshot.
-export function legalCamp({ seed = 7, difficulty = 'normal', roles = [[1, -1]], gates = null } = {}) {
+export function legalCamp({ seed = 7, difficulty = 'normal', roles = [[1, -1]] } = {}) {
   const branch = fresh('journey', 1, seed, difficulty, undefined, 'greatwood')
   const g = {}
   assert.equal(restoreState(g, { game: branch.savedCamp, checkpoint: null }), true)
-  assert.ok(g.gates, 'Rook completion opens Camp gates')
+  assert.equal(g.gates, true, 'Rook completion opens the Camp road')
   assert.equal(g.area, 'camp')
   assert.equal(g.depth, 5)
-  if (gates) g.gates = structuredClone(gates)
   for (const [seat, type] of roles) {
     const existing = g.party.find(h => h.player === seat)
     if (existing && existing.type === type) continue

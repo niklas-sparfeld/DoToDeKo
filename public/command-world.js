@@ -170,22 +170,22 @@ export function runWorldCommand(g, command, player, receipt) {
     if (!left) return 'Trail locked'
     if (next.id === 'three-watches') {
       if (!threeWatchesUnlocked(g)) return 'Trail locked'
-      enterThreeWatches(g, { parked: g.threeWatches?.parked, party: travelingParty })
+      enterThreeWatches(g, { party: travelingParty })
       return
     }
     if (next.id === 'forked-path') {
       if (!forkedPathUnlocked(g)) return 'Trail locked'
-      enterForkedPath(g, { parked: g.forkedPath?.parked, party: travelingParty })
+      enterForkedPath(g, { party: travelingParty })
       return
     }
     if (next.id === 'ironwood') {
       if (!ironwoodUnlocked(g)) return 'Trail locked'
-      enterIronwood(g, { parked: g.ironwood?.parked, party: travelingParty })
+      enterIronwood(g, { party: travelingParty })
       return
     }
     if (next.id === 'gathering-storm') {
       if (!gatheringStormUnlocked(g)) return 'Trail locked'
-      enterGatheringStorm(g, { parked: g.gatheringStorm?.parked, party: travelingParty })
+      enterGatheringStorm(g, { party: travelingParty })
       return
     }
     return 'Trail locked'

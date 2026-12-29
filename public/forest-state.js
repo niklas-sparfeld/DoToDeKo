@@ -17,23 +17,6 @@ export function suspendCamp(g, camp) {
   for (const { key } of deepWood) delete g[key]
 }
 
-// Normalize a legacy parked battlefield in place, then refresh the live
-// checkpoint map because the restored world is a fresh deep clone.
-export function installParkedForest(g, parked, { branch, branchVersion, savedCamp, restoreWorld }) {
-  const restored = structuredClone(parked.game)
-  install(g, restored)
-  g.branch = branch
-  g.branchVersion = branchVersion
-  g.savedCamp = savedCamp
-  for (const { id, key } of deepWood) if (id !== branch) delete g[key]
-  if (parked.checkpoint) checkpoints.set(g, structuredClone(parked.checkpoint))
-  else checkpoints.delete(g)
-  const world = restoreWorld(structuredClone(g))
-  install(g, world)
-  if (parked.checkpoint) checkpoints.set(g, structuredClone(parked.checkpoint))
-  return g
-}
-
 export function completeForestBranch(g, branchKey, version) {
   const camp = structuredClone(g.savedCamp)
   const meta = g[branchKey]

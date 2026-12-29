@@ -27,7 +27,7 @@ import {
 } from './save-normalize.js'
 import { saveCheckpoint } from './checkpoints.js'
 import { freshBase } from './fresh.js'
-import { suspendCamp, campSnapshotWithoutBranch, installParkedForest, completeForestBranch } from './forest-state.js'
+import { suspendCamp, campSnapshotWithoutBranch, completeForestBranch } from './forest-state.js'
 
 export function restoreGreatwoodWorld(world) {
   const saved = world.greatwood ?? {}
@@ -123,7 +123,7 @@ export function replaceLegacyGreatwoodWorld(saved) {
   }
   world.routeVersion = 1
   world.act1Economy = 1
-  if (isRecord(saved.gates)) world.gates = structuredClone(saved.gates)
+  if (saved.gates) world.gates = true
   if (Number.isInteger(saved.discovered)) world.discovered = saved.discovered
   if (isRecord(saved.heroProgress)) world.heroProgress = structuredClone(saved.heroProgress)
   if (isRecord(saved.playerStats)) world.playerStats = structuredClone(saved.playerStats)
@@ -213,29 +213,13 @@ export function unfoldGreatwoodApproach(g) {
   g.pings = []
 }
 
-export function enterGreatwood(g, { seed, parked = null, revision = FOREST_REVISION } = {}) {
+export function enterGreatwood(g, { seed, revision = FOREST_REVISION } = {}) {
   if (isGreatwood(g)) return g
   const camp = campSnapshotWithoutBranch(g, 'greatwood')
   const branchMeta = g.greatwood && typeof g.greatwood === 'object' ? g.greatwood : null
-  const parkedGame = parked?.game && isGreatwood({ ...parked.game, branch: parked.game.branch ?? GREATWOOD_ID })
-    ? parked.game : null
-  const legacyParked = parked?.game && !parkedGame ? parked.game : null
-  const completed = !!((branchMeta && Number(branchMeta.version) === GREATWOOD_VERSION && branchMeta.completed) ||
-    parkedGame?.greatwood?.secured)
-  if (parkedGame) {
-    installParkedForest(g, parked, {
-      branch: GREATWOOD_ID,
-      branchVersion: GREATWOOD_VERSION,
-      savedCamp: camp,
-      restoreWorld: restoreGreatwoodWorld,
-    })
-    if (heroesAvailable(g)) meetHeroes(g)
-    return g
-  }
+  const completed = !!(branchMeta && Number(branchMeta.version) === GREATWOOD_VERSION && branchMeta.completed)
   const campSeed = (camp.seed ?? 0) >>> 0
-  const chosenSeed = Number.isInteger(seed) ? seed >>> 0
-    : legacyParked && Number.isInteger(legacyParked.seed) ? legacyParked.seed >>> 0
-      : hashSeed(campSeed, 0x6777)
+  const chosenSeed = Number.isInteger(seed) ? seed >>> 0 : hashSeed(campSeed, 0x6777)
   const layout = { forestRevision: revision }
   const tuning = greatwoodTuning(layout)
   const parent = camp
@@ -272,7 +256,7 @@ export function enterGreatwood(g, { seed, parked = null, revision = FOREST_REVIS
   g.depth = parent.depth
   g.frontier = parent.frontier
   g.routeVersion = 1
-  g.gates = parent.gates ? structuredClone(parent.gates) : g.gates
+  if (parent.gates) g.gates = true
   g.discovered = parent.discovered ?? g.discovered
   g.firstCamp = parent.firstCamp ?? g.firstCamp
   g.difficulty = parent.difficulty ?? g.difficulty ?? 'normal'
@@ -382,7 +366,7 @@ export function freshGreatwood(seed = randomSeed(), difficulty = 'normal', mode 
   g.area = 'camp'
   g.phase = 'plan'
   g.cleared = true
-  g.gates = { west: {}, east: {} }
+  g.gates = true
   g.light = { sites: [], location: 'timberwatch', deaths: [] }
   delete g.personalGold
   g.gold = 0

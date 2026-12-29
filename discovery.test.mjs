@@ -94,7 +94,7 @@ test('world progression lookup keeps branch worlds and legacy practice rows alig
   journey.frontier = 3
   assert.equal(worldProgressionIndex(journey), 2)
   journey.frontier = 10
-  journey.gates = {}
+  journey.gates = true
   assert.equal(worldProgressionIndex(journey), 9)
 })
 

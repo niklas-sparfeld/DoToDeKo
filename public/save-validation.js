@@ -147,7 +147,7 @@ export function validGreatwoodState(state) {
   if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
   if (!validSavedCamp(state.savedCamp, ['threeWatches', 'forkedPath', 'ironwood', 'gatheringStorm'])) return false
-  if (state.gates !== undefined && (!isRecord(state.gates) || !isRecord(state.gates.east) || !isRecord(state.gates.west))) return false
+  if (state.gates !== undefined && typeof state.gates !== 'boolean') return false
   const gw = state.greatwood
   if (!isRecord(gw) || gw.version !== GREATWOOD_VERSION) return false
   if (!validGreatwoodMask(gw.explored) || !validGreatwoodMask(gw.sight)) return false
@@ -211,7 +211,7 @@ export function validThreeWatchesState(state) {
   if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
   if (!validSavedCamp(state.savedCamp, ['greatwood', 'forkedPath', 'ironwood', 'gatheringStorm'])) return false
-  if (state.gates !== undefined && (!isRecord(state.gates) || !isRecord(state.gates.east) || !isRecord(state.gates.west))) return false
+  if (state.gates !== undefined && typeof state.gates !== 'boolean') return false
   const tw = state.threeWatches
   if (!isRecord(tw) || tw.version !== THREE_WATCHES_VERSION) return false
   if (!validGreatwoodMask(tw.explored) || !validGreatwoodMask(tw.sight)) return false
@@ -253,7 +253,7 @@ export function validForkedPathState(state) {
   if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
   if (!validSavedCamp(state.savedCamp, ['greatwood', 'threeWatches', 'ironwood', 'gatheringStorm'])) return false
-  if (state.gates !== undefined && (!isRecord(state.gates) || !isRecord(state.gates.east) || !isRecord(state.gates.west))) return false
+  if (state.gates !== undefined && typeof state.gates !== 'boolean') return false
   const fp = state.forkedPath
   if (!isRecord(fp) || fp.version !== FORKED_PATH_VERSION) return false
   if (!validGreatwoodMask(fp.explored) || !validGreatwoodMask(fp.sight)) return false
@@ -298,7 +298,7 @@ export function validIronwoodState(state) {
   if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
   if (!validSavedCamp(state.savedCamp, ['greatwood', 'threeWatches', 'forkedPath', 'gatheringStorm'])) return false
-  if (state.gates !== undefined && (!isRecord(state.gates) || !isRecord(state.gates.east) || !isRecord(state.gates.west))) return false
+  if (state.gates !== undefined && typeof state.gates !== 'boolean') return false
   const iw = state.ironwood
   if (!isRecord(iw) || iw.version !== IRONWOOD_VERSION) return false
   if (!validGreatwoodMask(iw.explored) || !validGreatwoodMask(iw.sight)) return false
@@ -382,7 +382,7 @@ export function validGatheringStormState(state) {
   if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
   if (!validSavedCamp(state.savedCamp, ['greatwood', 'threeWatches', 'forkedPath', 'ironwood'])) return false
-  if (state.gates !== undefined && (!isRecord(state.gates) || !isRecord(state.gates.east) || !isRecord(state.gates.west))) return false
+  if (state.gates !== undefined && typeof state.gates !== 'boolean') return false
   const gs = state.gatheringStorm
   if (!isRecord(gs) || gs.version !== GATHERING_STORM_VERSION) return false
   if (!validGreatwoodMask(gs.explored) || !validGreatwoodMask(gs.sight)) return false
@@ -541,10 +541,8 @@ export function storedGame(state) {
       } else if (l.location !== 'blind' && !['timberwatch', 'west', 'east'].includes(l.location)) return false
       // Old Blind End saves are accepted only so restoreWorld can reset them to Rook.
     }
-    if (state.gates && (state.mode !== 'journey' || !isRecord(state.gates.east) || !isRecord(state.gates.west) ||
-        stage !== 10)) return false
+    if (state.gates && (state.mode !== 'journey' || stage !== 10)) return false
   }
-  if (branch && state.gates && (!isRecord(state.gates.east) || !isRecord(state.gates.west))) return false
   if (state.discovered !== undefined &&
       (!Number.isInteger(state.discovered) || state.discovered < 0 || state.discovered > 4)) return false
   if (state.firstCamp !== undefined && (!Number.isInteger(state.firstCamp) || state.firstCamp < 1)) return false

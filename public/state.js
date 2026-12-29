@@ -42,7 +42,7 @@ import { remapTiles } from './continuation.js'
 import { isRecord, storedGame, validSavedCamp, validGreatwoodState, validThreeWatchesState, validForkedPathState, validIronwoodState, validGatheringStormState } from './save-validation.js'
 import {
   sanitizeCatalogState, normalizeBlueprintState, clearLegacyBuilds, migrateLegacyRelics,
-  restoreRavines, migrateLegacyLoot, normalizeMoveState, restoreWalkers,
+  restoreRavines, migrateLegacyLoot, normalizeMoveState, restoreWalkers, stripLegacySaveFields,
 } from './save-normalize.js'
 import { freshBase, onward, initializeAct1, closeAct1Economy } from './fresh.js'
 export { onward, closeAct1Economy } from './fresh.js'
@@ -271,7 +271,13 @@ function restoreWorld(saved) {
 
 export function restoreState(g, snapshot) {
   if (!isRecord(snapshot?.game)) return false
-  const { game, checkpoint: saved } = snapshot
+  const game = structuredClone(snapshot.game)
+  stripLegacySaveFields(game)
+  let saved = snapshot.checkpoint
+  if (isRecord(saved)) {
+    saved = structuredClone(saved)
+    stripLegacySaveFields(saved)
+  }
   if (saved != null && (!isRecord(saved) || saved.mode !== game.mode ||
       saved.branch !== game.branch || saved.world !== game.world ||
       saved.seed !== game.seed)) return false
@@ -280,7 +286,7 @@ export function restoreState(g, snapshot) {
         (saved != null && !isLegacyGreatwoodSave(saved))) return false
     let world
     try {
-      world = replaceLegacyGreatwoodWorld(snapshot.game)
+      world = replaceLegacyGreatwoodWorld(game)
     } catch {
       return false
     }
@@ -289,20 +295,20 @@ export function restoreState(g, snapshot) {
     saveCheckpoint(g)
     return true
   }
-  if (!storedGame(snapshot.game)) return false
-  const branch = snapshot.game.branch !== undefined
-  let checkpointInput = snapshot.checkpoint
-  if (snapshot.checkpoint != null) {
+  if (!storedGame(game)) return false
+  const branch = game.branch !== undefined
+  let checkpointInput = saved
+  if (saved != null) {
     if (branch && saved.savedCamp === undefined)
       checkpointInput = { ...saved, savedCamp: game.savedCamp }
     if (!storedGame(checkpointInput)) return false
   }
-  if (snapshot.checkpoint != null &&
-      (snapshot.game.act1Economy !== snapshot.checkpoint.act1Economy ||
-       snapshot.game.buildingShares !== snapshot.checkpoint.buildingShares)) return false
+  if (saved != null &&
+      (game.act1Economy !== saved.act1Economy ||
+       game.buildingShares !== saved.buildingShares)) return false
   let world, checkpoint
   try {
-    world = restoreWorld(snapshot.game)
+    world = restoreWorld(game)
     checkpoint = checkpointInput ? restoreWorld(checkpointInput) : null
     if (checkpoint && isForestBoard(checkpoint)) delete checkpoint.savedCamp
   } catch {
@@ -423,7 +429,7 @@ export function extendWest(g) {
   if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) return false
   if (isGreatwood(g)) {
     if (!g.continuation || !g.greatwood.secured || !g.savedCamp) return false
-    enterThreeWatches(g, { parked: g.savedCamp.threeWatches?.parked })
+    enterThreeWatches(g)
   } else {
     if (!g.light || g.width <= W) return false
     g.area = 'camp'
@@ -436,10 +442,7 @@ export function extendWest(g) {
       if (h.type === 'ranger')
         Object.assign(h, { input: null, yaw: 0, pitch: 0, z: 0, vz: 0, grounded: true })
     }
-    const watches = g.threeWatches?.parked
-    if (watches || (g.greatwood?.completed && !g.greatwood.parked))
-      enterThreeWatches(g, { parked: watches })
-    else enterGreatwood(g, { parked: g.greatwood?.parked })
+    enterGreatwood(g)
   }
   if (g.continuation && !g.wave && g.phase === 'plan' && !g.greatwood?.secured && !g.threeWatches?.secured && !g.forkedPath?.secured && !g.ironwood?.secured && !g.gatheringStorm?.secured) {
     g.continuation.approach = true
@@ -453,7 +456,7 @@ export function completeRookArena(g) {
   routRookArena(g)
   const journey = g.mode === 'journey'
   const awarding = journey && !g.gates
-  if (journey) g.gates ??= { west: {}, east: {} }
+  if (journey && !g.gates) g.gates = true
   g.cleared = true
   g.phase = 'plan'
   g.countdown = 0

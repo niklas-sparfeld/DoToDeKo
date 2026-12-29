@@ -28,7 +28,7 @@ import {
 } from './save-normalize.js'
 import { saveCheckpoint } from './checkpoints.js'
 import { freshBase } from './fresh.js'
-import { suspendCamp, campSnapshotWithoutBranch, installParkedForest, completeForestBranch } from './forest-state.js'
+import { suspendCamp, campSnapshotWithoutBranch, completeForestBranch } from './forest-state.js'
 
 function normalizeTrades(raw) {
   const out = {}
@@ -165,26 +165,13 @@ function seatPartyAtKeep(g) {
   }
 }
 
-export function enterForkedPath(g, { seed, parked = null, party = g.party, revision = FOREST_REVISION } = {}) {
+export function enterForkedPath(g, { seed, party = g.party, revision = FOREST_REVISION } = {}) {
   if (isForkedPath(g)) return g
   const camp = campSnapshotWithoutBranch(g, 'forkedPath')
   const branchMeta = g.forkedPath && typeof g.forkedPath === 'object' ? g.forkedPath : null
-  const parkedGame = parked?.game && parked.game.branch === FORKED_PATH_ID ? parked.game : null
-  const completed = !!((branchMeta && Number(branchMeta.version) === FORKED_PATH_VERSION && branchMeta.completed) ||
-    parkedGame?.forkedPath?.secured)
-  if (parkedGame) {
-    installParkedForest(g, parked, {
-      branch: FORKED_PATH_ID,
-      branchVersion: FORKED_PATH_VERSION,
-      savedCamp: camp,
-      restoreWorld: restoreForkedPathWorld,
-    })
-    return g
-  }
+  const completed = !!(branchMeta && Number(branchMeta.version) === FORKED_PATH_VERSION && branchMeta.completed)
   const campSeed = (camp.seed ?? 0) >>> 0
-  const chosenSeed = Number.isInteger(seed) ? seed >>> 0
-    : Number.isInteger(parked?.seed) ? parked.seed >>> 0
-      : hashSeed(campSeed, 0x464b)
+  const chosenSeed = Number.isInteger(seed) ? seed >>> 0 : hashSeed(campSeed, 0x464b)
   const parent = camp
   if (revision) g.forestRevision = revision
   else delete g.forestRevision
@@ -207,7 +194,7 @@ export function enterForkedPath(g, { seed, parked = null, party = g.party, revis
   g.depth = parent.depth
   g.frontier = parent.frontier
   g.routeVersion = 1
-  g.gates = parent.gates ? structuredClone(parent.gates) : g.gates
+  if (parent.gates) g.gates = true
   g.discovered = parent.discovered ?? g.discovered
   g.firstCamp = parent.firstCamp ?? g.firstCamp
   g.difficulty = parent.difficulty ?? g.difficulty ?? 'normal'
@@ -300,7 +287,7 @@ export function freshForkedPath(seed = randomSeed(), difficulty = 'normal', mode
   g.area = 'camp'
   g.phase = 'plan'
   g.cleared = true
-  g.gates = { west: {}, east: {} }
+  g.gates = true
   g.light = { sites: [], location: 'timberwatch', deaths: [] }
   delete g.personalGold
   g.gold = 0

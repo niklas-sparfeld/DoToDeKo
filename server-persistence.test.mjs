@@ -315,7 +315,7 @@ test('server rejects older, future and partially unconvertible state files witho
   }
 })
 
-test('server validates previous branch games and checkpoints saved inside a current run', async () => {
+test('server strips retired parked snapshots and old gate records from saved games', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server
@@ -325,16 +325,15 @@ test('server validates previous branch games and checkpoints saved inside a curr
     const parkedGame = structuredClone(snapshotState(three).game)
     delete parkedGame.savedCamp
     const parkedCheckpoint = structuredClone(snapshotState(three).checkpoint)
+    parkedCheckpoint.party = [null]
     fork.savedCamp.threeWatches = {
       version: 1, completed: false,
       parked: { game: parkedGame, checkpoint: parkedCheckpoint, secured: false },
     }
-    assert.equal(fork.branch, 'forked-path')
-    assert.ok(fork.savedCamp.threeWatches.parked.game)
-    assert.ok(fork.savedCamp.threeWatches.parked.checkpoint)
+    fork.gates = { west: { scouted: true, visited: true }, east: { scouted: true } }
     const now = Date.now()
     const run = {
-      id: 'nested-branch', name: 'Nested branch', createdAt: now, lastPlayedAt: now, playedMs: 0,
+      id: 'legacy-parked', name: 'Legacy parked', createdAt: now, lastPlayedAt: now, playedMs: 0,
       catalog: 'old-catalog', serial: 1, active: false, started: true, bots: [], names: {}, skins: {},
       ...JSON.parse(JSON.stringify(snapshotState(fork))),
     }
@@ -344,22 +343,17 @@ test('server validates previous branch games and checkpoints saved inside a curr
     const { cookie } = await login(server.port)
     const listed = await listRuns(server.port, cookie)
     assert.equal(listed.length, 1)
-    assert.equal(listed[0].id, 'nested-branch')
+    assert.equal(listed[0].id, 'legacy-parked')
     await stopServer(server)
     server = null
-
-    const broken = JSON.parse(readFileSync(stateFile, 'utf8'))
-    broken.runs[0].game.savedCamp.threeWatches.parked.checkpoint.party = [null]
-    const brokenRaw = JSON.stringify(broken)
-    writeFileSync(stateFile, brokenRaw)
-    await expectStartupRejected(stateFile, /threeWatches\.parked.*invalid/)
-    assert.equal(readFileSync(stateFile, 'utf8'), brokenRaw)
+    const saved = JSON.parse(readFileSync(stateFile, 'utf8'))
+    assert.equal(saved.runs[0].game.gates, true)
+    assert.equal('parked' in (saved.runs[0].game.savedCamp.threeWatches ?? {}), false)
   } finally {
     if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })
   }
 })
-
 test('server preserves state on failed writes and refuses to replace a rejected migration', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')

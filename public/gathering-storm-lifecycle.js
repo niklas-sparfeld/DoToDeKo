@@ -36,7 +36,7 @@ import {
 } from './save-normalize.js'
 import { saveCheckpoint } from './checkpoints.js'
 import { freshBase } from './fresh.js'
-import { suspendCamp, campSnapshotWithoutBranch, installParkedForest, completeForestBranch } from './forest-state.js'
+import { suspendCamp, campSnapshotWithoutBranch, completeForestBranch } from './forest-state.js'
 
 const ROAD_IDS = GATHERING_STORM_ROADS.map(road => road.id)
 
@@ -495,26 +495,13 @@ function clearOtherBranchStates(g) {
   delete g.continuation
 }
 
-export function enterGatheringStorm(g, { seed, parked = null, party = g.party, revision = FOREST_REVISION } = {}) {
+export function enterGatheringStorm(g, { seed, party = g.party, revision = FOREST_REVISION } = {}) {
   if (isGatheringStorm(g)) return g
   const camp = campSnapshotWithoutBranch(g, 'gatheringStorm')
   const branchMeta = g.gatheringStorm && typeof g.gatheringStorm === 'object' ? g.gatheringStorm : null
-  const parkedGame = parked?.game && parked.game.branch === GATHERING_STORM_ID ? parked.game : null
-  const completed = !!((branchMeta && Number(branchMeta.version) === GATHERING_STORM_VERSION && branchMeta.completed) ||
-    parkedGame?.gatheringStorm?.secured)
-  if (parkedGame) {
-    installParkedForest(g, parked, {
-      branch: GATHERING_STORM_ID,
-      branchVersion: GATHERING_STORM_VERSION,
-      savedCamp: camp,
-      restoreWorld: restoreGatheringStormWorld,
-    })
-    return g
-  }
+  const completed = !!(branchMeta && Number(branchMeta.version) === GATHERING_STORM_VERSION && branchMeta.completed)
   const campSeed = (camp.seed ?? 0) >>> 0
-  const chosenSeed = Number.isInteger(seed) ? seed >>> 0
-    : Number.isInteger(parked?.seed) ? parked.seed >>> 0
-      : hashSeed(campSeed, 0x5374)
+  const chosenSeed = Number.isInteger(seed) ? seed >>> 0 : hashSeed(campSeed, 0x5374)
   if (revision) g.forestRevision = revision
   else delete g.forestRevision
   g.branch = GATHERING_STORM_ID
@@ -532,7 +519,7 @@ export function enterGatheringStorm(g, { seed, parked = null, party = g.party, r
   g.depth = camp.depth ?? g.depth ?? 5
   g.frontier = camp.frontier ?? g.frontier ?? 10
   g.routeVersion = 1
-  g.gates = camp.gates ? structuredClone(camp.gates) : g.gates
+  if (camp.gates) g.gates = true
   g.discovered = camp.discovered ?? g.discovered ?? 4
   g.firstCamp = camp.firstCamp ?? g.firstCamp
   g.difficulty = camp.difficulty ?? g.difficulty ?? 'normal'
@@ -625,7 +612,7 @@ export function freshGatheringStorm(seed = randomSeed(), difficulty = 'normal', 
   g.area = 'camp'
   g.phase = 'plan'
   g.cleared = true
-  g.gates = { west: {}, east: {} }
+  g.gates = true
   g.light = { sites: [], location: 'timberwatch', deaths: [] }
   delete g.personalGold
   g.gold = 0

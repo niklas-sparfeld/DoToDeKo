@@ -24,7 +24,6 @@ function squareAnchor(g) {
 test('Camp opens The Ironwood only after a recorded Forked Path victory', () => {
   const camp = legalCamp({
     seed: 7, difficulty: 'normal',
-    gates: { west: { scouted: true, visited: true }, east: { scouted: true } },
     roles: [[1, -1], [2, -1]],
   })
   const seats = camp.party.map(h => h.player)

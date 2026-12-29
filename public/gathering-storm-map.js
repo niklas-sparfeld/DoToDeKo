@@ -75,11 +75,7 @@ export const isGatheringStorm = g => g?.branch === GATHERING_STORM_ID &&
 // A recorded win in The Ironwood opens the final trail from Camp.
 export function ironwoodVictoryRecorded(g) {
   const iron = g?.ironwood
-  const parked = iron?.parked
-  return iron?.completed === true || iron?.secured === true ||
-    parked?.secured === true ||
-    parked?.game?.ironwood?.completed === true || parked?.game?.ironwood?.secured === true ||
-    g?.savedCamp?.ironwood?.completed === true || g?.savedCamp?.ironwood?.secured === true
+  return iron?.completed === true || iron?.secured === true
 }
 
 export function gatheringStormUnlocked(g) {

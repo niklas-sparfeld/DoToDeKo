@@ -642,15 +642,15 @@ test('Rook falling ends immediately: attacks stop, enemies rout and the existing
   assert.equal(g.rook.act, null)
   assert.equal(g.rook.bolts.length, 0)
   assert.equal(g.gold, 0)
-  assert.ok(g.gates.west && g.gates.east)
+  assert.equal(g.gates, true)
   const saved = snapshotState(g).checkpoint
   assert.ok(saved?.gates)
   assert.equal(saved.gold, 0)
-  assert.equal(checkpoints.get(g).gates.west != null, true)
+  assert.equal(checkpoints.get(g).gates, true)
   // The continuous north road opens Greatwood with the saved gates.
   step(g)
   assert.equal(g.branch, 'greatwood')
-  assert.ok(g.savedCamp.gates.west && g.savedCamp.gates.east)
+  assert.equal(g.savedCamp.gates, true)
   assert.equal(g.depth, 5)
 })
 
@@ -717,7 +717,7 @@ test('old World 10 saves reset to the start of the Rook arena and keep earlier l
     g.hp = 1
     if (g.mode === 'journey') {
       g.cleared = true
-      g.gates = { west: { scouted: true }, east: {} }
+      g.gates = true
     } else {
       g.cleared = false
       delete g.gates
@@ -846,7 +846,7 @@ test('Rook has the tall jagged black fighter model, health bar wiring and readab
   assert.ok(Math.abs(state.ratio - 0.5) < 0.01)
   g.rook.phase = 2
   assert.equal(rookHudState(g).phaseLabel, 'Phase III')
-  g.gates = { west: {}, east: {} }
+  g.gates = true
   assert.equal(rookHudState(g), null)
   delete g.gates
   const html = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8')

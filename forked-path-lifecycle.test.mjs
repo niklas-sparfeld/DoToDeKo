@@ -13,7 +13,6 @@ import { act, deploy, stand, findSite, nearestRoad, findStand, build, finishCons
 test('Camp opens The Forked Path only after a recorded Three Watches victory', () => {
   const camp = legalCamp({
     seed: 7, difficulty: 'normal',
-    gates: { west: { scouted: true, visited: true }, east: { scouted: true } },
     roles: [[1, -1], [2, -1]],
   })
   const seats = camp.party.map(h => h.player)

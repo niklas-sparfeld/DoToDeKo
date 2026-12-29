@@ -29,7 +29,7 @@ import {
 import { validContinuation, continuationOld, northOrigin, remapToContinuation } from './continuation.js'
 import { saveCheckpoint } from './checkpoints.js'
 import { freshBase } from './fresh.js'
-import { suspendCamp, campSnapshotWithoutBranch, installParkedForest, completeForestBranch } from './forest-state.js'
+import { suspendCamp, campSnapshotWithoutBranch, completeForestBranch } from './forest-state.js'
 
 function normalizeWatchTrades(raw) {
   const out = {}
@@ -153,35 +153,22 @@ function seatPartyAtKeep(g) {
   }
 }
 
-export function enterThreeWatches(g, { seed, parked = null, party = g.party, revision = FOREST_REVISION } = {}) {
+export function enterThreeWatches(g, { seed, party = g.party, revision = FOREST_REVISION } = {}) {
   if (isThreeWatches(g)) return g
   const expanding = isGreatwood(g) && !!g.continuation && g.greatwood.secured
   const camp = campSnapshotWithoutBranch(expanding ? g.savedCamp : g, 'threeWatches')
   if (expanding) camp.greatwood = { version: GREATWOOD_VERSION, completed: true }
   const branchMeta = g.threeWatches && typeof g.threeWatches === 'object' ? g.threeWatches : null
-  const parkedGame = parked?.game && parked.game.branch === THREE_WATCHES_ID ? parked.game : null
-  const completed = !!((branchMeta && Number(branchMeta.version) === THREE_WATCHES_VERSION && branchMeta.completed) ||
-    parkedGame?.threeWatches?.secured)
-  if (parkedGame) {
-    installParkedForest(g, parked, {
-      branch: THREE_WATCHES_ID,
-      branchVersion: THREE_WATCHES_VERSION,
-      savedCamp: camp,
-      restoreWorld: restoreThreeWatchesWorld,
-    })
-    return g
-  }
+  const completed = !!(branchMeta && Number(branchMeta.version) === THREE_WATCHES_VERSION && branchMeta.completed)
   const campSeed = (camp.seed ?? 0) >>> 0
-  const chosenSeed = Number.isInteger(seed) ? seed >>> 0
-    : Number.isInteger(parked?.seed) ? parked.seed >>> 0
-      : hashSeed(campSeed, 0x7457)
+  const chosenSeed = Number.isInteger(seed) ? seed >>> 0 : hashSeed(campSeed, 0x7457)
   const parent = camp
   const continuous = camp.mode === 'journey' && camp.width > W && camp.frontier >= 10
   const oldMeta = expanding ? g.continuation.old : continuous ? continuationOld(camp) : null
   const legacy = expanding && g.continuation.version === 1
   if (legacy) revision = undefined
   const layout = { forestRevision: revision }
-  const previous = expanding ? g : g.greatwood?.parked?.game ?? layout
+  const previous = expanding ? g : layout
   const previousDepth = forestDepth(previous)
   const left = legacy ? 2 * GREATWOOD_WIDTH : continuous ? northOrigin(oldMeta, layout) : 0
   const yOffset = legacy ? 67 : forestDepth(layout) + previousDepth + WOODS
@@ -223,7 +210,7 @@ export function enterThreeWatches(g, { seed, parked = null, party = g.party, rev
   g.depth = parent.depth
   g.frontier = parent.frontier
   g.routeVersion = 1
-  g.gates = parent.gates ? structuredClone(parent.gates) : g.gates
+  if (parent.gates) g.gates = true
   g.discovered = parent.discovered ?? g.discovered
   g.firstCamp = parent.firstCamp ?? g.firstCamp
   g.difficulty = parent.difficulty ?? g.difficulty ?? 'normal'
@@ -340,7 +327,7 @@ export function freshThreeWatches(seed = randomSeed(), difficulty = 'normal', mo
   g.area = 'camp'
   g.phase = 'plan'
   g.cleared = true
-  g.gates = { west: {}, east: {} }
+  g.gates = true
   g.light = { sites: [], location: 'timberwatch', deaths: [] }
   delete g.personalGold
   g.gold = 0

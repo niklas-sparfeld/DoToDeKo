@@ -46,11 +46,7 @@ export const isIronwood = g => g?.branch === IRONWOOD_ID &&
 // A recorded win in The Forked Path opens this trail from Camp.
 export function forkedPathVictoryRecorded(g) {
   const fork = g?.forkedPath
-  const parked = fork?.parked
-  return fork?.completed === true || fork?.secured === true ||
-    parked?.secured === true ||
-    parked?.game?.forkedPath?.completed === true || parked?.game?.forkedPath?.secured === true ||
-    g?.savedCamp?.forkedPath?.completed === true || g?.savedCamp?.forkedPath?.secured === true
+  return fork?.completed === true || fork?.secured === true
 }
 
 export function ironwoodUnlocked(g) {
