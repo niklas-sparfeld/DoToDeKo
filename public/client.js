@@ -565,16 +565,12 @@ $('pauseGame').onclick = () => {
   if (!app.g || !app.online || ended()) return
   net.send('pause', null, { paused: !app.g.paused })
 }
-$('returnPatrol').onclick = () => {
-  if (!app.g || !app.online) return
-  closeMenuStack()
-  net.send('returnCamp')
-}
 $('startWave').onclick = () => {
   if (!app.g || !app.online) return
   if (isForestBoard(app.g) && app.g.mode === 'journey' && app.g.cleared && app.g.phase === 'plan') {
     const next = nextForest(app.g)
-    return next ? net.send('departGate', null, { type: next.id }) : net.send('returnCamp')
+    if (next) net.send('departGate', null, { type: next.id })
+    return
   }
   if (isGatheringStorm(app.g)) {
     if (app.g.gatheringStorm?.phase !== 'plan') return
@@ -844,7 +840,6 @@ function handleSnapshot(snapshot) {
     applyCatalog(data)
   }
   const journey = snapshot.mode === 'journey'
-  $('returnPatrol').hidden = (!!snapshot.continuation && !nextForest(snapshot)) || !isForestBoard(snapshot) || snapshot.mode !== 'journey'
   view.setFrontier(snapshot.width / W, fieldMargin(snapshot), boardHeight(snapshot))
   const mine = snapshot.party.find(p => p.player === app.seat)
   if (mine?.skipped && mine.skipped !== app.g?.hero.skipped) {

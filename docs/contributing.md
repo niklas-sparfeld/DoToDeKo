@@ -40,10 +40,10 @@ Workflow, platform scope, checks and publishing live in
   Crossovers happen later by agreement once both sides exist. A gate may hint
   at the other road but must not depend on it. A shared discovery may guide a
   road but must never supply a required tool that another branch cannot obtain.
-- Between outings, return to Camp. Remember progress and each road's treasury
-  and tower rules separately; a failed outing leaves the other doors open. Give
-  each road a stable identity, version and separate checkpoint so entering,
-  failing or finishing one preserves progress on its siblings.
+- Sequence outings continuously; there is no return-to-Camp teleport. Remember
+  progress and each road's treasury and tower rules separately. Give each road
+  a stable identity, version and separate checkpoint so entering, failing or
+  finishing one preserves progress on its siblings.
 - Give sibling Acts names on the map rather than labels implying a compulsory
   order.
 - Write new branches as design notes in `docs/design/` first. They become

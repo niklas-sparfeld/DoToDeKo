@@ -388,7 +388,6 @@ export default {
   "recipe.owners": "Zustimmung nötig · {names}",
   "recipe.quote": "+{slots} Plätze · Reichweite {range} · {lost} verlorene Boni",
   "light.nextForest": "Weiter ▶ {name}",
-  "light.returnForest": "Zurück ins Lager",
   "light.secured": "Gesichert",
   "light.muster": "Aufmarsch",
   "light.startWave": "Welle starten",

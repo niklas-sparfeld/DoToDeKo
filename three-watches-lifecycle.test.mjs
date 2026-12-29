@@ -8,59 +8,49 @@ import { threeWatchesUnlocked } from './public/three-watches-map.js'
 import { tradeFor, tradeLocked } from './public/watch-trades.js'
 import { availableCharacters } from './public/expedition.js'
 import { reach } from './tests/journey.mjs'
-import { legalCamp, enterForestFromCamp, secureGreatwood, winGreatwood, play } from './tests/forest.mjs'
+import { legalCamp, enterForestFromCamp, secureGreatwood, play } from './tests/forest.mjs'
 import { act, deploy, stand, gladeTiles, findSite, nearestRoad, findStand, build, finishConstruction, spawnEnemy } from './tests/three-watches.mjs'
 
-test('Camp opens the new trail only from a recorded Greatwood victory and restores prior roles', () => {
+test('Camp opens the new trail only from a recorded Greatwood victory and keeps the party seats', () => {
   const camp = legalCamp({
     seed: 7,
     difficulty: 'normal',
     gates: { west: { scouted: true, visited: true }, east: { scouted: true } },
     roles: [[1, -1], [2, 0], [3, 1]],
   })
+  const seats = camp.party.map(h => h.player)
   // Entering the Greatwood without winning it does not unlock Three Watches.
   enterForestFromCamp(camp, 'greatwood')
   assert.equal(threeWatchesUnlocked(camp), false)
   assert.equal(play(camp, { kind: 'departGate', type: 'three-watches' }), 'Trail locked')
-  assert.equal(play(camp, { kind: 'returnCamp' }), undefined)
-  const campRoles = camp.party.map(h => [h.player, h.type])
-  // Winning the Greatwood through its siege and returning to Camp unlocks it.
-  enterForestFromCamp(camp, 'greatwood')
+  // Winning the Greatwood through its siege extends the continuous road.
   secureGreatwood(camp)
-  assert.equal(act(camp, { kind: 'returnCamp' }), undefined)
-  assert.equal(camp.area, 'camp')
-  assert.deepEqual(camp.party.map(h => [h.player, h.type]), campRoles)
   assert.equal(threeWatchesUnlocked(camp), true)
-  enterForestFromCamp(camp, 'three-watches')
+  step(camp)
+  if (camp.continuation?.approach) delete camp.continuation.approach
   assert.equal(isThreeWatches(camp), true)
   assert.equal(camp.gold, 360)
   assert.equal(camp.hp, 24)
   assert.equal(camp.countdown, 600)
   assert.ok(Number.isInteger(camp.seed) && camp.seed >= 0)
+  assert.deepEqual(camp.party.map(h => h.player), seats)
   assert.deepEqual(camp.party.map(h => h.type).every(type => type === -1 || type === -2), true)
   assert.deepEqual(availableCharacters(camp), [-1, -2])
   assert.equal(camp.greatwood, undefined)
-  // Return to Camp restores hero/worker roles and the saved Camp fields.
-  assert.equal(act(camp, { kind: 'returnCamp' }), undefined)
-  assert.equal(camp.branch, undefined)
-  assert.equal(camp.area, 'camp')
-  assert.deepEqual(camp.party.map(h => [h.player, h.type]), campRoles)
-  assert.equal(camp.greatwood.completed, true)
-  assert.equal(camp.threeWatches.parked.game.branch, 'three-watches')
   const saved = JSON.parse(JSON.stringify(snapshotState(camp)))
   const restored = {}
   assert.equal(restoreState(restored, saved), true)
-  enterForestFromCamp(restored, 'three-watches')
   assert.equal(restored.branch, 'three-watches')
 })
 
 test('three-watches seed is fresh from Greatwood and retry keeps it and locked trades', () => {
   const camp = legalCamp({ seed: 7, difficulty: 'normal', roles: [[1, -1]] })
-  winGreatwood(camp)
   enterForestFromCamp(camp, 'greatwood')
+  secureGreatwood(camp)
   const greatwoodSeed = camp.seed
-  assert.equal(act(camp, { kind: 'returnCamp' }), undefined)
-  enterForestFromCamp(camp, 'three-watches')
+  step(camp)
+  if (camp.continuation?.approach) delete camp.continuation.approach
+  assert.equal(camp.branch, 'three-watches')
   assert.notEqual(camp.seed, greatwoodSeed)
   const firstSeed = camp.seed
   assert.equal(act(camp, { kind: 'trade', type: 'bowyer' }), undefined)

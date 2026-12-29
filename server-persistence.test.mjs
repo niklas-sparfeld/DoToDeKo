@@ -315,20 +315,20 @@ test('server rejects older, future and partially unconvertible state files witho
   }
 })
 
-test('server validates parked branch games and checkpoints inside a current run', async () => {
+test('server validates previous branch games and checkpoints saved inside a current run', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server
   try {
-    const camp = campDeparture('greatwood', { seed: 7, difficulty: 'normal', roles: [[1, -1]] })
-    assert.equal(simAct(camp, { kind: 'returnCamp' }, undefined, 1), undefined)
-    assert.ok(camp.greatwood.parked.game)
-    assert.ok(camp.greatwood.parked.checkpoint)
+    const fork = campDeparture('forked-path', { seed: 7, difficulty: 'normal', roles: [[1, -1]] })
+    assert.equal(fork.branch, 'forked-path')
+    assert.ok(fork.savedCamp.threeWatches.parked.game)
+    assert.ok(fork.savedCamp.threeWatches.parked.checkpoint)
     const now = Date.now()
     const run = {
       id: 'nested-branch', name: 'Nested branch', createdAt: now, lastPlayedAt: now, playedMs: 0,
       catalog: 'old-catalog', serial: 1, active: false, started: true, bots: [], names: {}, skins: {},
-      ...JSON.parse(JSON.stringify(snapshotState(camp))),
+      ...JSON.parse(JSON.stringify(snapshotState(fork))),
     }
     const raw = JSON.stringify({ version: 4, runs: [run], messages: [] })
     writeFileSync(stateFile, raw)
@@ -341,10 +341,10 @@ test('server validates parked branch games and checkpoints inside a current run'
     server = null
 
     const broken = JSON.parse(readFileSync(stateFile, 'utf8'))
-    broken.runs[0].game.greatwood.parked.checkpoint.party = [null]
+    broken.runs[0].game.savedCamp.threeWatches.parked.checkpoint.party = [null]
     const brokenRaw = JSON.stringify(broken)
     writeFileSync(stateFile, brokenRaw)
-    await expectStartupRejected(stateFile, /greatwood\.parked.*invalid/)
+    await expectStartupRejected(stateFile, /threeWatches\.parked.*invalid/)
     assert.equal(readFileSync(stateFile, 'utf8'), brokenRaw)
   } finally {
     if (server) await stopServer(server)

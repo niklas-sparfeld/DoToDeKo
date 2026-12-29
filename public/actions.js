@@ -22,9 +22,9 @@ export {
 export { blueprintOrder, evaluateBlueprint } from './command-blueprint.js'
 export { attackError, dropItemAt, heroDown, castOutOfRange, castSkill, aim } from './command-hero.js'
 
-const STORM_LOCKED_ALLOWED = new Set(['pause', 'camera', 'skin', 'ping', 'reset', 'returnCamp'])
+const STORM_LOCKED_ALLOWED = new Set(['pause', 'camera', 'skin', 'ping', 'reset'])
 const STORM_SAFE_KINDS = new Set([
-  'pause', 'camera', 'skin', 'ping', 'reset', 'returnCamp', 'ready', 'unready',
+  'pause', 'camera', 'skin', 'ping', 'reset', 'ready', 'unready',
   'roundReady', 'roundUnready', 'armyReady', 'armyUnready', 'commitReady', 'cancelReady',
   'confirmReady', 'start',
 ])

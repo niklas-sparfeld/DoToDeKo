@@ -157,11 +157,11 @@ export function runWorldCommand(g, command, player, receipt) {
     if (kind === 'deploy') return deployRange(g, player, type)
     if (kind === 'redeploy') return redeployRange(g, player)
   }
-  if (isForestBoard(g) && (kind === 'returnCamp' || kind === 'departGate')) {
+  if (isForestBoard(g) && kind === 'departGate') {
     if (g.mode === 'endless') return 'No camp in Endless'
     // Validate before parking. A second player's stale click cannot skip a forest.
-    const next = kind === 'departGate' ? nextForest(g) : null
-    if (kind === 'departGate' && next?.id !== type) return 'Trail locked'
+    const next = nextForest(g)
+    if (next?.id !== type) return 'Trail locked'
     // Fresh forests seat the live team, including players who joined after Camp.
     const travelingParty = g.party
     const left = isThreeWatches(g) ? leaveThreeWatches(g)
@@ -169,10 +169,6 @@ export function runWorldCommand(g, command, player, receipt) {
         : isIronwood(g) ? leaveIronwood(g)
           : isGatheringStorm(g) ? leaveGatheringStorm(g) : leaveGreatwood(g)
     if (!left) return 'Trail locked'
-    if (kind === 'returnCamp') {
-      saveCheckpoint(g)
-      return
-    }
     if (next.id === 'three-watches') {
       if (!threeWatchesUnlocked(g)) return 'Trail locked'
       enterThreeWatches(g, { parked: g.threeWatches?.parked, party: travelingParty })

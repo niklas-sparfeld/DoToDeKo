@@ -248,12 +248,13 @@ export function createStatusHud(app) {
     startLabel.textContent = startText
     if ((g.light || greatwood || threeWatches || forkedPath || ironwood || gatheringStorm) && !ended()) lightHud(g, start, $('phase'), count, $('threats'))
     if (secured && g.mode === 'journey') {
-      start.disabled = !app.online
       const next = nextForest(g)
-      const label = next ? tr('light.nextForest', { name: content('world', next.id, 'name', next.id) })
-        : tr('light.returnForest')
-      start.title = startLabel.textContent = label
-      $('threats').textContent = label
+      if (next) {
+        start.disabled = !app.online
+        const label = tr('light.nextForest', { name: content('world', next.id, 'name', next.id) })
+        start.title = startLabel.textContent = label
+        $('threats').textContent = label
+      }
     }
     start.setAttribute('aria-label', startLabel.textContent)
     if (threeWatches && playing) count.append(' · ⚔ ' + threeWatchesRemaining(g))

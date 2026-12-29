@@ -23,7 +23,7 @@ test('standalone Greatwood can generate its own seed', () => {
   assert.ok(isGreatwood(g))
 })
 
-test('Greatwood continuous Camp road preserves West/East flags, saves the outing, parks/resumes and secures the field', () => {
+test('Greatwood continuous Camp road preserves gates, saves the active field and secures it', () => {
   const camp = legalCamp({
     seed: 7,
     difficulty: 'normal',
@@ -49,34 +49,24 @@ test('Greatwood continuous Camp road preserves West/East flags, saves the outing
   assert.equal(restored.continuation?.old?.width, 341)
   assert.equal(restored.greatwood.explored.length, 2442)
   assert.equal('savedCamp' in saved.checkpoint, false, 'checkpoint holds the battlefield only')
-  // modify the field, return to Camp unchanged, then resume exact outing
+  // modify the field and restore the active outing without leaving it
   camp.gold = 275
   camp.towers.push({ id: 1, i: greatwoodKeepTile(camp) - 2, type: 0, level: 0, hp: 100, max: 100, spent: 10, owner: 1, ready: 0 })
-  assert.equal(act(camp, { kind: 'returnCamp' }), undefined)
-  assert.equal(camp.branch, undefined)
-  assert.equal(camp.area, 'camp')
-  assert.equal(camp.gold, 456)
   assert.deepEqual(camp.gates, { west: { scouted: true, visited: true }, east: { scouted: true } })
-  assert.equal(camp.greatwood.parked.game.gold, 275)
-  assert.equal(camp.greatwood.parked.game.towers.length, 1)
-  const campSaved = JSON.parse(JSON.stringify(snapshotState(camp)))
-  const campRestored = {}
-  assert.equal(restoreState(campRestored, campSaved), true)
-  enterForestFromCamp(campRestored, 'greatwood')
-  assert.equal(campRestored.branch, 'greatwood')
-  assert.equal(campRestored.gold, 275)
-  assert.equal(campRestored.towers.length, 1)
-  // win and revisit retains secured field without exporting local gold
-  campRestored.gold = 999
-  secureGreatwood(campRestored)
-  assert.equal(act(campRestored, { kind: 'returnCamp' }), undefined)
-  assert.equal(campRestored.gold, 456)
-  assert.equal(campRestored.greatwood.completed, true)
-  assert.equal(campRestored.greatwood.parked.secured, true)
-  enterForestFromCamp(campRestored, 'greatwood')
-  assert.equal(campRestored.greatwood.secured, true)
-  assert.equal(campRestored.gold, 999)
-  assert.equal(act(campRestored, { kind: 'start' }), 'Patrol secured')
+  const activeSaved = JSON.parse(JSON.stringify(snapshotState(camp)))
+  const activeRestored = {}
+  assert.equal(restoreState(activeRestored, activeSaved), true)
+  assert.equal(activeRestored.branch, 'greatwood')
+  assert.equal(activeRestored.gold, 275)
+  assert.equal(activeRestored.towers.length, 1)
+  assert.deepEqual(activeRestored.gates, camp.gates)
+  // secures the field without exporting local gold
+  camp.gold = 999
+  secureGreatwood(camp)
+  assert.equal(camp.greatwood.secured, true)
+  assert.equal(camp.greatwood.completed, true)
+  assert.equal(camp.gold, 999)
+  assert.equal(act(camp, { kind: 'start' }), 'Patrol secured')
   // old saves without branch fields remain valid
   const old = fresh('journey', 1, 7)
   const oldCopy = JSON.parse(JSON.stringify(snapshotState(old)))

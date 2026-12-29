@@ -960,7 +960,7 @@ test('server keeps the Gathering Storm schedule server-side and accepts active r
   }
 })
 
-test('Camp publishes resume markers without exposing parked armies or losing their saves', async () => {
+test('server rejects returnCamp and keeps the active forest instead of teleporting', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   let server, tab
   try {
@@ -974,19 +974,11 @@ test('Camp publishes resume markers without exposing parked armies or losing the
     tab = await connect(port, { cookie, run: created.data.id })
     await beginRun(port, tab)
     const army = structuredClone(tab.snapshot.gatheringStorm.army)
-    assert.equal(await action(port, tab, { kind: 'returnCamp' }), 204)
-    await waitFor(() => tab.snapshot.area === 'camp')
-    assert.deepEqual(tab.snapshot.gatheringStorm.parked, { secured: false })
-    assert.equal(tab.snapshot.gatheringStorm.army, undefined)
+    assert.equal(await action(port, tab, { kind: 'returnCamp' }), 409)
+    assert.equal(tab.snapshot.branch, 'gathering-storm')
+    assert.equal(tab.snapshot.area, 'forest')
+    assert.deepEqual(tab.snapshot.gatheringStorm.army, army)
     assert.equal(tab.snapshot.gatheringStorm.secret, undefined)
-    // The continuous Camp road continues the Journey without a destination picker.
-    await waitFor(() => tab.snapshot.branch === 'three-watches')
-    assert.equal(tab.snapshot.gatheringStorm, undefined)
-    await stopServer(server)
-    server = null
-    const saved = savedRun(join(dir, 'world.json'), created.data.id)
-    assert.deepEqual(saved.game.savedCamp.gatheringStorm.parked.game.gatheringStorm.army, army)
-    assert.ok(saved.game.savedCamp.gatheringStorm.parked.game.gatheringStorm.secret)
   } finally {
     tab?.close()
     if (server) await stopServer(server)

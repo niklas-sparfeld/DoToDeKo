@@ -24,7 +24,7 @@ test('main menu is compact, icon-led and omits heading, summary and helper parag
   assert.match(menu, /id="openSettings"/)
   assert.match(menu, /class="menu-chevron"[^>]*>›<\/span>/)
   assert.match(menu, /id="pauseGame"[^>]*>[\s\S]*?<svg[\s\S]*?id="pauseLabel"/)
-  assert.match(menu, /id="returnPatrol"[^>]*hidden/)
+  assert.doesNotMatch(menu, /returnPatrol|Gruppe ins Lager zurückbringen/)
   assert.match(menu, /id="newRun"/)
   assert.match(menu, /id="restart"[\s\S]*?<svg[\s\S]*?id="restartLabel"[\s\S]*?id="restartHint"/)
   assert.match(menu, /id="restartConfirm"[^>]*hidden/)
@@ -47,7 +47,7 @@ test('main menu is compact, icon-led and omits heading, summary and helper parag
   assert.match(hud, /restartHint\.hidden = !isEnded/)
   assert.match(hud, /\$\('pauseLabel'\)\.textContent/)
   assert.match(hud, /pause\.dataset\.paused = String\(!!g\.paused\)/)
-  assert.match(hud, /returnPatrol\.hidden = !!g\.continuation \|\| !isForestBoard\(g\) \|\| g\.mode !== 'journey'/)
+  assert.doesNotMatch(hud, /returnPatrol|returnCamp/)
   assert.doesNotMatch(hud, /firstChild|runInfo/)
 
   const client = read('public/client.js')

@@ -7,28 +7,27 @@ import { mapAt, sectorEnd, x, y, isForkedPath } from './public/world.js'
 import { forkedPathUnlocked } from './public/forked-path-map.js'
 import { tradeFor, tradeLocked } from './public/watch-trades.js'
 import { availableCharacters } from './public/expedition.js'
-import { legalCamp, enterForestFromCamp, secureGreatwood, winGreatwood, secureThreeWatches, play } from './tests/forest.mjs'
+import { legalCamp, enterForestFromCamp, winGreatwood, secureThreeWatches, play } from './tests/forest.mjs'
 import { act, deploy, stand, findSite, nearestRoad, findStand, build, finishConstruction, spawnEnemy } from './tests/three-watches.mjs'
 
-test('Camp opens The Forked Path only after a recorded Three Watches victory and preserves sibling outings', () => {
+test('Camp opens The Forked Path only after a recorded Three Watches victory', () => {
   const camp = legalCamp({
     seed: 7, difficulty: 'normal',
     gates: { west: { scouted: true, visited: true }, east: { scouted: true } },
     roles: [[1, -1], [2, -1]],
   })
-  const campRoles = camp.party.map(h => [h.player, h.type])
+  const seats = camp.party.map(h => h.player)
   // Greatwood alone does not open World 13.
   winGreatwood(camp)
   assert.equal(forkedPathUnlocked(camp), false)
-  // Winning The Three Watches through its encounter opens the trail.
-  enterForestFromCamp(camp, 'three-watches')
+  // Entering The Three Watches without winning it does not open the trail.
+  step(camp)
+  if (camp.continuation?.approach) delete camp.continuation.approach
+  assert.equal(camp.branch, 'three-watches')
   assert.equal(play(camp, { kind: 'departGate', type: 'forked-path' }), 'Trail locked')
   secureThreeWatches(camp)
-  assert.equal(act(camp, { kind: 'returnCamp' }), undefined)
-  assert.equal(camp.area, 'camp')
-  assert.deepEqual(camp.party.map(h => [h.player, h.type]), campRoles)
   assert.equal(forkedPathUnlocked(camp), true)
-  enterForestFromCamp(camp, 'forked-path')
+  assert.equal(play(camp, { kind: 'departGate', type: 'forked-path' }), undefined)
   assert.equal(isForkedPath(camp), true)
   assert.equal(camp.gold, rules.wave.forestRebalance.forkedPath.gold)
   assert.equal(camp.hp, rules.wave.forkedPath.hearts)
@@ -37,24 +36,12 @@ test('Camp opens The Forked Path only after a recorded Three Watches victory and
   assert.deepEqual(availableCharacters(camp), [-1, -2])
   assert.equal(camp.threeWatches, undefined)
   assert.equal(camp.greatwood, undefined)
-  // Returning keeps both sibling branches and restores Camp roles.
+  assert.deepEqual(camp.party.map(h => h.player), seats)
+  assert.equal(camp.savedCamp.greatwood.completed, true)
+  assert.equal(camp.savedCamp.threeWatches.completed, true)
   camp.gold = 123
-  assert.equal(act(camp, { kind: 'returnCamp' }), undefined)
-  assert.equal(camp.area, 'camp')
-  assert.equal(camp.branch, undefined)
-  assert.deepEqual(camp.party.map(h => [h.player, h.type]), campRoles)
-  assert.equal(camp.greatwood.completed, true)
-  assert.equal(camp.threeWatches.completed, true)
-  assert.equal(camp.forkedPath.parked.game.branch, 'forked-path')
-  assert.equal(camp.forkedPath.parked.game.gold, 123)
-  // Restoring the Camp and resuming all three siblings keeps each outing.
   const restored = {}
   assert.equal(restoreState(restored, JSON.parse(JSON.stringify(snapshotState(camp)))), true)
-  assert.equal(restored.greatwood.completed, true)
-  assert.equal(restored.threeWatches.completed, true)
-  assert.equal(restored.greatwood.parked.game.branch, 'greatwood')
-  assert.equal(restored.threeWatches.parked.game.branch, 'three-watches')
-  enterForestFromCamp(restored, 'forked-path')
   assert.equal(restored.branch, 'forked-path')
   assert.equal(restored.gold, 123)
 })
@@ -62,11 +49,11 @@ test('Camp opens The Forked Path only after a recorded Three Watches victory and
 test('Forked Path seed is fresh from Three Watches and retry keeps seed, trade, branch and priority', () => {
   const camp = legalCamp({ seed: 7, difficulty: 'normal', roles: [[1, -1]] })
   winGreatwood(camp)
-  enterForestFromCamp(camp, 'three-watches')
+  step(camp)
+  if (camp.continuation?.approach) delete camp.continuation.approach
   const watchSeed = camp.seed
   secureThreeWatches(camp)
-  assert.equal(act(camp, { kind: 'returnCamp' }), undefined)
-  enterForestFromCamp(camp, 'forked-path')
+  assert.equal(play(camp, { kind: 'departGate', type: 'forked-path' }), undefined)
   assert.notEqual(camp.seed, watchSeed)
   const firstSeed = camp.seed
   assert.equal(act(camp, { kind: 'trade', type: 'bowyer' }), undefined)
@@ -174,7 +161,9 @@ test('Forked Path standalone and Endless modes restore without Camp', () => {
     assert.equal(a.mode, mode)
     assert.equal(a.branch, 'forked-path')
     if (mode === 'endless') assert.equal(a.world, 'forked-path')
-    assert.equal(act(a, { kind: 'returnCamp' }), mode === 'endless' ? 'No camp in Endless' : undefined)
+    const before = JSON.stringify(snapshotState(a))
+    assert.notEqual(act(a, { kind: 'returnCamp' }), undefined)
+    assert.equal(JSON.stringify(snapshotState(a)), before)
     if (mode === 'endless') {
       const restored = {}
       assert.equal(restoreState(restored, JSON.parse(JSON.stringify(snapshotState(a)))), true)

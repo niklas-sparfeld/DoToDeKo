@@ -37,13 +37,13 @@ in [docs/design](design/README.md) before making a branch playable. Start from
 - Keep world identity, aliases and progress in `modes.js` (`findWorld`,
   `worldDefFor`, `worldProgressionIndex`). Read `rules.worlds` and
   `rules.progression` live on each call so catalog reloads stay current.
-- Branches leave from Camp and return to Camp through the existing
-  `command-world.js` Camp actions. `enter*`/`leave*`/`fresh*` live in the branch
-  lifecycle owner; `forest-state.js` shares only Camp snapshot
-  stripping, parking and parked-game installation. An outing must not clear a
-  sibling branch's parked game, checkpoint or Camp fields. Use
-  `legalCamp`/`campDeparture` from `tests/forest.mjs` when testing the real gate;
-  `freshEncounter` is only a direct encounter fixture.
+- Branches are entered continuously from the Camp road or the preceding
+  victory through `command-world.js`; there is no return-to-Camp teleport.
+  `enter*`/`fresh*` live in the branch lifecycle owner; `forest-state.js` shares
+  only parent snapshot handling. An outing must not clear prior branch progress,
+  its checkpoint or Camp fields. Use `legalCamp`/`campDeparture` from
+  `tests/forest.mjs` when testing the real route; `freshEncounter` is only a
+  direct encounter fixture.
 
 ## Geometry, terrain and visibility
 

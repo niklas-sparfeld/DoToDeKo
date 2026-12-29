@@ -302,9 +302,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     restartHint.textContent = isEnded ? hint : ''
     restartHint.hidden = !isEnded
     $('newRun').disabled = !online
-    const returnPatrol = $('returnPatrol')
-    returnPatrol.hidden = !!g.continuation || !isForestBoard(g) || g.mode !== 'journey'
-    returnPatrol.disabled = !online
     const pause = $('pauseGame')
     pause.disabled = !online || isEnded
     pause.dataset.paused = String(!!g.paused)

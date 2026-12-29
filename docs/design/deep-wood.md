@@ -10,12 +10,11 @@ combined weapons and a growing army in turn.
 ## Journey order
 
 The first walk continues through the Greatwood into the Three Watches.
-After each subsequent victory, press play to enter the named next forest
-or resume its parked battle. The menu still offers a return to Camp.
-After the Gathering Storm, play returns the group to Camp. The continuous
-Camp road enters the available forest directly; there is no destination
-picker. The server keeps parked battles and checkpoints with Camp,
-including unrevealed reinforcements.
+After each subsequent victory, press play to enter the named next forest.
+After the Gathering Storm, the route ends. The continuous Camp road enters
+the available forest directly; there is no destination picker and no
+return-to-Camp teleport. If players ever need to go back, they must travel
+back. The server keeps progress, checkpoints and unrevealed reinforcements.
 
 | World | Encounter | What players learn |
 | --- | --- | --- |
@@ -66,8 +65,8 @@ first trials. Test them before treating them as permanent rules.
 2. Build one playable encounter before tuning the full sequence. Use
    deterministic, serializable 20 Hz simulation, server-validated commands
    and the existing game facade. Keep tuning in configuration. Test legal
-   Camp departure, failure, retry on the same seed, fresh outing, return,
-   parked siblings, reload during combat and completion on an older save.
+   continuous Camp departure, failure, retry on the same seed, fresh outing,
+   reload during combat and completion on an older save.
 3. Exercise each new decision with bots and humans. Use the
    [balance workflow](../balance-simulation.md), including the CLI and quick
    suite. Add direct seeded scenarios for the new outing where existing

@@ -146,7 +146,9 @@ test('Journey can start at any selected world and Greatwood runs in both modes',
   assert.equal(endless.world, 'greatwood')
   assert.equal(act(endless, { kind: 'deploy', type: -1 }), undefined)
   assert.equal(buildingCap(endless, 1), rules.wave.forestRebalance.greatwood.slots)
-  assert.equal(act(endless, { kind: 'returnCamp' }), 'No camp in Endless')
+  const endlessBefore = JSON.stringify(snapshotState(endless))
+  assert.notEqual(act(endless, { kind: 'returnCamp' }), undefined)
+  assert.equal(JSON.stringify(snapshotState(endless)), endlessBefore)
   endless.greatwood.phase = 'field'
   endless.wave = endless.greatwood.tuning.siegeWave - 1
   assert.equal(act(endless, { kind: 'start' }), undefined)
@@ -180,10 +182,10 @@ test('Journey starts at later branch worlds with predecessor worlds and a full C
   assert.equal(rook.area, 'forest')
   assert.equal(rook.savedCamp.width, 11 * W)
   assert.equal(rook.savedCamp.frontier, 10)
-  assert.equal(act(rook, { kind: 'returnCamp' }), undefined)
-  assert.equal(rook.width, 11 * W)
-  assert.equal(rook.depth, 5)
-  assert.equal(rook.area, 'camp')
+  assert.equal(rook.savedCamp.depth, 5)
+  assert.equal(rook.savedCamp.area, 'camp')
+  assert.equal(rook.savedCamp.blocks.length, 11)
+  assert.ok(rook.savedCamp.gates)
 
   for (const [id, completed] of [['greatwood', false], ['three-watches', true]]) {
     const g = fresh('journey', 1, 7, 'normal', undefined, id)
@@ -199,19 +201,9 @@ test('Journey starts at later branch worlds with predecessor worlds and a full C
     const restored = {}
     assert.equal(restoreState(restored, saved), true)
     assert.equal(restored.branch, id)
-    assert.equal(act(g, { kind: 'returnCamp' }), undefined)
-    assert.equal(g.branch, undefined)
-    assert.equal(g.width, 11 * W)
-    assert.equal(g.frontier, 10)
-    assert.equal(g.depth, 5)
-    assert.equal(g.area, 'camp')
-    assert.equal(g.blocks.length, 11)
-    const campSaved = JSON.parse(JSON.stringify(snapshotState(g)))
-    const campRestored = {}
-    assert.equal(restoreState(campRestored, campSaved), true)
-    assert.equal(campRestored.width, 11 * W)
-    step(g)
-    assert.equal(g.branch, id)
+    const before = JSON.stringify(snapshotState(g))
+    assert.notEqual(act(g, { kind: 'returnCamp' }), undefined)
+    assert.equal(JSON.stringify(snapshotState(g)), before)
   }
 })
 

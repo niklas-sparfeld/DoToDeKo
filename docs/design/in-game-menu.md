@@ -21,7 +21,7 @@ Replace the list of up to twelve equally styled choices with two destinations an
 
 - Remove the visible Main menu heading and run summary entirely. Give the dialog a localized accessible name using the HUD Menu string. One top-right Close control replaces the footer. Preserve HUD Menu and defeat-screen entry points.
 - Use flat, left-aligned rows with trailing chevrons for navigation. Use filled buttons with leading icons and verbs for commands, no chevrons. Emphasize Pause / Resume. Separate Restart with space and a warning treatment. Use text as well as color. Drop the repeated helper paragraphs from the first screen.
-- Opening a menu never pauses play. Pause / Resume reflects live shared state. Leave / switch run immediately takes this player to the lobby, so keep it among commands. Return to Camp saves the party patrol and only appears for eligible Journey outings (Greatwood and Three Watches). Hide absent rows without gaps.
+- Opening a menu never pauses play. Pause / Resume reflects live shared state. Leave / switch run immediately takes this player to the lobby, so keep it among commands. There is no Return to Camp row or teleport. Hide absent rows without gaps.
 - Proposed safeguard for an active restart: inline “Restart this run for everyone?” with Cancel focused and an explicit Restart button. Escape cancels first. Send once on confirmation. Cancel if run or end state changes. Keep the existing ended-run retry label, contextual recovery hint and direct reset behavior. Preserve offline and ended guards and existing world selection.
 
 ## How to play

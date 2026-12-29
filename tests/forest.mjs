@@ -87,21 +87,34 @@ export function legalCamp({ seed = 7, difficulty = 'normal', roles = [[1, -1]], 
   return g
 }
 
-// Follow the continuous Camp road into the target forest, advancing through
-// already secured forests without any Camp destination selection.
-export function enterForestFromCamp(camp, target) {
-  assert.equal(camp.area, 'camp')
-  step(camp)
-  assert.ok(camp.branch, 'continuous Camp road enters a forest')
-  if (camp.continuation?.approach) delete camp.continuation.approach
-  for (let guard = 0; camp.branch !== target && guard < 6; guard++) {
-    const next = nextForest(camp)
-    assert.ok(next, `expected next forest after ${camp.branch}`)
-    assert.equal(play(camp, { kind: 'departGate', type: next.id }), undefined)
-    if (camp.continuation?.approach) delete camp.continuation.approach
+// Follow the continuous Camp road into the target forest, securing earlier
+// forests only as needed to advance. The target branch starts unsecured.
+export function reachForest(g, target) {
+  const order = ['greatwood', 'three-watches', 'forked-path', 'ironwood', 'gathering-storm']
+  assert.ok(order.includes(target))
+  if (g.area === 'camp') {
+    step(g)
+    assert.ok(g.branch, 'continuous Camp road enters a forest')
+    if (g.continuation?.approach) delete g.continuation.approach
   }
-  assert.equal(camp.branch, target)
-  return camp
+  for (let guard = 0; g.branch !== target && guard < 6; guard++) {
+    assert.ok(order.includes(g.branch))
+    if (!g[forestSpec(g.branch).stateKey].secured) secureBranch(g)
+    if (g.branch === 'greatwood') {
+      step(g)
+    } else {
+      const next = nextForest(g)
+      assert.ok(next, `expected next forest after ${g.branch}`)
+      assert.equal(play(g, { kind: 'departGate', type: next.id }), undefined)
+    }
+    if (g.continuation?.approach) delete g.continuation.approach
+  }
+  assert.equal(g.branch, target)
+  return g
+}
+
+export function enterForestFromCamp(camp, target) {
+  return reachForest(camp, target)
 }
 
 // Run the real Greatwood siege completion transition on an active outing.
@@ -119,17 +132,6 @@ export function secureGreatwood(g) {
   return g
 }
 
-// Record a Greatwood victory from Camp and return there before continuing.
-export function winGreatwood(camp) {
-  assert.equal(camp.area, 'camp')
-  enterForestFromCamp(camp, 'greatwood')
-  if (!camp.greatwood.secured) secureGreatwood(camp)
-  assert.equal(play(camp, { kind: 'returnCamp' }), undefined)
-  assert.equal(camp.area, 'camp')
-  assert.equal(camp.greatwood?.completed, true)
-  return camp
-}
-
 export function secureThreeWatches(g) {
   assert.equal(g.branch, 'three-watches')
   g.threeWatches.waveStarted = true
@@ -141,17 +143,6 @@ export function secureThreeWatches(g) {
   assert.equal(g.threeWatches.secured, true)
   assert.equal(g.threeWatches.completed, true)
   return g
-}
-
-// Record a Three Watches victory from Camp and return there.
-export function winThreeWatches(camp) {
-  assert.equal(camp.area, 'camp')
-  enterForestFromCamp(camp, 'three-watches')
-  if (!camp.threeWatches.secured) secureThreeWatches(camp)
-  assert.equal(play(camp, { kind: 'returnCamp' }), undefined)
-  assert.equal(camp.area, 'camp')
-  assert.equal(camp.threeWatches?.completed, true)
-  return camp
 }
 
 export function secureForkedPath(g) {
@@ -167,17 +158,6 @@ export function secureForkedPath(g) {
   return g
 }
 
-// Record a Forked Path victory from Camp and return there.
-export function winForkedPath(camp) {
-  assert.equal(camp.area, 'camp')
-  enterForestFromCamp(camp, 'forked-path')
-  if (!camp.forkedPath.secured) secureForkedPath(camp)
-  assert.equal(play(camp, { kind: 'returnCamp' }), undefined)
-  assert.equal(camp.area, 'camp')
-  assert.equal(camp.forkedPath?.completed, true)
-  return camp
-}
-
 export function secureIronwood(g) {
   assert.equal(g.branch, 'ironwood')
   g.ironwood.waveStarted = true
@@ -191,29 +171,41 @@ export function secureIronwood(g) {
   return g
 }
 
-// Record an Ironwood victory from Camp and return there.
-export function winIronwood(camp) {
-  assert.equal(camp.area, 'camp')
-  enterForestFromCamp(camp, 'ironwood')
-  if (!camp.ironwood.secured) secureIronwood(camp)
-  assert.equal(play(camp, { kind: 'returnCamp' }), undefined)
-  assert.equal(camp.area, 'camp')
-  assert.equal(camp.ironwood?.completed, true)
-  return camp
+function secureBranch(g) {
+  if (g.branch === 'greatwood') return secureGreatwood(g)
+  if (g.branch === 'three-watches') return secureThreeWatches(g)
+  if (g.branch === 'forked-path') return secureForkedPath(g)
+  if (g.branch === 'ironwood') return secureIronwood(g)
+  assert.fail('cannot secure ' + g.branch)
+}
+
+export function winGreatwood(g) {
+  reachForest(g, 'greatwood')
+  if (!g.greatwood.secured) secureGreatwood(g)
+  return g
+}
+
+export function winThreeWatches(g) {
+  reachForest(g, 'three-watches')
+  if (!g.threeWatches.secured) secureThreeWatches(g)
+  return g
+}
+
+export function winForkedPath(g) {
+  reachForest(g, 'forked-path')
+  if (!g.forkedPath.secured) secureForkedPath(g)
+  return g
+}
+
+export function winIronwood(g) {
+  reachForest(g, 'ironwood')
+  if (!g.ironwood.secured) secureIronwood(g)
+  return g
 }
 
 // Legal Camp departure into a forest branch through the continuous route.
 export function campDeparture(branch, options = {}) {
-  const g = legalCamp(options)
-  if (branch === 'greatwood') return enterForestFromCamp(g, 'greatwood')
-  winGreatwood(g)
-  if (branch === 'three-watches') return enterForestFromCamp(g, 'three-watches')
-  winThreeWatches(g)
-  if (branch === 'forked-path') return enterForestFromCamp(g, 'forked-path')
-  winForkedPath(g)
-  if (branch === 'ironwood') return enterForestFromCamp(g, 'ironwood')
-  winIronwood(g)
-  return enterForestFromCamp(g, 'gathering-storm')
+  return reachForest(legalCamp(options), branch)
 }
 
 export function branchEntriesConnected(g) {
