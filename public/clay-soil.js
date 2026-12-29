@@ -1,9 +1,11 @@
 import { W, H } from './world.js'
 import { paint, unit } from './voxels.js'
+import { grassShade as defaultGrassShade, earthShade as defaultEarthShade } from './range-tone.js'
 
 // Only the excavatable height field goes through this filter. A structural
 // cut can have overhangs and openings, so it must keep its occupied faces.
-export function claySoil(batch, col, row, depths, relief, grassShade, foundation) {
+export function claySoil(batch, col, row, depths, relief,
+  grassShade = defaultGrassShade, foundation, earthShade = defaultEarthShade) {
   const tile = row * W + col
   const depth = depths[tile]
   let flat = true
@@ -57,7 +59,7 @@ export function claySoil(batch, col, row, depths, relief, grassShade, foundation
     // Keep the freshly exposed side darker than the floor, especially
     // under frontal lighting where the slope alone almost disappears.
     const bank = Math.min(1, 4 * (dx * dx + dz * dz))
-    const soil = mix * (0.92 - cut * 0.048) * (1 - 0.36 * bank)
+    const soil = mix * earthShade(u, v, cut) * (1 - 0.36 * bank)
     batch.addVertex(u, -cut / unit, v, dx * inv, inv, dz * inv,
       grass.r * turf + earth.r * soil, grass.g * turf + earth.g * soil, grass.b * turf + earth.b * soil)
     if (x && z && !foundation?.[(z - 1) * unit + x - 1]) {

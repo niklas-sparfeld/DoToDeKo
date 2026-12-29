@@ -3,6 +3,7 @@
 // or network imports. Intact blueprints stay shared and immutable; an owner
 // allocates sparse edit maps only after the first accepted edit.
 import { W } from './world.js'
+import { mixSeed, valueNoise3 } from './noise.js'
 import {
   packStructureCell, structuralSupportFlags, validateBlueprint,
   structureChunkKey, cellChunkLinear,
@@ -843,7 +844,12 @@ export function applyImpactBatch(state, impacts, options = {}) {
     const { impact, hitInfo } = entry
     maxTick = Math.max(maxTick, impact.tick)
     const radius = impact.radiusVoxels
-    const radiusSq = radius * radius
+    // Keep the nominal radius at the core and let edge noise pull most of the
+    // outer damaged shell inward, with only a small outward tolerance.
+    const shellGrowth = 1.05
+    const scanRadius = radius * shellGrowth
+    const maxRadiusSq = scanRadius * scanRadius
+    const seed = mixSeed(impact.projectileId, impact.tick, impact.shooterId, impact.energy, 0x73747275)
     let origin = {
       x: (impact.origin.a + 0.5) * 32,
       y: impact.origin.z * 32,
@@ -854,12 +860,12 @@ export function applyImpactBatch(state, impacts, options = {}) {
       const gpos = cellGlobalPosition(owner, cell)
       origin = nearFaceCenter(origin, impact.direction, cell, gpos.x, gpos.y, gpos.z, hitInfo.face)
     }
-    const minGx = Math.floor(origin.x - radius - 0.5)
-    const maxGx = Math.ceil(origin.x + radius - 0.5)
-    const minGy = Math.floor(origin.y - radius - 0.5)
-    const maxGy = Math.ceil(origin.y + radius - 0.5)
-    const minGz = Math.floor(origin.z - radius - 0.5)
-    const maxGz = Math.ceil(origin.z + radius - 0.5)
+    const minGx = Math.floor(origin.x - scanRadius - 0.5)
+    const maxGx = Math.ceil(origin.x + scanRadius - 0.5)
+    const minGy = Math.floor(origin.y - scanRadius - 0.5)
+    const maxGy = Math.ceil(origin.y + scanRadius - 0.5)
+    const minGz = Math.floor(origin.z - scanRadius - 0.5)
+    const maxGz = Math.ceil(origin.z + scanRadius - 0.5)
     if ((maxGx - minGx + 1) * (maxGy - minGy + 1) * (maxGz - minGz + 1) > MAX_SCAN_CELLS) {
       rejected.push({ index: entry.index, reason: 'radius' })
       continue
@@ -883,8 +889,16 @@ export function applyImpactBatch(state, impacts, options = {}) {
           addShield(grid, gx, gy, gz, (owner.durability?.get(cell.key) ?? cell.durability) + cell.armor)
           const dx = gx + 0.5 - origin.x, dy = gy + 0.5 - origin.y, dz = gz + 0.5 - origin.z
           const distSq = dx * dx + dy * dy + dz * dz
-          if (distSq > radiusSq) continue
-          const falloff = Math.floor((impact.energy * (radiusSq - distSq)) / radiusSq)
+          if (distSq > maxRadiusSq) continue
+          const frac = Math.sqrt(distSq) / radius
+          const lump = valueNoise3(seed, dx / 9 + 0.41, dy / 9 + 1.73, dz / 9 - 0.57) * 2 - 1
+          const rim = Math.min(shellGrowth, 1 + (0.94 + 0.08 * lump - 1) * Math.min(1, frac))
+          if (frac >= rim) continue
+          const shaped = frac / rim
+          const depthNoise = valueNoise3(seed ^ 0x2545f491,
+            dx / 5.5 - 2.1, dy / 5.5 + 0.9, dz / 5.5 + 3.3) * 2 - 1
+          const falloff = Math.floor(impact.energy * (1 - shaped * shaped) *
+            (1 + 0.16 * depthNoise * shaped))
           if (falloff > cell.armor) targets.push({ owner, cell, falloff, x: gx + 0.5, y: gy + 0.5, z: gz + 0.5 })
         }
       }

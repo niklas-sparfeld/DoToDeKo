@@ -64,8 +64,10 @@ The viewer's voxel screenshot shares experimental lighting.
   worker supplies shared slopes for shallow turf steps in both detail levels.
   Merged quads keep their original silhouettes. `clay-soil.js` instead meshes
   excavated range soil as a continuous surface, sampling across tile and
-  chunk corners. Keep rigid cuts on their own occupied-face path, even
-  where they meet the soil. All gameplay heights stay voxel-exact.
+  chunk corners. `range-tone.js` owns the deterministic grass and earth
+  pigment fields shared with voxel range ground, so style switches and chunk
+  seams keep the same variation. Keep rigid cuts on their own occupied-face
+  path, even where they meet the soil. All gameplay heights stay voxel-exact.
 - `voxels.js` reuses the three face vertices at each box corner to bevel
   foliage, stones and exposed bank rims. `land.js` marks the drop sides.
   `terrain-lod.js` prepares the connecting triangles on unpack and counts

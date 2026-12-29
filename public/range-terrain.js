@@ -10,6 +10,7 @@ import { worldPolicy, SPRENGLPATZ_ID, SPRENGLPATZ_VERSION } from './world-policy
 import { rangeProtectedTile, RANGE_SPAWN_POINTS } from './range-models.js'
 import { validRangeImpact } from './range-impact.js'
 import { applyRangeStructureBatch, ensureRangeStructure, rangeBuildingFoundations } from './range-structure.js'
+import { mixSeed, valueNoise2 } from './noise.js'
 import {
   MAX_RANGE_DEPTH, createRangeGroundState, attachRangeGround, ensureRangeGround,
   encodeRangeGroundEdits, soilRelief,
@@ -91,9 +92,14 @@ export function proposeRangeTerrainCuts(g, impacts, options = {}) {
     }
     const anchorCol = Math.floor(origin.a + 0.5)
     const anchorRow = Math.floor(origin.b + 0.5)
-    const reach = Math.ceil(radius / 32 + 0.5) + 1
+    // Blast shape jitter pulls most of the rim inward and only slightly past
+    // the nominal sphere, keeping the gameplay radius predictable.
+    const soilGrowth = 1.05
+    const maxRadiusSq = (radius * soilGrowth) ** 2
+    const reach = Math.ceil(radius * soilGrowth / 32 + 0.5) + 1
     const minCol = Math.max(0, anchorCol - reach), maxCol = Math.min(W - 1, anchorCol + reach)
     const minRow = Math.max(0, anchorRow - reach), maxRow = Math.min(H - 1, anchorRow + reach)
+    const seed = mixSeed(impact.projectileId, impact.tick, impact.shooterId, 0x63726174)
     const staticVolume = rangeStaticVolume(g.range?.version ?? SPRENGLPATZ_VERSION)
     const tileOwners = g.structureState?.tileOwners
     let sheltered = false
@@ -114,7 +120,7 @@ export function proposeRangeTerrainCuts(g, impacts, options = {}) {
         const startDepth = state.depths.get(index) ?? 0
         const dx = Math.max(0, Math.abs(origin.a - col) - 0.5) * 32
         const dz = Math.max(0, Math.abs(origin.b - row) - 0.5) * 32
-        if (dx * dx + dz * dz >= radius * radius) continue
+        if (dx * dx + dz * dz >= maxRadiusSq) continue
         const grid = state.relief.get(index)?.grid
         // A ray to the centre of a wall tile hits the wall even when the
         // near half is bare soil. Resolve cover per column on these tiles.
@@ -131,18 +137,31 @@ export function proposeRangeTerrainCuts(g, impacts, options = {}) {
           const i = z * 32 + x
           if (foundation?.[i]) continue
           const depth = startDepth - (grid?.[i] ?? 0)
+          if (depth === MAX_RANGE_DEPTH) continue
           const dy = Math.max(0, originZ + depth)
+          if (dy >= radius) continue
+          const vx = x0 + x, vz = z0 + z
+          const radial = vx * vx + vz * vz
           const span = radius * radius - dy * dy
-          const radial = (x0 + x) ** 2 + (z0 + z) ** 2
-          if (radial >= span || depth === MAX_RANGE_DEPTH) continue
+          if (radial >= span * soilGrowth * soilGrowth) continue
+          // Break the circular rim and concentric depth rings with deterministic
+          // low-frequency lumps, while keeping the centre at full strength.
+          const r = Math.sqrt(radial / span)
+          const lump = valueNoise2(seed, vx / 11 + 0.37, vz / 11 - 0.61) * 2 - 1
+          const grit = valueNoise2(seed ^ 0x51ed270b, vx / 4.3 + 3.1, vz / 4.3 - 1.7) * 2 - 1
+          const edge = 0.94 + 0.08 * lump + 0.03 * grit
+          const rim = Math.min(soilGrowth, 1 + Math.min(1, r * 1.25) * (edge - 1))
+          if (r >= rim) continue
           if (parts || foundation) {
             if (parts?.some(part => part.layers[0]?.[i] & 1)) continue
             const target = { a: col + (x - 15.5) / 32, b: row + (z - 15.5) / 32, z: -depth / 32 + 0.002 }
             if (raycast(g, sight, target) < 1 - 1e-5) continue
           }
           if (!added) cuts.set(index, added = new Uint8Array(1024))
-          const cut = Math.ceil(maxCut * (1 - Math.sqrt(radial / span)))
-          added[i] = Math.min(MAX_RANGE_DEPTH, added[i] + cut)
+          const depthNoise = valueNoise2(seed ^ 0x2545f491, vx / 6.5 - 2.3, vz / 6.5 + 4.9) * 2 - 1
+          const bump = 1 + Math.min(1, r * 1.45) * (0.15 * depthNoise + 0.05 * grit)
+          const cut = Math.ceil(maxCut * Math.min(1, (1 - r / rim) * bump))
+          if (cut > 0) added[i] = Math.min(MAX_RANGE_DEPTH, added[i] + cut)
         }
       }
     }

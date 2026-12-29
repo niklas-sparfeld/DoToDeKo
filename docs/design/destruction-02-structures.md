@@ -173,7 +173,8 @@ Run the repeatable headless benchmark with `node destruction-bench.mjs` (or pass
   missing permission ignores the batch. Impact records use the handoff shape
   (`origin`/`direction` on world axes `a,b,z`, integer radius/energy, optional
   `hit` with owner, local cell and face normal `{a,b,z}`). Batches collect
-  damage against starting solids, shield through intervening cells, apply
+  damage against starting solids with deterministic seeded-noise rim and depth
+  variation, shield through intervening cells, apply
   armor per hit and vulnerability with integer rounding, sum by owner/cell,
   then drop disconnected matter and commit one revision with dirty tiles and
   bounded events. Edit codecs are versioned, pin blueprint revisions, use

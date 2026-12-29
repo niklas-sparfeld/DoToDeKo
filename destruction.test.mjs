@@ -378,6 +378,31 @@ test('directional blasts shield the far side of a wall and repeated hits deepen 
   assert.ok(owner.removed.has(target.key))
 })
 
+test('impact damage shells are deterministic but have noisy rims', () => {
+  const cells = []
+  for (let x = -5; x <= 5; x++) for (let y = 0; y <= 5; y++)
+    cells.push(cellBox(x, y, 0, { ...timber, durability: 60, anchor: y === 0 ? 'base' : false }))
+  const fixture = bakeCells('noisy-shell', cells)
+  const applySeed = id => {
+    const state = createStructureState({ width: W, permission: true })
+    const owner = placeStructure(state, fixture, { ownerId: 'wall', col: 6, row: 6 })
+    const center = [...fixture.cells.values()].find(c => c.x === 0 && c.y === 2 && c.z === 0)
+    const result = applyImpactBatch(state, [
+      airImpact(id, cellCenter(owner, center), { radiusVoxels: 6, energy: 300 }),
+    ])
+    return {
+      removed: [...(owner.removed ?? [])].sort((a, b) => a - b),
+      durability: [...(owner.durability ?? [])].sort((a, b) => a[0] - b[0]),
+      changed: result.changed,
+    }
+  }
+  const first = applySeed('rim-a')
+  assert.equal(first.changed, true)
+  assert.ok(first.removed.length > 0)
+  assert.deepEqual(applySeed('rim-a'), first, 'same impact repeats the same damage')
+  assert.notDeepEqual(applySeed('rim-b'), first, 'different impacts use independent rim noise')
+})
+
 test('air bursts, overlapping owners and reversed simultaneous impact order agree', () => {
   const cells = [
     cellBox(0, 0, 0, { ...timber, durability: 100 }, '#825032', 'base'),

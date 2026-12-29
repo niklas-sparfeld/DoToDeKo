@@ -110,7 +110,7 @@ frame costs.
   reset and non-enumerable runtime lookup used by collision.
 - `public/range-terrain.js` owns `RANGE_MOVEMENT_PROFILE` (every legal soil
   depth step is climbable with bounded directional costs), deterministic
-  radial soil cuts from one impact batch, directed reverse-reachability exit
+  seeded-noise soil cuts from one impact batch, directed reverse-reachability exit
   validation (including live players and every standable/jump landing floor),
   atomic soil rejection, and shared geometry revision commits. Runtime soil is
   staged against surviving rigid solids; rejected soil keeps rigid results.

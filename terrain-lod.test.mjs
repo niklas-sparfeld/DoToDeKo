@@ -1,4 +1,5 @@
 import { claySoil } from './public/clay-soil.js'
+import { grassShade, earthShade, earthTone } from './public/range-tone.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildDetail, buildMedium, coarseTerrain, nearTerrain, terrainBytes, terrainLod, trimDetails, unpackMesh } from './public/terrain-lod.js'
@@ -178,6 +179,25 @@ test('rounded foliage forms a closed shell with outward-facing joins', () => {
     }
   }
   for (const n of edges.values()) assert.equal(n, 2)
+})
+
+test('range grass and exposed earth share deterministic organic pigment variation', () => {
+  const grass = [], earth = [], sides = []
+  for (let i = 0; i < 40; i++) {
+    const u = (i % 8) * 0.63 + 1.25, v = Math.floor(i / 8) * 0.71 + 2.5
+    grass.push(grassShade(u, v))
+    earth.push(earthShade(u, v, 3))
+    sides.push(earthTone(u, v))
+  }
+  for (const tones of [grass, earth, sides]) {
+    assert.ok(tones.every(Number.isFinite))
+    assert.ok(Math.max(...tones) - Math.min(...tones) > 0.12, 'adjacent patches vary visibly')
+  }
+  assert.equal(grassShade(2.25, 3.75), grassShade(2.25, 3.75))
+  assert.equal(earthShade(2.25, 3.75, 3), earthShade(2.25, 3.75, 3))
+  assert.equal(earthTone(2.25, 3.75), earthTone(2.25, 3.75))
+  // Depth still darkens fresh cuts while the pigment field breaks up flat soil.
+  assert.ok(earthShade(2.25, 3.75, 7) < earthShade(2.25, 3.75, 1))
 })
 
 test('clay soil joins across chunk corners without changing the excavated cells', () => {

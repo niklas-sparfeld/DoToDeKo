@@ -9,6 +9,7 @@ import { radius, capture, heightOf } from './camp-map.js'
 import { hasLineOfSight } from './attack-ray.js'
 import { setClayEdges, Batch, gate, unit, body, itemModel, limb } from './voxels.js'
 import { claySoil } from './clay-soil.js'
+import { grassShade, earthShade, earthTone } from './range-tone.js'
 import { clayModel } from './clay-geometry.js'
 import { clayMaterial } from './clay-material.js'
 import { tower, towerScale, landmarkModel, barricadeModel } from './voxel-models.js'
@@ -664,7 +665,6 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     }
     const foundations = rangeBuildingFoundations()
     const soilSide = new T.Color('#99643d')
-    const grassShade = (u, v) => 0.9 + 0.08 * Math.sin(u * 0.47 + v * 0.33)
     for (const key of dirtyChunks) {
       const old = group.rangeGroundChunks.get(key)
       if (old) {
@@ -679,16 +679,22 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
         for (let col = startCol; col < Math.min(W, startCol + chunkSize); col++) {
           const id = row * W + col, depth = current[id]
           const foundation = foundations.get(id)
-          if (clay && claySoil(batch, col, row, current, relief, grassShade, foundation)) continue
+          if (clay && claySoil(batch, col, row, current, relief, grassShade, foundation, earthShade)) continue
           const bottom = RANGE_DEPTH_BOTTOM_VOXELS
           const box = batch.at(col, row)
           const grid = relief.get(id)?.grid
           if (!grid && !foundation) {
-            box(0, bottom, 0, 32, -depth - bottom, 32, depth ? '#a9794b' : '#779e46',
-              depth ? 0.92 - depth * 0.048 : grassShade)
+            if (!depth) {
+              box(0, bottom, 0, 32, -depth - bottom, 32, '#779e46', grassShade)
+            } else {
+              for (let z = 0; z < 32; z += 8) for (let x = 0; x < 32; x += 8)
+                box(x - 12, bottom, z - 12, 8, -depth - bottom, 8,
+                  '#a9794b', (u, v) => earthShade(u, v, depth))
+            }
             continue
           }
           // Merge equal-height rectangles instead of drawing 1024 columns.
+          // Keep runs small enough for the pigment field to show on cut soil.
           const cells = grid?.slice() ?? new Uint8Array(1024)
           if (foundation) for (let i = 0; i < cells.length; i++) {
             if (foundation[i]) cells[i] = 255
@@ -698,15 +704,15 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
             if (h === 255) continue
             const x = i % 32, z = i >> 5
             let w = 1, d = 1
-            while (x + w < 32 && cells[i + w] === h) w++
-            rows: while (z + d < 32) {
+            while (x + w < 32 && w < 8 && cells[i + w] === h) w++
+            rows: while (z + d < 32 && d < 8) {
               for (let j = 0; j < w; j++) if (cells[i + d * 32 + j] !== h) break rows
               d++
             }
             for (let j = 0; j < d; j++) cells.fill(255, i + j * 32, i + j * 32 + w)
             const cut = depth - h
             box(x + w / 2 - 16, bottom, z + d / 2 - 16, w, -cut - bottom, d,
-              cut ? '#a9794b' : '#779e46', cut ? 0.92 - cut * 0.048 : grassShade)
+              cut ? '#a9794b' : '#779e46', cut ? (u, v) => earthShade(u, v, cut) : grassShade)
           }
         }
       }
@@ -716,7 +722,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
         const { vertices, normals, colors } = batch
         for (let i = 0; i < normals.length; i += 3) {
           if (normals[i + 1] !== 0) continue
-          const shade = 0.9 + vertices[i + 1] * 1.4
+          const shade = (0.9 + vertices[i + 1] * 1.4) * earthTone(vertices[i], vertices[i + 2])
           colors[i] = soilSide.r * shade
           colors[i + 1] = soilSide.g * shade
           colors[i + 2] = soilSide.b * shade

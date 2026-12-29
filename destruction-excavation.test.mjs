@@ -306,6 +306,34 @@ test('a Rifleman beside the wall can walk out even though the tile centre is sol
   assert.equal(apply(g, rocket(1, 8, 14)).terrain.changed, true)
 })
 
+test('crater rims are noisy, deterministic and differ between explosion seeds', () => {
+  const he = id => ({
+    tick: 0, projectileId: id, shooterId: 1, role: 'ranger', weapon: 'explosive',
+    origin: { a: 9, b: 14, z: 0.085 }, direction: { a: 0, b: 0, z: 0 },
+    radiusVoxels: 102, energy: 120,
+  })
+  const sample = id => {
+    const g = range()
+    apply(g, he(id))
+    const depths = []
+    for (let row = 11; row <= 17; row++)
+      for (let col = 6; col <= 12; col++) depths.push(rangeDepthAt(g, tile(col, row)))
+    return depths
+  }
+  const first = sample(7)
+  assert.deepEqual(sample(7), first, 'same impact seed repeats the same crater')
+  assert.notDeepEqual(sample(8), first, 'different impacts add independent noise')
+  const ring = (() => {
+    const g = range()
+    apply(g, he(7))
+    return [[3, 0], [-3, 0], [0, 3], [0, -3], [2, 2], [2, -2], [-2, 2], [-2, -2]]
+      .map(([dc, dr]) => rangeDepthAt(g, tile(9 + dc, 14 + dr)))
+  })()
+  assert.ok(new Set(ring).size > 1, 'equal-distance rim tiles are not a uniform circle')
+  assert.ok(first.some(value => value > 0) && first.some(value => value === 0),
+    'the crater stays bounded inside the search window')
+})
+
 test('subtile craters agree with rays and saved relief down to adjacent voxel columns', () => {
   const g = range()
   apply(g, rocket(1, 9, 14))
@@ -319,7 +347,7 @@ test('subtile craters agree with rays and saved relief down to adjacent voxel co
     assert.equal(topAt(copy, a, 14), floor)
     assert.equal(1 - 2 * raycast(copy, { a, b: 14, z: 1 }, { a, b: 14, z: -1 }), floor)
   }
-  assert.equal(heights.size, 4)
+  assert.ok(heights.size >= 4, 'the noisy crater has several stepped depths')
   const payload = structuredClone(g.range.terrain)
   payload.depths[0][2] = 'z0'
   assert.equal(validateRangeGroundEdits(payload), false)
