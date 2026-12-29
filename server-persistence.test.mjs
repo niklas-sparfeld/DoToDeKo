@@ -321,6 +321,14 @@ test('server validates previous branch games and checkpoints saved inside a curr
   let server
   try {
     const fork = campDeparture('forked-path', { seed: 7, difficulty: 'normal', roles: [[1, -1]] })
+    const three = campDeparture('three-watches', { seed: 7, difficulty: 'normal', roles: [[1, -1]] })
+    const parkedGame = structuredClone(snapshotState(three).game)
+    delete parkedGame.savedCamp
+    const parkedCheckpoint = structuredClone(snapshotState(three).checkpoint)
+    fork.savedCamp.threeWatches = {
+      version: 1, completed: false,
+      parked: { game: parkedGame, checkpoint: parkedCheckpoint, secured: false },
+    }
     assert.equal(fork.branch, 'forked-path')
     assert.ok(fork.savedCamp.threeWatches.parked.game)
     assert.ok(fork.savedCamp.threeWatches.parked.checkpoint)

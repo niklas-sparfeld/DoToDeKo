@@ -36,7 +36,7 @@ import {
 } from './save-normalize.js'
 import { saveCheckpoint } from './checkpoints.js'
 import { freshBase } from './fresh.js'
-import { suspendCamp, campSnapshotWithoutBranch, installParkedForest, parkForestBranch } from './forest-state.js'
+import { suspendCamp, campSnapshotWithoutBranch, installParkedForest, completeForestBranch } from './forest-state.js'
 
 const ROAD_IDS = GATHERING_STORM_ROADS.map(road => road.id)
 
@@ -610,9 +610,9 @@ export function enterGatheringStorm(g, { seed, parked = null, party = g.party, r
   return g
 }
 
-export function leaveGatheringStorm(g, { park = true } = {}) {
+export function leaveGatheringStorm(g) {
   if (!isGatheringStorm(g) || !g.savedCamp) return false
-  return parkForestBranch(g, 'gatheringStorm', GATHERING_STORM_VERSION, park)
+  return completeForestBranch(g, 'gatheringStorm', GATHERING_STORM_VERSION)
 }
 
 export function freshGatheringStorm(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION) {

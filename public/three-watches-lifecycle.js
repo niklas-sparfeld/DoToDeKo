@@ -29,7 +29,7 @@ import {
 import { validContinuation, continuationOld, northOrigin, remapToContinuation } from './continuation.js'
 import { saveCheckpoint } from './checkpoints.js'
 import { freshBase } from './fresh.js'
-import { suspendCamp, campSnapshotWithoutBranch, installParkedForest, parkForestBranch } from './forest-state.js'
+import { suspendCamp, campSnapshotWithoutBranch, installParkedForest, completeForestBranch } from './forest-state.js'
 
 function normalizeWatchTrades(raw) {
   const out = {}
@@ -327,9 +327,9 @@ export function enterThreeWatches(g, { seed, parked = null, party = g.party, rev
   return g
 }
 
-export function leaveThreeWatches(g, { park = true } = {}) {
+export function leaveThreeWatches(g) {
   if (!isThreeWatches(g) || !g.savedCamp) return false
-  return parkForestBranch(g, 'threeWatches', THREE_WATCHES_VERSION, park)
+  return completeForestBranch(g, 'threeWatches', THREE_WATCHES_VERSION)
 }
 
 export function freshThreeWatches(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION) {

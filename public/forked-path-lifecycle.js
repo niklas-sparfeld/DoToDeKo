@@ -28,7 +28,7 @@ import {
 } from './save-normalize.js'
 import { saveCheckpoint } from './checkpoints.js'
 import { freshBase } from './fresh.js'
-import { suspendCamp, campSnapshotWithoutBranch, installParkedForest, parkForestBranch } from './forest-state.js'
+import { suspendCamp, campSnapshotWithoutBranch, installParkedForest, completeForestBranch } from './forest-state.js'
 
 function normalizeTrades(raw) {
   const out = {}
@@ -285,9 +285,9 @@ export function enterForkedPath(g, { seed, parked = null, party = g.party, revis
   return g
 }
 
-export function leaveForkedPath(g, { park = true } = {}) {
+export function leaveForkedPath(g) {
   if (!isForkedPath(g) || !g.savedCamp) return false
-  return parkForestBranch(g, 'forkedPath', FORKED_PATH_VERSION, park)
+  return completeForestBranch(g, 'forkedPath', FORKED_PATH_VERSION)
 }
 
 export function freshForkedPath(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION) {

@@ -10,15 +10,15 @@ export function campSnapshotWithoutBranch(g, branch = 'greatwood') {
   return snap
 }
 
-// Keep sibling games in the parent only. Otherwise revisiting an earlier
-// outing copies every later battlefield into its live state and checkpoints.
+// Keep branch completion markers in the Camp parent without copying a finished
+// battlefield or its checkpoint forward.
 export function suspendCamp(g, camp) {
   g.savedCamp = camp
   for (const { key } of deepWood) delete g[key]
 }
 
-// Normalize the parked battlefield in place, then refresh the live checkpoint
-// map because the restored world is a fresh deep clone.
+// Normalize a legacy parked battlefield in place, then refresh the live
+// checkpoint map because the restored world is a fresh deep clone.
 export function installParkedForest(g, parked, { branch, branchVersion, savedCamp, restoreWorld }) {
   const restored = structuredClone(parked.game)
   install(g, restored)
@@ -34,22 +34,12 @@ export function installParkedForest(g, parked, { branch, branchVersion, savedCam
   return g
 }
 
-export function parkForestBranch(g, branchKey, version, park = true) {
+export function completeForestBranch(g, branchKey, version) {
   const camp = structuredClone(g.savedCamp)
-  const active = structuredClone(g)
-  delete active.savedCamp
-  delete active.run
-  delete active.connections
-  const checkpoint = checkpoints.has(g) ? structuredClone(checkpoints.get(g)) : null
   const meta = g[branchKey]
   const completed = !!(meta?.completed || meta?.secured)
-  const secured = !!meta?.secured
   install(g, camp)
-  g[branchKey] = {
-    version,
-    completed,
-    ...(park || secured ? { parked: { game: active, checkpoint, secured } } : {}),
-  }
+  g[branchKey] = { version, completed }
   checkpoints.delete(g)
   return true
 }

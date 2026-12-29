@@ -158,8 +158,7 @@ export function runWorldCommand(g, command, player, receipt) {
     if (kind === 'redeploy') return redeployRange(g, player)
   }
   if (isForestBoard(g) && kind === 'departGate') {
-    if (g.mode === 'endless') return 'No camp in Endless'
-    // Validate before parking. A second player's stale click cannot skip a forest.
+    // Validate before advancing. A second player's stale click cannot skip a forest.
     const next = nextForest(g)
     if (next?.id !== type) return 'Trail locked'
     // Fresh forests seat the live team, including players who joined after Camp.

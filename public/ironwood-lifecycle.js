@@ -33,7 +33,7 @@ import {
 } from './save-normalize.js'
 import { saveCheckpoint } from './checkpoints.js'
 import { freshBase } from './fresh.js'
-import { suspendCamp, campSnapshotWithoutBranch, installParkedForest, parkForestBranch } from './forest-state.js'
+import { suspendCamp, campSnapshotWithoutBranch, installParkedForest, completeForestBranch } from './forest-state.js'
 
 function normalizeTrades(raw) {
   const out = {}
@@ -480,9 +480,9 @@ export function enterIronwood(g, { seed, parked = null, party = g.party, revisio
   return g
 }
 
-export function leaveIronwood(g, { park = true } = {}) {
+export function leaveIronwood(g) {
   if (!isIronwood(g) || !g.savedCamp) return false
-  return parkForestBranch(g, 'ironwood', IRONWOOD_VERSION, park)
+  return completeForestBranch(g, 'ironwood', IRONWOOD_VERSION)
 }
 
 export function freshIronwood(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION) {

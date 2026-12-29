@@ -206,6 +206,7 @@ test('forward forest transitions preserve Camp fields and completed siblings', (
   assert.equal(g.branch, 'forked-path')
   assert.equal(g.savedCamp.greatwood.completed, true)
   assert.equal(g.savedCamp.threeWatches.completed, true)
+  assert.equal(g.savedCamp.threeWatches.parked, undefined)
   const savedFields = campFields(g.savedCamp)
   assert.deepEqual({ ...savedFields, gold: 0 }, { ...campState, gold: 0 })
 })
@@ -287,7 +288,8 @@ test('one play command advances a cleared Journey forest', () => {
     assert.equal(play(g, depart), undefined)
     assert.equal(g.branch, next.id)
     assert.deepEqual(partyShape(g), team)
-    assert.equal(g.savedCamp[current.key].parked.secured, true)
+    assert.equal(g.savedCamp[current.key].completed, true)
+    assert.equal(g.savedCamp[current.key].parked, undefined)
     assert.equal(checkpoints.get(g).branch, next.id)
     assert.equal(play(g, depart), 'Trail locked')
   }
