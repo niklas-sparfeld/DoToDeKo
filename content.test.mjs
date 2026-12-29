@@ -62,6 +62,8 @@ test('reject invalid stats, fields, references and overlapping tiles before inst
     (c) => (c.wave.lane.goldBudget = 0),
     (c) => (c.wave.towerHealth = 0),
     (c) => (c.wave.breachTowerMultiplier = 0),
+    (c) => (c.wave.heroDamageScale = 0),
+    (c) => (c.wave.heroDamageScale = 1.5),
     (c) => (c.wave.buildingSlots = []),
     (c) => (c.wave.buildingSlots = c.wave.buildingSlots.slice(0, 9)),
     (c) => (c.wave.buildingSlots[0] = 0),
@@ -265,7 +267,7 @@ test('Singularity range, starting Prism, Hook pull and armor', () => {
       step(g)
       const bram = g.party[0]
       const damage = Math.max(1, Math.round(
-        rules.wave.enemies.guard.attack * (100 - heroStats(bram).armor - rules.loadouts.items[3].armor) / 100,
+        rules.wave.enemies.guard.attack * (100 - heroStats(bram).armor - rules.loadouts.items[3].armor) / 100 * rules.wave.heroDamageScale,
       ))
       assert.equal(bram.hp, heroStats(bram).hp - damage)
     }

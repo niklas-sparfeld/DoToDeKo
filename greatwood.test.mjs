@@ -571,7 +571,7 @@ test('Greatwood rifle shots cannot bypass the two-tower shield and can finish a 
   assert.equal(saved.greatwood.secured, true)
 })
 
-test('Greatwood creeps deal reduced damage to player characters', () => {
+test('Greatwood creeps use the global hero damage scale', () => {
   const g = freshGreatwood(7)
   assert.equal(act(g, { kind: 'deploy', type: 0 }), undefined)
   assert.equal(act(g, { kind: 'start' }), undefined)
@@ -584,10 +584,10 @@ test('Greatwood creeps deal reduced damage to player characters', () => {
   }]
   const before = h.hp
   step(g)
-  const scale = rules.wave.greatwood.heroDamageScale
+  const scale = rules.wave.heroDamageScale
   const expected = Math.max(1, Math.round(28 * (100 - heroArmor(h)) * scale / 100))
   assert.ok(scale > 0 && scale < 1)
-  assert.equal(before - h.hp, expected, 'Greatwood uses its configured hero damage scale')
+  assert.equal(before - h.hp, expected)
   assert.ok(before - h.hp < Math.round(28 * (100 - heroArmor(h)) / 100))
 })
 

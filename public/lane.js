@@ -2,7 +2,7 @@ import { gunMuzzle } from './light-models.js'
 import { attackRay, endpoints } from './attack-ray.js'
 import { walkRoute } from './pathing.js'
 import { slide, sweep } from './navigation.js'
-import { rules, currentWave, waves, waveSize, heroStats, item, enemy, awardXp, awardLaneGold, difficultyStats, difficultyAttack, partyHealthScale } from './config.js'
+import { rules, currentWave, waves, waveSize, heroStats, heroDamageScale, item, enemy, awardXp, awardLaneGold, difficultyStats, difficultyAttack, partyHealthScale } from './config.js'
 import { W, cell, position, sectorOf } from './world.js'
 import { isAct1 } from './act1.js'
 import { slowFactor, vulnFactor, absorb } from './combat.js'
@@ -104,7 +104,9 @@ function strike(g, u, target, attack, friendly, ray) {
   if (!ray.clear) return
   u.ready = g.tick + (u.structure ? 15 : 20)
   if (target.active) {
-    attack = Math.max(1, Math.round(attack * (100 - heroStats(target).armor - item(target).armor) / 100 * vulnFactor(target)))
+    const creep = !friendly && !u.structure && u.type !== 'champion'
+    const scale = creep ? heroDamageScale() : 1
+    attack = Math.max(1, Math.round(attack * (100 - heroStats(target).armor - item(target).armor) / 100 * vulnFactor(target) * scale))
     const before = target.hp
     target.hp = Math.max(0, target.hp - absorb(target, attack))
     if (target.hp < before) markBuilderCombat(target)

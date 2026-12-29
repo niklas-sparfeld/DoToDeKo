@@ -387,7 +387,10 @@ test('a builder survives one pass from a group but later raiders kill and cancel
   for (let n = 0; n < 40; n++) step(g)
   assert.ok(h.hp > 0 && h.hp < rules.loadouts.builder.hp)
   play(g, { kind: 'build', i: START + 5 })
-  for (let n = 0; n < 8; n++)
+  const damage = Math.max(1, Math.round(
+    rules.wave.enemies.guard.attack * (100 - heroStats(h).armor) / 100 * rules.wave.heroDamageScale,
+  ))
+  for (let n = 0; n < Math.ceil(h.hp / damage); n++)
     g.units.push({ id: -100 - n, type: 'guard', i: h.i, to: h.i, p: 0, hp: 42, pause: 100 })
   step(g)
   assert.ok(h.respawn)

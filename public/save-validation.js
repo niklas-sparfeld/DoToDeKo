@@ -184,9 +184,6 @@ export function validGreatwoodState(state) {
     if (!Number.isFinite(gw.tuning.respawn) || !Number.isFinite(gw.tuning.slots) ||
         !Number.isFinite(gw.tuning.gold) || !Number.isFinite(gw.tuning.deathDelay) ||
         !Number.isFinite(gw.tuning.deathTimeDivisor)) return false
-    if (gw.tuning.heroDamageScale !== undefined &&
-        (!Number.isFinite(gw.tuning.heroDamageScale) || gw.tuning.heroDamageScale < 0.05 ||
-          gw.tuning.heroDamageScale > 1)) return false
   }
   if (!['opening', 'reveal', 'field'].includes(gw.phase)) return false
   if (!Number.isInteger(gw.holdTicks) || gw.holdTicks < 0) return false

@@ -247,6 +247,12 @@ export const difficultyAttack = (g) => {
   const attack = difficultyStats(g).attack
   return Number.isFinite(attack) && attack > 0 ? attack : 1
 }
+// Creeps deal reduced damage to player characters everywhere. Towers, bosses
+// and structures use their own damage paths and keep full damage.
+export const heroDamageScale = () => {
+  const scale = rules.wave?.heroDamageScale
+  return Number.isFinite(scale) && scale > 0 ? Math.max(0.05, Math.min(1, scale)) : 1
+}
 export const difficultyAvailable = (g) =>
   !!g && g.mode !== 'camp' && !g.camp && g.phase === 'plan' &&
   (!g.worldScaling || g.worldScaling.world !== worldNumber(g))

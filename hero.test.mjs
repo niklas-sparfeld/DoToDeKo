@@ -74,7 +74,10 @@ test('marchers bite once while passing a character in reach and keep walking', (
   }
   assert.equal(stopped, false)
   assert.equal(bites, 1)
-  assert.equal(h.hp, maxHp - rules.wave.enemies.raider.attack)
+  const bite = Math.max(1, Math.round(
+    rules.wave.enemies.raider.attack * (100 - heroArmor(h)) / 100 * rules.wave.heroDamageScale,
+  ))
+  assert.equal(h.hp, maxHp - bite)
   assert.equal(u.moving, true)
   assert.equal(u.struck, false, 'the marcher walks out of reach')
 })

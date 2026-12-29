@@ -54,7 +54,6 @@ export function newGreatwoodState(g, { completed = false } = {}) {
       respawn: tuning.respawn ?? rules.wave.respawn,
       slots: tuning.slots ?? 100,
       gold: tuning.gold ?? 380,
-      heroDamageScale: tuning.heroDamageScale ?? 0.25,
       deathDelay: tuning.deathDelay ?? 20,
       deathTimeDivisor: tuning.deathTimeDivisor ?? 5,
       supplyBonus: tuning.supplyBonus ?? 4,

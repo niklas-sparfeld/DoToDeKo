@@ -13,7 +13,7 @@ import {
 import { station } from './public/units.js'
 import { walkRoute, routeFor } from './public/pathing.js'
 import { towerLimit } from './public/expedition.js'
-import { heroStats, rules, structure, waveSize, waveScale, waves } from './public/config.js'
+import { heroStats, heroArmor, rules, structure, waveSize, waveScale, waves } from './public/config.js'
 import { impact, characterDamage } from './public/combat.js'
 import { surface, visible, deathMemory } from './public/camp-map.js'
 
@@ -137,7 +137,10 @@ test('Rime guards stay shielded on the march, then fire in sequence and withdraw
   for (const u of [officer, first, second]) {
     const hp = hero.hp
     tick(g, u.bite - g.tick + 1)
-    assert.equal(hero.hp, hp - u.attack)
+    const expected = Math.max(1, Math.round(
+      u.attack * (100 - heroArmor(hero)) / 100 * rules.wave.heroDamageScale,
+    ))
+    assert.equal(hero.hp, hp - expected)
   }
   const gold = g.gold
   characterDamage(g, hero, officer, { attack: 1000 })

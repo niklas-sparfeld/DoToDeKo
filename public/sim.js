@@ -3,8 +3,8 @@ import { forestRow } from './forest-layout.js'
 import { attackRay, aimPoint, endpoints, exposed, muzzle } from './attack-ray.js'
 import { pointOpen, slide, overlapsSite, reachablePoint } from './navigation.js'
 import {
-  rules, currentWave, waves, waveSize, waveScale, difficultyAttack, heroStats, heroSpeed, skill, enemy, item,
-  towerStats, structure, range, buffTotal, attackTiming,
+  rules, currentWave, waves, waveSize, waveScale, difficultyAttack, heroStats, heroSpeed, heroDamageScale,
+  skill, enemy, item, towerStats, structure, range, buffTotal, attackTiming,
 } from './config.js'
 import { characterDamage, impact, near, absorb, slowFactor, hurtHeroWithTower, applySlow, friendlyHeroes } from './combat.js'
 import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt, boardTiles, boardHeight, activeForestTile, isForestBoard, isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, greatwoodEntryTile } from './world.js'
@@ -516,10 +516,7 @@ function walk(g) {
 
 function hitHero(g, h, u) {
   if (!h.active || h.respawn || !(h.hp > 0)) return
-  const scale = isGreatwood(g)
-    ? Math.max(0.05, Math.min(1, g.greatwood?.tuning?.heroDamageScale ?? rules.wave.greatwood?.heroDamageScale ?? 0.25))
-    : 1
-  const amount = bite(u, h, heroStats(h), scale)
+  const amount = bite(u, h, heroStats(h), heroDamageScale())
   const dealt = absorb(h, amount)
   h.hp = Math.max(0, h.hp - dealt)
   if (amount > 0) markBuilderCombat(h)

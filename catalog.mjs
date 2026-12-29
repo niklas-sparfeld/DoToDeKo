@@ -164,6 +164,7 @@ export function validate(config) {
     turnPause: int,
     towerHealth: positive,
     breachTowerMultiplier: number(1, 100),
+    heroDamageScale: number(0.05, 1),
     difficulties: (v) => {
       if (!record(v) || !Object.keys(v).length || !Object.hasOwn(v, 'normal')) return false
       for (const [key, d] of Object.entries(v)) {
@@ -252,13 +253,12 @@ export function validate(config) {
         'version', 'gold', 'slots', 'respawn', 'deathDelay', 'deathTimeDivisor', 'waves',
         'supplyBonus', 'supplyTicks', 'openingHoldTicks', 'revealTicks', 'reinforcementInterval',
         'siegeWave', 'tailTicks', 'siegeTailTicks', 'windowTicks', 'windows', 'siegeTowerHp', 'siegeTowerAttack',
-        'siegeTowerRange', 'siegeTowerDelay', 'siegeNexusHp', 'cycleRewardCap', 'heroDamageScale', 'reopenGold', 'regroupGold', 'fieldHealth', 'openingOpponents', 'reopenWindowTicks',
+        'siegeTowerRange', 'siegeTowerDelay', 'siegeNexusHp', 'cycleRewardCap', 'reopenGold', 'regroupGold', 'fieldHealth', 'openingOpponents', 'reopenWindowTicks',
       ]
       if (Object.keys(v).some(key => !allowed.includes(key))) return false
       if (v.version !== 2) return false
       if (!int(v.gold) || !positive(v.slots) || !positive(v.respawn)) return false
       if (!positive(v.deathDelay) || !positive(v.deathTimeDivisor)) return false
-      if (v.heroDamageScale !== undefined && !number(0.05, 1)(v.heroDamageScale)) return false
       for (const key of ['supplyBonus', 'supplyTicks', 'openingHoldTicks', 'revealTicks',
         'reinforcementInterval', 'siegeWave', 'tailTicks', 'siegeTailTicks', 'windowTicks'])
         if (v[key] !== undefined && !int(v[key])) return false

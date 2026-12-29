@@ -117,8 +117,8 @@ units including Rook, and Last Light patrols. Gold rewards stay fixed.
 - `partyWeights` weights human and AI seats. Optional `partyAreaHealth` adjusts
   a shape by area. Scaling locks to the deployed roster at the first wave and
   is recomputed next world.
-- In `wave.greatwood`, `heroDamageScale` (0.05–1) scales bite damage from
-  Greatwood creeps to player characters. Other worlds keep full bite damage.
+- `heroDamageScale` (0.05–1) scales damage from creeps to player characters in
+  every world. Towers, bosses and structures keep full damage.
 
 ## Construction
 

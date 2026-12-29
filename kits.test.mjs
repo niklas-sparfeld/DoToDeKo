@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { validate } from './catalog.mjs'
 import {
-  rules, heroStats, heroSpeed, skill, waveSize, rankedSkill, configure, difficultyAttack,
+  rules, heroStats, heroArmor, heroSpeed, skill, waveSize, rankedSkill, configure, difficultyAttack,
 } from './public/config.js'
 import {
   fresh, step, START, END, W, playerRoute,
@@ -254,7 +254,10 @@ test('Phase Step shields against bites and Rook spells, and the shield expires',
     g.units.push(spawn(g, 6))
     step(g)
     assert.equal(h.hp, heroStats(h).hp, 'the bite is fully absorbed')
-    assert.equal(h.shield, 6)
+    const bite = Math.max(1, Math.round(
+      rules.wave.enemies.raider.attack * (100 - heroArmor(h)) / 100 * rules.wave.heroDamageScale,
+    ))
+    assert.equal(h.shield, 22 - bite)
     for (let n = 0; n < 80; n++) step(g)
     assert.equal(h.shield, 0)
     assert.equal(h.shieldTicks, 0)
