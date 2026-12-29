@@ -22,7 +22,8 @@ const sunkenGrain = ['#c99c63', '#be9059', '#d2a66e']
 export function pine(b, r) {
   const wood = withMeta(b, woodMeta), root = withMeta(b, rootMeta), leaf = withMeta(b, leafMeta)
   const height = 88 + r(88)
-  wood(0, 0, 0, 8, height, 8, '#5e4030')
+  // End the trunk inside the wider middle tier, clear of the rounded crown.
+  wood(0, 0, 0, 8, 0.65 * height, 8, '#5e4030')
   root(0, 0, 0, 12, 8, 12, '#443428')
   for (let j = 0; j < 5; j++) {
     const span = (5 - j) * 7 + r(5), y = height * (0.25 + 0.145 * j)
