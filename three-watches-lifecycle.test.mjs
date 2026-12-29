@@ -8,7 +8,7 @@ import { threeWatchesUnlocked } from './public/three-watches-map.js'
 import { tradeFor, tradeLocked } from './public/watch-trades.js'
 import { availableCharacters } from './public/expedition.js'
 import { reach } from './tests/journey.mjs'
-import { legalCamp, secureGreatwood, winGreatwood } from './tests/forest.mjs'
+import { legalCamp, enterForestFromCamp, secureGreatwood, winGreatwood, play } from './tests/forest.mjs'
 import { act, deploy, stand, gladeTiles, findSite, nearestRoad, findStand, build, finishConstruction, spawnEnemy } from './tests/three-watches.mjs'
 
 test('Camp opens the new trail only from a recorded Greatwood victory and restores prior roles', () => {
@@ -18,19 +18,20 @@ test('Camp opens the new trail only from a recorded Greatwood victory and restor
     gates: { west: { scouted: true, visited: true }, east: { scouted: true } },
     roles: [[1, -1], [2, 0], [3, 1]],
   })
-  // Visiting or scouting the Greatwood is not a victory.
-  assert.equal(act(camp, { kind: 'scout', type: 'greatwood' }), undefined)
+  // Entering the Greatwood without winning it does not unlock Three Watches.
+  enterForestFromCamp(camp, 'greatwood')
   assert.equal(threeWatchesUnlocked(camp), false)
-  assert.equal(act(camp, { kind: 'departThreeWatches' }), 'Trail locked')
+  assert.equal(play(camp, { kind: 'departGate', type: 'three-watches' }), 'Trail locked')
+  assert.equal(play(camp, { kind: 'returnCamp' }), undefined)
   const campRoles = camp.party.map(h => [h.player, h.type])
   // Winning the Greatwood through its siege and returning to Camp unlocks it.
-  assert.equal(act(camp, { kind: 'departGreatwood' }), undefined)
+  enterForestFromCamp(camp, 'greatwood')
   secureGreatwood(camp)
   assert.equal(act(camp, { kind: 'returnCamp' }), undefined)
   assert.equal(camp.area, 'camp')
   assert.deepEqual(camp.party.map(h => [h.player, h.type]), campRoles)
   assert.equal(threeWatchesUnlocked(camp), true)
-  assert.equal(act(camp, { kind: 'departThreeWatches' }), undefined)
+  enterForestFromCamp(camp, 'three-watches')
   assert.equal(isThreeWatches(camp), true)
   assert.equal(camp.gold, 360)
   assert.equal(camp.hp, 24)
@@ -49,17 +50,17 @@ test('Camp opens the new trail only from a recorded Greatwood victory and restor
   const saved = JSON.parse(JSON.stringify(snapshotState(camp)))
   const restored = {}
   assert.equal(restoreState(restored, saved), true)
-  assert.equal(act(restored, { kind: 'departThreeWatches' }), undefined)
+  enterForestFromCamp(restored, 'three-watches')
   assert.equal(restored.branch, 'three-watches')
 })
 
 test('three-watches seed is fresh from Greatwood and retry keeps it and locked trades', () => {
   const camp = legalCamp({ seed: 7, difficulty: 'normal', roles: [[1, -1]] })
   winGreatwood(camp)
-  assert.equal(act(camp, { kind: 'departGreatwood' }), undefined)
+  enterForestFromCamp(camp, 'greatwood')
   const greatwoodSeed = camp.seed
   assert.equal(act(camp, { kind: 'returnCamp' }), undefined)
-  assert.equal(act(camp, { kind: 'departThreeWatches' }), undefined)
+  enterForestFromCamp(camp, 'three-watches')
   assert.notEqual(camp.seed, greatwoodSeed)
   const firstSeed = camp.seed
   assert.equal(act(camp, { kind: 'trade', type: 'bowyer' }), undefined)

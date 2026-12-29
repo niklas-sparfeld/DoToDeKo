@@ -437,7 +437,7 @@ export function cameraScope(g) {
   if (!g || typeof g !== 'object') return ''
   return [
     g.run?.id ?? '', g.seed ?? '', g.mode ?? '', g.area ?? '', g.world ?? '',
-    g.width ?? '', g.frontier ?? '', g.depth ?? '', g.branch ?? '', g.outing ?? '',
+    g.width ?? '', g.frontier ?? '', g.depth ?? '', g.branch ?? '',
   ].join('|')
 }
 

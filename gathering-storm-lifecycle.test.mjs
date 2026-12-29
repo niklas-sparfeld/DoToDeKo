@@ -7,7 +7,7 @@ import { mapAt, buildableAt, isGatheringStorm, sectorEnd } from './public/world.
 import { gatheringStormUnlocked, gladeSquareSites } from './public/gathering-storm-map.js'
 import { tradeFor, tradeLocked } from './public/watch-trades.js'
 import { availableCharacters } from './public/expedition.js'
-import { legalCamp, winGreatwood, winThreeWatches, winForkedPath, winIronwood } from './tests/forest.mjs'
+import { legalCamp, enterForestFromCamp, winGreatwood, winThreeWatches, winForkedPath, winIronwood, play } from './tests/forest.mjs'
 import { act, deploy, stand, findSite, build, finishConstruction } from './tests/three-watches.mjs'
 import { ironwoodSquareTiles } from './public/ironwood.js'
 
@@ -32,9 +32,8 @@ test('Camp opens The Gathering Storm only after a recorded Ironwood victory and 
   winThreeWatches(camp)
   winForkedPath(camp)
   assert.equal(gatheringStormUnlocked(camp), false)
-  assert.equal(act(camp, { kind: 'scoutGatheringStorm' }), 'Trail locked')
-  assert.equal(act(camp, { kind: 'departGatheringStorm' }), 'Trail locked')
-  assert.equal(act(camp, { kind: 'departIronwood' }), undefined)
+  enterForestFromCamp(camp, 'ironwood')
+  assert.equal(play(camp, { kind: 'departGate', type: 'gathering-storm' }), 'Trail locked')
   camp.ironwood.waveStarted = true
   camp.ironwood.schedule = []
   camp.units = []
@@ -45,7 +44,7 @@ test('Camp opens The Gathering Storm only after a recorded Ironwood victory and 
   assert.equal(camp.area, 'camp')
   assert.deepEqual(camp.party.map(h => [h.player, h.type]), campRoles)
   assert.equal(gatheringStormUnlocked(camp), true)
-  assert.equal(act(camp, { kind: 'departGatheringStorm' }), undefined)
+  enterForestFromCamp(camp, 'gathering-storm')
   assert.equal(isGatheringStorm(camp), true)
   assert.equal(camp.gold, rules.wave.gatheringStorm.gold)
   assert.equal(camp.hp, rules.wave.gatheringStorm.hearts)
@@ -71,11 +70,11 @@ test('Camp opens The Gathering Storm only after a recorded Ironwood victory and 
   assert.equal(camp.gatheringStorm.parked.game.gold, 321)
   const restored = {}
   assert.equal(restoreState(restored, JSON.parse(JSON.stringify(snapshotState(camp)))), true)
-  assert.equal(act(restored, { kind: 'departGatheringStorm' }), undefined)
+  enterForestFromCamp(restored, 'gathering-storm')
   assert.equal(restored.branch, 'gathering-storm')
   assert.equal(restored.gold, 321)
   assert.equal(act(restored, { kind: 'returnCamp' }), undefined)
-  assert.equal(act(restored, { kind: 'departIronwood' }), undefined)
+  enterForestFromCamp(restored, 'ironwood')
   assert.equal(restored.branch, 'ironwood')
 })
 
@@ -85,7 +84,7 @@ test('Gathering Storm seed is fresh from Ironwood and retry keeps seed, trade, b
   winThreeWatches(camp)
   winForkedPath(camp)
   winIronwood(camp)
-  assert.equal(act(camp, { kind: 'departGatheringStorm' }), undefined)
+  enterForestFromCamp(camp, 'gathering-storm')
   const stormSeed = camp.seed
   assert.equal(act(camp, { kind: 'trade', type: 'bowyer' }), undefined)
   camp.gold = 1500

@@ -1,4 +1,3 @@
-import { atForestCamp } from './deep-wood.js'
 import { rules, heroStats, saveHeroProgress, loadHeroProgress, normalizeHeroProgress, meetHeroes, lockWorldScaling, buffTotal } from './config.js'
 import { normalizeGroundItems } from './inventory.js'
 import { normalizeExploration } from './explore.js'
@@ -116,7 +115,6 @@ function resetWorld10(world) {
   world.combatMoveUsed = false
   delete world.rook
   delete world.gates
-  delete world.outing
   delete world.worldScaling
   world.cleared = false
   world.phase = 'plan'
@@ -326,7 +324,6 @@ function journeyCampBefore(worldId, seed, difficulty) {
   completeRookArena(g)
   g.area = 'camp'
   g.depth = 5
-  delete g.outing
   g.light.location = 'timberwatch'
   if (worldId === THREE_WATCHES_ID)
     g.greatwood = { version: GREATWOOD_VERSION, completed: true }
@@ -428,11 +425,10 @@ export function extendWest(g) {
     if (!g.continuation || !g.greatwood.secured || !g.savedCamp) return false
     enterThreeWatches(g, { parked: g.savedCamp.threeWatches?.parked })
   } else {
-    if (!g.light || g.width <= W || atForestCamp(g)) return false
+    if (!g.light || g.width <= W) return false
     g.area = 'camp'
     g.depth = 5
     g.light.location = 'timberwatch'
-    delete g.outing
     for (const [index, h] of g.party.entries()) {
       clearOrders(h)
       const tile = sectorStart(g, 5) + 5 - index % 3 + [0, -1, 1][Math.floor(index / 3) % 3] * g.width

@@ -25,7 +25,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Endless starts, repeats and retries | state, config | expedition, act1, scene | endless, voxel, roster |
 | Sprengplatz range and weapons | state, modes, range, range-impact, range-ground, range-terrain, range-structure, world-policy, range-models, range-foundation-mesh, range-mesh-worker, range-blast | rifle, rifle-skills, camp, voxel-world, camp-scene, scene, terrain | destruction-range, destruction-excavation, endless, rifle, rifle-skills, camp, server-runs, server-persistence |
 | Journey and discoveries | state, expedition | discovery, [progression](../config/README.md#progression) | journey, journey-playthrough, expedition |
-| [Deep Wood route](design/deep-wood.md) and Camp selection | deep-wood, forest-state, state, command-world | hud-status, client, server | journey-playthrough, forest-lifecycle, mapart, server-runs, server-persistence |
+| [Deep Wood route](design/deep-wood.md) and Camp roads | deep-wood, forest-state, state, command-world | hud-status, client, server | journey-playthrough, forest-lifecycle, mapart, server-runs, server-persistence |
 | Greatwood forest | greatwood-map, greatwood-lifecycle, greatwood, greatwood-vision | state, world, explore, sim | greatwood, greatwood-map, greatwood-lifecycle, greatwood-balance, game, journey-checkpoints, forest-lifecycle |
 | Three Watches forest | three-watches-map, three-watches-lifecycle, three-watches, watch-trades | state, world, blueprint, explore | three-watches, three-watches-map, three-watches-lifecycle, three-watches-balance, game, journey-checkpoints, forest-lifecycle |
 | Forked Path forest | forked-path-map, forked-path-lifecycle, forked-path, tower-targeting | watch-trades, command-construction, combat, sim, explore, state, save-validation | forked-path, forked-path-map, forked-path-lifecycle, forked-path-balance, three-watches, construction, game, towerInfo, enemyInfo, voxel, i18n, forest-lifecycle |
@@ -56,7 +56,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Local minimap | minimap, camera | map-markers, camp-minimap | camera, ping |
 | World overview | mapart, camera | art, map-markers | camera, voxel, ping |
 | Scene and models | scene, voxels, voxel-models | land, camp-scene, light-models | voxel, collision, rook |
-| [Clay rendering](design/clay/README.md) | graphics-settings, clay-material, clay-geometry, clay-soil, scene | client-settings, voxels, voxel-models, land, terrain-lod, camp-scene, structure-mesh | settings, client-startup, i18n, voxel, terrain-lod, destruction-range, destruction-excavation, client-perf |
+| [Clay rendering](design/clay/README.md) | graphics-settings, clay-material, clay-geometry, clay-soil, range-tone, scene | client-settings, voxels, voxel-models, land, terrain-lod, camp-scene, structure-mesh | settings, client-startup, i18n, voxel, terrain-lod, destruction-range, destruction-excavation, client-perf |
 
 ## Styles
 
@@ -96,7 +96,7 @@ node --test --test-name-pattern='edited catalog' server-catalog.test.mjs
 For changes to Journey progression, run `node --test journey-playthrough.test.mjs`.
 It plays all 15 worlds in one headless run on Easy with seed 1. It checks westward
 reveals, the north road from Timberwatch, both walking triggers and the later
-gate departures. The player uses normal commands and simulation ticks. Keep
+next-forest transitions. The player uses normal commands and simulation ticks. Keep
 the expected route independent of the live unlock list when adding a world.
 If a balance change breaks the winning strategy, check the failing objective
 before adjusting the player commands.

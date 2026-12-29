@@ -1543,7 +1543,7 @@ const route = async (req, res) => {
         return replyActionError(409, error)
       }
       if (['deploy', 'redeploy', 'reset', 'mode'].includes(kind)) cancelSwaps(run, session.seat)
-      if (management || ['returnCamp', 'departGate', 'deploy', 'discover', 'reset', 'departGreatwood', 'departThreeWatches', 'departForkedPath', 'scoutForkedPath', 'startForkedPath', 'forked-path', 'fork', 'departIronwood', 'scoutIronwood', 'startIronwood', 'ironwood', 'iron', 'departGatheringStorm', 'scoutGatheringStorm', 'startGatheringStorm', 'gathering-storm', 'storm', 'gather', 'trade', 'chooseTrade', 'pickTrade', 'combine', 'combineRecipe', 'combineTowers', 'buildRecipe', 'recipe', 'placeRecipe', 'proposeRecipe', 'accept', 'acceptProposal', 'decline', 'declineProposal', 'dismantle', 'mark', 'markSquare', 'cancelRecipePlan', 'cancelRecipeOrder', 'cancelRecipe'].includes(kind)) assignRoles(run)
+      if (management || ['returnCamp', 'departGate', 'deploy', 'discover', 'reset', 'trade', 'chooseTrade', 'pickTrade', 'combine', 'combineRecipe', 'combineTowers', 'buildRecipe', 'recipe', 'placeRecipe', 'proposeRecipe', 'accept', 'acceptProposal', 'decline', 'declineProposal', 'dismantle', 'mark', 'markSquare', 'cancelRecipePlan', 'cancelRecipeOrder', 'cancelRecipe'].includes(kind)) assignRoles(run)
       invalidateRun(run)
       if (reloading) for (const client of run.sessions) sendCatalog(client.res)
       // Continuous controls and active-run move steering are reflected by the

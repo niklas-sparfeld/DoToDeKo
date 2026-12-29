@@ -13,7 +13,7 @@ export function createRestartController({ app, net, ended, closeMenuStack, focus
     if (!g) return ''
     return [
       g.run?.id ?? '', g.seed ?? '', g.mode ?? '', g.area ?? '', g.world ?? '',
-      g.frontier ?? '', g.depth ?? '', g.branch ?? '', g.outing ?? '',
+      g.frontier ?? '', g.depth ?? '', g.branch ?? '',
       g.phase ?? '', g.wave ?? '', g.discovered ?? '', g.cleared ? 1 : 0,
       g.range?.generation ?? '',
     ].join('|')

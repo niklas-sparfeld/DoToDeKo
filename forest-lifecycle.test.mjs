@@ -1,14 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { step, snapshotState, restoreState } from './public/game.js'
-import { atForestCamp, deepWood, nextForest } from './public/deep-wood.js'
+import { deepWood, nextForest } from './public/deep-wood.js'
 import { checkpoints } from './public/state.js'
 import { availableCharacters } from './public/expedition.js'
 import { buildingSlotUsage } from './public/building-slots.js'
 import { boardTiles } from './public/world.js'
 import { isExplored, isHidden, isVisible } from './public/explore.js'
 import {
-  FORESTS, freshEncounter, legalCamp, campDeparture, secureGreatwood, secureThreeWatches, secureForkedPath, secureIronwood,
+  FORESTS, freshEncounter, legalCamp, campDeparture, enterForestFromCamp, secureGreatwood, secureThreeWatches, secureForkedPath, secureIronwood,
   branchEntriesConnected, assertCoordinatesContinuous, assertSharedSlots, play,
 } from './tests/forest.mjs'
 
@@ -67,6 +67,26 @@ test('forest quintology keeps explored ground revealed regardless of the sight m
       assert.equal(exploredTiles.length, boardTiles(g), spec.id + ' has no exploration fog')
     }
   }
+})
+
+test('Camp has no gate or dropdown world selection; the continuous road enters Greatwood', () => {
+  const camp = legalCamp({ seed: 7, difficulty: 'normal', roles: [[1, -1]] })
+  const before = JSON.stringify(snapshotState(camp))
+  for (const command of [
+    { kind: 'scout', type: 'greatwood' },
+    { kind: 'departGate', type: 'greatwood' },
+    { kind: 'departGate', type: 'three-watches' },
+    { kind: 'departGreatwood' },
+    { kind: 'departThreeWatches' },
+    { kind: 'scout', type: 'west' },
+    { kind: 'departGate', type: 'west' },
+  ]) {
+    assert.notEqual(play(camp, command), undefined, command.kind + ' ' + (command.type ?? ''))
+    assert.equal(JSON.stringify(snapshotState(camp)), before)
+  }
+  step(camp)
+  assert.equal(camp.branch, 'greatwood')
+  assert.equal(camp.continuation?.approach, true)
 })
 
 test('both forests round-trip saves and checkpoints while keeping coordinates, routes, shares and Camp data', () => {
@@ -193,7 +213,7 @@ test('both forests park and resume outings while preserving Camp fields and coor
     const parkedBefore = JSON.stringify(parked)
     const restored = {}
     assert.equal(restoreState(restored, JSON.parse(JSON.stringify(snapshotState(g)))), true)
-    assert.equal(play(restored, { kind: spec.depart }), undefined)
+    enterForestFromCamp(restored, spec.id)
     assert.equal(restored.branch, spec.id)
     assert.equal(restored.seed, active.seed)
     assert.equal(restored.frontier, active.frontier)
@@ -217,13 +237,14 @@ test('both forest branches keep Camp and sibling outing data when parking and re
   const camp = legalCamp({ seed: 65, difficulty: 'normal', roles: [[1, -1], [2, 0]] })
   const campState = campFields(camp)
   const campRoles = partyShape(camp)
-  assert.equal(play(camp, { kind: 'departGreatwood' }), undefined)
+  enterForestFromCamp(camp, 'greatwood')
+  assert.equal(camp.branch, 'greatwood')
   const greatwoodSeed = camp.seed
   camp.gold = 275
   assert.equal(play(camp, { kind: 'returnCamp' }), undefined)
   assert.equal(camp.greatwood.parked.game.gold, 275)
   assert.equal(camp.threeWatches, undefined)
-  assert.equal(play(camp, { kind: 'departGreatwood' }), undefined)
+  enterForestFromCamp(camp, 'greatwood')
   assert.equal(camp.seed, greatwoodSeed)
   assert.equal(camp.gold, 275)
   secureGreatwood(camp)
@@ -233,7 +254,7 @@ test('both forest branches keep Camp and sibling outing data when parking and re
   assert.equal(camp.greatwood.completed, true)
   assert.equal(camp.greatwood.parked.secured, true)
   assert.deepEqual(partyShape(camp), campRoles)
-  assert.equal(play(camp, { kind: 'departThreeWatches' }), undefined)
+  enterForestFromCamp(camp, 'three-watches')
   assert.equal(camp.branch, 'three-watches')
   const watchesSeed = camp.seed
   camp.gold = 111
@@ -245,19 +266,14 @@ test('both forest branches keep Camp and sibling outing data when parking and re
   assert.equal(camp.greatwood.parked.secured, true)
   assert.deepEqual(campFields(camp), campState)
   assert.deepEqual(partyShape(camp), campRoles)
-  assert.equal(play(camp, { kind: 'departThreeWatches' }), undefined)
+  enterForestFromCamp(camp, 'three-watches')
   assert.equal(camp.seed, watchesSeed)
   assert.equal(camp.gold, 111)
   assert.equal(play(camp, { kind: 'returnCamp' }), undefined)
   assert.equal(camp.greatwood.parked.game.gold, 999)
-  assert.equal(play(camp, { kind: 'departGreatwood' }), undefined)
-  assert.equal(camp.seed, greatwoodSeed)
-  assert.equal(camp.gold, 999)
-  assert.equal(play(camp, { kind: 'returnCamp' }), undefined)
-  assert.equal(camp.threeWatches.parked.game.gold, 111)
   const restored = {}
   assert.equal(restoreState(restored, JSON.parse(JSON.stringify(snapshotState(camp)))), true)
-  assert.equal(play(restored, { kind: 'departThreeWatches' }), undefined)
+  enterForestFromCamp(restored, 'three-watches')
   assert.equal(restored.gold, 111)
 })
 
@@ -294,10 +310,9 @@ test('both forests keep supported Endless worlds deterministic, shared and resto
 })
 
 test('Journey reaches all five Deep Wood worlds across live Camp ticks, reloads and revisits', () => {
-  const g = legalCamp()
-  step(g)
+  let g = legalCamp()
+  enterForestFromCamp(g, 'greatwood')
   assert.equal(g.branch, 'greatwood')
-  delete g.continuation.approach
   secureGreatwood(g)
   step(g)
   assert.equal(g.branch, 'three-watches')
@@ -305,23 +320,21 @@ test('Journey reaches all five Deep Wood worlds across live Camp ticks, reloads 
   for (const [index, secure] of [secureThreeWatches, secureForkedPath, secureIronwood].entries()) {
     secure(g)
     assert.equal(play(g, { kind: 'returnCamp' }), undefined)
-    step(g)
-    assert.equal(restoreState(g, JSON.parse(JSON.stringify(snapshotState(g)))), true)
-    step(g)
-    assert.ok(atForestCamp(g))
-    const unlocked = deepWood.filter(world => world.unlocked(g)).map(world => world.id)
-    assert.deepEqual(unlocked, FORESTS.slice(0, index + 3).map(world => world.id))
-    assert.equal(play(g, { kind: 'departGate', type: unlocked.at(-1) }), undefined)
-    assert.equal(g.branch, unlocked.at(-1))
+    assert.equal(g.area, 'camp')
+    const restored = {}
+    assert.equal(restoreState(restored, JSON.parse(JSON.stringify(snapshotState(g)))), true)
+    g = restored
+    enterForestFromCamp(g, deepWood[index + 2].id)
+    assert.equal(g.branch, deepWood[index + 2].id)
   }
   const schedule = structuredClone(g.gatheringStorm.secret.schedule)
   assert.equal(play(g, { kind: 'returnCamp' }), undefined)
-  assert.equal(play(g, { kind: 'departGate', type: 'greatwood' }), undefined)
-  assert.equal(g.gatheringStorm, undefined)
-  assert.equal(checkpoints.get(g).gatheringStorm, undefined)
-  assert.equal(play(g, { kind: 'returnCamp' }), undefined)
-  assert.equal(play(g, { kind: 'departGate', type: 'gathering-storm' }), undefined)
-  assert.deepEqual(g.gatheringStorm.secret.schedule, schedule)
+  assert.equal(g.area, 'camp')
+  const restored = {}
+  assert.equal(restoreState(restored, JSON.parse(JSON.stringify(snapshotState(g)))), true)
+  enterForestFromCamp(restored, 'gathering-storm')
+  assert.equal(restored.branch, 'gathering-storm')
+  assert.deepEqual(restored.gatheringStorm.secret.schedule, schedule)
 })
 
 test('one play command advances a cleared Journey forest and resumes parked destinations', () => {
@@ -351,7 +364,10 @@ test('one play command advances a cleared Journey forest and resumes parked dest
   }
   const schedule = structuredClone(g.gatheringStorm.secret.schedule)
   assert.equal(play(g, { kind: 'returnCamp' }), undefined)
-  assert.equal(play(g, { kind: 'departGate', type: 'ironwood' }), undefined)
-  assert.equal(play(g, { kind: 'departGate', type: 'gathering-storm' }), undefined)
+  enterForestFromCamp(g, 'ironwood')
+  assert.equal(g.branch, 'ironwood')
+  assert.equal(g.gatheringStorm, undefined)
+  assert.equal(play(g, { kind: 'returnCamp' }), undefined)
+  enterForestFromCamp(g, 'gathering-storm')
   assert.deepEqual(g.gatheringStorm.secret.schedule, schedule)
 })

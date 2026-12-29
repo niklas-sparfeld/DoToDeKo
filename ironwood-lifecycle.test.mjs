@@ -7,7 +7,7 @@ import { mapAt, buildableAt, isIronwood, sectorEnd } from './public/world.js'
 import { ironwoodUnlocked, gladeSquareSites } from './public/ironwood-map.js'
 import { tradeFor, tradeLocked } from './public/watch-trades.js'
 import { availableCharacters } from './public/expedition.js'
-import { legalCamp, winGreatwood, winThreeWatches, winForkedPath, secureForkedPath, secureThreeWatches } from './tests/forest.mjs'
+import { legalCamp, enterForestFromCamp, winGreatwood, winThreeWatches, winForkedPath, secureForkedPath, secureThreeWatches, play } from './tests/forest.mjs'
 import { act, deploy, stand, findSite, findStand, build, finishConstruction } from './tests/three-watches.mjs'
 import { ironwoodSquareTiles } from './public/ironwood.js'
 
@@ -31,15 +31,14 @@ test('Camp opens The Ironwood only after a recorded Forked Path victory and pres
   winGreatwood(camp)
   winThreeWatches(camp)
   assert.equal(ironwoodUnlocked(camp), false)
-  assert.equal(act(camp, { kind: 'scoutIronwood' }), 'Trail locked')
-  assert.equal(act(camp, { kind: 'departIronwood' }), 'Trail locked')
-  assert.equal(act(camp, { kind: 'departForkedPath' }), undefined)
+  enterForestFromCamp(camp, 'forked-path')
+  assert.equal(play(camp, { kind: 'departGate', type: 'ironwood' }), 'Trail locked')
   secureForkedPath(camp)
   assert.equal(act(camp, { kind: 'returnCamp' }), undefined)
   assert.equal(camp.area, 'camp')
   assert.deepEqual(camp.party.map(h => [h.player, h.type]), campRoles)
   assert.equal(ironwoodUnlocked(camp), true)
-  assert.equal(act(camp, { kind: 'departIronwood' }), undefined)
+  enterForestFromCamp(camp, 'ironwood')
   assert.equal(isIronwood(camp), true)
   assert.equal(camp.gold, rules.wave.forestRebalance.ironwood.gold)
   assert.equal(camp.hp, rules.wave.ironwood.hearts)
@@ -61,11 +60,11 @@ test('Camp opens The Ironwood only after a recorded Forked Path victory and pres
   assert.equal(camp.ironwood.parked.game.gold, 321)
   const restored = {}
   assert.equal(restoreState(restored, JSON.parse(JSON.stringify(snapshotState(camp)))), true)
-  assert.equal(act(restored, { kind: 'departIronwood' }), undefined)
+  enterForestFromCamp(restored, 'ironwood')
   assert.equal(restored.branch, 'ironwood')
   assert.equal(restored.gold, 321)
   assert.equal(act(restored, { kind: 'returnCamp' }), undefined)
-  assert.equal(act(restored, { kind: 'departForkedPath' }), undefined)
+  enterForestFromCamp(restored, 'forked-path')
   assert.equal(restored.branch, 'forked-path')
 })
 
@@ -73,11 +72,11 @@ test('Ironwood seed is fresh from Forked Path and retry keeps seed, trade, branc
   const camp = legalCamp({ seed: 7, difficulty: 'normal', roles: [[1, -1]] })
   winGreatwood(camp)
   winThreeWatches(camp)
-  assert.equal(act(camp, { kind: 'departForkedPath' }), undefined)
+  enterForestFromCamp(camp, 'forked-path')
   const forkSeed = camp.seed
   secureForkedPath(camp)
   assert.equal(act(camp, { kind: 'returnCamp' }), undefined)
-  assert.equal(act(camp, { kind: 'departIronwood' }), undefined)
+  enterForestFromCamp(camp, 'ironwood')
   assert.notEqual(camp.seed, forkSeed)
   const firstSeed = camp.seed
   assert.equal(act(camp, { kind: 'trade', type: 'bowyer' }), undefined)

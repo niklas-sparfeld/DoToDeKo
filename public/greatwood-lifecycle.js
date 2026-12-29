@@ -53,7 +53,6 @@ export function restoreGreatwoodWorld(world) {
   delete world.blocks
   delete world.savedLanes
   delete world.laneStart
-  delete world.outing
   world.greatwood = {
     ...base,
     ...saved,
@@ -267,7 +266,6 @@ export function enterGreatwood(g, { seed, parked = null, revision = FOREST_REVIS
   delete g.blocks
   delete g.savedLanes
   delete g.laneStart
-  delete g.outing
   g.greatwood = newGreatwoodState(g, { completed })
   g.greatwood.secured = false
   g.greatwood.completed = completed

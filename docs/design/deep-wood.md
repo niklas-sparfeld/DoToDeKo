@@ -12,11 +12,10 @@ combined weapons and a growing army in turn.
 The first walk continues through the Greatwood into the Three Watches.
 After each subsequent victory, press play to enter the named next forest
 or resume its parked battle. The menu still offers a return to Camp.
-After the Gathering Storm, play returns the group to Camp.
-Choose a destination there and press play to depart. The latest unlocked
-world is selected by default. A check marks a victory and a circular arrow
-marks unfinished work. The server keeps parked battles and checkpoints
-with Camp, including unrevealed reinforcements.
+After the Gathering Storm, play returns the group to Camp. The continuous
+Camp road enters the available forest directly; there is no destination
+picker. The server keeps parked battles and checkpoints with Camp,
+including unrevealed reinforcements.
 
 | World | Encounter | What players learn |
 | --- | --- | --- |
@@ -34,8 +33,8 @@ first trials. Test them before treating them as permanent rules.
 
 ## Builder defense contract for Worlds 13–15
 
-- Continue the forest sequence from Camp. Winning opens the next outing
-  through Camp. Keep each independently replayable with its own stable ID,
+- Continue the forest sequence through the continuous road and next-forest
+  transitions. Winning opens the next outing. Keep each independently replayable with its own stable ID,
   version, seed, treasury and checkpoint. Earlier wins in existing saves
   count. Only the available plans and learned mechanics carry forward.
 - Keep Foreman and Engineer, one Watch trade per seat, duplicate picks,

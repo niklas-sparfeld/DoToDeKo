@@ -466,7 +466,7 @@ test('shutter changes and repeated boss phases preserve the current purse', () =
   assert.equal(boss.gold, 37)
 })
 
-test('gates close the treasury before the checkpoint and camp opens Rime Cut once', () => {
+test('gates close the treasury before the checkpoint and the north road opens Greatwood once', () => {
   const g = reach(10, 7)
   g.gold = 90
   g.hp = 5
@@ -488,24 +488,18 @@ test('gates close the treasury before the checkpoint and camp opens Rime Cut onc
   assert.equal(player.orders.length, 0)
   assert.equal(tower.building, 0)
   assert.equal(checkpoints.get(g).gold, 0)
-  assert.equal(play(g, { kind: 'returnCamp' }, 2), undefined)
+  step(g)
+  assert.equal(g.branch, 'greatwood')
   assert.equal(g.depth, 5)
-  assert.equal(g.frontier, 10)
-  assert.equal(g.gold, 0)
-  for (const type of ['west', 'east']) assert.equal(play(g, { kind: 'scout', type }, 2), undefined)
-  assert.equal(play(g, { kind: 'departGate', type: 'east' }, 2), undefined)
-  assert.equal(play(g, { kind: 'returnCamp' }, 2), undefined)
-  assert.equal(play(g, { kind: 'departGate', type: 'west' }, 2), undefined)
-  assert.equal(g.depth, 5)
-  assert.equal(g.outing, 'west')
-  assert.equal(g.gold, 0)
+  assert.equal(g.savedCamp.frontier, 10)
+  assert.equal(g.savedCamp.gold, 0)
+  assert.ok(g.gates)
   const saved = JSON.parse(JSON.stringify(snapshotState(g)))
   const restored = fresh('journey', 1, 7)
   assert.equal(restoreState(restored, saved), true)
-  assert.equal(restored.gold, 0)
-  assert.equal(restored.outing, 'west')
-  assert.equal(restored.gates.east.visited, true)
-  assert.equal(restored.gates.west.visited, true)
+  assert.equal(restored.branch, 'greatwood')
+  assert.equal(restored.gold, g.gold)
+  assert.equal(restored.savedCamp.gold, 0)
 
   const camp = reach(5, 7)
   camp.gold = 0

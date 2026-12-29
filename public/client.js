@@ -1,5 +1,5 @@
 import { graphicsSettings } from './graphics-settings.js'
-import { nextForest, atForestCamp } from './deep-wood.js'
+import { nextForest } from './deep-wood.js'
 import { boardHeight, fieldMargin, worldCell, x, y, sectorStart, sectorEnd, regionX, sectorWidth, W, START, isForestBoard } from './world.js'
 import { isGreatwood } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
@@ -572,7 +572,6 @@ $('returnPatrol').onclick = () => {
 }
 $('startWave').onclick = () => {
   if (!app.g || !app.online) return
-  if (atForestCamp(app.g)) return net.send('departGate', null, { type: $('forestDestination').value })
   if (isForestBoard(app.g) && app.g.mode === 'journey' && app.g.cleared && app.g.phase === 'plan') {
     const next = nextForest(app.g)
     return next ? net.send('departGate', null, { type: next.id }) : net.send('returnCamp')
@@ -921,7 +920,7 @@ function handleSnapshot(snapshot) {
     app.tool = app.hero ? 'move' : null
     app.menu = null
     centerOnJoin = !!mine && (!previous || previous.hero.player !== mine.player || previous.hero.type !== mine.type)
-    if (atForestCamp(snapshot) || (mine && !mine.respawn)) draft.close()
+    if (mine && !mine.respawn) draft.close()
     else if (snapshot.phase !== 'lost' && !draft.open) draft.showModal()
   }
   if (previous?.hero.respawn && mine && !mine.respawn) {

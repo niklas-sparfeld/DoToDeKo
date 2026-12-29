@@ -12,14 +12,14 @@ import { resetRangerKit, clearPlayerRangerSkills, savePlayerInventory, restorePl
 import { adoptMixedFiller, reconcileMixedFillers } from './rifle-fillers.js'
 import { clearBuilderCombat } from './builder-health.js'
 import {
-  W, isForestBoard, isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, x, y, worldCell, sectorStart, sectorEnd, mapAt,
+  isForestBoard, isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, x, y, worldCell, sectorEnd, mapAt,
 } from './world.js'
 import { WORKER, isBlueprintType, isBuilderType } from './builders.js'
 import { clearOrders, halt, station, revive } from './units.js'
 import { cancelTowerMove } from './relocate.js'
 import {
   onward, resolveMode, checkpoints, install, saveCheckpoint, restoreCheckpoint, fresh,
-  beginWave, enterGreatwood, leaveGreatwood, enterThreeWatches, leaveThreeWatches,
+  beginWave, leaveGreatwood, enterThreeWatches, leaveThreeWatches,
   enterForkedPath, leaveForkedPath, enterIronwood, leaveIronwood, enterGatheringStorm, leaveGatheringStorm,
 } from './state.js'
 import { greatwoodDeath, updateGreatwoodVision, greatwoodPhase, greatwoodOpeningStartTiles } from './greatwood.js'
@@ -141,14 +141,6 @@ function deploy(g, player, type) {
   reconcileMixedFillers(g)
 }
 
-function travelToGate(g, offset) {
-  const tile = sectorStart(g, 5) + W + offset * g.width
-  for (const p of g.party) {
-    clearOrders(p)
-    Object.assign(p, station(tile, g.width))
-  }
-}
-
 export function runWorldCommand(g, command, player, receipt) {
   const {
     kind, mode, area, world, map, input, i, type = 0, difficulty, a, b, id, slot = 0,
@@ -165,13 +157,13 @@ export function runWorldCommand(g, command, player, receipt) {
     if (kind === 'deploy') return deployRange(g, player, type)
     if (kind === 'redeploy') return redeployRange(g, player)
   }
-  let travelingParty
   if (isForestBoard(g) && (kind === 'returnCamp' || kind === 'departGate')) {
     if (g.mode === 'endless') return 'No camp in Endless'
     // Validate before parking. A second player's stale click cannot skip a forest.
-    if (kind === 'departGate' && nextForest(g)?.id !== type) return 'Trail locked'
+    const next = kind === 'departGate' ? nextForest(g) : null
+    if (kind === 'departGate' && next?.id !== type) return 'Trail locked'
     // Fresh forests seat the live team, including players who joined after Camp.
-    travelingParty = g.party
+    const travelingParty = g.party
     const left = isThreeWatches(g) ? leaveThreeWatches(g)
       : isForkedPath(g) ? leaveForkedPath(g)
         : isIronwood(g) ? leaveIronwood(g)
@@ -181,89 +173,27 @@ export function runWorldCommand(g, command, player, receipt) {
       saveCheckpoint(g)
       return
     }
-    // Complete the normal Camp departure within this same command.
-  }
-  if (!isForestBoard(g) && g.gates && g.depth === 5 && !g.outing && g.area === 'camp') {
-    if (kind === 'scout' && type === 'greatwood') {
-      g.greatwood ??= { version: 2, completed: false }
-      g.greatwood.scouted = true
-      return
-    }
-    if (['departGreatwood', 'greatwood', 'startGreatwood', 'scoutGreatwood', 'patrol'].includes(kind) ||
-        kind === 'departGate' && type === 'greatwood') {
-      enterGreatwood(g, { parked: g.greatwood?.parked })
-      return
-    }
-    const watchNames = ['three-watches', 'watches', 'threewatches', 'threeWatches', 'three_watches']
-    if (['departThreeWatches', 'scoutThreeWatches', 'startThreeWatches', ...watchNames].includes(kind) ||
-        ((kind === 'scout' || kind === 'departGate' || kind === 'departTrail') && watchNames.includes(type))) {
+    if (next.id === 'three-watches') {
       if (!threeWatchesUnlocked(g)) return 'Trail locked'
-      if (kind === 'scout' || kind === 'scoutThreeWatches') {
-        g.threeWatches ??= { version: 1, completed: false }
-        g.threeWatches.scouted = true
-        return
-      }
       enterThreeWatches(g, { parked: g.threeWatches?.parked, party: travelingParty })
       return
     }
-    const forkNames = ['forked-path', 'fork', 'forked', 'forkedpath', 'forkedPath', 'forked_path']
-    if (['departForkedPath', 'scoutForkedPath', 'startForkedPath', ...forkNames].includes(kind) ||
-        ((kind === 'scout' || kind === 'departGate' || kind === 'departTrail') && forkNames.includes(type))) {
+    if (next.id === 'forked-path') {
       if (!forkedPathUnlocked(g)) return 'Trail locked'
-      if (kind === 'scout' || kind === 'scoutForkedPath') {
-        g.forkedPath ??= { version: 1, completed: false }
-        g.forkedPath.scouted = true
-        return
-      }
       enterForkedPath(g, { parked: g.forkedPath?.parked, party: travelingParty })
       return
     }
-    const ironNames = ['ironwood', 'iron', 'iron-wood', 'ironwoodPath', 'ironwood_path']
-    if (['departIronwood', 'scoutIronwood', 'startIronwood', ...ironNames].includes(kind) ||
-        ((kind === 'scout' || kind === 'departGate' || kind === 'departTrail') && ironNames.includes(type))) {
+    if (next.id === 'ironwood') {
       if (!ironwoodUnlocked(g)) return 'Trail locked'
-      if (kind === 'scout' || kind === 'scoutIronwood') {
-        g.ironwood ??= { version: IRONWOOD_VERSION, completed: false }
-        g.ironwood.scouted = true
-        return
-      }
       enterIronwood(g, { parked: g.ironwood?.parked, party: travelingParty })
       return
     }
-    const stormNames = ['gathering-storm', 'storm', 'gather', 'gathering', 'gatheringStorm', 'gathering_storm']
-    if (['departGatheringStorm', 'scoutGatheringStorm', 'startGatheringStorm', ...stormNames].includes(kind) ||
-        ((kind === 'scout' || kind === 'departGate' || kind === 'departTrail') && stormNames.includes(type))) {
+    if (next.id === 'gathering-storm') {
       if (!gatheringStormUnlocked(g)) return 'Trail locked'
-      if (kind === 'scout' || kind === 'scoutGatheringStorm') {
-        g.gatheringStorm ??= { version: GATHERING_STORM_VERSION, completed: false }
-        g.gatheringStorm.scouted = true
-        return
-      }
       enterGatheringStorm(g, { parked: g.gatheringStorm?.parked, party: travelingParty })
       return
     }
-  }
-  if (g.gates && kind === 'returnCamp' && (g.depth !== 5 || g.outing)) {
-    g.area = 'camp'
-    g.depth = 5
-    delete g.outing
-    g.light.location = 'timberwatch'
-    travelToGate(g, 0)
-    saveCheckpoint(g)
-    return
-  }
-  if (!isForestBoard(g) && g.gates && g.depth === 5 && !g.outing && ['west', 'east'].includes(type)) {
-    const gate = g.gates[type]
-    if (kind === 'scout') {
-      gate.scouted = true
-      return
-    }
-    if (kind === 'departGate' && gate.scouted) {
-      g.outing = g.light.location = type
-      gate.visited = true
-      travelToGate(g, type === 'west' ? -7 : 7)
-      return
-    }
+    return 'Trail locked'
   }
   if (kind === 'start') {
     if (g.continuation?.approach) return g.continuation.version === 2 ? 'Follow the north road' : 'Follow the west road'

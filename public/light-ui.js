@@ -40,13 +40,9 @@ import { controllerName } from './roster.js'
 import { reasonText } from './messages.js'
 
 const seconds = ticks => Math.max(0, Math.ceil(ticks / 20)) + 's'
-const roadKeys = {
-  west: ['light.road.west.name', 'light.road.west.detail'],
-  east: ['light.road.east.name', 'light.road.east.detail'],
-}
-const roads = {
-  get west() { return [tr(roadKeys.west[0]), tr(roadKeys.west[1])] },
-  get east() { return [tr(roadKeys.east[0]), tr(roadKeys.east[1])] },
+const roadNames = {
+  west: 'light.road.west.name',
+  east: 'light.road.east.name',
 }
 function progressionText(index, field) {
   const entry = rules.progression[index]
@@ -136,7 +132,8 @@ export function lightHud(g, start, phase, count, threats) {
   } else if (g.gates) {
     start.hidden = true
     count.textContent = tr('light.bothGatesOpen')
-    hint = tr('light.walkGreatwood')
+    const watches = g.threeWatches?.parked || (g.greatwood?.completed && !g.greatwood?.parked)
+    hint = tr(watches ? 'light.walkWatches' : 'light.walkGreatwood')
   } else if (g.depth === 6) {
     const officer = g.units.find(u => u.task === 'officer')
     const incoming = plan || officer?.warded || g.tick === g.waveStart && !officer && !l.notice
@@ -572,7 +569,7 @@ export function drawLight(c, g, view, ring, z) {
   c.save()
   if (g.gates) {
     const camp = regionX(5,g.frontier,g) + 31
-    for (const [id,b] of [['west',3],['east',17]]) label(camp,b,roads[id][0],teal)
+    for (const [id,b] of [['west',3],['east',17]]) label(camp,b,tr(roadNames[id]),teal)
     c.restore()
     return
   }

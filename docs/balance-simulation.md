@@ -432,7 +432,7 @@ Options:
 - `--mode live|fixed` (`--live`, `--fixed`), `--fixture fresh|camp`
   (`--camp`, `--fresh`): runtime order and fixture identity. `fresh` is the
   lower-progression `freshGreatwood` fixture; `camp` plays a legal Journey to
-  the gates, returns to Camp and departs through `departGreatwood`.
+  the gates and walks the continuous Camp road into Greatwood.
 - `--seed N`, `--seeds N` (first `N` seeds, historical syntax) or
   `--seeds 1,2,5-8` (explicit list/range).
 - `--roster` accepts role tokens, `human:`/`companion:` prefixes, `auto`

@@ -174,11 +174,10 @@ test('Journey starts at later branch worlds with predecessor worlds and a full C
   rook.units.find(u => u.arenaBoss).hp = 0
   step(rook)
   assert.ok(rook.gates)
-  assert.equal(act(rook, { kind: 'returnCamp' }), undefined)
+  step(rook)
+  assert.equal(rook.branch, 'greatwood')
   assert.equal(rook.depth, 5)
-  assert.equal(rook.area, 'camp')
-  assert.equal(rook.width, 11 * W)
-  assert.equal(act(rook, { kind: 'departGreatwood' }), undefined)
+  assert.equal(rook.area, 'forest')
   assert.equal(rook.savedCamp.width, 11 * W)
   assert.equal(rook.savedCamp.frontier, 10)
   assert.equal(act(rook, { kind: 'returnCamp' }), undefined)
@@ -211,7 +210,7 @@ test('Journey starts at later branch worlds with predecessor worlds and a full C
     const campRestored = {}
     assert.equal(restoreState(campRestored, campSaved), true)
     assert.equal(campRestored.width, 11 * W)
-    assert.equal(act(g, { kind: id === 'greatwood' ? 'departGreatwood' : 'departThreeWatches' }), undefined)
+    step(g)
     assert.equal(g.branch, id)
   }
 })

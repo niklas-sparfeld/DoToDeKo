@@ -335,7 +335,6 @@ export function restoreGatheringStormWorld(world) {
   delete world.blocks
   delete world.savedLanes
   delete world.laneStart
-  delete world.outing
   delete world.greatwood
   delete world.threeWatches
   delete world.forkedPath
@@ -493,7 +492,6 @@ function clearOtherBranchStates(g) {
   delete g.blocks
   delete g.savedLanes
   delete g.laneStart
-  delete g.outing
   delete g.continuation
 }
 

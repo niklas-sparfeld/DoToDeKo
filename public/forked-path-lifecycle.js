@@ -85,7 +85,6 @@ export function restoreForkedPathWorld(world) {
   delete world.blocks
   delete world.savedLanes
   delete world.laneStart
-  delete world.outing
   delete world.greatwood
   delete world.threeWatches
   const tuning = { ...base.tuning, ...(isRecord(saved.tuning) ? saved.tuning : {}) }
@@ -205,7 +204,6 @@ export function enterForkedPath(g, { seed, parked = null, party = g.party, revis
   delete g.blocks
   delete g.savedLanes
   delete g.laneStart
-  delete g.outing
   g.depth = parent.depth
   g.frontier = parent.frontier
   g.routeVersion = 1

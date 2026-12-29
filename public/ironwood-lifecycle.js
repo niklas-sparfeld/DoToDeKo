@@ -243,7 +243,6 @@ export function restoreIronwoodWorld(world) {
   delete world.blocks
   delete world.savedLanes
   delete world.laneStart
-  delete world.outing
   delete world.greatwood
   delete world.threeWatches
   delete world.forkedPath
@@ -400,7 +399,6 @@ export function enterIronwood(g, { seed, parked = null, party = g.party, revisio
   delete g.blocks
   delete g.savedLanes
   delete g.laneStart
-  delete g.outing
   g.depth = parent.depth
   g.frontier = parent.frontier
   g.routeVersion = 1

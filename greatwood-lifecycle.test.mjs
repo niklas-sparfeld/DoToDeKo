@@ -13,7 +13,7 @@ import { greatwoodDeath, greatwoodSeat } from './public/greatwood.js'
 import { isVisible, isHidden } from './public/explore.js'
 import { walkRoute } from './public/pathing.js'
 import { reach } from './tests/journey.mjs'
-import { legalCamp, secureGreatwood } from './tests/forest.mjs'
+import { legalCamp, enterForestFromCamp, secureGreatwood } from './tests/forest.mjs'
 
 const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
 
@@ -23,7 +23,7 @@ test('standalone Greatwood can generate its own seed', () => {
   assert.ok(isGreatwood(g))
 })
 
-test('Greatwood Camp gate action preserves West/East flags, saves the outing, parks/resumes and secures the field', () => {
+test('Greatwood continuous Camp road preserves West/East flags, saves the outing, parks/resumes and secures the field', () => {
   const camp = legalCamp({
     seed: 7,
     difficulty: 'normal',
@@ -31,7 +31,7 @@ test('Greatwood Camp gate action preserves West/East flags, saves the outing, pa
     roles: [[1, -1]],
   })
   camp.gold = 456
-  assert.equal(act(camp, { kind: 'departGreatwood' }), undefined)
+  enterForestFromCamp(camp, 'greatwood')
   assert.equal(isGreatwood(camp), true)
   assert.equal(camp.frontier, 10)
   assert.equal(camp.depth, 5)
@@ -62,7 +62,7 @@ test('Greatwood Camp gate action preserves West/East flags, saves the outing, pa
   const campSaved = JSON.parse(JSON.stringify(snapshotState(camp)))
   const campRestored = {}
   assert.equal(restoreState(campRestored, campSaved), true)
-  assert.equal(act(campRestored, { kind: 'departGreatwood' }), undefined)
+  enterForestFromCamp(campRestored, 'greatwood')
   assert.equal(campRestored.branch, 'greatwood')
   assert.equal(campRestored.gold, 275)
   assert.equal(campRestored.towers.length, 1)
@@ -73,7 +73,7 @@ test('Greatwood Camp gate action preserves West/East flags, saves the outing, pa
   assert.equal(campRestored.gold, 456)
   assert.equal(campRestored.greatwood.completed, true)
   assert.equal(campRestored.greatwood.parked.secured, true)
-  assert.equal(act(campRestored, { kind: 'departGreatwood' }), undefined)
+  enterForestFromCamp(campRestored, 'greatwood')
   assert.equal(campRestored.greatwood.secured, true)
   assert.equal(campRestored.gold, 999)
   assert.equal(act(campRestored, { kind: 'start' }), 'Patrol secured')

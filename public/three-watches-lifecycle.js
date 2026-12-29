@@ -77,7 +77,6 @@ export function restoreThreeWatchesWorld(world) {
   delete world.blocks
   delete world.savedLanes
   delete world.laneStart
-  delete world.outing
   const tuning = { ...base.tuning, ...(isRecord(saved.tuning) ? saved.tuning : {}) }
   if (!Array.isArray(tuning.trades) || !tuning.trades.length) tuning.trades = base.tuning.trades
   world.threeWatches = {
@@ -221,7 +220,6 @@ export function enterThreeWatches(g, { seed, parked = null, party = g.party, rev
   delete g.blocks
   delete g.savedLanes
   delete g.laneStart
-  delete g.outing
   g.depth = parent.depth
   g.frontier = parent.frontier
   g.routeVersion = 1

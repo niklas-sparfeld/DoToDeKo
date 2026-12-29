@@ -647,13 +647,11 @@ test('Rook falling ends immediately: attacks stop, enemies rout and the existing
   assert.ok(saved?.gates)
   assert.equal(saved.gold, 0)
   assert.equal(checkpoints.get(g).gates.west != null, true)
-  // Existing return and refuge road unlocks still work.
-  assert.equal(play(g, { kind: 'returnCamp' }, 1), undefined)
+  // The continuous north road opens Greatwood with the saved gates.
+  step(g)
+  assert.equal(g.branch, 'greatwood')
+  assert.ok(g.savedCamp.gates.west && g.savedCamp.gates.east)
   assert.equal(g.depth, 5)
-  for (const type of ['west', 'east']) assert.equal(play(g, { kind: 'scout', type }, 1), undefined)
-  assert.equal(play(g, { kind: 'departGate', type: 'west' }, 1), undefined)
-  assert.equal(g.depth, 5)
-  assert.equal(g.outing, 'west')
 })
 
 test('saved Rook arenas migrate retired flag sites to the current glades', () => {
