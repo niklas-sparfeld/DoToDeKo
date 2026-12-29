@@ -9,6 +9,7 @@
 ## Pending plans and sign-off
 
 - [Destructible worlds](destruction.md) links the four integrated handoffs for terrain movement, rigid destruction, the Endless Sprengplatz and excavation.
+- [Rifleman shovel](rifleman-shovel.md) plans reversible trenches, raider routing and building on damaged soil.
 
 - [Deep Wood quintology](deep-wood.md) covers Worlds 11–15, from the Greatwood and the Three Watches through tower specializations and combined weapons to the Gathering Storm.
 - [Forest rebalance plan](forest-rebalance.md) proposes shorter Worlds 11–15, forward mazes in Greatwood and mixed-trade defenses in Three Watches.
