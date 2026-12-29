@@ -27,6 +27,8 @@ import { browserStorage } from './browser-storage.js'
 import { areas, createDraft, modeNames } from './draft.js'
 import { createDefeat } from './defeat.js'
 import { createHud } from './hud.js'
+import { createMaulUi } from './maul-ui.js'
+import { maulSeatSide } from './maul.js'
 import { createCameraPersistence } from './client-camera.js'
 import { createSettingsUi, settingsTabs } from './client-settings.js'
 import { createRestartController } from './client-runs.js'
@@ -96,6 +98,7 @@ const app = {
   rushArmed: false,
   relocateTowerId: null,
   relocatePreview: null,
+  maulView: 'home',
 }
 const cameraPersistence = createCameraPersistence({ view, app, storage: cameraStorage })
 const { persistCamera, restoreCamera } = cameraPersistence
@@ -194,6 +197,7 @@ function resetView() {
   app.rushArmed = false
   app.relocateTowerId = null
   app.relocatePreview = null
+  app.maulView = 'home'
   motion.reset()
   resetBlueprintLocal(app.blueprint)
   $('tooltip').hidden = true
@@ -598,8 +602,9 @@ function render(now) {
   persistCamera(now)
   coach?.tick(now)
   const g = app.g, hero = app.hero, pointer = app.pointer, drag = app.drag
+  const maulEnemy = app.maulView === 'enemy' && g?.mode === 'maul'
   const motionFrame = g ? motion.frame(now) : null
-  const viewG = motionFrame?.game ?? g
+  const viewG = maulEnemy ? maulEnemyDisplay(g) : motionFrame?.game ?? g
   if (g) combatSounds.update(g, app.seat)
   if (g?.hero.type === 'ranger') {
     const pov = camp.controls(now, viewG?.hero)
@@ -646,7 +651,7 @@ function render(now) {
   })
   const overWorld = !!pointer && (!cursor || cursor.overWorld())
   if (g) {
-    const pointerTile = pointer && overWorld && !modalOpen && !buildingsOpen && !ended()
+    const pointerTile = pointer && overWorld && !modalOpen && !buildingsOpen && !ended() && !maulEnemy
       ? view.tile(...view.world(pointer.clientX, pointer.clientY), g)
       : null
     const i = drag ? null : pointerTile
@@ -718,6 +723,7 @@ function render(now) {
       app.localOrder,
       app.enemyId,
       app.armyGroupId,
+      app.maulView,
       app.grid,
       graphicsSettings.clay(),
       blueprintPreview,
@@ -742,15 +748,15 @@ function render(now) {
         map,
         viewG,
         i,
-        app.tool,
-        cached.next,
+        maulEnemy ? null : app.tool,
+        maulEnemy ? viewG.next : cached.next,
         view,
         (!hero || app.grid),
         app.type,
-        app.selected,
-        app.enemyId,
-        hero && pointer && overWorld ? view.world(pointer.clientX, pointer.clientY) : null,
-        app.selection,
+        maulEnemy ? null : app.selected,
+        maulEnemy ? null : app.enemyId,
+        hero && pointer && overWorld && !maulEnemy ? view.world(pointer.clientX, pointer.clientY) : null,
+        maulEnemy ? noneSelection() : app.selection,
         app.marquee,
         app.localOrder,
         blueprintPreview ??
@@ -814,13 +820,37 @@ function handleSession() {
   combatSounds.reset()
   soundTracker.reset()
   soundEffects.resetPlayback()
+  maulUi?.reset()
   discovery?.reset()
   app.hero = centerOnJoin = false
   app.tool = null
   app.selection = noneSelection()
 }
 const rangeWireOwners = new WeakMap()
-function handleSnapshot(snapshot) {
+function maulHomeSnapshot(raw, seat) {
+  if (raw?.mode !== 'maul' || !raw.maul) return raw
+  if (maulSeatSide(raw, seat) === 0) return raw
+  const board = raw.maul.rival
+  return {
+    ...raw,
+    ...board,
+    mode: 'maul',
+    maul: { ...raw.maul, rival: raw },
+  }
+}
+function maulEnemyDisplay(g) {
+  const m = g?.maul
+  if (!m?.rival) return g
+  return {
+    ...g,
+    ...m.rival,
+    mode: 'maul',
+    maul: m,
+    hero: { ...(g.hero ?? {}), active: false },
+  }
+}
+function handleSnapshot(rawSnapshot) {
+  const snapshot = rawSnapshot.mode === 'maul' ? maulHomeSnapshot(rawSnapshot, app.seat) : rawSnapshot
   if (snapshot.run?.active === false) {
     motion.reset()
     cancelRestartIfChanged(snapshot)
@@ -1008,6 +1038,7 @@ function handleSnapshot(snapshot) {
     view.zoom(Math.min(view.z, view.w < 600 ? 1.4 : 1.7))
   }
   hud.update()
+  maulUi?.update()
   overview?.update()
   discovery?.update(previous)
   defeat?.update()
@@ -1024,6 +1055,7 @@ function handleError() {
   overview?.update()
   if (app.g.hero.type === 'ranger') camp.update()
   hud.update()
+  maulUi?.update()
   defeat?.update()
 }
 function handleDeleted(message) {
@@ -1068,6 +1100,7 @@ const { draft, drafting, openDraft } = createDraft(app, {
 })
 const itemDrag = createItemDrag({ app, view, send: net.send, toast })
 const hud = createHud(app, { send: net.send, toast, help, draft, drafting, openDraft, togglePing, itemDrag, reject: rejectAudio })
+const maulUi = createMaulUi({ app, send: net.send, toast })
 defeat = createDefeat(app, { send: net.send, openMenu })
 cursor = createInput(app, {
   view,

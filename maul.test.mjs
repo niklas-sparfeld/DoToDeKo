@@ -1,0 +1,517 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { configure, rules } from './public/config.js'
+import { readCatalog, validate } from './catalog.mjs'
+import {
+  fresh, act as rawAct, step, snapshotState, restoreState, depart, maulObservation, maulOrderCatalog,
+  maulSlotsAt, maulPreviewBuild, maulQueueOrder, maulCancelOrder, maulMoveOrder, maulCaptainPlan,
+} from './public/game.js'
+import { maulBoards, maulSeatSide, maulSlotUsage } from './public/maul.js'
+import { sectorStart, sectorEnd, x, y, W, H } from './public/world.js'
+
+configure(readCatalog())
+
+const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
+const T = (col, row = 10) => row * W + col
+
+function freshDuel(overrides = {}, seed = 42, difficulty = 'normal') {
+  return fresh('maul', 1, seed, difficulty, undefined, undefined,
+    { captain: false, ...overrides })
+}
+
+function advanceTo(g, tick) {
+  let guard = 0
+  while (g.tick < tick && !g.maul.result && guard++ < 50000) step(g)
+  return g
+}
+
+test('whole-map building: two mirrored boards share layout and route helpers; build, upgrade, route preview and blocked entrance', () => {
+  const g = freshDuel()
+  const boards = maulBoards(g)
+  assert.equal(boards.length, 2)
+  assert.equal(g.maul.version, 1)
+  assert.equal(g.mode, 'maul')
+  assert.equal(g.area, 'maul')
+  assert.deepEqual(g.next, g.maul.rival.next)
+  assert.equal(g.width, W)
+  assert.equal(g.next.length, W * H)
+  assert.equal(maulSeatSide(g, 1), 0)
+  assert.equal(maulSeatSide(g, 2), 1)
+  assert.deepEqual(g.party.map(p => [p.player, p.type]), [[1, -1]])
+  assert.deepEqual(g.maul.rival.party.map(p => [p.player, p.type]), [[2, -1]])
+  assert.equal(g.gold, rules.wave.maul.openingGold)
+  assert.equal(g.maul.rival.gold, rules.wave.maul.openingGold)
+  assert.equal(g.hp, rules.wave.maul.lives)
+  assert.equal(g.maul.rival.hp, rules.wave.maul.lives)
+  assert.deepEqual(g.maul.sides[0].seats, [1])
+  assert.deepEqual(g.maul.sides[1].seats, [2])
+  assert.deepEqual(maulOrderCatalog(g).filter(o => o.tier === 0).map(o => o.orderId),
+    ['patrol', 'skitters', 'runners', 'guard', 'ox'])
+
+  // A placement on the lane is previewed with the resulting route and start tick.
+  const preview = maulPreviewBuild(g, 0, 1, T(15), 0)
+  assert.equal(preview.error, null)
+  assert.ok(preview.route.length > 30, 'the wall forces a detour')
+  assert.equal(preview.startsFiringTick, g.tick + preview.buildTicks)
+  assert.equal(act(g, { kind: 'build', i: T(15), type: 0 }), undefined)
+  assert.equal(g.towers.length, 1)
+  assert.equal(g.gold, rules.wave.maul.openingGold - 10)
+  assert.equal(g.towers[0].building, rules.wave.buildTicks)
+
+  // Normal construction time elapses during combat, then the tower fires.
+  g.towers[0].building = 2
+  const before = g.gold
+  const upgraded = act(g, { kind: 'upgrade', id: g.towers[0].id })
+  assert.equal(upgraded, undefined)
+  assert.equal(g.towers[0].level, 1)
+  assert.equal(g.gold, before - 8)
+  step(g)
+  step(g)
+  assert.equal(g.towers[0].building, 0)
+
+  // Selling and removal are disabled for committed duel towers.
+  assert.match(act(g, { kind: 'sell', id: g.towers[0].id }), /disabled/i)
+  assert.equal(g.towers.length, 1)
+  assert.match(act(g, { kind: 'relocate', id: g.towers[0].id, i: T(16) }), /disabled/i)
+
+  // Occupied tiles, rock outcrops and insufficient gold are rejected before mutation.
+  const gold = g.gold
+  assert.equal(act(g, { kind: 'build', i: T(15), type: 0 }), 'Occupied tile')
+  assert.equal(act(g, { kind: 'build', i: T(8, 4), type: 0 }), 'No construction here')
+  assert.equal(g.gold, gold)
+
+  // Three placements around the single entrance close it off; the last is rejected.
+  const entrance = freshDuel()
+  assert.equal(act(entrance, { kind: 'build', i: T(1, 9), type: 0 }), undefined)
+  const blocked = act(entrance, { kind: 'build', i: T(1, 10), type: 0 })
+  assert.equal(blocked, 'Keep a path open')
+  assert.equal(entrance.towers.length, 1)
+  assert.ok(entrance.next[sectorStart(entrance)] >= 0)
+
+  // A tile occupied by a moving column cannot be built upon.
+  const crossing = freshDuel()
+  assert.equal(act(crossing, { kind: 'send', orderId: 'patrol' }, 1), undefined)
+  advanceTo(crossing, 361)
+  const unit = crossing.maul.rival.units[0]
+  assert.ok(unit)
+  const crossError = act(crossing, { kind: 'build', i: unit.to, type: 0 }, 2)
+  assert.match(crossError, /crossing/i)
+})
+
+test('orders reserve and refund gold, reorder and cancel before lock, commit once, pay income before new bonuses and reveal', () => {
+  const g = freshDuel()
+  const startGold = g.gold
+  assert.equal(act(g, { kind: 'send', orderId: 'patrol' }, 1), undefined)
+  assert.equal(g.gold, startGold - 15)
+  assert.equal(g.maul.sides[0].orders.length, 1)
+  assert.equal(act(g, { kind: 'send', orderId: 'skitters' }, 1), undefined)
+  assert.equal(g.gold, startGold - 15 - 24)
+  const [first, second] = g.maul.sides[0].orders
+  assert.equal(act(g, { kind: 'send', action: 'move', id: first.id, to: 1 }, 1), undefined)
+  assert.deepEqual(g.maul.sides[0].orders.map(o => o.orderId), ['skitters', 'patrol'])
+  assert.equal(act(g, { kind: 'send', action: 'cancel', id: second.id }, 1), undefined)
+  assert.equal(g.gold, startGold - 15)
+  assert.equal(act(g, { kind: 'send', action: 'clear' }, 1), undefined)
+  assert.equal(g.gold, startGold)
+  assert.equal(g.maul.sides[0].orders.length, 0)
+
+  // Duplicate request ids commit once; two distinct identical orders are legal.
+  assert.equal(act(g, { kind: 'send', orderId: 'patrol', requestId: 'same' }, 1), undefined)
+  assert.equal(act(g, { kind: 'send', orderId: 'patrol', requestId: 'same' }, 1), undefined)
+  assert.equal(g.maul.sides[0].orders.length, 1)
+  assert.equal(act(g, { kind: 'send', orderId: 'patrol' }, 1), undefined)
+  assert.equal(g.maul.sides[0].orders.length, 2)
+  assert.equal(g.gold, startGold - 30)
+  assert.equal(act(g, { kind: 'send', orderId: 'runners' }, 1), 'Order locked')
+  assert.equal(act(g, { kind: 'send', orderId: 'guard' }, 1), 'Order locked')
+
+  // Lock at 15 seconds pays the previous income before adding new bonuses.
+  advanceTo(g, rules.wave.maul.openingTicks)
+  step(g)
+  assert.equal(g.maul.sides[0].launches.length, 1)
+  assert.equal(g.maul.sides[0].orders.length, 0)
+  assert.equal(g.gold, startGold - 30 + rules.wave.maul.baseIncome)
+  assert.equal(g.maul.sides[0].income, 6)
+  assert.equal(g.maul.sides[0].lastPayout, rules.wave.maul.baseIncome)
+  assert.equal(g.maul.sides[0].nextPayout, rules.wave.maul.baseIncome + 6)
+  assert.equal(g.maul.sides[1].income, 0)
+  const launch = g.maul.sides[0].launches[0]
+  assert.equal(launch.orders.length, 2)
+  assert.equal(launch.orders.every(o => o.spawned === 0), true)
+  assert.equal(launch.healthScale, 1)
+  // Locking again on the next tick does not reprocess the same launch.
+  step(g)
+  assert.equal(g.maul.sides[0].launches.length, 1)
+
+  // Committed orders can longer be cancelled from the draft.
+  assert.notEqual(act(g, { kind: 'send', action: 'cancel', id: launch.orders[0].id }, 1), undefined)
+  assert.equal(g.maul.sides[0].launches[0].orders.length, 2)
+})
+
+test('muster delay, ordered releases with intervals, simultaneous lock and empty orders are legal', () => {
+  const g = freshDuel()
+  assert.equal(act(g, { kind: 'send', orderId: 'patrol' }, 1), undefined)
+  assert.equal(act(g, { kind: 'send', orderId: 'skitters' }, 1), undefined)
+  advanceTo(g, rules.wave.maul.openingTicks)
+  step(g)
+  const launch = g.maul.sides[0].launches[0]
+  const release = launch.lockTick + rules.wave.maul.musterTicks
+  assert.equal(launch.nextReleaseTick, release)
+  assert.equal(g.maul.rival.units.length, 0)
+  advanceTo(g, release - 1)
+  assert.equal(g.maul.rival.units.length, 0, 'no creep spawns during muster')
+  advanceTo(g, release + 1)
+  assert.equal(g.maul.rival.units.length, 1)
+  assert.equal(g.maul.rival.units[0].type, 'raider')
+  // Every unit in the first group dispatches before the next group begins.
+  advanceTo(g, release + rules.wave.maul.groupIntervalTicks)
+  assert.equal(g.maul.rival.units.every(u => u.type === 'raider'), true)
+  advanceTo(g, release + rules.wave.maul.groupIntervalTicks + 1)
+  assert.ok(g.maul.rival.units.some(u => u.type === 'skitter'))
+  assert.equal(g.maul.sides[0].launches.length, 1)
+  assert.equal(g.maul.sides[1].launches.length, 1, 'both sides lock simultaneously even with empty orders')
+  assert.equal(g.maul.sides[1].launches[0].orders.length, 0)
+})
+
+test('slot cap expands on the public clock and heavy/veteran orders unlock by time with unchanged income', () => {
+  const g = freshDuel()
+  assert.equal(maulSlotsAt(g, 0), 3)
+  assert.equal(maulSlotsAt(g, 1800), 4)
+  assert.equal(maulSlotsAt(g, 3600), 5)
+  g.gold = 200
+  for (let n = 0; n < 3; n++) assert.equal(act(g, { kind: 'send', orderId: 'patrol' }, 1), undefined)
+  assert.equal(act(g, { kind: 'send', orderId: 'patrol' }, 1), 'Send queue full')
+  assert.equal(act(g, { kind: 'send', orderId: 'guard' }, 1), 'Order locked')
+  g.tick = 1800
+  g.maul.nextLockTick = 2100
+  assert.equal(act(g, { kind: 'send', orderId: 'guard' }, 1), undefined)
+  assert.equal(act(g, { kind: 'send', orderId: 'ox' }, 1), 'Order locked')
+  assert.equal(act(g, { kind: 'send', orderId: 'patrol' }, 1), 'Send queue full')
+  g.tick = 3000
+  g.maul.nextLockTick = 3300
+  assert.equal(act(g, { kind: 'send', action: 'clear' }, 1), undefined)
+  assert.equal(act(g, { kind: 'send', orderId: 'ox' }, 1), undefined)
+  g.tick = 3600
+  const catalog = maulOrderCatalog(g)
+  const patrol = catalog.find(o => o.key === 'patrol')
+  const veteran = catalog.find(o => o.key === 'patrol:veteran')
+  assert.equal(veteran.locked, false)
+  assert.equal(veteran.income, patrol.income)
+  assert.ok(veteran.cost > patrol.cost)
+  assert.ok(veteran.unitStats.hp > patrol.unitStats.hp)
+  assert.ok(veteran.leakDamage === patrol.leakDamage)
+  assert.equal(act(g, { kind: 'send', orderId: 'patrol', tier: 'veteran' }, 1), undefined)
+})
+
+test('leaks cost the displayed lives, kills grant no gold, XP or income, and simultaneous lethal damage draws', () => {
+  const g = freshDuel()
+  assert.equal(act(g, { kind: 'send', orderId: 'patrol' }, 1), undefined)
+  const rivalGold = g.maul.rival.gold
+  const rivalIncome = g.maul.sides[1].income
+  const rivalXp = g.maul.rival.party[0].xp ?? 0
+  advanceTo(g, 361)
+  // No defense: three raiders leak and cost three lives.
+  while (g.maul.rival.units.length && g.maul.rival.hp > 0 && !g.maul.result) step(g)
+  assert.equal(g.maul.rival.hp, rules.wave.maul.lives - 3)
+  assert.equal(g.maul.rival.gold >= rivalGold, true)
+  assert.equal(g.maul.sides[1].income, rivalIncome)
+  assert.equal(g.maul.rival.party[0].xp ?? 0, rivalXp)
+
+  // A tower killing a group still pays no bounty, XP or extra income.
+  const kill = freshDuel()
+  assert.equal(act(kill, { kind: 'send', orderId: 'patrol' }, 1), undefined)
+  // Put three spires on side 2's board with its opening purse.
+  assert.equal(act(kill, { kind: 'build', i: T(5, 9), type: 2 }, 2), undefined)
+  assert.equal(act(kill, { kind: 'build', i: T(7, 9), type: 2 }, 2), undefined)
+  assert.equal(act(kill, { kind: 'build', i: T(9, 9), type: 2 }, 2), undefined)
+  advanceTo(kill, 361)
+  const goldBefore = kill.maul.rival.gold
+  const incomeBefore = kill.maul.sides[1].income
+  while (kill.maul.sides[0].launches[0].orders[0].killed === 0 &&
+         kill.maul.sides[0].launches[0].orders[0].leaked === 0 &&
+         !kill.maul.result && kill.tick < 1600) step(kill)
+  assert.ok(kill.maul.sides[0].launches[0].orders[0].killed > 0)
+  // Stop before the next payday so only kill rewards could change gold.
+  if (kill.tick < 600) {
+    assert.equal(kill.maul.rival.gold, goldBefore)
+    assert.equal(kill.maul.sides[1].income, incomeBefore)
+    assert.equal(kill.maul.rival.party[0].xp ?? 0, 0)
+  }
+
+  // Both sides send lethal columns to undefended keeps with three lives.
+  const draw = freshDuel()
+  draw.hp = 3
+  draw.maul.rival.hp = 3
+  assert.equal(act(draw, { kind: 'send', orderId: 'patrol' }, 1), undefined)
+  assert.equal(act(draw, { kind: 'send', orderId: 'patrol' }, 2), undefined)
+  let guard = 0
+  while (!draw.maul.result && guard++ < 2000) step(draw)
+  assert.equal(draw.maul.result.winner, null)
+  assert.equal(draw.maul.result.draw, true)
+  assert.equal(draw.maul.result.reason, 'simultaneous')
+  assert.equal(draw.phase, 'lost')
+})
+
+test('final stretch scales new groups, cutoff closes orders, finishes committed groups and compares lives without gold tiebreak', () => {
+  const cutoff = freshDuel()
+  cutoff.tick = rules.wave.maul.finalCutoffTick
+  cutoff.maul.nextLockTick = cutoff.tick + rules.wave.maul.incomeTicks
+  cutoff.gold = 999
+  cutoff.maul.rival.gold = 0
+  step(cutoff)
+  assert.ok(cutoff.maul.result)
+  assert.equal(cutoff.maul.result.reason, 'cutoff')
+  assert.equal(cutoff.maul.result.timeout, true)
+  assert.equal(cutoff.maul.result.draw, true)
+  assert.equal(cutoff.maul.result.winner, null)
+
+  const lives = freshDuel()
+  lives.tick = rules.wave.maul.finalCutoffTick
+  lives.maul.nextLockTick = lives.tick + rules.wave.maul.incomeTicks
+  lives.maul.rival.hp = 6
+  step(lives)
+  assert.equal(lives.maul.result.winner, 0)
+  assert.equal(lives.maul.result.lives[0], rules.wave.maul.lives)
+  assert.equal(lives.maul.result.lives[1], 6)
+
+  const stretch = freshDuel()
+  stretch.gold = 200
+  assert.equal(act(stretch, { kind: 'send', orderId: 'patrol' }, 1), undefined)
+  assert.equal(act(stretch, { kind: 'send', orderId: 'patrol' }, 2), undefined)
+  stretch.tick = rules.wave.maul.finalStretchTick
+  stretch.maul.rival.tick = stretch.tick
+  stretch.maul.nextLockTick = stretch.tick
+  step(stretch)
+  assert.equal(stretch.maul.finalStretchAnnounced, true)
+  const first = stretch.maul.sides[0].launches.at(-1)
+  assert.equal(first.healthScale, 1 + rules.wave.maul.stretchHealthStep)
+  assert.equal(stretch.maul.sides[1].launches.at(-1).healthScale, first.healthScale)
+  // Next launch grows equally.
+  stretch.gold = 200
+  assert.equal(act(stretch, { kind: 'send', orderId: 'patrol' }, 1), undefined)
+  stretch.tick = rules.wave.maul.finalStretchTick + rules.wave.maul.incomeTicks
+  stretch.maul.rival.tick = stretch.tick
+  stretch.maul.nextLockTick = stretch.tick
+  step(stretch)
+  const second = stretch.maul.sides[0].launches.at(-1)
+  assert.ok(second.healthScale > first.healthScale)
+})
+
+test('boards are isolated: towers, routes, budgets and columns stay on their side', () => {
+  const g = freshDuel()
+  const rivalRoute = [...g.maul.rival.next]
+  const rivalGold = g.maul.rival.gold
+  assert.equal(act(g, { kind: 'build', i: T(12), type: 0 }, 1), undefined)
+  assert.deepEqual(g.maul.rival.next, rivalRoute)
+  assert.equal(g.maul.rival.towers.length, 0)
+  assert.equal(g.maul.rival.gold, rivalGold)
+  assert.notDeepEqual(g.next, rivalRoute)
+
+  assert.equal(act(g, { kind: 'send', orderId: 'patrol' }, 1), undefined)
+  assert.equal(act(g, { kind: 'send', orderId: 'patrol' }, 2), undefined)
+  advanceTo(g, rules.wave.maul.openingTicks)
+  step(g)
+  advanceTo(g, 361)
+  assert.ok(g.maul.rival.units.length > 0)
+  assert.ok(g.maul.rival.units.every(u => u.side === 0))
+  assert.ok(g.units.length > 0)
+  assert.ok(g.units.every(u => u.side === 1))
+  assert.equal(g.maul.rival.next[sectorStart(g.maul.rival)] >= 0, true)
+})
+
+test('snapshots restore during muster and combat with identical deterministic replay and reject corrupt maul state', () => {
+  const g = fresh('maul', 1, 7, 'normal')
+  // Advance into muster after the first lock.
+  advanceTo(g, rules.wave.maul.openingTicks + 20)
+  const muster = snapshotState(g)
+  const clone = fresh('maul', 1, 8)
+  assert.equal(restoreState(clone, muster), true)
+  assert.equal(clone.tick, g.tick)
+  for (let i = 0; i < 500; i++) {
+    step(g)
+    step(clone)
+  }
+  assert.deepEqual(clone.maul.result, g.maul.result)
+  assert.deepEqual(clone.maul.rival.units, g.maul.rival.units)
+  assert.deepEqual(clone.maul.captain, g.maul.captain)
+  // Restore again mid-combat with live units and pending releases.
+  const combat = snapshotState(g)
+  const clone2 = fresh('maul', 1, 9)
+  assert.equal(restoreState(clone2, combat), true)
+  for (let i = 0; i < 400; i++) {
+    step(g)
+    step(clone2)
+  }
+  assert.equal(clone2.tick, g.tick)
+  assert.deepEqual(clone2.maul, g.maul)
+  assert.deepEqual(clone2.towers, g.towers)
+  assert.deepEqual(clone2.units, g.units)
+
+  const bad = structuredClone(combat)
+  bad.game.maul.version = 99
+  assert.equal(restoreState(fresh('maul', 1, 10), bad), false)
+  const badRival = structuredClone(combat)
+  badRival.game.maul.rival.units[0] = { bogus: true }
+  assert.equal(restoreState(fresh('maul', 1, 11), badRival), false)
+})
+
+test('filtered observation hides drafts, gold, cursors and captain intentions, and identical hidden drafts leave captain actions unchanged', () => {
+  const a = freshDuel({ captain: true, captainStyle: 'mason' }, 11)
+  const b = freshDuel({ captain: true, captainStyle: 'mason' }, 11)
+  // Side 0 drafts completely different orders and spends its gold.
+  assert.equal(act(a, { kind: 'send', orderId: 'patrol' }, 1), undefined)
+  assert.equal(act(b, { kind: 'send', orderId: 'skitters' }, 1), undefined)
+  assert.equal(act(b, { kind: 'send', orderId: 'patrol' }, 1), undefined)
+  // Side 1's captain observation is identical for both games.
+  const obsA = maulObservation(a, 1)
+  const obsB = maulObservation(b, 1)
+  assert.deepEqual(obsA, obsB)
+  assert.equal(obsA.opponent.gold, undefined)
+  assert.equal(obsA.opponent.orders, undefined)
+  assert.equal(obsA.captain, undefined)
+  assert.equal(obsA.observationTick, a.tick)
+  assert.equal(a.maul.rival.gold, b.maul.rival.gold)
+  for (let i = 0; i < 80; i++) {
+    step(a)
+    step(b)
+  }
+  assert.deepEqual(a.maul.rival.towers, b.maul.rival.towers)
+  assert.deepEqual(a.maul.sides[1].orders, b.maul.sides[1].orders)
+  assert.deepEqual(a.maul.sides[1].launches, b.maul.sides[1].launches)
+  assert.equal(a.maul.captain.rngState, b.maul.captain.rngState)
+  assert.equal(a.maul.captain.lastObservationTick, a.maul.captain.lastObservationTick)
+})
+
+function captainFixture(towers, { tick = 4000, gold = 120, style = 'mason', seed = 42 } = {}) {
+  const g = freshDuel({ captainStyle: style }, seed)
+  g.tick = tick
+  g.maul.rival.tick = tick
+  g.maul.nextLockTick = (Math.floor(tick / rules.wave.maul.incomeTicks) + 1) * rules.wave.maul.incomeTicks
+  g.gold = 300
+  g.maul.rival.gold = gold
+  for (const [col, type, row = 10] of towers) {
+    const error = act(g, { kind: 'build', i: T(col, row), type }, 1)
+    assert.equal(error, undefined)
+  }
+  g.maul.captain.style = style
+  return g
+}
+
+function sendSignature(plan) {
+  return plan.chosen.actions.filter(action => action.kind === 'send')
+    .map(action => action.orderId + (action.tier ? ':veteran' : '')).sort()
+}
+
+test('captain changes sends with splash coverage, plate vulnerability and exit coverage, and saves a legal wall prefix', () => {
+  const dense = [
+    [3, 0, 9], [3, 0, 11], [6, 0, 9], [6, 0, 11], [9, 0, 9], [9, 0, 11], [12, 0, 9], [12, 0, 11],
+  ]
+  const watch = captainFixture(dense)
+  const spire = captainFixture(dense.map(([col, , row]) => [col, 2, row]))
+  const ember = captainFixture(dense.map(([col, , row]) => [col, 1, row]))
+  const watchPlan = maulCaptainPlan(watch, 1)
+  const spirePlan = maulCaptainPlan(spire, 1)
+  const emberPlan = maulCaptainPlan(ember, 1)
+  assert.ok(sendSignature(watchPlan).some(k => k.startsWith('guard')))
+  assert.ok(sendSignature(emberPlan).some(k => k.startsWith('ox')))
+  assert.notDeepEqual(sendSignature(watchPlan), sendSignature(spirePlan))
+  assert.notDeepEqual(sendSignature(watchPlan), sendSignature(emberPlan))
+
+  // Exit coverage fixture: early-only towers leave the exit bare and invite runners.
+  const weakExit = captainFixture([[3, 0], [5, 0], [7, 0], [9, 0]])
+  const strongExit = captainFixture([[21, 0], [23, 0], [25, 0], [27, 0]])
+  assert.notDeepEqual(sendSignature(maulCaptainPlan(weakExit, 1)), sendSignature(maulCaptainPlan(strongExit, 1)))
+
+  // A two-tile wall prefix is legal at every step, even if the first tile changes no path.
+  const prefixPlan = maulCaptainPlan(ember, 1)
+  const builds = prefixPlan.chosen.actions.filter(action => action.kind === 'build')
+  assert.ok(builds.length >= 1)
+  const test = captainFixture([], { gold: 60 })
+  for (const action of builds) {
+    const next = maulPreviewBuild(test, 1, 2, action.i, action.type)
+    assert.equal(next.error, null)
+    assert.equal(act(test, { kind: 'build', i: action.i, type: action.type }, 2), undefined)
+  }
+})
+
+test('captain counterbuilds a revealed skitter pack and all styles still operate with equal resources', () => {
+  for (const difficulty of ['hard', 'normal', 'easy']) {
+    const g = fresh('maul', 1, 42, difficulty, undefined, undefined, { captain: true, captainStyle: 'mason' })
+    assert.equal(act(g, { kind: 'build', i: T(5), type: 0 }, 1), undefined)
+    assert.equal(act(g, { kind: 'send', orderId: 'skitters' }, 1), undefined)
+    advanceTo(g, rules.wave.maul.openingTicks + 240)
+    const rivalTowers = g.maul.rival.towers
+    assert.ok(rivalTowers.length > 0,
+      difficulty + ' should at least begin a visible defensive response')
+    if (difficulty !== 'easy') assert.ok(rivalTowers.some(t => t.type === 1), 'Ember answers the skitter pack')
+    assert.equal(g.maul.rival.hp, rules.wave.maul.lives)
+  }
+  const styles = new Set(['saver', 'raider', 'mason'].map((style, index) => {
+    const g = freshDuel({ captain: true, captainStyle: style }, 30 + index)
+    g.maul.captain.style = style
+    for (let i = 0; i < 40; i++) step(g)
+    return g.maul.captain.style
+  }))
+  assert.deepEqual([...styles].sort(), ['mason', 'raider', 'saver'])
+  // Saver banks for a named burst instead of feeding light probes into a full splash line.
+  const splashLine = [[2, 1, 9], [2, 1, 11], [4, 1, 9], [4, 1, 11],
+    [6, 1, 9], [6, 1, 11], [8, 1, 9], [8, 1, 11], [10, 1, 9], [10, 1, 11]]
+  const saver = captainFixture(splashLine, { tick: 30, gold: 45, style: 'saver' })
+  const saverPlan = maulCaptainPlan(saver, 1)
+  assert.equal(saverPlan.chosen.save?.orderId, 'ox')
+  assert.equal(saverPlan.chosen.actions.some(action => action.kind === 'send'), false)
+  const bank = fresh('maul', 1, 3, 'normal', undefined, undefined,
+    { captain: true, captainStyle: 'saver', captainDelay: 0 })
+  bank.gold = 300
+  for (const [col, type, row] of splashLine)
+    assert.equal(act(bank, { kind: 'build', i: T(col, row), type }, 1), undefined)
+  for (let i = 0; i < rules.wave.maul.openingTicks + 60; i++) step(bank)
+  assert.equal(bank.maul.captain.save?.orderId, 'ox')
+  assert.equal(bank.maul.sides[1].launches[0].orders.length, 0)
+  assert.ok(bank.maul.rival.gold > 0, 'saver keeps a bank instead of spending it on probes')
+})
+
+test('co-op shares one budget and queue, tracks issuer editing and preserves committed sends on disconnect', () => {
+  const g = freshDuel()
+  // A second human joins side 0.
+  g.maul.seatSides['3'] = 0
+  g.maul.sides[0].seats.push(3)
+  assert.equal(act(g, { kind: 'deploy', type: -1 }, 3), undefined)
+  assert.equal(maulSeatSide(g, 3), 0)
+  assert.equal(act(g, { kind: 'send', orderId: 'patrol' }, 1), undefined)
+  const goldAfter = g.gold
+  assert.equal(g.maul.sides[0].orders[0].issuer, 1)
+  assert.equal(act(g, { kind: 'send', action: 'cancel', id: g.maul.sides[0].orders[0].id }, 3), 'Not your order')
+  assert.equal(g.gold, goldAfter)
+  assert.equal(act(g, { kind: 'send', action: 'cancel', id: g.maul.sides[0].orders[0].id }, 1), undefined)
+  assert.equal(g.gold, rules.wave.maul.openingGold)
+  // Both seats share the building slot split.
+  const usage = maulSlotUsage(g)
+  assert.equal(usage.rows.get(1).cap + usage.rows.get(3).cap, rules.wave.maul.buildingSlots)
+  // Committed sends survive a disconnect.
+  assert.equal(act(g, { kind: 'send', orderId: 'patrol' }, 1), undefined)
+  advanceTo(g, rules.wave.maul.openingTicks)
+  step(g)
+  assert.equal(g.maul.sides[0].launches.length, 1)
+  depart(g, 1)
+  assert.equal(g.maul.sides[0].launches.length, 1)
+  assert.equal(g.maul.sides[0].launches[0].orders.length, 1)
+  assert.equal(g.party.some(h => h.player === 1), false)
+})
+
+test('desktop Maul War strip is present with German labels and side shape distinction', () => {
+  const html = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8')
+  const css = readFileSync(new URL('./public/styles/maul.css', import.meta.url), 'utf8')
+  const ui = readFileSync(new URL('./public/maul-ui.js', import.meta.url), 'utf8')
+  assert.match(html, /id="maulHud"/)
+  assert.match(html, /id="maulOrders"/)
+  assert.match(html, /id="maulViewToggle"/)
+  assert.match(html, /Truppen schicken/)
+  assert.match(ui, /maul\.nextPayout/)
+  assert.match(ui, /maul\.attackIn/)
+  assert.match(html, /value="maul"/)
+  assert.match(css, /data-side="1"/)
+  assert.match(css, /clip-path/)
+  assert.match(css, /maul-portrait/)
+})

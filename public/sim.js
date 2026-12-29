@@ -58,6 +58,7 @@ import { pickAttackTarget } from './targeting.js'
 import { WORKER, isBuilderType, isBlueprintType, engineerRobotLimit } from './builders.js'
 import { markBuilderCombat, clearBuilderCombat, tickBuilderHealth } from './builder-health.js'
 import { towerSilenced, towerMoving, cancelTowerMove, cancelRushForTower } from './relocate.js'
+import { isMaulMatch, stepMaul } from './maul.js'
 
 // Both builders approach the nearest reachable tile within construction range.
 function buildGoal(g, h, i, previous, stepAside = false) {
@@ -720,6 +721,7 @@ function tickTimers(g) {
 
 export function step(g) {
   if (g.paused || g.phase === 'lost') return
+  if (isMaulMatch(g)) return stepMaul(g)
   if (finishDefeatedRook(g, true)) return
   if (extendWest(g)) return
   tickPings(g)

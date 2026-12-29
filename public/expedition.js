@@ -43,6 +43,7 @@ function withBlueprint(g, choices) {
   return next
 }
 export function availableCharacters(g) {
+  if (g?.mode === 'maul') return [BUILDER]
   if (isSprengplatz(g)) return [RANGER]
   if (isTrenchworks(g)) return [BUILDER, RANGER]
   if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) return withBlueprint(g, [BUILDER])
@@ -64,6 +65,7 @@ export const heroesAvailable = g => availableCharacters(g).some(isHeroChoice)
 
 const learning = g => g.discovered != null && g.discovered < 4
 export function towerLimit(g) {
+  if (g?.mode === 'maul') return 4
   if (isSprengplatz(g)) return 0
   if (learning(g)) return rules.progression[g.discovered - 1]?.towers ?? 0
   if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) return rules.towers.length
@@ -110,6 +112,7 @@ export function blueprintQuickbarSlots(g, player) {
   return slots
 }
 export function availableTowerIndices(g, player) {
+  if (g?.mode === 'maul') return simpleTowerIndices().slice(0, 4)
   if (!isThreeWatches(g) && !isForkedPath(g) && !isIronwood(g) && !isGatheringStorm(g)) {
     const list = simpleTowerIndices().slice(0, towerLimit(g))
     const eye = rules.towers.findIndex(tower => tower.detect)
@@ -123,6 +126,7 @@ export function availableTowerIndices(g, player) {
 export const levelLimit = g => isSprengplatz(g) ? 0 : learning(g) ? rules.progression[g.discovered - 1]?.levels ?? 0 : Infinity
 export const areaName = g => {
   if (!g) return null
+  if (g.mode === 'maul') return content('area', 'maul', 'name', 'Maul War')
   if (isSprengplatz(g)) return content('world', SPRENGLPATZ_ID, 'name', 'Sprengplatz')
   if (isTrenchworks(g)) return content('world', TRENCHWORKS_ID, 'name', 'Feldstellung')
   const forestDef = isForestBoard(g) ? worldDefFor(g) : null

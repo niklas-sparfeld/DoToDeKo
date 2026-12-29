@@ -1044,20 +1044,24 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
   }
   function character(u, ally, time, g, escort = false) {
     const stats = ally ? heroStats(u) : enemy(u)
-    const color = escort ? '#37dcca' : u.task === 'escort' ? '#923747' : stats.color
+    const maulSide = !ally && g?.mode === 'maul' && Number.isInteger(u.side) ? u.side : null
+    const color = maulSide != null ? (maulSide ? '#ff9b6d' : '#7fe9d4')
+      : escort ? '#37dcca' : u.task === 'escort' ? '#923747' : stats.color
     const soft = clay && (ally || escort)
     const scale = modelScale(stats)
-    const style = ally
-      ? isBuilderType(u.type) ? 'plain' : ['swift', 'mage', 'guard'][u.type % 3]
-      : u.arenaBoss
-        ? 'rook'
-        : stats.heroFinish
-          ? 'crown'
-          : stats.armor
-            ? 'guard'
-            : stats.resist
-              ? 'swift'
-              : 'plain'
+    const style = maulSide != null
+      ? maulSide ? 'guard' : 'swift'
+      : ally
+        ? isBuilderType(u.type) ? 'plain' : ['swift', 'mage', 'guard'][u.type % 3]
+        : u.arenaBoss
+          ? 'rook'
+          : stats.heroFinish
+            ? 'crown'
+            : stats.armor
+              ? 'guard'
+              : stats.resist
+                ? 'swift'
+                : 'plain'
     const skinId = ally ? skinForSeat(g, u.player) : 'classic'
     const id = style + color + ally + skinId
     const width = g.width

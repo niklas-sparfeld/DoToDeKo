@@ -149,6 +149,7 @@ export function worldProgressionIndex(g) {
 // Resolve the general Endless mode and its chosen world. Older saves and
 // clients named area families or the world directly; keep accepting aliases.
 export function resolveMode(mode, area, world) {
+  if (mode === 'maul') return { mode: 'maul', area: 'maul', world: null }
   if (legacyEndless.has(mode)) return { mode: 'endless', area: mode, world: null }
   if (mode === 'endless') {
     if (world === SPRENGLPATZ_ID || (world == null && area === SPRENGLPATZ_ID))

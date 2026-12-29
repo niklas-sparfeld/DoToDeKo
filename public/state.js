@@ -25,6 +25,7 @@ import { FORKED_PATH_ID, FORKED_PATH_VERSION, isForkedPath } from './forked-path
 import { IRONWOOD_ID, IRONWOOD_VERSION, isIronwood } from './ironwood-map.js'
 import { GATHERING_STORM_ID, GATHERING_STORM_VERSION, isGatheringStorm } from './gathering-storm-map.js'
 import { SPRENGLPATZ_ID, TRENCHWORKS_ID, isSprengplatz, isTrenchworks } from './world-policy.js'
+import { freshMaul, validMaulState, normalizeMaulState, isMaulMatch, departMaul, retreatMaul } from './maul.js'
 import { normalizeTrenchState, validateTrenchState } from './trench-ground.js'
 import { freshRangeState, normalizeRangeState, resetRange, retreatRange } from './range.js'
 import { newGreatwoodState, updateGreatwoodVision, prepareGreatwoodWave } from './greatwood.js'
@@ -145,6 +146,10 @@ function resetWorld10(world) {
 
 function restoreWorld(saved) {
   const world = structuredClone(saved)
+  if (world.mode === 'maul') {
+    if (!validMaulState(world)) throw new Error('Unknown mode')
+    return normalizeMaulState(world)
+  }
   if (world.branch === GREATWOOD_ID) {
     if (!validGreatwoodState(world)) throw new Error('Unknown mode')
     unfoldGreatwoodApproach(world)
@@ -391,12 +396,14 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
     difficulty = options.difficulty ?? 'normal'
     area = options.area ?? options.world ?? options.map
     world = options.world ?? options.map
+    extra = { ...options, ...extra }
   }
   const resolved = resolveMode(mode, area, world)
   if (!resolved) throw new Error(mode === 'endless' || endlessAreas.includes(mode) || endlessAreas.includes(area)
     ? 'Unknown world' : 'Unknown mode')
   if (!Number.isInteger(seed)) throw new Error('Invalid seed')
   if (!rules.wave.difficulties?.[difficulty]) throw new Error('Unknown difficulty')
+  if (resolved.mode === 'maul') return freshMaul(seed, difficulty, extra)
   mode = resolved.mode
   if (resolved.world === SPRENGLPATZ_ID) return freshRangeState(seed, difficulty)
   if (resolved.world === GREATWOOD_ID) {
@@ -700,6 +707,7 @@ export function restoreCheckpoint(g) {
 // the old per-area queries.
 export const location = g => g
 export function retreat(g, player) {
+  if (isMaulMatch(g)) return retreatMaul(g, player)
   if (isSprengplatz(g)) return retreatRange(g, player)
   if (g.camp) return retreatRanger(g, player)
   const h = g.party.find(p => p.player === player)
@@ -710,6 +718,10 @@ export function retreat(g, player) {
   return true
 }
 export function depart(g, player) {
+  if (isMaulMatch(g)) {
+    departMaul(g, player)
+    return
+  }
   cancelTowerMove(g, player)
   if (isSprengplatz(g)) {
     const held = g.party.find(p => p.player === player)
@@ -736,6 +748,7 @@ export function depart(g, player) {
 // Each world adds a party-wide slot budget when revealed. Worlds beyond the
 // configured Journey list (later endless cycles) repeat the final entry.
 export const partyBuildingCap = g => {
+  if (g?.mode === 'maul') return rules.wave.maul?.buildingSlots ?? 12
   if (isThreeWatches(g)) return threeWatchesSlotTotal(g)
   if (isForkedPath(g)) return forkedPathSlotTotal(g)
   if (isIronwood(g)) return ironwoodSlotTotal(g)

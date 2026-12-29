@@ -236,6 +236,53 @@ export function validate(config) {
         if (!number(0.001, 100)(v[key])) return false
       return number(0.01, 1)(v.streamHealth) && number(0.001, 1)(v.squadSpeed)
     },
+    maul: (v) => {
+      if (!record(v)) return false
+      const fields = [
+        'version', 'openingGold', 'lives', 'buildingSlots', 'baseIncome', 'incomeTicks',
+        'openingTicks', 'musterTicks', 'groupIntervalTicks', 'unitGapTicks', 'baseSlots',
+        'slotUnlocks', 'finalStretchTick', 'finalCutoffTick', 'stretchHealthStep',
+        'veteranUnlockTick', 'veteranCostScale', 'veteranHealthScale', 'veteranAttackScale',
+        'orders',
+      ]
+      if (Object.keys(v).some(key => !fields.includes(key))) return false
+      if (v.version !== 1) return false
+      for (const key of ['openingGold', 'lives', 'buildingSlots', 'baseIncome', 'incomeTicks',
+        'openingTicks', 'musterTicks', 'groupIntervalTicks', 'unitGapTicks', 'baseSlots',
+        'veteranUnlockTick'])
+        if (!int(v[key]) || v[key] <= 0) return false
+      for (const key of ['finalStretchTick', 'finalCutoffTick'])
+        if (!number(1, 200000, true)(v[key])) return false
+      for (const key of ['stretchHealthStep', 'veteranCostScale', 'veteranHealthScale', 'veteranAttackScale'])
+        if (!number(0.1, 20)(v[key])) return false
+      if (!Array.isArray(v.slotUnlocks) || v.slotUnlocks.length < 1 || v.slotUnlocks.length > 8) return false
+      let lastTick = -1, lastSlots = 0
+      for (const entry of v.slotUnlocks) {
+        if (!record(entry) || Object.keys(entry).some(key => !['tick', 'slots'].includes(key))) return false
+        if (!int(entry.tick) || entry.tick < lastTick || !positive(entry.slots) || entry.slots < lastSlots) return false
+        lastTick = entry.tick
+        lastSlots = entry.slots
+      }
+      if (v.slotUnlocks[0].tick !== 0 || v.slotUnlocks[0].slots < v.baseSlots) return false
+      if (!Array.isArray(v.orders) || v.orders.length < 3 || v.orders.length > 12) return false
+      const ids = new Set()
+      for (const order of v.orders) {
+        if (!record(order) || Object.keys(order).some(key => ![
+          'id', 'name', 'type', 'count', 'cost', 'income', 'unlockTick', 'unitGapTicks',
+          'hpScale', 'attackScale',
+        ].includes(key))) return false
+        if (!contentId(order.id) || ids.has(order.id)) return false
+        ids.add(order.id)
+        if (typeof order.name !== 'string' || !order.name.trim() || order.name.length > 32) return false
+        if (typeof order.type !== 'string' || !Object.hasOwn(config.wave.enemies, order.type) ||
+            config.wave.enemies[order.type].heroFinish) return false
+        if (!positive(order.count) || !positive(order.cost) || !int(order.income) || !int(order.unlockTick) ||
+            !positive(order.unitGapTicks)) return false
+        if (order.hpScale !== undefined && !number(0.1, 20)(order.hpScale)) return false
+        if (order.attackScale !== undefined && !number(0.1, 20)(order.attackScale)) return false
+      }
+      return true
+    },
     styles: (v) => list(v, 8) && v.every(style => {
       if (!record(style)) return false
       if (!/^[a-z0-9][a-z0-9-]*$/i.test(style.id) || style.id.length > 24) return false

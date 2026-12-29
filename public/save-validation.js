@@ -20,6 +20,7 @@ import { WATCH_TRADE_IDS } from './watch-trades.js'
 import { SPRENGLPATZ_ID, TRENCHWORKS_ID, isSprengplatz, isTrenchworks } from './world-policy.js'
 import { validateTrenchState } from './trench-ground.js'
 import { validRangeState } from './range.js'
+import { validMaulState } from './maul.js'
 
 export const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 export const isTile = (value, max) => Number.isInteger(value) && value >= 0 && value < max
@@ -582,5 +583,6 @@ export function storedGame(state) {
         Number.isInteger(job.batch) && job.batch > 0 &&
         Number.isInteger(job.player) && job.player > 0 &&
         isTile(job.i, tiles) && Number.isInteger(job.type) && !!rules.towers[job.type]))) return false
+  if (state.mode === 'maul' && !validMaulState(state)) return false
   return true
 }

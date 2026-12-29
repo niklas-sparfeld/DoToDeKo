@@ -11,8 +11,8 @@ import { isGatheringStorm } from './gathering-storm-map.js'
 // Versioned rule flag on runs created after the split was introduced. Legacy
 // fields keep their original unrestricted or cumulative behavior.
 export const usesBuildingShares = g =>
-  g?.buildingShares === 1 && g?.routeVersion === 1 && g?.act1Economy === 1 &&
-  (g.mode === 'journey' || g.mode === 'endless' || isForestBoard(g))
+  g?.mode === 'maul' || (g?.buildingShares === 1 && g?.routeVersion === 1 && g?.act1Economy === 1 &&
+  (g.mode === 'journey' || g.mode === 'endless' || isForestBoard(g)))
 
 // Act I's local economy and slot budget are shared by act1.js and this module;
 // keep their single definition here so slot scope cannot drift.
@@ -51,6 +51,15 @@ export const gatheringStormSlotTotal = g =>
 
 export function buildingSlotScope(g) {
   if (!usesBuildingShares(g)) return null
+  if (g?.mode === 'maul') {
+    return {
+      kind: 'maul',
+      total: Math.max(0, rules.wave.maul?.buildingSlots ?? 12),
+      active: true,
+      towers: (g.towers ?? []).filter(t => t && !t.fixed),
+      local: () => true,
+    }
+  }
   if (isThreeWatches(g)) {
     return {
       kind: 'three-watches',

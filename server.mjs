@@ -23,6 +23,7 @@ import { usesBuildingShares, buildingSlotUsage } from './public/building-slots.j
 import { builderColor, builderName, isBuilderType } from './public/builders.js'
 import { DEFAULT_SKIN, normalizeSkin } from './public/skins.js'
 import { content, t } from './public/i18n.js'
+import { isMaulMatch, maulSeatSide } from './public/maul.js'
 import { isSprengplatz } from './public/world-policy.js'
 import { invisibleRoundNumbers } from './public/invisible.js'
 const envDelay = (name, fallback) => {
@@ -233,7 +234,7 @@ const INPUT_CHANNELS = {
 }
 const commandChannel = kind => INPUT_CHANNELS[kind] ?? null
 const modeLabels = {
-  journey: t('lobby.journey'), endless: t('lobby.endless'), camp: t('lobby.timberwatch'),
+  journey: t('lobby.journey'), endless: t('lobby.endless'), camp: t('lobby.timberwatch'), maul: t('lobby.maul'),
 }
 const legacyWorldLabels = {
   ravine: content('world', 'ravine', 'name', 'The Ravine'),
@@ -317,6 +318,9 @@ function rosterFor(run) {
   const party = new Map()
   for (const h of game.party ?? [])
     if (Number.isInteger(h.player) && h.player > 0) party.set(h.player, h)
+  if (isMaulMatch(game))
+    for (const h of game.maul.rival.party ?? [])
+      if (Number.isInteger(h.player) && h.player > 0) party.set(h.player, h)
   const seats = new Map()
   for (const session of run.sessions) seats.set(session.seat, true)
   for (const seat of run.bots.keys()) seats.set(seat, true)
@@ -682,7 +686,45 @@ function wireBot(fighter) {
   for (const key of CAMP_BOT_WIRE) if (fighter[key] !== undefined) bot[key] = fighter[key]
   return bot
 }
-function snapshotForWire(run) {
+function maulWireFilter(game, seat, snapshot) {
+  const m = game.maul
+  if (!m) return snapshot
+  const viewerSide = Number.isInteger(seat) ? maulSeatSide(game, seat) : 0
+  const rival = { ...m.rival }
+  if (viewerSide === 1) {
+    snapshot.gold = 0
+    delete snapshot.personalGold
+  } else {
+    rival.gold = 0
+    delete rival.personalGold
+  }
+  const sides = m.sides.map((state, side) => ({
+    ...state,
+    orders: side === viewerSide ? state.orders.map(order => ({ ...order })) : [],
+    requestIds: side === viewerSide ? [...(state.requestIds ?? [])] : [],
+    launches: state.launches.map(launch => ({
+      ...launch,
+      orders: launch.orders.map(order => ({ ...order })),
+    })),
+  }))
+  const captain = m.captain ? {
+    enabled: !!m.captain.enabled,
+    side: m.captain.side ?? 1,
+    style: m.captain.style,
+    difficulty: m.captain.difficulty,
+  } : null
+  snapshot.maul = {
+    ...m,
+    rival,
+    sides,
+    captain,
+    seatSides: { ...(m.seatSides ?? {}) },
+    timeline: (m.timeline ?? []).map(entry => ({ ...entry })),
+  }
+  return snapshot
+}
+
+function snapshotForWire(run, seat = null) {
   const game = run.game
   const runWire = runInfo(run)
   runWire.playedMs = Math.floor(runWire.playedMs / 1000) * 1000
@@ -707,6 +749,7 @@ function snapshotForWire(run) {
       delete snapshot[branch].waves
     }
   }
+  if (isMaulMatch(game)) maulWireFilter(game, seat, snapshot)
   return snapshot
 }
 const WIRE_NONE = Symbol('no wire change')
@@ -869,6 +912,40 @@ function broadcast(run) {
   syncSeats(run)
   invalidateRun(run)
   if (!run.sessions.size) return
+  if (isMaulMatch(run.game)) {
+    for (const session of [...run.sessions]) {
+      const snapshot = snapshotForWire(run, session.seat)
+      const keys = Object.keys(snapshot)
+      const previous = session.wireState
+      const sameKeys = !!previous && Object.keys(previous).length === keys.length &&
+        keys.every(key => Object.hasOwn(previous, key))
+      if (session.needsFull || !sameKeys) {
+        const fullState = fullWireState(snapshot)
+        try {
+          session.res.write('data: ' + JSON.stringify(fullState) + '\n\n')
+          session.needsFull = false
+          session.wireState = fullState
+        } catch {
+          session.needsFull = true
+          session.wireState = null
+        }
+        continue
+      }
+      const result = diffWireState(previous, snapshot, keys)
+      if (result.patch) {
+        try {
+          session.res.write('data: {"__patch":' + JSON.stringify(result.patch) + '}\n\n')
+          session.wireState = result.next
+        } catch {
+          session.needsFull = true
+          session.wireState = null
+        }
+      } else if (result.next !== previous) {
+        session.wireState = result.next
+      }
+    }
+    return
+  }
   const snapshot = snapshotForWire(run)
   const keys = Object.keys(snapshot)
   let full = null

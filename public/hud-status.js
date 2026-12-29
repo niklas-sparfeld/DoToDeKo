@@ -103,11 +103,13 @@ export function createStatusHud(app) {
     $('resourcePanel').hidden = range
     $('wavePanel').hidden = range
     const lane = g.area === 'ruins'
-    const maxHealth = lane ? rules.wave.lane.nexusHP
-      : isThreeWatches(g) ? g.threeWatches.tuning.hearts
-        : isForkedPath(g) ? g.forkedPath.tuning.hearts
-          : isIronwood(g) ? g.ironwood.tuning.hearts
-            : isGatheringStorm(g) ? g.gatheringStorm.tuning.hearts : rules.wave.hearts
+    const maul = g.mode === 'maul'
+    const maxHealth = maul ? rules.wave.maul.lives
+      : lane ? rules.wave.lane.nexusHP
+        : isThreeWatches(g) ? g.threeWatches.tuning.hearts
+          : isForkedPath(g) ? g.forkedPath.tuning.hearts
+            : isIronwood(g) ? g.ironwood.tuning.hearts
+              : isGatheringStorm(g) ? g.gatheringStorm.tuning.hearts : rules.wave.hearts
     $('hearts').textContent = '/' + maxHealth
     $('hp').parentElement.title = tr(lane ? 'hud.alliedNexus' : 'hud.keepHealth')
     const bounty = g.area === 'ruins' ? laneGoldScale(g) : 1
@@ -120,8 +122,9 @@ export function createStatusHud(app) {
     const sector = Number.isInteger(g.frontier) ? g.frontier : 1
     const nexus = g.allies.find(u => u.structure === 'Nexus' && u.sector === sector)
     $('hp').textContent = lane ? nexus?.hp ?? 0 : g.hp
-    const wave = currentWave(g)
+    const wave = maul ? null : currentWave(g)
     $('phase').textContent = ended() ? tr('defeat.title')
+      : maul ? tr('lobby.maul')
       : range ? areaName(g)
       : isForestBoard(g) ? areaName(g)
       : lane ? (g.light ? areaName(g) ?? tr('hud.sunkenRoad') : tr('hud.sunkenRoad'))
@@ -130,7 +133,11 @@ export function createStatusHud(app) {
     if (g.camp) $('phase').textContent = content('world', 'timberwatch', 'name', 'Timberwatch')
     const threats = []
     const rook = g.units.find(u => u.type === 'champion' && u.hp > 0)
-    if (g.paused) threats.push(tr('light.paused'))
+    if (maul && !ended()) {
+      if (g.paused) threats.push(tr('light.paused'))
+      else if (g.maul?.ordersClosed) threats.push(tr('maul.finalStretch'))
+      else threats.push(tr('maul.attackIn', { seconds: Math.max(0, Math.ceil((g.maul.nextLockTick - g.tick) / 20)) }))
+    } else if (g.paused) threats.push(tr('light.paused'))
     else if (lane && !ended()) {
       if (!g.party.length && !g.hero.active) threats.push(tr('hud.waitingDeploy'))
       else if (!playing) threats.push(tr('hud.escortHint'))
@@ -207,6 +214,11 @@ export function createStatusHud(app) {
       count.textContent = (planning ? tr('hud.siegeStartsIn', { seconds: timer, cue: cue ? ' · ' + cue : '' }) + ' · ' : '') + structures
     } else if (range) {
       count.textContent = ''
+    } else if (maul) {
+      count.textContent = g.maul?.result
+        ? tr('maul.result.final', { result: g.maul.result.draw ? tr('maul.result.draw')
+          : g.maul.result.winner === (g.maulBoard?.side ?? 0) ? tr('maul.result.win') : tr('maul.result.loss') })
+        : '♥ ' + g.hp + ' / ' + maxHealth
     } else if (!g.light && !g.camp && !isForestBoard(g)) {
       const left = waveSize(g) - g.spawned + g.units.length
       count.textContent = '⚑ ' + (g.wave + 1) + (endlessWaves ? '' : '/' + waves(g).length) +
@@ -214,7 +226,7 @@ export function createStatusHud(app) {
       count.title = tr('progress.wave') + ' ' + (g.wave + 1) + ' · ' +
         (planning ? tr('common.seconds', { count: timer }) : tr('progress.leftCount', { count: left }))
     } else count.textContent = ''
-    const showComposition = !range && !g.camp && !g.gates && g.light?.location !== 'rook' &&
+    const showComposition = !maul && !range && !g.camp && !g.gates && g.light?.location !== 'rook' &&
       (!lane || g.depth === 8) && !g.greatwood?.secured && !g.threeWatches?.secured && !g.forkedPath?.secured && !g.ironwood?.secured && !g.gatheringStorm?.secured
     showWaveEnemies(showComposition ? wave : null)
     const start = $('startWave')
@@ -223,7 +235,7 @@ export function createStatusHud(app) {
     const forkedPath = isForkedPath(g)
     const ironwood = isIronwood(g)
     const gatheringStorm = isGatheringStorm(g)
-    start.hidden = lane || !!g.camp || range
+    start.hidden = maul || lane || !!g.camp || range
     const canStart = app.online && g.phase === 'plan' &&
       !((greatwood && g.greatwood?.secured) || (threeWatches && g.threeWatches?.secured) ||
         (forkedPath && g.forkedPath?.secured) || (ironwood && g.ironwood?.secured) ||

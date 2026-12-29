@@ -13,8 +13,8 @@ import { isSprengplatz, isTrenchworks } from './world-policy.js'
 
 const $ = (id) => document.getElementById(id)
 
-const modeFallback = { journey: 'Journey', endless: 'Endless', camp: 'Flag practice' }
-const areaFallback = { camp: 'Timberwatch', forest: 'Mosswood Pass', ruins: 'The Sunken Road', ravine: 'The Ravine', range: 'Sprengplatz' }
+const modeFallback = { journey: 'Journey', endless: 'Endless', camp: 'Flag practice', maul: 'Maul War' }
+const areaFallback = { camp: 'Timberwatch', forest: 'Mosswood Pass', ruins: 'The Sunken Road', ravine: 'The Ravine', range: 'Sprengplatz', maul: 'Maul War' }
 function localizedMap(keys, prefix) {
   const map = {}
   for (const key of keys) {

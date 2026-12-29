@@ -16,6 +16,7 @@ import { tradeFor, tradeLocked, WATCH_TRADE_IDS } from './public/watch-trades.js
 import { buildingSlotUsage } from './public/building-slots.js'
 import { isRookArena } from './public/rook.js'
 import { cancelRangerHold } from './public/rifle-skills.js'
+import { isMaulMatch } from './public/maul.js'
 
 const character = (run, seat) => run.game.party.find(h => h.player === seat)
 const connected = (run, seat) => [...run.sessions].some(s => s.seat === seat)
@@ -418,6 +419,7 @@ function assignRookRoles(run, choices) {
 // then give spare builders unique Wardens where the current world allows them.
 export function assignRoles(run) {
   const g = run.game
+  if (isMaulMatch(g)) return
   if (!run.bots.size || g.camp || g.phase === 'lost') return
   const humans = g.party.filter(h => !run.bots.has(h.player))
   if (!humans.length && !isGreatwood(g) && !isThreeWatches(g) && !isForkedPath(g) && !isIronwood(g) && !isGatheringStorm(g)) return
@@ -457,6 +459,7 @@ export function assignRoles(run) {
 
 export function playCompanions(run) {
   const g = run.game
+  if (isMaulMatch(g)) return
   // Timberwatch already fills every vacant rifleman position with native AI.
   if (!run.bots.size || g.camp || g.paused || g.phase === 'lost') return
   const tick = run.botTick++

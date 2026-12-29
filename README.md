@@ -95,6 +95,12 @@ waits for the first player to reconnect before resuming.
   [config/worlds.json](config/worlds.json).
 - **Endless** starts any selectable world directly and repeats its defense or
   battle with carryover and escalating cycles.
+- **Maul War** is an optional duel: each side builds a maze, buys hostile groups
+  with shared gold and sends them through the opposing maze. Orders lock every
+  15 seconds, income compounds from locked sends, and an AI captain uses the same
+  public view and command limits. A compact German send strip shows both sides'
+  lives, income, queue slots and outgoing group results, with a one-click enemy
+  maze view. Co-op shares one budget and queue. Later siege units remain deferred.
 - **Timberwatch** is the first-person Rifleman ticket battle and also has a
   practice entry. Builders use the Foreman or Engineer style in worlds whose
   config enables building; Blueprint enables painting, layouts and construction

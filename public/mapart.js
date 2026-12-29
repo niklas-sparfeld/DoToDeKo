@@ -1373,7 +1373,8 @@ function drawDynamic(g, t) {
     else {
       const finish = !!enemy(u).heroFinish
       pushPosition(u, 'unit', {
-        color: enemy(u).color,
+        color: g.mode === 'maul' && Number.isInteger(u.side)
+          ? (u.side ? '#ff9b6d' : '#7fe9d4') : enemy(u).color,
         size: finish ? 0.34 : 0.18,
         height: finish ? 0.52 : 0.28,
         crown: finish,

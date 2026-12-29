@@ -344,4 +344,5 @@ export default {
   "content.road.left.name": "Linke Straße",
   "content.road.center.name": "Mittelstraße",
   "content.road.right.name": "Rechte Straße",
+  "content.area.maul.name": "Maul War",
 }

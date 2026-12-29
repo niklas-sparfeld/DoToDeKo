@@ -102,6 +102,10 @@ and [the lane](#sunken-road). Set initial `gold`, keep `hearts`, `turnPause` and
 - Style `health` scales individual HP and attack. `total` scales the health
   budget that determines count. `duration` scales the spawn window that determines interval.
   `hint` appears in the help guide.
+- `wave.maul` tunes the optional Maul War duel: opening purse, lives and building slots,
+  payday lock and income timing, muster and group release spacing, public slot unlocks,
+  the order catalogue with late veteran tiers, and the final stretch and cutoff clocks.
+  Orders reference existing `enemies` entries. Simulation lives in `public/maul.js`.
 
 ## Scaling
 

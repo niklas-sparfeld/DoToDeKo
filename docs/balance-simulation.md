@@ -381,6 +381,25 @@ For the concrete Act I result and world-by-world notes, see the
   the shared rifleman bot AI.
 
 
+## Maul War dedicated runner
+
+Maul War is outside the Journey and Endless suites. Use `balance/maul.mjs` to
+drive the shared captain against scripted one-note opponents through the same
+validated `act`/`step` surface as the game:
+
+```sh
+node balance/maul.mjs --seeds 1-4 --difficulty normal --style mason --opponent mixed --both-sides --json /tmp/maul.json
+node balance/maul.mjs --seeds 1 --opponent rush --no-scout --greedy
+```
+
+Options cover seeds/lists/ranges, difficulty, seeded or explicit captain style,
+opponents (`economy`, `rush`, `turtle`, `mixed`, `fixed`), both side assignments,
+`--no-scout` and `--greedy` controls, tick limits and JSON output. Rows report
+win rate, duration, timeouts, first-leak ticks, income lead, tower/send spend,
+unused launch slots, failed orders, predicted versus actual leaks and decision
+cost. The captain policy itself lives in `public/maul.js`; the runner never
+mutates match state.
+
 ## Three Watches dedicated runner
 
 The Three Watches is also outside the standard Journey matrices. Use

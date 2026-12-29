@@ -10,6 +10,7 @@ import { runIronwoodRecipeCommand } from './command-ironwood.js'
 import { runGatheringStormCommand } from './command-gathering-storm.js'
 import { gatheringStormEditable, clearGatheringStormReady } from './gathering-storm.js'
 import { runHeroSetupCommand, runHeroControlCommand, runHeroActionCommand } from './command-hero.js'
+import { isMaulMatch, runMaulCommand } from './maul.js'
 
 export { plannedBuilds, ravineHint, crossingError, ghostBlocked, waitingError, inBuildRange } from './construction.js'
 export { busyEngineerRobots, engineerRobotUsage, clearBlueprintJobs } from './blueprint-jobs.js'
@@ -45,6 +46,8 @@ export function act(g, command, _role, player, receipt) {
 
 function dispatchAct(g, command, _role, player, receipt) {
   const { kind, type = 0, input, slot = 0, yaw, pitch, action, id, site, spawn } = command
+  if (isMaulMatch(g) && !['pause', 'mode', 'reset', 'ping', 'difficulty', 'camera', 'skin'].includes(kind))
+    return runMaulCommand(g, command, player, receipt)
   const worldResult = runWorldCommand(g, command, player, receipt)
   if (worldResult !== UNHANDLED) return worldResult
   const h = g.party.find(p => p.player === player)

@@ -1,6 +1,7 @@
 export const modeIcons = {
   path: '<path d="M4.5 20c2.2-4 5.5-3.2 6.5-7s-2.2-5 1-8 5.8-1.2 7.5-1.2" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-dasharray="2.5 2.6"/><circle cx="4.5" cy="20" r="1.7" fill="currentColor"/><path d="M19.5 2.5l1.8 1.8-1.8 1.8-1.8-1.8z" fill="currentColor"/>',
   compass: '<circle cx="12" cy="12" r="8.7" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M15.6 8.4l-2 5.2-5.2 2 2-5.2z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><circle cx="12" cy="12" r="1" fill="#101920"/>',
+  axes: '<path d="M5 3l14 14M19 3L5 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M3 5l4-2M17 3l4 2M3 19l4 2M17 21l4-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
 }
 // Shared inline SVG art for HUD controls, tooltips and stat cells.
 export const skillIcons = {

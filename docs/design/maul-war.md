@@ -5,6 +5,11 @@ one AI captain. Then let friends share the same defense against that captain.
 Keep Journey, its saves and its unlocks independent. All timings and prices
 below are playtest hypotheses.
 
+**Status.** The headless duel, shared AI captain, desktop send strip,
+shared-budget co-op loop, save contract and dedicated balance runner are
+implemented as the optional `maul` mode. The later siege experiment remains
+deferred.
+
 **The decision every payday** is how little defense you can get away with.
 A cheap bend that lets a tower fire twice frees gold for another send. That
 send pays for future towers even if every creep dies. The other player can

@@ -187,6 +187,14 @@ export function createNet(app, handlers, version, nickname = () => '', skin = ()
   }
   async function send(kind, i, data = {}, { continuous = false, result = false } = {}) {
     if (!app.online || !token) return result ? { ok: false, kind, i, data, error: 'Offline' } : undefined
+    if (app.maulView === 'enemy' && app.g?.mode === 'maul' &&
+        ['build', 'upgrade', 'sell', 'relocate', 'relocateTower', 'moveTower', 'rush', 'blueprint', 'move', 'attackMove', 'stop'].includes(kind)) {
+      const error = t('maul.enemyViewOnly')
+      handlers.toast(error)
+      const outcome = { ok: false, kind, i, data, error }
+      report(outcome)
+      return result ? outcome : undefined
+    }
     const session = token
     const report = outcome => {
       if (!continuous && session === token && app.online) handlers.onAction?.(outcome)

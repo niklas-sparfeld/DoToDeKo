@@ -9,8 +9,8 @@ import { reasonText } from './messages.js'
 import { areas } from './draft.js'
 
 const $ = (id) => document.getElementById(id)
-const modeLabels = { journey: 'Journey', endless: 'Endless', camp: 'Timberwatch' }
-const modeKey = mode => ({ journey: 'lobby.journey', endless: 'lobby.endless', camp: 'lobby.timberwatch' }[mode])
+const modeLabels = { journey: 'Journey', endless: 'Endless', camp: 'Timberwatch', maul: 'Maul War' }
+const modeKey = mode => ({ journey: 'lobby.journey', endless: 'lobby.endless', camp: 'lobby.timberwatch', maul: 'lobby.maul' }[mode])
 const modeLabel = mode => t(modeKey(mode), undefined, modeLabels[mode] ?? mode)
 const worldLabels = {
   ravine: 'The Ravine', 'mosswood-pass': 'Mosswood Pass', 'old-foundry': 'The Old Foundry',
@@ -73,6 +73,7 @@ export function createLobby({ profile, onJoin }) {
   const closeCreateButton = $('closeCreateRun')
   const cancelCreateButton = $('createRunCancel')
   const worldHost = $('newRunWorlds')
+  const worldPicker = worldHost?.closest('.world-picker')
   const worldSummary = $('newRunWorldSummary')
   const difficultySelect = $('newRunDifficulty')
   let difficulties = { normal: { health: 1 } }
@@ -93,7 +94,7 @@ export function createLobby({ profile, onJoin }) {
   let previewQueue = []
   let previewTimer = null
 
-  for (const [value, icon] of [['journey', modeIcons.path], ['endless', modeIcons.compass]]) {
+  for (const [value, icon] of [['journey', modeIcons.path], ['endless', modeIcons.compass], ['maul', modeIcons.axes ?? modeIcons.compass]]) {
     const input = createForm.querySelector('input[name="newRunMode"][value="' + value + '"]')
     const host = input?.closest('.mode-choice')?.querySelector('.mode-icon')
     if (host) host.innerHTML = svgWrap(icon)
@@ -293,6 +294,15 @@ export function createLobby({ profile, onJoin }) {
     for (const element of createForm.elements) element.disabled = disabled
     const world = selectedWorld()
     const mode = selectedMode()
+    if (worldPicker) worldPicker.hidden = mode === 'maul'
+    if (mode === 'maul') {
+      worldSummary.textContent = ''
+      createHint.textContent = t('lobby.maulHint')
+      createButton.disabled = disabled
+      for (const input of createForm.querySelectorAll('input[name="newRunWorld"]')) input.disabled = true
+      for (const input of createForm.querySelectorAll('input[name="newRunMode"]')) input.disabled = disabled
+      return
+    }
     if (world) {
       const worldLabel = worldName(world.id, world.name, worlds)
       worldSummary.textContent = worldLocation(world)
@@ -399,7 +409,7 @@ export function createLobby({ profile, onJoin }) {
       ? worldName(run.worldId, run.worldName, worlds)
       : run.worldName ? content('world', run.worldId ?? run.area, 'name', run.worldName)
         : run.area ? areas[run.area] ?? worldName(run.area, '', worlds) : ''
-    const world = run.mode !== 'camp' && worldLabel ? ' · ' + worldLabel : ''
+    const world = run.mode !== 'camp' && run.mode !== 'maul' && worldLabel ? ' · ' + worldLabel : ''
     const forest = deepWood.some(({ id }) => id === run.worldId)
     const number = forest ? worlds.find(w => w.id === run.worldId)?.world : run.frontier
     mode.textContent = modeLabel(run.mode) + world + difficulty +
@@ -516,7 +526,7 @@ export function createLobby({ profile, onJoin }) {
     if (creating || joining) return
     const world = selectedWorld()
     const mode = selectedMode()
-    if (!world) {
+    if (mode !== 'maul' && !world) {
       setCreateStatus(t('lobby.chooseWorldError'))
       return
     }
@@ -526,7 +536,7 @@ export function createLobby({ profile, onJoin }) {
     render()
     try {
       const body = {
-        mode, world: world.id, difficulty: difficultySelect.value,
+        mode, ...(mode === 'maul' ? {} : { world: world.id }), difficulty: difficultySelect.value,
         name: nameInput.value.trim(), player: profile.nickname(),
       }
       const response = await api('/runs', {

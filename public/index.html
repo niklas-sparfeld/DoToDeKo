@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="/styles/selection.css" />
   <link rel="stylesheet" href="/styles/coach.css" />
   <link rel="stylesheet" href="/styles/rook.css" />
+  <link rel="stylesheet" href="/styles/maul.css" />
   <link rel="stylesheet" href="/styles/responsive.css" />
   <canvas id="overview" aria-hidden="true" hidden></canvas>
   <canvas id="overviewBase" aria-hidden="true" hidden></canvas>
@@ -96,6 +97,46 @@
       <div id="notices" class="notices" role="log" aria-live="polite" aria-label="Spielmeldungen"></div>
     </div>
   </header>
+  <section id="maulHud" class="panel maul-hud" hidden aria-label="Maul War">
+    <div class="maul-top">
+      <div class="maul-side home">
+        <span id="maulHomeBanner" class="maul-banner" data-side="0" aria-hidden="true">◆</span>
+        <div>
+          <small id="maulSideHomeName">Eigene Seite</small>
+          <strong><span id="maulLivesHome">10</span> ♥</strong>
+          <em id="maulIncomeHome">+15G</em>
+        </div>
+      </div>
+      <div class="maul-clock">
+        <strong id="maulAttackLabel">Angriff in 15 s</strong>
+        <small id="maulPayoutLabel">Nächste Auszahlung 15G · Danach +0G</small>
+        <button id="maulViewToggle" type="button" data-maul-action="view" aria-pressed="false">Gegnermaze</button>
+      </div>
+      <div class="maul-side enemy">
+        <div>
+          <small id="maulSideEnemyName">Gegnerseite</small>
+          <strong><span id="maulLivesEnemy">10</span> ♥</strong>
+          <em id="maulIncomeEnemy">+15G</em>
+        </div>
+        <span id="maulEnemyBanner" class="maul-banner" data-side="1" aria-hidden="true">▲</span>
+      </div>
+    </div>
+    <div id="maulResult" class="maul-result" hidden></div>
+    <div class="maul-body">
+      <div class="maul-orders-wrap">
+        <div class="maul-heading">Truppen schicken <span id="maulSlotSummary"></span></div>
+        <div id="maulOrders" class="maul-orders"></div>
+      </div>
+      <div class="maul-queue-wrap">
+        <div class="maul-heading">Geordnete Plätze <span id="maulSlotCount">0/3</span> <button id="maulClear" type="button" data-maul-action="clear">Leeren</button></div>
+        <div id="maulSlots" class="maul-slots"></div>
+      </div>
+    </div>
+    <div class="maul-results-wrap">
+      <small>Letzte Gruppen</small>
+      <div id="maulResults" class="maul-results"></div>
+    </div>
+  </section>
   <div class="top-center">
     <div id="builderHealth" class="builder-health" hidden>
       <div class="health-track" id="healthBar" role="progressbar" aria-label="Leben" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
@@ -553,6 +594,11 @@
               <input type="radio" name="newRunMode" value="endless" />
               <span class="mode-icon" aria-hidden="true"></span>
               <span class="mode-copy"><strong>Endlos</strong><small>Wie lange hältst du in einer Welt durch? Die Wellen werden immer härter. Türme, Herzen und Gold behältst du.</small></span>
+            </label>
+            <label class="mode-choice">
+              <input type="radio" name="newRunMode" value="maul" />
+              <span class="mode-icon" aria-hidden="true"></span>
+              <span class="mode-copy"><strong>Maul War</strong><small>Baue deine Maze gegen einen Kapitän und schicke Gruppen in die gegnerische. Einkommen, Türme und Leben entscheiden das Duell.</small></span>
             </label>
           </div>
         </fieldset>

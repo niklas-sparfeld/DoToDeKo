@@ -863,6 +863,27 @@ function generateFlora(map) {
   map.flora = flora
 }
 
+// Maul War clearings are broad, fully visible fields with a single entrance,
+// one keep and fixed rock outcrops that anchor player-built walls. Both boards
+// share the same local layout; only the presentation side is mirrored.
+const maulRocks = [
+  [8, 4], [9, 4], [8, 5], [13, 6], [14, 6], [15, 6], [20, 15], [21, 15], [21, 16], [23, 5], [24, 5],
+]
+function generateMaulMap(map) {
+  map.tree.fill(0)
+  for (let col = 0; col < W; col++) {
+    map.tree[col] = 1
+    map.tree[(H - 1) * W + col] = 1
+  }
+  for (let row = 0; row < H; row++) {
+    map.tree[row * W] = 1
+    map.tree[row * W + W - 1] = 1
+  }
+  for (const [col, row] of maulRocks) map.tree[row * W + col] = 1
+  map.tree[START] = 0
+  map.tree[END] = 0
+}
+
 // Build (or reuse) every generated property for one revealed sector.
 export function sectorMap(seed, area, depth = 1, savedLane, routeVersion) {
   const cleanSeed = Number.isFinite(seed) ? Math.trunc(seed) >>> 0 : 0
@@ -893,6 +914,13 @@ export function sectorMap(seed, area, depth = 1, savedLane, routeVersion) {
     map.tree.fill(0)
     map.terrain.fill(null)
     map.flora = null
+    sectorMaps.set(key, map)
+    return map
+  }
+  if (map.area === 'maul') {
+    generateMaulMap(map)
+    map.terrain.fill(null)
+    generateFlora(map)
     sectorMaps.set(key, map)
     return map
   }
