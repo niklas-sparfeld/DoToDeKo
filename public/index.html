@@ -325,6 +325,24 @@
       <section class="party-map-panel" aria-labelledby="partyMapDestinationsTitle">
         <h3 id="partyMapDestinationsTitle">Reiseziele</h3>
         <ul id="partyMapDestinations" class="party-map-list" aria-label="Reiseziele"></ul>
+        <div id="partyDestinationDetails" class="party-destination-details" aria-live="polite" hidden>
+          <h4 id="partyDestinationDetailsTitle">Reiseziel</h4>
+          <p id="partyDestinationDetailsObjective"></p>
+          <dl>
+            <dt>Modus</dt><dd id="partyDestinationDetailsMode"></dd>
+            <dt>Neue Mechanik</dt><dd id="partyDestinationDetailsMechanic"></dd>
+            <dt>Verfügbarkeit</dt><dd id="partyDestinationDetailsStatus"></dd>
+            <dt>Abschluss</dt><dd id="partyDestinationDetailsRecord"></dd>
+            <dt>Versuch</dt><dd id="partyDestinationDetailsAttempt"></dd>
+            <dt>Vorschläge</dt><dd id="partyDestinationDetailsSuggestions"></dd>
+            <dt>Leiterwahl</dt><dd id="partyDestinationDetailsSelection"></dd>
+          </dl>
+          <div class="party-map-list-actions">
+            <button id="partyDestinationDetailsSuggest" type="button">Vorschlagen</button>
+            <button id="partyDestinationDetailsSelect" type="button">Als Leiter auswählen</button>
+            <button id="partyDestinationDetailsLaunch" type="button" class="primary">Neu beginnen</button>
+          </div>
+        </div>
       </section>
       <section class="party-map-panel" aria-labelledby="partyMapOptionsTitle">
         <h3 id="partyMapOptionsTitle">Vorbereitung</h3>

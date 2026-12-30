@@ -229,7 +229,7 @@ export function runWorldCommand(g, command, player, receipt) {
   }
   if (kind === 'start') {
     if (g.continuation?.approach) return g.continuation.version === 2 ? 'Follow the north road' : 'Follow the west road'
-    if (g.phase === 'lost') return 'Round over'
+    if (g.phase === 'lost' || (g.standalone && g.cleared)) return 'Round over'
     if (isGatheringStorm(g)) return markGatheringStormReady(g, player, true)
     if (isForestBoard(g) && (g.greatwood?.secured || g.threeWatches?.secured || g.forkedPath?.secured || g.ironwood?.secured || g.gatheringStorm?.secured)) return 'Patrol secured'
     if (g.camp) return 'No wave to start'

@@ -1,6 +1,5 @@
-// Shared campaign encounter definitions, attempt records and small client/
-// server selectors. Phase 2 keeps the playable destinations as development
-// fixtures until phase 3 replaces them with the real slice boards and route.
+// Shared campaign destination definitions, attempt records and small client/
+// server selectors for the isolated slice map.
 import { rules } from './config.js'
 
 export const CAMPAIGN_STAGE_VALUES = Object.freeze(['map', 'briefing', 'active', 'result'])
@@ -17,26 +16,70 @@ const cleanToken = (value, max = 64) => typeof value === 'string' &&
 const cleanId = value => typeof value === 'string' && value.trim().length > 0 &&
   value.length <= 128 && /^[A-Za-z0-9_.:-]+$/.test(value) ? value : null
 
-// Development fixtures for phases 1–2. `timberwatch` stays locked until its
-// explicit unlock record exists so lock validation can be exercised without a
-// public shortcut; phase 3 replaces this catalog with the real slice rows.
+// Playable campaign slice. Ravine and Mosswood Pass are independent local
+// Journey sectors; Old Foundry is the explicit end of the slice. Maul War is
+// the optional duel gated on a Timberwatch ticket-battle victory.
 export const CAMPAIGN_DESTINATIONS = Object.freeze([
   Object.freeze({
-    id: 'ravine', variant: 'standard', mode: 'endless', fixture: 'ravine',
+    id: 'ravine', variant: 'standard', mode: 'journey', fixture: 'ravine',
     titleKey: 'party.destination.ravine', objectiveKey: 'party.objective.ravine',
-    aliases: Object.freeze([]), locked: false,
+    mechanicKey: 'party.mechanic.ravine',
+    aliases: Object.freeze([]), unlock: null, unlocks: Object.freeze(['mosswood-pass']),
+    unavailable: null,
   }),
   Object.freeze({
-    id: 'mosswood-pass', variant: 'standard', mode: 'endless', fixture: 'forest',
+    id: 'mosswood-pass', variant: 'standard', mode: 'journey', fixture: 'forest',
     titleKey: 'party.destination.mosswood-pass', objectiveKey: 'party.objective.mosswood-pass',
-    aliases: Object.freeze(['forest']), locked: false,
+    mechanicKey: 'party.mechanic.mosswood-pass',
+    aliases: Object.freeze(['forest', 'mosswood']), unlock: 'ravine', unlocks: Object.freeze([]),
+    unavailable: null,
   }),
   Object.freeze({
-    id: 'timberwatch', variant: 'standard', mode: 'camp', fixture: 'camp',
-    titleKey: 'party.destination.timberwatch', objectiveKey: 'party.objective.timberwatch',
-    aliases: Object.freeze(['camp']), locked: true,
+    id: 'old-foundry', variant: 'standard', mode: 'journey', fixture: null,
+    titleKey: 'party.destination.old-foundry', objectiveKey: 'party.objective.old-foundry',
+    mechanicKey: 'party.mechanic.old-foundry',
+    aliases: Object.freeze(['foundry']), unlock: 'mosswood-pass', unlocks: Object.freeze([]),
+    unavailable: 'sliceEnd',
+  }),
+  Object.freeze({
+    id: 'maul', variant: 'standard', mode: 'maul', fixture: 'maul',
+    titleKey: 'party.destination.maul', objectiveKey: 'party.objective.maul',
+    mechanicKey: 'party.mechanic.maul',
+    aliases: Object.freeze(['maul-war']), unlock: 'timberwatch', unlocks: Object.freeze([]),
+    unavailable: null,
   }),
 ])
+
+const VICTORY_UNLOCKS = Object.freeze({
+  ravine: Object.freeze(['mosswood-pass']),
+  timberwatch: Object.freeze(['maul']),
+})
+
+export function campaignHasVictory(campaign, destinationId) {
+  const records = campaign?.records
+  if (!isRecord(records)) return false
+  for (const [key, record] of Object.entries(records)) {
+    if (!isRecord(record) || !(Number.isInteger(record.wins) && record.wins > 0)) continue
+    if (record.destination === destinationId || key.startsWith(destinationId + ':')) return true
+  }
+  return false
+}
+
+export function campaignUnlocksFor(destinationId) {
+  return VICTORY_UNLOCKS[destinationId] ?? []
+}
+
+export function unlockCampaignVictory(campaign, destinationId) {
+  const added = []
+  campaign.unlocked = Array.isArray(campaign.unlocked) ? campaign.unlocked : []
+  for (const id of campaignUnlocksFor(destinationId)) {
+    if (!campaign.unlocked.includes(id)) {
+      campaign.unlocked.push(id)
+      added.push(id)
+    }
+  }
+  return added
+}
 
 export function attemptKey(destination, variant = 'standard') {
   return destination + ':' + variant
@@ -59,10 +102,24 @@ export function findCampaignDestination(value, variant = 'standard') {
 }
 
 export function destinationUnlocked(destination, campaign) {
-  if (!destination) return false
-  if (!destination.locked) return true
+  if (!destination || destination.unavailable) return false
   const unlocked = Array.isArray(campaign?.unlocked) ? campaign.unlocked : []
-  return unlocked.includes(destination.id)
+  if (unlocked.includes(destination.id)) return true
+  if (!destination.unlock) return true
+  if (unlocked.includes(destination.unlock)) return true
+  if (destination.unlock === 'ravine') return campaignHasVictory(campaign, 'ravine')
+  if (destination.unlock === 'timberwatch')
+    return unlocked.includes('timberwatch') || campaignHasVictory(campaign, 'timberwatch')
+  return campaignHasVictory(campaign, destination.unlock)
+}
+
+export function campaignLockReason(destination, campaign) {
+  if (!destination) return 'unknown'
+  if (destinationUnlocked(destination, campaign)) return null
+  if (destination.unavailable) return destination.unavailable
+  if (destination.unlock === 'ravine') return 'ravineVictory'
+  if (destination.unlock === 'timberwatch') return 'timberwatchVictory'
+  return 'locked'
 }
 
 export function normalizeAttempt(raw, { key = null, requireSnapshot = false } = {}) {

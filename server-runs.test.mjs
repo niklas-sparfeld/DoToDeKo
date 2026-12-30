@@ -1091,9 +1091,21 @@ test('campaign map records party identity, leader, preferences and companions wi
     assert.equal(a.snapshot.run.active, false)
     assert.deepEqual(a.snapshot.destinations.map(entry => [entry.id, entry.available, entry.lockedReason]), [
       ['ravine', true, null],
-      ['mosswood-pass', true, null],
-      ['timberwatch', false, 'locked'],
+      ['mosswood-pass', false, 'ravineVictory'],
+      ['old-foundry', false, 'sliceEnd'],
+      ['maul', false, 'timberwatchVictory'],
     ])
+    const ravine = a.snapshot.destinations.find(entry => entry.id === 'ravine')
+    assert.equal(ravine.mode, 'journey')
+    assert.equal(ravine.titleKey, 'party.destination.ravine')
+    assert.equal(ravine.objectiveKey, 'party.objective.ravine')
+    assert.equal(ravine.mechanicKey, 'party.mechanic.ravine')
+    assert.equal(ravine.selected, false)
+    assert.deepEqual(ravine.suggestedBy, [])
+    assert.equal(a.snapshot.allowed.suggest, true)
+    assert.equal(a.snapshot.allowed.select, true)
+    assert.deepEqual(a.snapshot.suggestions, [])
+    assert.equal(a.snapshot.selection, null)
     assert.equal(a.snapshot.party.leader, 1)
     assert.equal(a.snapshot.party.difficulty, 'easy')
     assert.equal(a.snapshot.allowed.launch, true)
@@ -1303,6 +1315,11 @@ test('campaign lifecycle parks attempts, validates launches and resumes by desti
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server, a
+  const edit = fn => {
+    const state = readState(stateFile)
+    fn(state)
+    writeFileSync(stateFile, JSON.stringify(state))
+  }
   try {
     server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
     const { cookie } = await login(server.port)
@@ -1346,6 +1363,19 @@ test('campaign lifecycle parks attempts, validates launches and resumes by desti
     }
     assert.equal(JSON.stringify(a.snapshot).includes('"checkpoint"'), false)
     assert.equal(await action(server.port, a, { kind: 'launch', destination: 'ravine' }), 409)
+    assert.equal(await action(server.port, a, { kind: 'launch', destination: 'mosswood-pass' }), 409)
+
+    // Fixture unlock for the multi-world parking check; the real Ravine victory
+    // unlock is covered by the slice loop test.
+    a.close()
+    await stopServer(server)
+    edit(state => {
+      const saved = state.runs.find(item => item.id === run.id)
+      if (!saved.party.campaign.unlocked.includes('mosswood-pass'))
+        saved.party.campaign.unlocked.push('mosswood-pass')
+    })
+    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
 
     assert.equal(await action(server.port, a, { kind: 'launch', destination: 'mosswood-pass', seed: 7, revision: a.snapshot.revision }), 204)
     await waitFor(() => a.snapshot.stage === 'briefing')
@@ -1438,6 +1468,7 @@ test('campaign defeat keeps a checkpoint retry and victory records once with fre
       game.phase = 'plan'
       game.hp = 5
       game.wave = 4
+      game.cleared = true
     })
     server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
@@ -1451,6 +1482,9 @@ test('campaign defeat keeps a checkpoint retry and victory records once with fre
     const won = a.snapshot.destinations.find(entry => entry.id === 'ravine')
     assert.equal(won.attempt, null)
     assert.equal(won.record.wins, 1)
+    assert.equal(a.snapshot.destinations.find(entry => entry.id === 'mosswood-pass').available, true)
+    assert.equal(a.snapshot.destinations.find(entry => entry.id === 'old-foundry').available, false)
+    assert.equal(a.snapshot.destinations.find(entry => entry.id === 'maul').available, false)
     assert.equal(await action(server.port, a, { kind: 'launch', destination: 'ravine', seed: 99, revision: a.snapshot.revision }), 204)
     await waitFor(() => a.snapshot.stage === 'briefing')
     assert.equal(a.snapshot.encounter.seed, 99)

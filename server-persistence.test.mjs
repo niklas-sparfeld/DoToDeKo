@@ -595,6 +595,18 @@ test('campaign suspends A, plays and wins B, survives restart and resumes A with
     assert.equal(parkedSnapshot.seed, 42)
     assert.ok(parkedSnapshot.party[0]?.destination)
 
+    // Fixture unlock for the parked-Worlds persistence check; the real Ravine
+    // victory unlock is covered by the slice loop test.
+    a.close()
+    await stopServer(server)
+    edit(state => {
+      const saved = state.runs.find(item => item.id === run.id)
+      if (!saved.party.campaign.unlocked.includes('mosswood-pass'))
+        saved.party.campaign.unlocked.push('mosswood-pass')
+    })
+    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
+
     assert.equal(await action(server.port, a, { kind: 'launch', destination: 'mosswood-pass', seed: 7, revision: a.snapshot.revision }), 204)
     await waitFor(() => a.snapshot.stage === 'briefing')
     assert.equal(await action(server.port, a, { kind: 'ready', revision: a.snapshot.revision }), 204)
@@ -606,6 +618,7 @@ test('campaign suspends A, plays and wins B, survives restart and resumes A with
       saved.game.phase = 'plan'
       saved.game.wave = 4
       saved.game.hp = 5
+      saved.game.cleared = true
     })
     server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })

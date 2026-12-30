@@ -32,6 +32,8 @@ export function emptyCampaignRecord() {
     unlocked: [],
     records: {},
     attempts: {},
+    suggestions: {},
+    selection: null,
   }
 }
 
@@ -163,6 +165,34 @@ function normalizeCampaign(raw) {
       throw new Error('Invalid parked campaign attempt status')
     attempts[key] = attempt
   }
+  const destinationChoice = value => {
+    if (!isRecord(value)) return null
+    const destination = typeof value.destination === 'string' &&
+      /^[a-z0-9][a-z0-9-]*$/.test(value.destination) && value.destination.length <= 64
+      ? value.destination : null
+    const variant = value.variant == null ? 'standard' : value.variant
+    if (!destination || typeof variant !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(variant) ||
+        variant.length > 64) return null
+    return { destination, variant }
+  }
+  const suggestions = {}
+  if (campaign.suggestions != null) {
+    if (!isRecord(campaign.suggestions)) throw new Error('Invalid campaign suggestions')
+    for (const [key, value] of Object.entries(campaign.suggestions)) {
+      if (!/^[1-9][0-9]*$/.test(key)) throw new Error('Invalid campaign suggestion seat')
+      const choice = destinationChoice(value)
+      if (!choice) throw new Error('Invalid campaign suggestion')
+      suggestions[key] = choice
+    }
+  }
+  let selection = null
+  if (campaign.selection != null) {
+    const choice = destinationChoice(campaign.selection)
+    const seat = campaign.selection.seat
+    if (!choice || !Number.isInteger(seat) || seat <= 0)
+      throw new Error('Invalid campaign selection')
+    selection = { seat, ...choice }
+  }
   return {
     version: CAMPAIGN_VERSION,
     heroProgress: clone(campaign.heroProgress ?? {}),
@@ -170,6 +200,8 @@ function normalizeCampaign(raw) {
     unlocked: [...new Set(campaign.unlocked ?? [])],
     records: clone(campaign.records ?? {}),
     attempts,
+    suggestions,
+    selection,
   }
 }
 

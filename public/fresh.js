@@ -18,28 +18,37 @@ import { normalizeTrenchState } from './trench-ground.js'
 import { DEEP_MOVEMENT_PROFILE, RAIDER_MOVEMENT_PROFILE } from './movement.js'
 
 export function freshBase(mode = 'journey', depth = 1, seed = randomSeed(), difficulty = 'normal', area, world, extra = {}) {
-  const resolved = resolveMode(mode, area, world)
+  const local = extra?.local && typeof extra.local === 'object' ? extra.local : null
+  const resolved = local
+    ? { mode: 'journey', area: local.area, world: null }
+    : resolveMode(mode, area, world)
   if (!resolved) throw new Error(mode === 'endless' || endlessAreas.includes(mode) || endlessAreas.includes(area)
     ? 'Unknown world' : 'Unknown mode')
   if (!Number.isInteger(seed)) throw new Error('Invalid seed')
   if (!rules.wave.difficulties?.[difficulty]) throw new Error('Unknown difficulty')
   mode = resolved.mode
-  const blueprintDef = resolved.world ? findWorld(resolved.world)
-    : mode === 'journey' ? findWorld('ravine')
-      : legacyWorldForArea(resolved.area)
+  const blueprintDef = local ? findWorld(local.id ?? local.area)
+    : resolved.world ? findWorld(resolved.world)
+      : mode === 'journey' ? findWorld('ravine')
+        : legacyWorldForArea(resolved.area)
   const blueprint = mode !== 'camp' && resolved.area !== 'camp' && blueprintDef?.blueprint === true
-  const startDepth = mode === 'journey' && resolved.startWorld ? findWorld(resolved.startWorld)?.depth ?? 1 : 1
+  const startDepth = local ? 1
+    : mode === 'journey' && resolved.startWorld ? findWorld(resolved.startWorld)?.depth ?? 1 : 1
   const selectedEndless = mode === 'endless' && !!resolved.world
-  area = mode === 'journey' ? areaAt(1) : resolved.area
-  if (resolved.world && mode === 'endless') depth = resolved.depth
+  area = local ? local.area : mode === 'journey' ? areaAt(1) : resolved.area
+  if (local) {
+    depth = local.depth ?? depth
+  } else if (resolved.world && mode === 'endless') depth = resolved.depth
   const routeVersion = mode === 'journey' || resolved.world ? 1 : undefined
   const g = {
     mode, area,
-    depth: mode === 'journey' ? 1 : depth,
-    frontier: selectedEndless ? depth : 1,
+    depth: mode === 'journey' ? (local ? depth : 1) : depth,
+    frontier: local ? local.frontier ?? depth : selectedEndless ? depth : 1,
     width: W,
     difficulty,
-    ...(mode === 'journey' ? { discovered: 0 } : selectedEndless ? { discovered: 4 } : {}),
+    ...(mode === 'journey' ? { discovered: local ? local.discovered ?? 0 : 0 }
+      : selectedEndless ? { discovered: 4 } : {}),
+    ...(local ? { standalone: local.id } : {}),
     ...(blueprint ? { blueprint: true } : {}),
     ...(mode === 'endless' && resolved.world ? { world: resolved.world } : {}),
     ...(routeVersion ? { routeVersion } : {}),
@@ -107,6 +116,13 @@ export function freshBase(mode = 'journey', depth = 1, seed = randomSeed(), diff
     saveCheckpoint(g)
   }
   return g
+}
+
+// Independent single-sector campaign board. Sets the Journey's real local
+// start conditions without generating or hiding predecessor sectors.
+export function freshCampaignBoard(local, seed, difficulty) {
+  if (!local || typeof local !== 'object') throw new Error('Unknown destination board')
+  return freshBase('journey', local.depth ?? 1, seed, difficulty, local.area, undefined, { local })
 }
 
 function landTitle(title) {

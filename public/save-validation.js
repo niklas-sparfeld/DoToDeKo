@@ -484,6 +484,9 @@ export function storedGame(state) {
         state.area !== def.area || state.depth !== def.depth) return false
   }
   if (!Number.isInteger(state.seed) || state.seed < 0 || state.seed > 0xffffffff) return false
+  if (state.standalone !== undefined &&
+      (typeof state.standalone !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(state.standalone) ||
+       state.standalone.length > 64)) return false
   if (!branch && (!Number.isInteger(state.width) || state.width < W || state.width % W !== 0)) return false
   if (!['plan', 'play', 'lost'].includes(state.phase)) return false
   if (!branch && state.mode === 'endless' && state.act1Economy === 1 &&

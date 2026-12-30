@@ -721,6 +721,7 @@ function tickTimers(g) {
 
 export function step(g) {
   if (g.paused || g.phase === 'lost') return
+  if (g.standalone && g.cleared) return
   if (isMaulMatch(g)) return stepMaul(g)
   if (finishDefeatedRook(g, true)) return
   if (extendWest(g)) return
@@ -1167,10 +1168,35 @@ function concludeTick(g, threeWatchesPlay, greatwoodPlay, forkedPathPlay = false
   } else if (!isForestBoard(g) && !isRookArena(g) &&
       g.spawned === waveSize(g) && !g.units.length) {
     if (g.light && g.depth === 9 && !g.light.open) return
-    if (g.mode === 'journey' && g.wave + 1 === waves(g).length) onward(g)
-    else prepareNextWave(g)
+    if (g.mode === 'journey' && g.wave + 1 === waves(g).length) {
+      if (g.standalone) completeStandalone(g)
+      else onward(g)
+    } else prepareNextWave(g)
   }
   if (greatwoodPlay) g.greatwood.worldPlayTicks++
+}
+
+// Independent campaign sectors finish in place instead of expanding into the
+// next Journey land. Keep the final board frozen until the result transitions.
+function completeStandalone(g) {
+  cancelTowerMove(g)
+  cancelRushForTower(g, null)
+  g.cleared = true
+  g.phase = 'plan'
+  g.countdown = 0
+  g.wave = waves(g).length
+  g.spawned = 0
+  g.units = []
+  g.shots = []
+  g.blueprintJobs = []
+  g.blueprintRequests = []
+  g.pings = []
+  for (const h of g.party ?? []) {
+    clearOrders(h)
+    h.ready = g.tick
+    if (!h.respawn) h.hp = heroStats(h).hp
+    clearBuffs(h)
+  }
 }
 
 // Columns overlap. Keep the current fight, orders, cooldowns and construction

@@ -123,7 +123,10 @@ function campaignPartyAction(run, seat, command) {
   if (!actor || actor.bot) return 'Invalid action'
   if (kind === 'addBot') {
     if (target === undefined) {
-      const next = ++run.serial
+      const reserved = run.game?.maul?.captain?.enabled
+        ? run.game.maul.sides[run.game.maul.captain.side]?.seat : null
+      let next = ++run.serial
+      while (next === reserved) next = ++run.serial
       addPartyMember(party, {
         seat: next, bot: true, name: '', skin: '', color: seatColor(next),
         rolePreference: null, inventory: null, replacement: null,

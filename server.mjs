@@ -17,13 +17,14 @@ import {
 } from './public/state.js'
 import { randomSeed } from './public/world.js'
 import {
-  CAMPAIGN_DESTINATIONS, attemptKey, attemptSummary, destinationUnlocked,
+  CAMPAIGN_DESTINATIONS, attemptKey, attemptSummary, campaignLockReason, destinationUnlocked,
   findCampaignDestination, normalizeAttempt,
 } from './public/campaign.js'
 import {
-  applyCampaignToBoard, campaignOutcome, captureCampaignFromBoard, clearCampaignTransient,
-  commitCampaignVictory, packAttemptSnapshot, prepareCampaignAttempt, reconcileCampaignBoard,
-  restoreCampaignSnapshot, updateAttemptProgress, validateParkedAttempt,
+  applyCampaignToBoard, campaignBoardFor, campaignOutcome, captureCampaignFromBoard,
+  clearCampaignTransient, commitCampaignVictory, packAttemptSnapshot, prepareCampaignAttempt,
+  reconcileCampaignBoard, reconcileCampaignMaul, restoreCampaignSnapshot, updateAttemptProgress,
+  validateParkedAttempt,
 } from './campaign.mjs'
 import { worldNumber, killStatsFor } from './public/stats.js'
 import { serverErrorPayload } from './public/messages.js'
@@ -398,28 +399,41 @@ function campaignAttemptWire(attempt, { current = false } = {}) {
   return summary
 }
 
+const optionalPartyMember = (party, seat) => partyMember(party, seat) ?? null
 function campaignDestinationsWire(run) {
   const party = run.party
+  const suggestions = party.campaign.suggestions ?? {}
+  const selection = party.campaign.selection ?? null
   return CAMPAIGN_DESTINATIONS.map(destination => {
     const key = attemptKey(destination.id, destination.variant)
     const parked = party.campaign.attempts[key] ?? null
-    const available = destinationUnlocked(destination, party.campaign)
+    const lockedReason = campaignLockReason(destination, party.campaign)
+    const available = lockedReason == null
     const record = party.campaign.records[
       destination.id + ':' + destination.variant + ':' + party.difficulty
     ]
+    const suggestedBy = Object.entries(suggestions)
+      .filter(([seat, choice]) => optionalPartyMember(party, Number(seat)) &&
+        choice.destination === destination.id && choice.variant === destination.variant)
+      .map(([seat]) => Number(seat))
+      .sort((a, b) => a - b)
     return {
       id: destination.id,
       variant: destination.variant,
       mode: destination.mode,
       titleKey: destination.titleKey,
       objectiveKey: destination.objectiveKey,
+      mechanicKey: destination.mechanicKey,
       available,
-      lockedReason: available ? null : 'locked',
+      lockedReason,
       attempt: parked ? campaignAttemptWire(parked) : null,
       record: record == null ? null : {
         wins: Number.isInteger(record.wins) ? record.wins : 0,
         lastWinAt: Number.isFinite(record.lastWinAt) ? record.lastWinAt : null,
       },
+      suggestedBy,
+      selected: selection?.seat === party.leader &&
+        selection.destination === destination.id && selection.variant === destination.variant,
     }
   })
 }
@@ -453,6 +467,16 @@ function partyWire(run, viewerSeat, stage = run.stage) {
   const parked = campaignVisibleAttempts(run)
   const destinations = campaignDestinationsWire(run)
   const availableDestinations = destinations.filter(entry => entry.available)
+  const suggestions = Object.entries(party.campaign.suggestions ?? {})
+    .filter(([seat]) => !!optionalPartyMember(party, Number(seat)))
+    .map(([seat, choice]) => ({ seat: Number(seat), ...choice }))
+    .sort((a, b) => a.seat - b.seat)
+  const leaderSuggestion = party.leader == null ? null
+    : party.campaign.suggestions?.[String(party.leader)] ?? null
+  const storedSelection = party.campaign.selection
+  const selection = storedSelection && storedSelection.seat === party.leader
+    ? { ...storedSelection }
+    : leaderSuggestion ? { seat: party.leader, ...leaderSuggestion } : null
   const hasResume = isLeader && parked.some(attempt => attempt.resumable)
   const hasRetry = isLeader && (stage === 'map' ? parked.some(attempt => attempt.retryable) : !!current?.retryable)
   const currentOutcome = run.attempt?.outcome ? { ...run.attempt.outcome } : null
@@ -469,6 +493,8 @@ function partyWire(run, viewerSeat, stage = run.stage) {
     ready: stage === 'briefing' && isMember,
     transferLeader: isLeader,
     difficulty: isLeader && stage === 'map',
+    suggest: stage === 'map' && isMember,
+    select: isLeader && stage === 'map',
     preference: isMember,
     companions: isMember,
     swap: isMember,
@@ -485,6 +511,8 @@ function partyWire(run, viewerSeat, stage = run.stage) {
     transferLeader: !isLeader ? 'leaderOnly'
       : members.some(member => !member.bot && member.online && member.seat !== viewerSeat) ? null : 'noTarget',
     difficulty: !isLeader ? 'leaderOnly' : stage === 'map' ? null : 'stage',
+    suggest: stage === 'map' ? (isMember ? null : 'leaderOnly') : 'stage',
+    select: !isLeader ? 'leaderOnly' : stage === 'map' ? null : 'stage',
   }
   return {
     party: {
@@ -498,8 +526,12 @@ function partyWire(run, viewerSeat, stage = run.stage) {
         records: structuredClone(party.campaign.records),
         attempts: Object.fromEntries(Object.entries(party.campaign.attempts)
           .map(([key, attempt]) => [key, campaignAttemptWire(attempt)])),
+        suggestions: structuredClone(party.campaign.suggestions ?? {}),
+        selection: party.campaign.selection ? { ...party.campaign.selection } : null,
       },
     },
+    suggestions,
+    selection,
     allowed,
     transfers: isLeader
       ? members.filter(member => !member.bot && member.online && member.seat !== viewerSeat).map(member => member.seat)
@@ -601,6 +633,21 @@ function campaignPartyCommand(run, seat, command) {
     if (preference === undefined) return 'Unknown preference'
     member.rolePreference = preference
     member.replacement = null
+    return
+  }
+  if (kind === 'suggest' || kind === 'select') {
+    if (run.stage !== 'map') return 'Action unavailable'
+    const member = partyMember(party, seat)
+    if (!member || member.bot) return 'Invalid action'
+    if (kind === 'select' && party.leader !== seat) return 'Leader only'
+    const destination = findCampaignDestination(command.destination, command.variant ?? 'standard')
+    if (!destination) return 'Unknown destination'
+    if (!destinationUnlocked(destination, party.campaign)) return 'Destination locked'
+    const choice = { destination: destination.id, variant: destination.variant }
+    party.campaign.suggestions ??= {}
+    party.campaign.suggestions[String(seat)] = choice
+    if (kind === 'select' || party.leader === seat)
+      party.campaign.selection = { seat, ...choice }
     return
   }
   if (kind === 'devBoard') {
@@ -1267,10 +1314,24 @@ function prepareCampaignRun(saved, label) {
   let attempt = null
   if (saved.stage !== 'map') {
     const savedGame = saved.game
-    const resolved = resolveMode(savedGame.mode, savedGame.area, savedGame.world)
-    if (!resolved) throw new Error(label + ' has an unknown mode or world')
+    if (saved.attempt != null) {
+      try {
+        attempt = normalizeAttempt(saved.attempt)
+      } catch (error) {
+        throw new Error(label + ' has an invalid campaign attempt: ' + error.message)
+      }
+    }
+    const destination = attempt ? findCampaignDestination(attempt.destination, attempt.variant) : null
     try {
-      game = fresh(resolved.mode, 1, undefined, 'normal', resolved.area, resolved.world)
+      if (destination) {
+        const legacy = savedGame.mode === 'endless' &&
+          (destination.id === 'ravine' || destination.id === 'mosswood-pass')
+        game = campaignBoardFor(destination, savedGame.seed ?? attempt.seed, attempt.difficulty, { legacy })
+      } else {
+        const resolved = resolveMode(savedGame.mode, savedGame.area, savedGame.world)
+        if (!resolved) throw new Error(label + ' has an unknown mode or world')
+        game = fresh(resolved.mode, 1, undefined, 'normal', resolved.area, resolved.world)
+      }
     } catch (error) {
       throw new Error(label + ' could not be instantiated: ' + error.message)
     }
@@ -1282,11 +1343,6 @@ function prepareCampaignRun(saved, label) {
     }
     if (!restored) throw new Error(label + ' is invalid or has an invalid checkpoint')
     if (saved.attempt != null) {
-      try {
-        attempt = normalizeAttempt(saved.attempt)
-      } catch (error) {
-        throw new Error(label + ' has an invalid campaign attempt: ' + error.message)
-      }
       const expected = { briefing: 'briefing', active: 'active', result: 'result' }[saved.stage]
       if (attempt.status !== expected)
         throw new Error(label + ' has an attempt status that does not match its stage')
@@ -1619,6 +1675,8 @@ function snapshotForWire(run, seat = null) {
       reasons: wire.reasons,
       destinations: wire.destinations,
       attempts: wire.attempts,
+      suggestions: wire.suggestions,
+      selection: wire.selection,
       encounter: null,
       ready: [],
       outcome: null,
@@ -2457,6 +2515,13 @@ const route = async (req, res) => {
         old.res.end()
       } catch {}
     }
+    if (isCampaignRun(run) && run.game && isMaulMatch(run.game) &&
+        (run.stage === 'active' || run.stage === 'briefing')) {
+      const replacements = reconcileCampaignMaul(run.party, run.game)
+      applyCampaignReplacements(run, replacements)
+      syncSeats(run)
+      invalidateRun(run)
+    }
     if (isCampaignRun(run)) {
       noteCampaignConnect(run, seat)
       cancelIdle(run, seat)
@@ -2590,7 +2655,7 @@ const route = async (req, res) => {
           saveNow()
           return reply(204, '')
         }
-        const campaignKinds = ['transferLeader', 'difficulty', 'setPreference', 'devBoard']
+        const campaignKinds = ['transferLeader', 'difficulty', 'setPreference', 'suggest', 'select', 'devBoard']
         if (campaignKinds.includes(kind)) {
           const error = campaignPartyCommand(run, session.seat, command)
           if (error) return replyActionError(409, error)
@@ -2657,6 +2722,12 @@ const route = async (req, res) => {
       }
       if (isCampaignRun(run) && management) {
         if (!run.party.leader) electCampaignLeader(run)
+        if (run.game && isMaulMatch(run.game) &&
+            (run.stage === 'active' || run.stage === 'briefing')) {
+          const replacements = reconcileCampaignMaul(run.party, run.game)
+          applyCampaignReplacements(run, replacements)
+          syncSeats(run)
+        }
         syncCampaignMaps(run)
       }
       // Switching an existing room can put a connected human in the default AI seat.

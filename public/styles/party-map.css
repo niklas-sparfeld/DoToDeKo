@@ -176,3 +176,17 @@ body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
 #campaignConfirm::backdrop { background: #020c13bd; }
 #campaignConfirm h2 { color: #ffc09e; font: bold 23px Georgia, serif; margin: 0; }
 #campaignConfirmText { white-space: pre-line; line-height: 1.5; margin: 16px 0 24px; }
+
+.party-destination-details {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #81694366;
+  color: #d5e4dc;
+  font-size: 13px;
+}
+.party-destination-details h4 { margin: 0 0 6px; color: var(--gold); font: bold 18px Georgia, serif; }
+.party-destination-details p { margin: 0 0 8px; }
+.party-destination-details dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 12px; }
+.party-destination-details dt { color: var(--gold); }
+.party-destination-details dd { margin: 0; }
+.party-destination-details[hidden] { display: none; }

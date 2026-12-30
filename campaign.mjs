@@ -2,6 +2,8 @@
 // restore, party reconciliation, monotonic campaign rewards and terminal
 // result detection. Wire snapshots and commands stay in server.mjs.
 import { act, fresh, restoreState, snapshotState } from './public/game.js'
+import { freshCampaignBoard } from './public/fresh.js'
+import { freshMaul, isMaulMatch } from './public/maul.js'
 import { saveCheckpoint } from './public/checkpoints.js'
 import { availableCharacters, isHeroChoice } from './public/expedition.js'
 import {
@@ -16,7 +18,7 @@ import {
   legalRoleForPreference, rolePreferenceForType, roleTypeForPreference,
 } from './public/party.js'
 import {
-  attemptKey, findCampaignDestination, normalizeAttempt, recordKey,
+  attemptKey, findCampaignDestination, normalizeAttempt, recordKey, unlockCampaignVictory,
 } from './public/campaign.js'
 
 const isPlainRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -119,16 +121,84 @@ export function captureCampaignFromBoard(run) {
   }
 }
 
-export function campaignBoardFor(destination, seed, difficulty) {
+export function campaignBoardFor(destination, seed, difficulty, { legacy = false } = {}) {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new Error('Invalid seed')
   if (!rules.wave.difficulties?.[difficulty]) throw new Error('Unknown difficulty')
+  if (destination.id === 'maul' || destination.mode === 'maul')
+    return freshMaul(seed, difficulty, { captain: true, captainSide: 1 })
+  if (destination.id === 'ravine')
+    return legacy ? fresh('endless', 1, seed, difficulty, 'ravine')
+      : freshCampaignBoard({ id: 'ravine', area: 'ravine', depth: 1, frontier: 1, discovered: 0 }, seed, difficulty)
+  if (destination.id === 'mosswood-pass')
+    return legacy ? fresh('endless', 1, seed, difficulty, 'forest')
+      : freshCampaignBoard({ id: 'mosswood-pass', area: 'forest', depth: 2, frontier: 2, discovered: 1 }, seed, difficulty)
+  // Retired development fixtures remain readable until their saves expire.
   if (destination.fixture === 'ravine') return fresh('endless', 1, seed, difficulty, 'ravine')
   if (destination.fixture === 'forest') return fresh('endless', 1, seed, difficulty, 'forest')
   if (destination.fixture === 'camp') return fresh('endless', 1, seed, difficulty, 'camp')
   throw new Error('Unknown destination board')
 }
 
+// Campaign Maul keeps every party seat on the home side while the captain owns
+// the opposing side from a reserved seat outside the party.
+export function reconcileCampaignMaul(party, game, { clearAllOrders = false } = {}) {
+  if (!isMaulMatch(game)) return new Map()
+  const m = game.maul
+  const members = party.members.slice().sort((a, b) => a.seat - b.seat)
+  const seats = new Set(members.map(member => member.seat))
+  m.captain ??= {}
+  m.captain.enabled = true
+  m.captain.side = 1
+  m.sides[0].controller = 'human'
+  m.sides[1].controller = 'captain'
+  m.seatSides ??= {}
+  let captainSeat = m.sides[1].seat
+  if (!Number.isInteger(captainSeat) || seats.has(captainSeat)) {
+    const used = new Set([
+      ...seats, ...(m.sides[0].seats ?? []), ...(m.sides[1].seats ?? []),
+      ...(game.party ?? []).map(h => h.player), ...(m.rival.party ?? []).map(h => h.player),
+    ])
+    const next = Math.max(1, ...used) + 1
+    const rivalActor = m.rival.party.find(h => h.player === captainSeat) ?? m.rival.party[0]
+    if (rivalActor) rivalActor.player = next
+    delete m.seatSides[String(captainSeat)]
+    captainSeat = next
+    m.sides[1].seat = next
+  }
+  m.sides[0].seats = [...seats].sort((a, b) => a - b)
+  m.sides[1].seats = [captainSeat]
+  m.seatSides = {}
+  for (const seat of seats) m.seatSides[String(seat)] = 0
+  m.seatSides[String(captainSeat)] = 1
+  game.party = (game.party ?? []).filter(h => seats.has(h.player))
+  m.rival.party = (m.rival.party ?? []).filter(h => h.player === captainSeat)
+  const choices = availableCharacters(game)
+  const builder = choices[0] ?? -1
+  const replacements = new Map()
+  for (const member of members) {
+    let actor = game.party.find(h => h.player === member.seat)
+    if (!actor || actor.type !== builder) {
+      act(game, { kind: 'deploy', type: builder }, undefined, member.seat)
+      actor = game.party.find(h => h.player === member.seat)
+    }
+    const result = legalRoleForPreference(member.rolePreference, choices, new Set())
+    replacements.set(member.seat, result.replacement)
+  }
+  if (clearAllOrders) {
+    for (const h of game.party) clearOrders(h)
+    for (const side of [0, 1]) {
+      const state = m.sides[side]
+      const board = side === 0 ? game : m.rival
+      for (const entry of state.orders ?? []) board.gold += entry.cost
+      state.orders = []
+      state.requestIds = []
+    }
+  }
+  return replacements
+}
+
 function deployCampaignParty(party, game) {
+  if (isMaulMatch(game)) return reconcileCampaignMaul(party, game)
   const choices = availableCharacters(game)
   const usedHeroes = new Set()
   const replacements = new Map()
@@ -200,6 +270,7 @@ function computeReplacement(member, actor, choices) {
 // deployed with legal fallbacks; departed seats lose actors and queued work,
 // while standing towers and parked board state stay intact.
 export function reconcileCampaignBoard(run, game, { clearAllOrders = false } = {}) {
+  if (isMaulMatch(game)) return reconcileCampaignMaul(run.party, game, { clearAllOrders })
   const live = new Map(run.party.members.map(member => [member.seat, member]))
   for (const actor of [...(game.party ?? [])]) {
     if (live.has(actor.player)) continue
@@ -267,7 +338,9 @@ export function clearCampaignTransient(game) {
 }
 
 export function restoreCampaignSnapshot(destination, snapshot, difficulty) {
-  const game = campaignBoardFor(destination, snapshot.seed, difficulty)
+  const legacy = snapshot?.game?.mode === 'endless' &&
+    (destination.id === 'ravine' || destination.id === 'mosswood-pass')
+  const game = campaignBoardFor(destination, snapshot.seed, difficulty, { legacy })
   if (!restoreState(game, { game: snapshot.game, checkpoint: snapshot.checkpoint ?? null }))
     throw new Error('Could not restore attempt')
   game.difficulty = difficulty
@@ -277,7 +350,10 @@ export function restoreCampaignSnapshot(destination, snapshot, difficulty) {
 export function validateParkedAttempt(attempt) {
   const destination = findCampaignDestination(attempt.destination, attempt.variant)
   if (!destination) throw new Error('Unknown destination in parked attempt')
-  if (destination.mode !== attempt.mode) throw new Error('Parked attempt mode does not match destination')
+  const legacy = attempt.game?.mode === 'endless' &&
+    (destination.id === 'ravine' || destination.id === 'mosswood-pass')
+  if (destination.mode !== attempt.mode && !legacy)
+    throw new Error('Parked attempt mode does not match destination')
   const snap = attempt.game
   const saved = snap && isPlainRecord(snap) ? snap : null
   if (!saved) throw new Error('Parked attempt has no board snapshot')
@@ -316,7 +392,10 @@ export function campaignOutcome(attempt, game) {
     }
   }
   if (game.phase === 'lost') return { result: 'defeat', reason: game.area === 'ruins' ? 'nexus' : 'keep' }
-  if (game.cleared === true) return { result: 'victory', reason: 'objective' }
+  if (game.cleared === true) {
+    const kind = fixtureKind(attempt)
+    return { result: 'victory', reason: kind === 'ravine' || kind === 'forest' ? 'waves' : 'objective' }
+  }
   const kind = fixtureKind(attempt)
   if ((kind === 'ravine' || kind === 'forest') && game.mode === 'endless' &&
       wavesTarget(game) > 0 && (game.wave ?? 0) >= wavesTarget(game))
@@ -327,9 +406,19 @@ export function campaignOutcome(attempt, game) {
 export function updateAttemptProgress(attempt, game) {
   if (!attempt || !game) return
   const kind = fixtureKind(attempt)
-  if (kind === 'ravine' || kind === 'forest') {
+  if (kind === 'maul' || game.maul) {
+    const result = game.maul?.result ?? null
+    const target = Math.max(1, rules.wave.maul?.lives ?? 10)
+    const remaining = Number.isFinite(game.maul?.rival?.hp) ? Math.max(0, game.maul.rival.hp) : target
+    const progress = Math.min(target, Math.max(0, target - remaining))
+    attempt.objectives = [{
+      id: 'duel', kind: 'lives', target, progress,
+      done: result?.winner === 0,
+    }]
+  } else if (kind === 'ravine' || kind === 'forest') {
     const target = Math.max(1, wavesTarget(game))
-    const progress = Math.min(target, Math.max(0, game.wave ?? 0))
+    const progress = game.cleared === true
+      ? target : Math.min(target, Math.max(0, game.wave ?? 0))
     attempt.objectives = [{
       id: 'hold', kind: 'waves', target, progress,
       done: progress >= target || game.cleared === true,
@@ -351,6 +440,12 @@ export function updateAttemptProgress(attempt, game) {
     towers: Array.isArray(game.towers) ? game.towers.length : 0,
   }
   if (Array.isArray(game.camp?.tickets)) counters.tickets = game.camp.tickets.slice()
+  if (game.maul) {
+    counters.enemyLives = game.maul.rival?.hp ?? null
+    counters.lives = game.hp
+    counters.orders = game.maul.sides?.[0]?.orders?.length ?? 0
+    counters.launches = game.maul.sides?.[0]?.launches?.length ?? 0
+  }
   if (game.maul?.result) counters.result = { ...game.maul.result }
   attempt.counters = counters
 }
@@ -372,6 +467,7 @@ export function commitCampaignVictory(run, attempt, outcome, now = Date.now()) {
     lastWinAt: now,
     ...(Number.isFinite(existing?.firstWinAt) ? {} : { firstWinAt: now }),
   }
+  unlockCampaignVictory(campaign, attempt.destination)
   return true
 }
 
