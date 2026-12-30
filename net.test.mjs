@@ -194,3 +194,64 @@ test('Maul War enemy view reports blocked building locally', async t => {
   assert.equal(globalThis.fetch.mock.callCount(), 0)
   net.disconnect()
 })
+
+test('net merges campaign map patches and replaces the view across board transitions', t => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'EventSource')
+  const created = []
+  globalThis.EventSource = class extends MockSource {
+    constructor(url) {
+      super(url)
+      created.push(this)
+    }
+  }
+  t.after(() => previous
+    ? Object.defineProperty(globalThis, 'EventSource', previous)
+    : delete globalThis.EventSource)
+  const snapshots = []
+  const app = { seat: 1, online: false }
+  const net = createNet(app, {
+    onWarning() {}, onCatalog() {}, onSession() {}, onDeleted() {}, onError() {}, toast() {},
+    onSnapshot: snapshot => snapshots.push(snapshot),
+  }, 'v1')
+  net.connect('map-run')
+  const source = created[0]
+  const map = {
+    stage: 'map',
+    run: { id: 'map-run', roster: [] },
+    party: {
+      version: 1, leader: 1, difficulty: 'normal',
+      members: [{ seat: 1, name: 'Alice', color: '#51f8d6', leader: true, online: true }],
+    },
+    allowed: { launch: true, transferLeader: true },
+    transfers: [],
+    reasons: { launch: 'noDestination' },
+    destinations: [],
+  }
+  source.onmessage({ data: JSON.stringify(map) })
+  source.onmessage({ data: JSON.stringify({ __patch: {
+    party: {
+      leader: 2,
+      members: { __array: { length: 2, changes: { 1: { __replace: {
+        seat: 2, name: 'Bob', color: '#ffda83', leader: true, online: true,
+      } } } } },
+    },
+    transfers: { __array: { length: 1, changes: { 0: 1 } } },
+    allowed: { launch: false, transferLeader: false },
+  } }) })
+  assert.equal(snapshots.length, 2)
+  assert.equal(snapshots[1].stage, 'map')
+  assert.equal(snapshots[1].party.leader, 2)
+  assert.equal(snapshots[1].party.members[1].name, 'Bob')
+  assert.deepEqual(snapshots[1].transfers, [1])
+  assert.equal(snapshots[1].allowed.launch, false)
+  assert.equal(snapshots[1].destinations, snapshots[0].destinations)
+  source.onmessage({ data: JSON.stringify({ stage: 'active', mode: 'endless', width: 31, party: [], run: { id: 'map-run' } }) })
+  assert.equal(snapshots[2].stage, 'active')
+  assert.equal(snapshots[2].width, 31)
+  assert.equal(snapshots[2].party.leader, undefined)
+  source.onmessage({ data: JSON.stringify(map) })
+  assert.equal(snapshots[3].stage, 'map')
+  assert.equal(snapshots[3].width, undefined)
+  assert.equal(snapshots[3].party.leader, 1)
+  net.disconnect()
+})

@@ -1045,3 +1045,229 @@ test('switching a two-player room to Maul War keeps both human seats', async () 
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('campaign map records party identity, leader, preferences and companions without a board', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, a, b, carol
+  try {
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    assert.equal((await api(server.port, cookie, '/runs', {
+      method: 'POST', body: { mode: 'campaign', difficulty: 'easy' },
+    })).status, 400)
+    const created = await api(server.port, cookie, '/runs', {
+      method: 'POST', body: { mode: 'campaign', dev: true, difficulty: 'easy', player: 'Alice' },
+    })
+    assert.equal(created.status, 201, created.text)
+    const run = created.data
+    assert.equal(run.mode, 'campaign')
+    assert.equal(run.stage, 'map')
+    assert.equal(run.difficulty, 'easy')
+    assert.equal(run.active, false)
+
+    a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
+    assert.equal(a.seat, 1)
+    assert.equal(a.snapshot.stage, 'map')
+    assert.equal(a.snapshot.width, undefined)
+    assert.equal(a.snapshot.towers, undefined)
+    assert.equal(a.snapshot.run.active, false)
+    assert.deepEqual(a.snapshot.destinations, [])
+    assert.equal(a.snapshot.party.leader, 1)
+    assert.equal(a.snapshot.party.difficulty, 'easy')
+    assert.equal(a.snapshot.allowed.launch, true)
+    assert.equal(a.snapshot.reasons.launch, 'noDestination')
+    assert.match(a.snapshot.party.members[0].color, /^#[0-9a-f]{6}$/)
+    assert.equal(a.snapshot.party.members[0].online, true)
+
+    b = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
+    assert.equal(b.seat, 2)
+    await waitFor(() => a.snapshot.party.members.length === 2 && a.snapshot.transfers.includes(2))
+    assert.equal(a.snapshot.party.leader, 1)
+    assert.equal(b.snapshot.party.leader, 1)
+    assert.deepEqual(b.snapshot.transfers, [])
+    assert.equal(b.snapshot.allowed.transferLeader, false)
+
+    assert.equal(await action(server.port, b, { kind: 'setPreference', preference: 'hero:rowan' }), 204)
+    assert.equal(await action(server.port, a, { kind: 'setPreference', preference: 'builder' }), 204)
+    await waitFor(() => {
+      const bob = a.snapshot.party.members.find(member => member.seat === 2)
+      const alice = a.snapshot.party.members.find(member => member.seat === 1)
+      return bob?.rolePreference === 'hero:rowan' && alice?.rolePreference === 'builder'
+    })
+    const rosterBob = a.snapshot.run.roster.find(member => member.seat === 2)
+    assert.equal(rosterBob.name, 'Bob')
+    assert.equal(rosterBob.online, true)
+    assert.equal(rosterBob.leader, false)
+    assert.equal(rosterBob.rolePreference, 'hero:rowan')
+    assert.equal(a.snapshot.run.roster.find(member => member.seat === 1).leader, true)
+
+    assert.equal(await action(server.port, b, { kind: 'transferLeader', target: 1 }), 409)
+    assert.equal(await action(server.port, b, { kind: 'launch' }), 409)
+    assert.equal(await action(server.port, b, { kind: 'devBoard', fixture: 'ravine' }), 409)
+    assert.equal(await action(server.port, b, { kind: 'difficulty', difficulty: 'hard' }), 409)
+    assert.equal(a.snapshot.party.leader, 1)
+    assert.equal(await action(server.port, a, { kind: 'transferLeader', target: 9 }), 409)
+    assert.equal(await action(server.port, a, { kind: 'transferLeader', target: 2 }), 204)
+    await waitFor(() => b.snapshot.party.leader === 2 && b.snapshot.transfers.includes(1))
+    assert.equal(a.snapshot.allowed.transferLeader, false)
+    assert.equal(b.snapshot.allowed.launch, true)
+    assert.equal(await action(server.port, b, { kind: 'difficulty', difficulty: 'hard' }), 204)
+    await waitFor(() => a.snapshot.party.difficulty === 'hard' &&
+      savedRun(stateFile, run.id).party.difficulty === 'hard')
+
+    assert.equal(await action(server.port, b, { kind: 'addBot' }), 204)
+    await waitFor(() => a.snapshot.party.members.some(member => member.seat === 3 && member.bot))
+    assert.equal(await action(server.port, b, { kind: 'addBot', target: 1 }), 409)
+    assert.equal(await action(server.port, b, { kind: 'swapRole', target: 1 }), 204)
+    await waitFor(() => a.snapshot.party.members.find(member => member.seat === 1)?.swapFrom === 2)
+    assert.equal(await action(server.port, a, { kind: 'answerSwap', target: 2, accept: true }), 204)
+    await waitFor(() => {
+      const alice = a.snapshot.party.members.find(member => member.seat === 1)
+      const bob = a.snapshot.party.members.find(member => member.seat === 2)
+      return alice?.rolePreference === 'hero:rowan' && bob?.rolePreference === 'builder'
+    })
+    assert.equal(await action(server.port, b, { kind: 'removeBot', target: 3 }), 204)
+    await waitFor(() => a.snapshot.party.members.length === 2)
+
+    carol = await connect(server.port, { cookie, run: run.id, name: 'Carol' })
+    const carolSeat = carol.seat
+    carol.close()
+    await waitFor(() => a.snapshot.run.roster.find(member => member.seat === carolSeat)?.online === false)
+    assert.equal(await action(server.port, b, { kind: 'addBot', target: carolSeat }), 204)
+    await waitFor(() => a.snapshot.party.members.find(member => member.seat === carolSeat)?.bot === true)
+    assert.equal(a.snapshot.party.members.find(member => member.seat === carolSeat).name, 'AI ' + carolSeat)
+  } finally {
+    a?.close()
+    b?.close()
+    carol?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('campaign leadership survives reconnect grace, elects the longest connected and allows the next human after emptiness', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, a, b
+  const tabs = []
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+  try {
+    server = await startServer(stateFile, { BRAMBLEWATCH_RETREAT_MS: '120', BRAMBLEWATCH_RELEASE_MS: '120' })
+    const { cookie } = await login(server.port)
+    const run = (await api(server.port, cookie, '/runs', {
+      method: 'POST', body: { mode: 'campaign', dev: true },
+    })).data
+    a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
+    b = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
+    tabs.push(a, b)
+    await waitFor(() => a.snapshot.party.members.length === 2 && a.snapshot.party.leader === 1)
+    a.close()
+    await sleep(30)
+    assert.equal(b.snapshot.party.leader, 1)
+    await waitFor(() => b.snapshot.party.leader === 2)
+    assert.equal(b.snapshot.transfers.includes(1), false)
+
+    a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
+    tabs.push(a)
+    await waitFor(() => a.snapshot.party.leader === 2 && a.snapshot.party.members.length === 2)
+    assert.equal(a.snapshot.allowed.transferLeader, false)
+    assert.equal(await action(server.port, a, { kind: 'transferLeader', target: 1 }), 409)
+    assert.equal(a.snapshot.party.leader, 2)
+
+    a.close()
+    await sleep(50)
+    assert.equal(b.snapshot.party.leader, 2)
+    a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
+    tabs.push(a)
+    await waitFor(() => a.snapshot.party.leader === 2)
+    assert.equal(a.snapshot.party.leader, 2)
+
+    a.close()
+    b.close()
+    await waitFor(() => savedRun(stateFile, run.id).party.leader === null)
+    const next = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
+    tabs.push(next)
+    await waitFor(() => next.snapshot.party.leader === 1)
+    assert.equal(next.snapshot.party.members.length, 2)
+  } finally {
+    for (const tab of tabs) tab?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('campaign fixture boards swap twice without losing late joiners, companions or seat identity', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, a, b
+  try {
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    const run = (await api(server.port, cookie, '/runs', {
+      method: 'POST', body: { mode: 'campaign', dev: true, name: 'Swap', player: 'Alice' },
+    })).data
+    a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
+    await waitFor(() => a.snapshot.party.leader === 1)
+    assert.equal(await action(server.port, a, { kind: 'setPreference', preference: 'ranger' }), 204)
+    assert.equal(await action(server.port, a, { kind: 'addBot' }), 204)
+    await waitFor(() => a.snapshot.party.members.some(member => member.seat === 2 && member.bot))
+
+    assert.equal(await action(server.port, a, { kind: 'devBoard', fixture: 'ravine' }), 204)
+    await waitFor(() => a.snapshot.stage === 'active' && a.snapshot.area === 'ravine')
+    assert.equal(a.snapshot.run.id, run.id)
+    assert.deepEqual(a.snapshot.party.map(actor => actor.player), [1, 2])
+    assert.deepEqual(a.snapshot.party.map(actor => actor.type), [-1, -1])
+    const aliceRavine = a.snapshot.run.roster.find(member => member.seat === 1)
+    assert.deepEqual(aliceRavine.replacement, {
+      preference: 'ranger', reason: 'unavailable', actual: 'builder',
+    })
+    assert.equal(a.snapshot.run.roster.find(member => member.seat === 2).bot, true)
+
+    b = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
+    assert.equal(b.seat, 3)
+    await waitFor(() => a.snapshot.run.roster.some(member => member.seat === 3 && member.name === 'Bob'))
+    assert.equal(await action(server.port, b, { kind: 'setPreference', preference: 'hero:rowan' }), 204)
+    await waitFor(() => a.snapshot.run.roster.find(member => member.seat === 3)?.rolePreference === 'hero:rowan')
+
+    assert.equal(await action(server.port, a, { kind: 'devBoard', fixture: 'forest' }), 204)
+    await waitFor(() => a.snapshot.stage === 'active' && a.snapshot.area === 'forest')
+    assert.equal(a.snapshot.run.id, run.id)
+    assert.deepEqual(a.snapshot.party.map(actor => actor.player), [1, 2, 3])
+    const bobForest = a.snapshot.run.roster.find(member => member.seat === 3)
+    assert.equal(bobForest.name, 'Bob')
+    assert.equal(bobForest.online, true)
+    assert.equal(bobForest.rolePreference, 'hero:rowan')
+    assert.equal(bobForest.replacement.reason, 'unavailable')
+    assert.equal(a.snapshot.run.roster.find(member => member.seat === 2).bot, true)
+
+    assert.equal(await action(server.port, a, { kind: 'devBoard', fixture: 'ruins' }), 204)
+    await waitFor(() => a.snapshot.stage === 'active' && a.snapshot.area === 'ruins')
+    assert.equal(a.snapshot.run.id, run.id)
+    assert.deepEqual(a.snapshot.party.map(actor => actor.player), [1, 2, 3])
+    assert.equal(a.snapshot.party.find(actor => actor.player === 3)?.type, 0)
+    const bobRuins = a.snapshot.run.roster.find(member => member.seat === 3)
+    assert.equal(bobRuins.name, 'Bob')
+    assert.equal(bobRuins.online, true)
+    assert.equal(bobRuins.replacement, null)
+    assert.equal(a.snapshot.run.roster.find(member => member.seat === 2).bot, true)
+    assert.equal(a.snapshot.run.roster.find(member => member.seat === 1).rolePreference, 'ranger')
+    await waitFor(() => savedRun(stateFile, run.id).party.campaign.heroProgress?.['0'])
+
+    assert.equal(await action(server.port, a, { kind: 'devBoard', fixture: null }), 204)
+    await waitFor(() => a.snapshot.stage === 'map')
+    assert.equal(a.snapshot.width, undefined)
+    assert.ok(savedRun(stateFile, run.id).party.campaign.heroProgress['0'])
+    assert.equal(a.snapshot.run.id, run.id)
+    assert.deepEqual(a.snapshot.party.members.map(member => [member.seat, member.name, member.bot, member.rolePreference]), [
+      [1, 'Alice', false, 'ranger'],
+      [2, 'AI 2', true, null],
+      [3, 'Bob', false, 'hero:rowan'],
+    ])
+  } finally {
+    a?.close()
+    b?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

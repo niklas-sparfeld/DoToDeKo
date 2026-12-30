@@ -473,3 +473,84 @@ test('server keeps Timberwatch riflemen across restarts', async () => {
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('campaign map survives restart without a board, retains difficulty and party identity and accepts chat', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, a, b
+  try {
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    const created = await api(server.port, cookie, '/runs', {
+      method: 'POST',
+      body: { mode: 'campaign', dev: true, difficulty: 'easy', name: 'Evening map', player: 'Alice' },
+    })
+    assert.equal(created.status, 201, created.text)
+    const run = created.data
+    a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
+    b = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
+    await waitFor(() => a.snapshot.party.members.length === 2)
+    assert.equal(await action(server.port, b, { kind: 'setPreference', preference: 'hero:rowan' }), 204)
+    assert.equal(await action(server.port, a, { kind: 'addBot' }), 204)
+    await waitFor(() => a.snapshot.party.members.length === 3)
+    assert.equal(await action(server.port, a, { kind: 'transferLeader', target: 2 }), 204)
+    await waitFor(() => a.snapshot.party.leader === 2)
+    assert.equal((await api(server.port, cookie, '/messages', {
+      method: 'POST', body: { kind: 'chat', player: 'Alice', text: 'Bis morgen', run: run.id },
+    })).status, 204)
+    await waitFor(() => readState(stateFile).messages.some(message => message.text === 'Bis morgen'))
+    a.close()
+    b.close()
+    await stopServer(server)
+    const saved = savedRun(stateFile, run.id)
+    assert.equal(saved.kind, 'campaign')
+    assert.equal(saved.stage, 'map')
+    assert.equal(saved.game, null)
+    assert.equal(saved.checkpoint, null)
+    assert.equal(saved.party.difficulty, 'easy')
+    assert.equal(saved.party.leader, 2)
+    assert.deepEqual(saved.party.members.map(member => [member.seat, member.bot, member.name, member.rolePreference]), [
+      [1, false, 'Alice', null],
+      [2, false, 'Bob', 'hero:rowan'],
+      [3, true, '', null],
+    ])
+    for (const member of saved.party.members) assert.match(member.color, /^#[0-9a-f]{6}$/)
+    assert.equal(Object.hasOwn(saved, 'sessions'), false)
+    assert.equal(Object.hasOwn(saved, 'connectedSince'), false)
+    assert.equal(Object.hasOwn(saved, 'leaderTimer'), false)
+    assert.equal(Object.hasOwn(saved.party.members[0], 'online'), false)
+    const raw = readFileSync(stateFile)
+
+    server = await startServer(stateFile)
+    assert.equal(readFileSync(stateFile).equals(raw), true, 'campaign map loads without rewriting')
+    const listed = (await listRuns(server.port, cookie)).find(item => item.id === run.id)
+    assert.equal(listed.stage, 'map')
+    assert.equal(listed.difficulty, 'easy')
+    a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
+    await waitFor(() => a.snapshot.party.leader === 1)
+    assert.equal(a.snapshot.stage, 'map')
+    assert.equal(a.snapshot.width, undefined)
+    assert.equal(a.snapshot.party.difficulty, 'easy')
+    assert.deepEqual(a.snapshot.party.members.map(member => [member.seat, member.name, member.bot, member.rolePreference]), [
+      [1, 'Alice', false, null],
+      [2, 'Bob', false, 'hero:rowan'],
+      [3, 'AI 3', true, null],
+    ])
+    const played = savedRun(stateFile, run.id).playedMs
+    await new Promise(resolve => setTimeout(resolve, 180))
+    const idle = savedRun(stateFile, run.id)
+    assert.equal(idle.game, null)
+    assert.equal(idle.playedMs, played)
+    assert.equal(idle.party.leader, 1)
+    const history = await readHistory(server.port, cookie)
+    assert.ok(history.some(message => message.kind === 'chat' && message.text === 'Bis morgen'))
+    b = await connect(server.port, { cookie, run: run.id, seat: 2, name: 'Bob' })
+    await waitFor(() => b.snapshot.party.leader === 1 && b.snapshot.party.members.length === 3)
+    assert.equal(b.snapshot.party.members.find(member => member.seat === 3).bot, true)
+  } finally {
+    a?.close()
+    b?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

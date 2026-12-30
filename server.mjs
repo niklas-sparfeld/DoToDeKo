@@ -1,5 +1,5 @@
 import { initParty, cancelSwaps, requestFor, partyAction, assignRoles, playCompanions, syncSeats } from './companions.mjs'
-import { configure, rules, ranger, skillRank, skillDef, skillId } from './public/config.js'
+import { configure, rules, ranger, skillRank, skillDef, skillId, saveHeroProgress, normalizeHeroProgress } from './public/config.js'
 import { readCatalog } from './catalog.mjs'
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { createServer as createHttpServer } from 'node:http'
@@ -15,17 +15,23 @@ import {
   retreat, modes, endlessWorlds, endlessWorldName, resolveMode, worldDefFor, worldAllowsBlueprint,
   buildingCap, builtBuilds,
 } from './public/state.js'
-import { worldNumber, killStatsFor } from './public/stats.js'
+import { worldNumber, killStatsFor, normalizePlayerStats } from './public/stats.js'
 import { serverErrorPayload } from './public/messages.js'
 import { isAct1, act1Battlefield, act1TeamUsage } from './public/act1.js'
-import { cancelPlayerHold } from './public/rifle-skills.js'
+import { cancelPlayerHold, savePlayerInventory } from './public/rifle-skills.js'
 import { usesBuildingShares, buildingSlotUsage } from './public/building-slots.js'
-import { builderColor, builderName, isBuilderType } from './public/builders.js'
+import { WORKER, builderColor, builderName, isBuilderType } from './public/builders.js'
 import { DEFAULT_SKIN, normalizeSkin } from './public/skins.js'
 import { content, t } from './public/i18n.js'
 import { isMaulMatch, maulSeatSide } from './public/maul.js'
 import { isSprengplatz } from './public/world-policy.js'
 import { invisibleRoundNumbers } from './public/invisible.js'
+import { availableCharacters, isHeroChoice } from './public/expedition.js'
+import {
+  addPartyMember, createPartyRecord, legalRoleForPreference, normalizePartyRecord,
+  normalizeRolePreference, partyMember, partyRecordSerial, removePartyMember,
+  rolePreferenceForType, roleTypeForPreference, seatColor,
+} from './public/party.js'
 const envDelay = (name, fallback) => {
   const value = Number(process.env[name])
   return Number.isFinite(value) && value >= 0 ? value : fallback
@@ -235,6 +241,7 @@ const INPUT_CHANNELS = {
 const commandChannel = kind => INPUT_CHANNELS[kind] ?? null
 const modeLabels = {
   journey: t('lobby.journey'), endless: t('lobby.endless'), camp: t('lobby.timberwatch'), maul: t('lobby.maul'),
+  campaign: t('lobby.campaign'),
 }
 const legacyWorldLabels = {
   ravine: content('world', 'ravine', 'name', 'The Ravine'),
@@ -299,8 +306,234 @@ function seatInfo(h) {
     deployed: true,
   }
 }
+const isCampaignRun = run => run?.kind === 'campaign'
+
+function campaignConnectedSeats(run) {
+  return [...new Set([...run.sessions].map(session => session.seat))]
+    .filter(seat => Number.isInteger(seat) && seat > 0 && !partyMember(run.party, seat)?.bot)
+    .sort((a, b) => a - b)
+}
+function seatOnline(run, seat) {
+  return [...run.sessions].some(session => session.seat === seat)
+}
+function campaignRoleName(preference) {
+  const type = roleTypeForPreference(preference)
+  if (type === WORKER || type === -2) return type === -2 ? 'Blueprint' : 'Builder'
+  if (type === 'ranger') return ranger.name
+  if (Number.isInteger(type) && type >= 0)
+    return rules.loadouts.heroes[type]?.name ?? 'Hero'
+  return 'Watching'
+}
+function syncCampaignMaps(run) {
+  const names = new Map()
+  const skins = new Map()
+  const previousBots = run.bots ?? new Map()
+  const bots = new Map()
+  for (const member of run.party.members) {
+    if (member.bot) bots.set(member.seat, previousBots.get(member.seat) ?? null)
+    else {
+      if (member.name) names.set(member.seat, member.name)
+      if (member.skin) skins.set(member.seat, member.skin)
+    }
+  }
+  run.names = names
+  run.skins = skins
+  run.bots = bots
+}
+function campaignRosterFor(run) {
+  const game = run.game
+  const party = run.party
+  const connected = new Set(campaignConnectedSeats(run))
+  const world = game ? worldNumber(game) : 1
+  const emptyStats = { minionKills: 0, heroKills: 0, towerMinionKills: 0, towerHeroKills: 0 }
+  return party.members.slice().sort((a, b) => a.seat - b.seat).map(member => {
+    const h = game?.party?.find(actor => actor.player === member.seat) ?? null
+    const bot = !!member.bot || !!run.bots?.has(member.seat)
+    const online = bot ? true : connected.has(member.seat)
+    const info = h ? seatInfo(h)
+      : { role: campaignRoleName(member.rolePreference), color: member.color, kind: null, level: null, team: null, deployed: false }
+    return {
+      seat: member.seat,
+      name: bot ? 'AI ' + member.seat : run.names?.get(member.seat) ?? member.name ?? '',
+      skin: bot ? '' : member.skin ?? '',
+      bot,
+      waiting: !online && !bot,
+      swapFrom: requestFor(run, member.seat),
+      online,
+      ...info,
+      color: member.color || seatColor(member.seat),
+      rolePreference: member.rolePreference ?? null,
+      replacement: member.replacement ?? null,
+      leader: !bot && party.leader === member.seat,
+      dead: !!h && (h.respawn !== 0 || !(h.hp > 0)),
+      respawn: h && h.respawn > 0 ? Math.ceil(h.respawn / 20) : 0,
+      slots: game && h ? { used: builtBuilds(game, member.seat), cap: buildingCap(game, member.seat) } : null,
+      inventory: h && Number.isInteger(h.type) && h.type >= 0 && Array.isArray(h.inventory)
+        ? h.inventory.map(id => Number.isInteger(id) && id > 0 ? id : null)
+        : null,
+      world,
+      stats: game ? killStatsFor(game, member.seat, world) : emptyStats,
+    }
+  })
+}
+function partyWire(run, viewerSeat) {
+  const party = run.party
+  const connected = new Set(campaignConnectedSeats(run))
+  const members = party.members.slice().sort((a, b) => a.seat - b.seat).map(member => ({
+    seat: member.seat,
+    name: member.bot ? 'AI ' + member.seat : member.name ?? '',
+    skin: member.bot ? '' : member.skin ?? '',
+    color: member.color || seatColor(member.seat),
+    bot: !!member.bot,
+    online: member.bot ? true : connected.has(member.seat),
+    leader: !member.bot && party.leader === member.seat,
+    rolePreference: member.rolePreference ?? null,
+    replacement: member.replacement ?? null,
+    swapFrom: requestFor(run, member.seat) ?? null,
+  }))
+  const isLeader = Number.isInteger(viewerSeat) && party.leader === viewerSeat && connected.has(viewerSeat)
+  return {
+    party: {
+      version: party.version,
+      leader: party.leader,
+      difficulty: party.difficulty,
+      members,
+      campaign: {
+        version: party.campaign.version,
+        unlocked: party.campaign.unlocked.slice(),
+        records: structuredClone(party.campaign.records),
+        attempts: structuredClone(party.campaign.attempts),
+      },
+    },
+    allowed: {
+      launch: isLeader,
+      transferLeader: isLeader,
+      difficulty: isLeader,
+      preference: connected.has(viewerSeat),
+      companions: connected.has(viewerSeat),
+      swap: connected.has(viewerSeat),
+    },
+    transfers: isLeader
+      ? members.filter(member => !member.bot && member.online && member.seat !== viewerSeat).map(member => member.seat)
+      : [],
+    reasons: {
+      launch: !isLeader ? 'leaderOnly' : 'noDestination',
+      transferLeader: !isLeader ? 'leaderOnly'
+        : members.some(member => !member.bot && member.online && member.seat !== viewerSeat) ? null : 'noTarget',
+      difficulty: !isLeader ? 'leaderOnly' : null,
+    },
+  }
+}
+
+function clearCampaignLeaderTimer(run) {
+  if (!run.leaderTimer) return
+  clearTimeout(run.leaderTimer)
+  run.leaderTimer = null
+}
+function electCampaignLeader(run) {
+  const humans = campaignConnectedSeats(run)
+  if (!humans.length) {
+    if (run.party.leader == null) return false
+    run.party.leader = null
+    return true
+  }
+  const since = seat => run.connectedSince?.get(seat) ?? Number.POSITIVE_INFINITY
+  const next = humans.slice().sort((a, b) => since(a) - since(b) || a - b)[0]
+  if (run.party.leader === next) return false
+  run.party.leader = next
+  return true
+}
+function scheduleCampaignLeaderCheck(run) {
+  clearCampaignLeaderTimer(run)
+  const timer = setTimeout(() => {
+    if (run.leaderTimer !== timer) return
+    run.leaderTimer = null
+    if (runs.get(run.id) !== run) return
+    const leader = run.party.leader
+    if (leader != null && seatOnline(run, leader)) return
+    if (!electCampaignLeader(run)) return
+    invalidateRun(run)
+    broadcast(run)
+    saveNow()
+  }, PRESENCE_AWAY_MS)
+  timer.unref?.()
+  run.leaderTimer = timer
+}
+function noteCampaignConnect(run, seat) {
+  const others = campaignConnectedSeats(run).filter(id => id !== seat)
+  if (!run.connectedSince?.has(seat)) run.connectedSince?.set(seat, Date.now())
+  if (!others.length) {
+    clearCampaignLeaderTimer(run)
+    if (run.party.leader !== seat) {
+      run.party.leader = seat
+      invalidateRun(run)
+    }
+    return
+  }
+  const leader = run.party.leader
+  const leaderMember = leader == null ? null : partyMember(run.party, leader)
+  if (!leaderMember || leaderMember.bot) {
+    if (electCampaignLeader(run)) invalidateRun(run)
+  } else if (leader === seat) {
+    clearCampaignLeaderTimer(run)
+  } else if (!seatOnline(run, leader) && !run.leaderTimer) {
+    scheduleCampaignLeaderCheck(run)
+  }
+}
+
+function campaignPartyCommand(run, seat, command) {
+  const { kind } = command
+  const party = run.party
+  if (kind === 'transferLeader') {
+    if (party.leader !== seat) return 'Leader only'
+    const target = command.target
+    if (!Number.isInteger(target) || target === seat) return 'Choose another player'
+    const member = partyMember(party, target)
+    if (!member || member.bot) return 'Choose another player'
+    if (!seatOnline(run, target)) return 'That player is not connected'
+    party.leader = target
+    clearCampaignLeaderTimer(run)
+    return
+  }
+  if (kind === 'difficulty') {
+    if (party.leader !== seat) return 'Leader only'
+    const difficulty = command.difficulty
+    if (typeof difficulty !== 'string' || !Object.hasOwn(rules.wave.difficulties ?? {}, difficulty))
+      return 'Unknown difficulty'
+    party.difficulty = difficulty
+    if (run.game) run.game.difficulty = difficulty
+    return
+  }
+  if (kind === 'setPreference') {
+    const member = partyMember(party, seat)
+    if (!member || member.bot) return 'Choose another player'
+    const preference = normalizeRolePreference(command.preference)
+    if (preference === undefined) return 'Unknown preference'
+    member.rolePreference = preference
+    member.replacement = null
+    return
+  }
+  if (kind === 'launch') {
+    if (party.leader !== seat) return 'Leader only'
+    if (run.stage !== 'map') return 'Action unavailable'
+    return 'No destination available'
+  }
+  if (kind === 'devBoard') {
+    if (party.leader !== seat) return 'Leader only'
+    if (command.fixture === null) {
+      detachCampaignBoard(run)
+      return
+    }
+    if (!['ravine', 'forest', 'ruins', 'camp'].includes(command.fixture)) return 'Unknown fixture'
+    attachCampaignBoard(run, command.fixture)
+    return
+  }
+  return 'Action unavailable'
+}
+
 // Connected tabs plus deployed seats still inside their disconnect grace period.
 function rosterFor(run) {
+  if (isCampaignRun(run)) return campaignRosterFor(run)
   const game = run.game
   const world = worldNumber(game)
   const range = isSprengplatz(game)
@@ -365,6 +598,35 @@ function rosterFor(run) {
   })
 }
 function runInfo(run) {
+  if (isCampaignRun(run)) {
+    const game = run.game
+    return {
+      id: run.id,
+      name: run.name,
+      mode: 'campaign',
+      difficulty: run.party.difficulty,
+      blueprint: false,
+      area: game?.area ?? null,
+      depth: game?.depth ?? 0,
+      worldId: game ? worldDefFor(game)?.id ?? null : null,
+      worldName: game ? worldLabelFor(game) : null,
+      frontier: game?.frontier ?? null,
+      world: game ? worldNumber(game) : 0,
+      phase: game?.phase ?? 'map',
+      stage: run.stage,
+      leader: run.party.leader,
+      campaign: true,
+      active: run.stage === 'active' ? run.active : false,
+      started: !!run.started,
+      players: run.sessions.size,
+      roster: rosterFor(run),
+      createdAt: run.createdAt,
+      lastPlayedAt: run.lastPlayedAt,
+      playedMs: Math.round(run.playedMs),
+      createdBy: run.createdBy,
+      lastPlayedBy: run.lastPlayedBy,
+    }
+  }
   return {
     id: run.id,
     name: run.name,
@@ -392,9 +654,131 @@ function runInfo(run) {
 function invalidateRun(run) {
   run.savedJson = null
 }
+function campaignBattleStore(game) {
+  return game?.camp ?? game?.range ?? game?.trench ?? game?.light ?? game?.greatwood?.rifle ?? null
+}
+function captureCampaign(run) {
+  const game = run.game
+  if (!game) return
+  for (const h of game.party ?? []) {
+    saveHeroProgress(game, h)
+    if (h.type === 'ranger') savePlayerInventory(game, h.player, h)
+  }
+  const campaign = run.party.campaign
+  campaign.heroProgress = structuredClone(game.heroProgress ?? {})
+  campaign.playerStats = structuredClone(game.playerStats ?? {})
+  const store = campaignBattleStore(game)
+  if (isPlainRecord(store?.saved)) {
+    for (const member of run.party.members) {
+      const saved = store.saved[String(member.seat)]
+      if (isPlainRecord(saved)) member.inventory = structuredClone(saved)
+    }
+  }
+}
+function applyCampaign(run, game) {
+  const campaign = run.party.campaign
+  if (isPlainRecord(campaign.heroProgress) && Object.keys(campaign.heroProgress).length) {
+    game.heroProgress = structuredClone(campaign.heroProgress)
+    normalizeHeroProgress(game)
+  }
+  if (isPlainRecord(campaign.playerStats))
+    game.playerStats = normalizePlayerStats(structuredClone(campaign.playerStats))
+  const store = campaignBattleStore(game)
+  if (store) {
+    store.saved ??= {}
+    for (const member of run.party.members) {
+      if (member.inventory && !store.saved[String(member.seat)])
+        store.saved[String(member.seat)] = structuredClone(member.inventory)
+    }
+  }
+}
+function deployCampaignParty(run, game) {
+  const choices = availableCharacters(game)
+  const usedHeroes = new Set()
+  for (const member of run.party.members.slice().sort((a, b) => a.seat - b.seat)) {
+    const result = legalRoleForPreference(member.rolePreference, choices, usedHeroes)
+    let type = result.type
+    let replacement = result.replacement
+    if (type == null) {
+      member.replacement = replacement
+      continue
+    }
+    let error = act(game, { kind: 'deploy', type }, undefined, member.seat)
+    if (error) {
+      const fallback = legalRoleForPreference(null, choices, usedHeroes)
+      if (fallback.type == null || fallback.type === type) {
+        member.replacement = replacement
+        continue
+      }
+      type = fallback.type
+      replacement = member.rolePreference
+        ? { preference: member.rolePreference, reason: 'unavailable', actual: rolePreferenceForType(type) }
+        : null
+      error = act(game, { kind: 'deploy', type }, undefined, member.seat)
+    }
+    member.replacement = replacement
+    if (!error && isHeroChoice(type)) usedHeroes.add(type)
+  }
+}
+function attachCampaignBoard(run, fixture) {
+  captureCampaign(run)
+  run.swaps.clear()
+  const game = fresh('endless', 1, undefined, run.party.difficulty, fixture)
+  applyCampaign(run, game)
+  deployCampaignParty(run, game)
+  for (const seat of run.bots.keys()) run.bots.set(seat, null)
+  run.game = game
+  run.stage = 'active'
+  run.active = true
+  run.started = true
+  run.ready.clear()
+  cancelAllIdle(run)
+  syncSeats(run)
+  invalidateRun(run)
+}
+function detachCampaignBoard(run) {
+  captureCampaign(run)
+  run.game = null
+  run.stage = 'map'
+  run.active = false
+  run.ready.clear()
+  cancelAllIdle(run)
+  run.swaps.clear()
+  for (const member of run.party.members) member.replacement = null
+  invalidateRun(run)
+}
 function serializeRun(run, catalog) {
   if (syncSeats(run)) run.savedJson = null
   if (run.savedJson != null && run.savedCatalog === catalog) return run.savedJson
+  if (isCampaignRun(run)) {
+    captureCampaign(run)
+    const saved = {
+      id: run.id,
+      name: run.name,
+      createdAt: run.createdAt,
+      lastPlayedAt: run.lastPlayedAt,
+      playedMs: run.playedMs,
+      createdBy: run.createdBy,
+      lastPlayedBy: run.lastPlayedBy,
+      catalog,
+      serial: run.serial,
+      kind: 'campaign',
+      stage: run.stage,
+      active: run.active,
+      started: !!run.started,
+      party: run.party,
+      game: null,
+      checkpoint: null,
+    }
+    if (run.game) {
+      const snapshot = snapshotState(run.game, { clone: false })
+      saved.game = snapshot.game
+      saved.checkpoint = snapshot.checkpoint
+    }
+    run.savedJson = JSON.stringify(saved)
+    run.savedCatalog = catalog
+    return run.savedJson
+  }
   const { game, checkpoint } = snapshotState(run.game, { clone: false })
   const saved = {
     id: run.id,
@@ -466,9 +850,77 @@ function serialFor(game, savedSerial) {
 }
 const isPlainRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 
+function prepareCampaignRun(saved, label) {
+  if (saved.stage !== 'map' && saved.stage !== 'active')
+    throw new Error(label + ' has an unknown campaign stage')
+  if (saved.stage === 'map' && saved.game != null)
+    throw new Error(label + ' has a map stage with a saved board')
+  if (saved.stage === 'active' && !isPlainRecord(saved.game))
+    throw new Error(label + ' has no saved game')
+  if (saved.checkpoint != null && !isPlainRecord(saved.checkpoint))
+    throw new Error(label + ' has an invalid checkpoint')
+  const savedSerial = Number.isInteger(saved.serial) && saved.serial >= 0 ? saved.serial : 0
+  let party
+  try {
+    party = normalizePartyRecord(saved.party, { serial: savedSerial })
+  } catch (error) {
+    throw new Error(label + ' has an invalid party record: ' + error.message)
+  }
+  let game = null
+  if (saved.stage === 'active') {
+    const savedGame = saved.game
+    const resolved = resolveMode(savedGame.mode, savedGame.area, savedGame.world)
+    if (!resolved) throw new Error(label + ' has an unknown mode or world')
+    try {
+      game = fresh(resolved.mode, 1, undefined, 'normal', resolved.area, resolved.world)
+    } catch (error) {
+      throw new Error(label + ' could not be instantiated: ' + error.message)
+    }
+    let restored = false
+    try {
+      restored = restoreState(game, { game: savedGame, checkpoint: saved.checkpoint ?? null })
+    } catch (error) {
+      throw new Error(label + ' could not be restored: ' + error.message)
+    }
+    if (!restored) throw new Error(label + ' is invalid or has an invalid checkpoint')
+    game.difficulty = party.difficulty
+  }
+  const now = Date.now()
+  const name = cleanName(saved.name) || defaultName('campaign')
+  const createdAt = Number.isFinite(saved.createdAt) ? saved.createdAt : now
+  const lastPlayedAt = Number.isFinite(saved.lastPlayedAt) ? saved.lastPlayedAt : createdAt
+  const playedMs = Number.isFinite(saved.playedMs) && saved.playedMs >= 0 ? saved.playedMs : 0
+  const run = {
+    id: saved.id,
+    name, createdAt, lastPlayedAt, playedMs,
+    createdBy: cleanNickname(saved.createdBy),
+    lastPlayedBy: cleanNickname(saved.lastPlayedBy),
+    kind: 'campaign',
+    stage: saved.stage,
+    party,
+    serial: partyRecordSerial(party, savedSerial),
+    game,
+    active: saved.stage === 'active' && saved.active === true,
+    started: typeof saved.started === 'boolean' ? saved.started : true,
+    ready: new Set(),
+    names: new Map(),
+    skins: new Map(),
+    bots: new Map(),
+    sessions: new Set(),
+    idle: new Map(),
+    swaps: new Map(),
+    botTick: 0,
+    connectedSince: new Map(),
+    leaderTimer: null,
+  }
+  syncCampaignMaps(run)
+  return run
+}
+
 function prepareRun(saved, label = 'Saved run') {
   if (!isPlainRecord(saved)) throw new Error(label + ' is not a run object')
   if (typeof saved.id !== 'string' || !saved.id.trim()) throw new Error(label + ' has no run id')
+  if (saved.kind === 'campaign') return prepareCampaignRun(saved, label)
   if (!isPlainRecord(saved.game)) throw new Error(label + ' has no saved game')
   if (saved.checkpoint != null && !isPlainRecord(saved.checkpoint))
     throw new Error(label + ' has an invalid checkpoint')
@@ -726,11 +1178,28 @@ function maulWireFilter(game, seat, snapshot) {
 }
 
 function snapshotForWire(run, seat = null) {
+  if (isCampaignRun(run) && run.stage === 'map') {
+    const runWire = runInfo(run)
+    runWire.playedMs = Math.floor(runWire.playedMs / 1000) * 1000
+    runWire.lastPlayedAt = Math.floor(runWire.lastPlayedAt / 1000) * 1000
+    const wire = partyWire(run, seat)
+    return {
+      stage: 'map',
+      run: runWire,
+      party: wire.party,
+      allowed: wire.allowed,
+      transfers: wire.transfers,
+      reasons: wire.reasons,
+      destinations: [],
+      players: run.sessions.size,
+    }
+  }
   const game = run.game
   const runWire = runInfo(run)
   runWire.playedMs = Math.floor(runWire.playedMs / 1000) * 1000
   runWire.lastPlayedAt = Math.floor(runWire.lastPlayedAt / 1000) * 1000
   const snapshot = { ...game, run: runWire, players: run.sessions.size }
+  if (isCampaignRun(run)) snapshot.stage = 'active'
   if (Array.isArray(snapshot.party)) snapshot.party = snapshot.party.map(wireFighter)
   if (snapshot.camp) snapshot.camp = { ...snapshot.camp, bots: (snapshot.camp.bots ?? []).map(wireBot) }
   // The suspended camp is only needed by the server to return to it later.
@@ -913,7 +1382,7 @@ function broadcast(run) {
   syncSeats(run)
   invalidateRun(run)
   if (!run.sessions.size) return
-  if (isMaulMatch(run.game)) {
+  if (isMaulMatch(run.game) || isCampaignRun(run)) {
     for (const session of [...run.sessions]) {
       const snapshot = snapshotForWire(run, session.seat)
       const keys = Object.keys(snapshot)
@@ -1015,7 +1484,7 @@ setInterval(() => {
   let ticked = false
   for (const run of runs.values()) {
     const game = run.game
-    if (!run.sessions.size || !run.active || game.paused || game.phase === 'lost' ||
+    if (!game || !run.sessions.size || !run.active || game.paused || game.phase === 'lost' ||
         (game.camp && game.camp.winner !== null)) continue
     syncSeats(run)
     playCompanions(run)
@@ -1049,7 +1518,7 @@ function cancelIdle(run, seat) {
 // Waiting rooms park characters instead, so a stopped run can show its old
 // players and roles until the next session starts.
 function scheduleIdle(run, seat) {
-  if (run.bots.has(seat) || !run.active) return
+  if (!run.game || run.bots.has(seat) || !run.active) return
   cancelIdle(run, seat)
   const timers = {}
   timers.retreat = setTimeout(() => {
@@ -1095,7 +1564,7 @@ function startRoom(run, seat) {
   return
 }
 async function chooseSeat(run, requested, nickname = '') {
-  const m = run.game.maul
+  const m = run.game?.maul
   const reserved = m?.captain?.enabled ? m.sides[m.captain.side].seat : null
   const usable = requested !== reserved && Number.isInteger(requested) && requested > 0 && requested <= run.serial && !run.bots.has(requested)
   if (usable && !seatTaken(run, requested)) return { seat: requested }
@@ -1119,6 +1588,7 @@ async function chooseSeat(run, requested, nickname = '') {
   return { seat: ++run.serial }
 }
 function removeRun(run) {
+  clearCampaignLeaderTimer(run)
   for (const session of [...run.sessions]) {
     try {
       session.res.write('event: deleted\ndata: ' + run.id + '\n\n')
@@ -1331,6 +1801,46 @@ const route = async (req, res) => {
       return reply(403, 'Forbidden')
     try {
       const body = JSON.parse(await readBody(req, 8192))
+      if (body.mode === 'campaign' && body.dev === true) {
+        const difficulty = body.difficulty ?? 'normal'
+        if (!rules.wave.difficulties?.[difficulty]) return reply(400, 'Unknown difficulty')
+        const now = Date.now()
+        const run = {
+          id: randomUUID(),
+          name: cleanName(body.name) || defaultName('campaign'),
+          createdAt: now,
+          lastPlayedAt: now,
+          playedMs: 0,
+          createdBy: cleanNickname(body.player),
+          lastPlayedBy: '',
+          kind: 'campaign',
+          stage: 'map',
+          party: createPartyRecord({ difficulty }),
+          game: null,
+          serial: 0,
+          active: false,
+          started: true,
+          ready: new Set(),
+          names: new Map(),
+          skins: new Map(),
+          bots: new Map(),
+          sessions: new Set(),
+          idle: new Map(),
+          swaps: new Map(),
+          botTick: 0,
+          connectedSince: new Map(),
+          leaderTimer: null,
+        }
+        runs.set(run.id, run)
+        publish('system', (run.createdBy || 'A player') + ' created “' + run.name + '”.', '', {
+          code: 'createdRun',
+          params: { player: run.createdBy || 'A player', name: run.name },
+        })
+        saveNow()
+        res.writeHead(201, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+        res.end(JSON.stringify(runInfo(run)))
+        return
+      }
       const requestedMode = body.mode ?? 'journey'
       const resolved = resolveMode(requestedMode, body.area, body.world ?? body.map)
       if (!resolved) return reply(400, requestedMode === 'endless' ? 'Unknown world' : 'Unknown mode')
@@ -1433,7 +1943,23 @@ const route = async (req, res) => {
     const placement = await chooseSeat(run, Number(url.searchParams.get('seat')), nickname)
     if (res.destroyed) return
     const { seat } = placement
-    if (nickname) {
+    if (isCampaignRun(run)) {
+      const requestedSkin = url.searchParams.get('skin')
+      let member = partyMember(run.party, seat)
+      if (!member) {
+        member = addPartyMember(run.party, {
+          seat, bot: false, name: nickname,
+          skin: normalizeSkin(requestedSkin || DEFAULT_SKIN),
+          color: seatColor(seat), rolePreference: null, inventory: null, replacement: null,
+        })
+      } else {
+        if (nickname) member.name = nickname
+        if (requestedSkin) member.skin = normalizeSkin(requestedSkin)
+        member.bot = false
+      }
+      syncCampaignMaps(run)
+      if (nickname) run.lastPlayedBy = nickname
+    } else if (nickname) {
       run.names.set(seat, nickname)
       run.skins.set(seat, normalizeSkin(url.searchParams.get('skin') || DEFAULT_SKIN))
       run.lastPlayedBy = nickname
@@ -1453,12 +1979,20 @@ const route = async (req, res) => {
         old.res.end()
       } catch {}
     }
-    if (run.active && run.sessions.size === 1) {
-      // Start the disconnect grace period for teammates still reconnecting.
-      for (const h of run.game.party) if (h.player !== seat) scheduleIdle(run, h.player)
+    if (isCampaignRun(run)) {
+      noteCampaignConnect(run, seat)
+      cancelIdle(run, seat)
+      if (run.active && run.game && run.sessions.size === 1) {
+        for (const h of run.game.party) if (h.player !== seat) scheduleIdle(run, h.player)
+      }
+    } else {
+      if (run.active && run.sessions.size === 1) {
+        // Start the disconnect grace period for teammates still reconnecting.
+        for (const h of run.game.party) if (h.player !== seat) scheduleIdle(run, h.player)
+      }
+      cancelIdle(run, seat)
+      if (!run.active) run.ready.add(seat)
     }
-    cancelIdle(run, seat)
-    if (!run.active) run.ready.add(seat)
     res.write('event: seat\ndata: ' + seat + '\n\n')
     res.write('event: session\ndata: ' + token + '\n\n')
     sendCatalog(res)
@@ -1468,13 +2002,28 @@ const route = async (req, res) => {
       if (connections.get(token) !== session) return
       connections.delete(token)
       run.sessions.delete(session)
-      const player = run.game.party.find(p => p.player === seat)
+      const player = run.game?.party.find(p => p.player === seat)
       if (player) {
         delete player.blueprintMove
         cancelPlayerHold(run.game, seat)
       }
       cancelSwaps(run, seat)
       if (runs.get(run.id) !== run) return
+      if (isCampaignRun(run)) {
+        if (!seatOnline(run, seat)) {
+          run.connectedSince?.delete(seat)
+          if (run.party.leader === seat) scheduleCampaignLeaderCheck(run)
+        }
+        if (!run.sessions.size) {
+          if (run.stage !== 'active') run.active = false
+          run.ready.clear()
+          cancelAllIdle(run)
+        } else if (run.active && run.game) scheduleIdle(run, seat)
+        else run.ready.delete(seat)
+        broadcast(run)
+        saveNow()
+        return
+      }
       if (!run.sessions.size) {
         run.active = false
         run.ready.clear()
@@ -1512,7 +2061,7 @@ const route = async (req, res) => {
       syncSeats(run)
       if (kind === 'skillInfo') {
         const { slot } = command
-        const hero = game.party.find(h => h.player === session.seat)
+        const hero = game?.party.find(h => h.player === session.seat)
         if (!Number.isInteger(slot) || slot < 0 || slot > 3 ||
             !(hero?.type >= 0) || !skillRank(hero, slot)) return replyActionError(409, 'Learn this skill first')
         const seconds = Math.ceil(hero.cool[slot] / 20)
@@ -1531,10 +2080,46 @@ const route = async (req, res) => {
       if (kind === 'camera') return reply(204, '')
       if (kind === 'skin') {
         const skin = normalizeSkin(command.skin)
-        if (run.names.has(session.seat)) run.skins.set(session.seat, skin)
+        if (isCampaignRun(run)) {
+          const member = partyMember(run.party, session.seat)
+          if (member && !member.bot) {
+            member.skin = skin
+            syncCampaignMaps(run)
+          }
+        } else if (run.names.has(session.seat)) run.skins.set(session.seat, skin)
         broadcast(run)
         saveSoon()
         return reply(204, '')
+      }
+      if (isCampaignRun(run)) {
+        const campaignKinds = ['transferLeader', 'difficulty', 'setPreference', 'launch', 'devBoard']
+        if (campaignKinds.includes(kind)) {
+          const error = campaignPartyCommand(run, session.seat, command)
+          if (error) return replyActionError(409, error)
+          syncCampaignMaps(run)
+          invalidateRun(run)
+          const player = run.names.get(session.seat) || partyMember(run.party, session.seat)?.name
+          if (player) run.lastPlayedBy = player
+          run.lastPlayedAt = Date.now()
+          broadcast(run)
+          saveNow()
+          return reply(204, '')
+        }
+        if (run.stage === 'map') {
+          const management = ['addBot', 'removeBot', 'swapRole', 'answerSwap'].includes(kind)
+          if (!management) return replyActionError(409, 'Action unavailable')
+          const error = partyAction(run, session.seat, command)
+          if (error) return replyActionError(409, error)
+          if (!run.party.leader) electCampaignLeader(run)
+          syncCampaignMaps(run)
+          invalidateRun(run)
+          const player = run.names.get(session.seat) || partyMember(run.party, session.seat)?.name
+          if (player) run.lastPlayedBy = player
+          run.lastPlayedAt = Date.now()
+          broadcast(run)
+          saveNow()
+          return reply(204, '')
+        }
       }
       if (kind === 'ready' && (!run.active || !game.gatheringStorm)) {
         if (run.active) return replyActionError(409, 'Run already started')
@@ -1569,6 +2154,10 @@ const route = async (req, res) => {
       if (error) {
         if (reloading && rules !== previousRules) configure(previousRules)
         return replyActionError(409, error)
+      }
+      if (isCampaignRun(run) && management) {
+        if (!run.party.leader) electCampaignLeader(run)
+        syncCampaignMaps(run)
       }
       // Switching an existing room can put a connected human in the default AI seat.
       if ((kind === 'mode' || kind === 'reset') && game.maul?.captain?.enabled) {

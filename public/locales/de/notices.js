@@ -291,4 +291,11 @@ export default {
   "error.roundLocked": "Runde gesperrt",
   "error.resolveProposals": "Löst zuerst offene Vorschläge",
   "error.deployBuilder": "Setze zuerst einen Baumeister ein",
+  "error.leaderOnly": "Nur der Anführer kann das.",
+  "error.chooseAnotherPlayer": "Wähle einen anderen Spieler.",
+  "error.targetConnected": "Dieser Spieler ist nicht verbunden.",
+  "error.noDestination": "Kein Ziel verfügbar.",
+  "error.unknownPreference": "Unbekannte Wunschrolle.",
+  "error.bothOnline": "Beide Spieler müssen online sein.",
+  "error.unknownFixture": "Unbekanntes Testfeld.",
 }

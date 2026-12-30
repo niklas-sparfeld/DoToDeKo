@@ -3,6 +3,7 @@ import { rules, ranger, itemTint, INVENTORY_SIZE } from './config.js'
 import { svgWrap, uiIcons, itemIcons, itemIconKey } from './icons.js'
 import { BLUEPRINT, WORKER, isBuilderType } from './builders.js'
 import { t, content, tn } from './i18n.js'
+import { roleTypeForPreference } from './party.js'
 
 export function playerName(member) {
   return member.name || t('roster.playerSeat', { seat: member.seat })
@@ -299,6 +300,100 @@ export function renderPlayerDashboard(list, roster, { seat } = {}) {
       dashCell(t('roster.towerKills'), stats ? killPair(stats.towerMinionKills, stats.towerHeroKills) : '—'),
     )
     item.append(grid)
+    list.append(item)
+  }
+}
+export function rolePreferenceText(preference) {
+  if (!preference) return t('party.preference.none')
+  const type = roleTypeForPreference(preference)
+  if (type == null) return t('party.preference.unknown')
+  return heroDisplayName(type, preference)
+}
+
+export function partyMemberState(member) {
+  if (!member) return null
+  if (member.bot) return [t('party.state.companion'), 'ready']
+  if (member.online === false || member.waiting) return [t('party.state.offline'), 'away']
+  return [t('party.state.connected'), 'ready']
+}
+
+export function replacementText(replacement) {
+  if (!replacement) return ''
+  const preferred = rolePreferenceText(replacement.preference)
+  const actual = rolePreferenceText(replacement.actual)
+  return t('party.replacement', { preferred, actual })
+}
+
+// Plain map roster used by the map screen and the TAB glance. Actions are
+// supplied by the view so the same rows stay testable without client wiring.
+export function renderPartyRoster(list, party, { seat, onAction } = {}) {
+  list.replaceChildren()
+  const members = Array.isArray(party?.members) ? party.members : []
+  for (const member of members) {
+    const item = document.createElement('li')
+    item.className = 'party-member'
+    item.style.setProperty('--accent', playerColor(member))
+    if (!member.bot && member.online === false) item.classList.add('offline')
+    const dot = document.createElement('i')
+    dot.className = 'player-dot'
+    dot.setAttribute('aria-hidden', 'true')
+    const name = document.createElement('b')
+    name.className = 'player-name'
+    name.textContent = member.bot ? 'AI ' + member.seat : playerName(member)
+    item.append(dot, name)
+    if (member.seat === seat) {
+      const you = document.createElement('span')
+      you.className = 'player-you'
+      you.textContent = t('common.you')
+      item.append(you)
+    }
+    if (member.bot) {
+      const ai = document.createElement('span')
+      ai.className = 'player-tag ai'
+      ai.textContent = t('common.ai')
+      item.append(ai)
+    }
+    if (member.leader) {
+      const leader = document.createElement('span')
+      leader.className = 'player-tag leader'
+      leader.textContent = t('party.leader')
+      item.append(leader)
+    }
+    const role = document.createElement('span')
+    role.className = 'player-role'
+    role.textContent = rolePreferenceText(member.rolePreference)
+    item.append(role)
+    const badge = statusBadge(partyMemberState(member))
+    if (badge) item.append(badge)
+    if (member.replacement) {
+      const note = document.createElement('small')
+      note.className = 'party-replacement'
+      note.textContent = replacementText(member.replacement)
+      item.append(note)
+    }
+    if (member.swapFrom) {
+      const swap = document.createElement('span')
+      swap.className = 'player-state ready'
+      swap.textContent = t('party.swapIncoming', { seat: member.swapFrom })
+      item.append(swap)
+    }
+    const actions = typeof onAction === 'function' ? onAction(member, party) : null
+    if (Array.isArray(actions) && actions.some(Boolean)) {
+      const row = document.createElement('div')
+      row.className = 'room-actions'
+      for (const action of actions) {
+        if (!action) continue
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.textContent = action.label
+        if (action.className) button.className = action.className
+        button.disabled = !!action.disabled
+        if (action.title) button.title = action.title
+        button.onclick = action.onclick
+        row.append(button)
+      }
+      if (row.children.length) item.append(row)
+    }
     list.append(item)
   }
 }

@@ -17,6 +17,9 @@ import { buildingSlotUsage } from './public/building-slots.js'
 import { isRookArena } from './public/rook.js'
 import { cancelRangerHold } from './public/rifle-skills.js'
 import { isMaulMatch } from './public/maul.js'
+import {
+  addPartyMember, partyMember, removePartyMember, seatColor,
+} from './public/party.js'
 
 const character = (run, seat) => run.game.party.find(h => h.player === seat)
 const connected = (run, seat) => [...run.sessions].some(s => s.seat === seat)
@@ -25,6 +28,7 @@ export function initParty(run, saved) {
   run.bots = new Map()
   run.swaps = new Map()
   run.botTick = 0
+  if (!run.game) return
   if (isSprengplatz(run.game)) return
   if (Array.isArray(saved)) for (const seat of saved)
     if (Number.isSafeInteger(seat) && seat > 0 && seat <= run.serial) run.bots.set(seat, null)
@@ -37,6 +41,7 @@ const sameSeats = (a, b) =>
 // so the simulation can choose the next world's scaling from the live roster.
 export function syncSeats(run) {
   const game = run.game
+  if (!game) return false
   const humans = [...new Set([...run.sessions].map(session => session.seat))]
     .filter(seat => Number.isInteger(seat) && seat > 0).sort((a, b) => a - b)
   const bots = [...run.bots.keys()]
@@ -54,6 +59,14 @@ export function cancelSwaps(run, seat) {
 export function requestFor(run, seat) {
   const request = run.swaps.get(seat)
   if (!request) return
+  if (run.kind === 'campaign') {
+    const from = partyMember(run.party, request.from)
+    const to = partyMember(run.party, seat)
+    if (request.expires > Date.now() && from && to && from.bot === false && to.bot === false &&
+        from.rolePreference === request.first && to.rolePreference === request.second) return request.from
+    run.swaps.delete(seat)
+    return
+  }
   const { from, a, b, expires, first, second } = request
   if (expires > Date.now() && character(run, from) === a && character(run, seat) === b &&
       a.type === first && b.type === second && run.game.phase !== 'lost') return from
@@ -103,8 +116,97 @@ function exchange(run, from, to) {
   if (isGreatwood(run.game) || isThreeWatches(run.game) || isForkedPath(run.game) || isIronwood(run.game) || isGatheringStorm(run.game)) assignRoles(run)
 }
 
+function campaignPartyAction(run, seat, command) {
+  const { kind, target } = command
+  const party = run.party
+  const actor = partyMember(party, seat)
+  if (!actor || actor.bot) return 'Invalid action'
+  if (kind === 'addBot') {
+    if (target === undefined) {
+      const next = ++run.serial
+      addPartyMember(party, {
+        seat: next, bot: true, name: '', skin: '', color: seatColor(next),
+        rolePreference: null, inventory: null, replacement: null,
+      })
+      run.bots.set(next, null)
+      return
+    }
+    if (!Number.isInteger(target) || target < 1 || target > run.serial) return 'Choose a seat'
+    if (run.bots.has(target)) return 'Seat already has AI'
+    if (connected(run, target)) return 'Seat is occupied by a player'
+    const member = partyMember(party, target)
+    if (!member) return 'Choose a seat'
+    if (member.bot) return 'Seat already has AI'
+    if (party.leader === target) {
+      party.leader = null
+      run.leaderTimer && clearTimeout(run.leaderTimer)
+      run.leaderTimer = null
+    }
+    removePartyMember(party, target)
+    addPartyMember(party, {
+      seat: target, bot: true, name: '', skin: '', color: member.color ?? seatColor(target),
+      rolePreference: null, inventory: null, replacement: null,
+    })
+    run.bots.set(target, null)
+    run.names?.delete(target)
+    run.skins?.delete(target)
+    return
+  }
+  if (kind === 'removeBot') {
+    const member = partyMember(party, target)
+    if (!member?.bot) return 'Choose an AI companion'
+    removePartyMember(party, target)
+    run.bots.delete(target)
+    run.names?.delete(target)
+    run.skins?.delete(target)
+    if (run.game) depart(run.game, target)
+    return
+  }
+  if (kind === 'answerSwap') {
+    if (!Number.isInteger(target) || requestFor(run, seat) !== target) return 'Request expired'
+    const request = run.swaps.get(seat)
+    run.swaps.delete(seat)
+    if (command.accept === true) {
+      const from = partyMember(party, target)
+      const to = partyMember(party, seat)
+      if (from && to) {
+        const first = from.rolePreference ?? null
+        from.rolePreference = to.rolePreference ?? null
+        to.rolePreference = first
+        from.replacement = null
+        to.replacement = null
+      }
+    }
+    return
+  }
+  if (kind === 'swapRole') {
+    const other = partyMember(party, target)
+    if (!other || target === seat) return 'Choose another player'
+    if (run.bots.has(target)) {
+      const first = actor.rolePreference ?? null
+      actor.rolePreference = other.rolePreference ?? null
+      other.rolePreference = first
+      actor.replacement = null
+      other.replacement = null
+      cancelSwaps(run, seat)
+      cancelSwaps(run, target)
+      return
+    }
+    if (!connected(run, target)) return 'Both players must be online'
+    if (requestFor(run, target)) return 'Swap already pending'
+    cancelSwaps(run, seat)
+    run.swaps.set(target, {
+      from: seat, first: actor.rolePreference ?? null, second: other.rolePreference ?? null,
+      expires: Date.now() + 30000,
+    })
+    return
+  }
+  return 'Action unavailable'
+}
+
 export function partyAction(run, seat, command) {
   const { kind, target } = command
+  if (run.kind === 'campaign') return campaignPartyAction(run, seat, command)
   const g = run.game
   if (kind === 'addBot') {
     if (isSprengplatz(g)) return 'No bots on the range'
@@ -419,6 +521,7 @@ function assignRookRoles(run, choices) {
 // then give spare builders unique Wardens where the current world allows them.
 export function assignRoles(run) {
   const g = run.game
+  if (!g) return
   if (isMaulMatch(g)) return
   if (!run.bots.size || g.camp || g.phase === 'lost') return
   const humans = g.party.filter(h => !run.bots.has(h.player))
@@ -459,6 +562,7 @@ export function assignRoles(run) {
 
 export function playCompanions(run) {
   const g = run.game
+  if (!g) return
   if (isMaulMatch(g)) return
   // Timberwatch already fills every vacant rifleman position with native AI.
   if (!run.bots.size || g.camp || g.paused || g.phase === 'lost') return

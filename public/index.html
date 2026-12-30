@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="/styles/discovery.css" />
   <link rel="stylesheet" href="/styles/chat.css" />
   <link rel="stylesheet" href="/styles/lobby.css" />
+  <link rel="stylesheet" href="/styles/party-map.css" />
   <link rel="stylesheet" href="/styles/selection.css" />
   <link rel="stylesheet" href="/styles/coach.css" />
   <link rel="stylesheet" href="/styles/rook.css" />
@@ -302,6 +303,34 @@
       </button>
     </section>
   </div>
+  <section id="partyMap" class="party-map" aria-label="Kampagnenkarte" hidden>
+    <header class="party-map-head">
+      <div>
+        <small>Kampagne</small>
+        <h2 id="partyMapTitle">Karte</h2>
+        <p id="partyMapMeta"></p>
+      </div>
+      <button id="partyMapLeave" type="button" class="plain">Zurück zu den Runs</button>
+    </header>
+    <p id="partyMapStatus" class="lobby-status" hidden></p>
+    <div class="party-map-columns">
+      <section class="party-map-panel" aria-labelledby="partyMapRosterTitle">
+        <h3 id="partyMapRosterTitle">Gruppe</h3>
+        <ul id="partyMapRoster" class="player-list room-slots" aria-label="Gruppenplätze"></ul>
+        <div id="partyMapSwap" class="deploy-swap" hidden></div>
+      </section>
+      <section class="party-map-panel" aria-labelledby="partyMapOptionsTitle">
+        <h3 id="partyMapOptionsTitle">Einstellungen</h3>
+        <label class="party-map-field"><span>Schwierigkeit</span><select id="partyMapDifficulty"></select></label>
+        <label class="party-map-field"><span>Deine Wunschrolle</span><select id="partyMapPreference"></select></label>
+        <div class="party-map-actions">
+          <button id="partyMapLaunch" type="button" class="primary">Kampagne starten</button>
+        </div>
+        <p id="partyMapLaunchReason" class="party-map-reason" hidden></p>
+        <p id="partyMapHint" class="party-map-hint"></p>
+      </section>
+    </div>
+  </section>
   <div class="panel" id="toast" hidden></div>
   <div id="paused" hidden><strong>Pausiert</strong><small>Spiel für alle eingefroren · P drücken oder Menü öffnen zum Fortsetzen</small></div>
   <dialog id="howToPlay" aria-labelledby="helpTitle">

@@ -201,6 +201,13 @@ const exact = new Map([
   ['Round locked', 'roundLocked'],
   ['Resolve proposals', 'resolveProposals'],
   ['Deploy a builder', 'deployBuilder'],
+  ['Leader only', 'leaderOnly'],
+  ['Choose another player', 'chooseAnotherPlayer'],
+  ['That player is not connected', 'targetConnected'],
+  ['No destination available', 'noDestination'],
+  ['Unknown preference', 'unknownPreference'],
+  ['Both players must be online', 'bothOnline'],
+  ['Unknown fixture', 'unknownFixture'],
 ])
 
 const patterns = [

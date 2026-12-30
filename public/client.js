@@ -45,6 +45,7 @@ import { createChat } from './chat.js'
 import { createLobby } from './lobby.js'
 import { createOverview } from './overview.js'
 import { createRoom } from './room.js'
+import { createPartyMap } from './party-map.js'
 import { createItemDrag } from './item-drag.js'
 import { createNoticeFeed } from './notice-feed.js'
 import { createCoach } from './coach.js'
@@ -99,6 +100,7 @@ const app = {
   relocateTowerId: null,
   relocatePreview: null,
   maulView: 'home',
+  mapSnapshot: undefined,
 }
 const cameraPersistence = createCameraPersistence({ view, app, storage: cameraStorage })
 const { persistCamera, restoreCamera } = cameraPersistence
@@ -144,6 +146,7 @@ app.onBindingsChanged = () => {
 const motion = createMotion()
 let lobby = null
 let room = null
+let partyMap = null
 let discovery = null
 let overview = null
 let defeat = null
@@ -252,9 +255,12 @@ function clearRunState() {
   defeat?.reset()
   notices?.reset()
   app.g = undefined
+  app.mapSnapshot = undefined
   app.hero = false
   app.seat = undefined
   app.online = false
+  document.body.classList.remove('party-map-open')
+  partyMap?.close()
   app.type = 0
   app.tool = null
   app.selection = noneSelection()
@@ -849,9 +855,43 @@ function maulEnemyDisplay(g) {
     hero: { ...(g.hero ?? {}), active: false },
   }
 }
+function enterPartyMap(snapshot) {
+  motion.reset()
+  cancelRestartIfChanged(snapshot)
+  room?.close()
+  if (lobby?.isOpen()) lobby.close()
+  if (pendingCatalog) {
+    const data = pendingCatalog
+    pendingCatalog = null
+    applyCatalog(data)
+  }
+  if (app.g) {
+    resetView()
+    draft?.close()
+    defeat?.reset?.()
+    app.g = undefined
+    app.hero = false
+    app.tool = null
+    app.selection = noneSelection()
+    app.enemyId = null
+  }
+  app.mapSnapshot = snapshot
+  document.body.classList.add('party-map-open')
+  partyMap?.update(snapshot)
+  overview?.update()
+}
 function handleSnapshot(rawSnapshot) {
   const snapshot = rawSnapshot.mode === 'maul' ? maulHomeSnapshot(rawSnapshot, app.seat) : rawSnapshot
-  if (snapshot.run?.active === false) {
+  if (snapshot.stage === 'map') {
+    enterPartyMap(snapshot)
+    return
+  }
+  if (app.mapSnapshot) {
+    app.mapSnapshot = undefined
+    document.body.classList.remove('party-map-open')
+    partyMap?.close()
+  }
+  if (snapshot.stage !== 'active' && snapshot.run?.active === false) {
     motion.reset()
     cancelRestartIfChanged(snapshot)
     if (lobby?.isOpen()) lobby.close()
@@ -1051,6 +1091,11 @@ function handleError() {
   resetRestartConfirm({ focus: false })
   cursor?.clearTransient('disconnect')
   room?.offline()
+  if (app.mapSnapshot) {
+    partyMap?.offline()
+    overview?.update()
+    return
+  }
   if (!app.g) return
   overview?.update()
   if (app.g.hero.type === 'ranger') camp.update()
@@ -1091,6 +1136,7 @@ $('restartConfirmButton').onclick = confirmRestart
 overview = createOverview(app, toast)
 notices = createNoticeFeed(app)
 room = createRoom(app, { send: net.send, onLeave: openRuns })
+partyMap = createPartyMap(app, { send: net.send, onLeave: openRuns })
 discovery = createDiscovery(app, view, net.send, toast, { onOpen: releaseGameplayInput })
 coach = createCoach(app, { toast })
 const camp = createCamp(app, net.send, { toast })

@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { START } from './public/game.js'
-import { startServer, stopServer, login, api, createRun, connect, action, beginRun, readState, waitFor } from './tests/server.mjs'
+import { startServer, stopServer, login, api, createRun, connect, action, beginRun, readState, readHistory, waitFor } from './tests/server.mjs'
 
 test('server broadcasts pings to every player in the run', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
@@ -302,6 +302,60 @@ test('idle chat and run streams keep alive with SSE comments', async () => {
   } finally {
     chatReq?.destroy()
     gameReq?.destroy()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('campaign map streams compact party snapshots and patches without board data and accepts chat', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, a, b, c
+  try {
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    const run = (await api(server.port, cookie, '/runs', {
+      method: 'POST', body: { mode: 'campaign', dev: true, name: 'Map stream' },
+    })).data
+    a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
+    assert.equal(a.frames[0].patch, false)
+    assert.equal(a.snapshot.stage, 'map')
+    assert.equal('width' in a.snapshot, false)
+    assert.equal('towers' in a.snapshot, false)
+    assert.equal('game' in a.snapshot, false)
+    assert.equal(a.snapshot.party.leader, 1)
+    assert.ok(a.frames[0].bytes < 5000, 'map snapshots omit the parked board')
+
+    b = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
+    assert.equal(b.frames[0].patch, false)
+    assert.equal(b.snapshot.stage, 'map')
+    assert.equal(b.snapshot.party.members.length, 2)
+    await waitFor(() => a.snapshot.party.members.length === 2)
+    const before = a.frames.length
+    assert.equal(await action(server.port, a, { kind: 'setPreference', preference: 'builder' }), 204)
+    assert.equal(await action(server.port, a, { kind: 'transferLeader', target: 2 }), 204)
+    await waitFor(() => a.snapshot.party.leader === 2)
+    await waitFor(() => a.frames.slice(before).some(frame => frame.patch), 'Expected map party patch')
+    const patches = a.frames.slice(before).filter(frame => frame.patch)
+    assert.ok(patches.some(frame => frame.keys.includes('party')))
+    assert.ok(patches.every(frame => frame.bytes < 2000))
+    assert.equal(b.snapshot.party.leader, 2)
+
+    c = await connect(server.port, { cookie, run: run.id, name: 'Carol' })
+    assert.equal(c.frames[0].patch, false)
+    assert.equal(c.snapshot.stage, 'map')
+    assert.equal(c.snapshot.party.leader, 2)
+    assert.deepEqual(c.snapshot.party.members.map(member => member.seat), [1, 2, 3])
+
+    assert.equal((await api(server.port, cookie, '/messages', {
+      method: 'POST', body: { kind: 'chat', player: 'Alice', text: 'Auf der Karte', run: run.id },
+    })).status, 204)
+    const history = await readHistory(server.port, cookie)
+    assert.ok(history.some(message => message.kind === 'chat' && message.text === 'Auf der Karte'))
+  } finally {
+    a?.close()
+    b?.close()
+    c?.close()
     if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })
   }

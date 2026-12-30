@@ -1,4 +1,4 @@
-import { renderPlayerDashboard, rosterKey, playerName } from './roster.js'
+import { renderPartyRoster, renderPlayerDashboard, rosterKey, playerName } from './roster.js'
 import { hasKeyboardFocus, isEditableTarget } from './keyboard.js'
 import { t, tn } from './i18n.js'
 
@@ -34,26 +34,34 @@ export function createOverview(app, toast) {
 
   function update() {
     const g = app.g
-    const roster = g?.run?.roster ?? []
+    const map = app.mapSnapshot
+    const roster = (g ?? map)?.run?.roster ?? []
     const me = roster.find(p => p.seat === app.seat)
     const request = roster.find(p => p.seat === me?.swapFrom)
     if (request && incoming !== request.seat)
       toast(t('overview.swapRequest', { name: playerName(request) }))
     incoming = request?.seat
-    if (!g || !overviewVisible(state) || modalOpen()) {
+    if ((!g && !map) || !overviewVisible(state) || modalOpen()) {
       panel.hidden = true
       lastKey = undefined
       return
     }
-    const world = g.run?.world ?? 1
-    const key = rosterKey(roster, app.seat, app.online, world)
+    const world = g?.run?.world ?? 1
+    const key = map
+      ? JSON.stringify([map.party, app.seat, app.online])
+      : rosterKey(roster, app.seat, app.online, world)
     panel.hidden = false
     panel.classList.toggle('offline', !app.online)
     if (key === lastKey) return
     lastKey = key
     const players = tn('overview.players', roster.length)
-    count.textContent = (app.online ? players : t('overview.reconnecting')) + t('overview.world', { world })
-    renderPlayerDashboard(list, roster, { seat: app.seat })
+    if (map) {
+      count.textContent = (app.online ? players : t('overview.reconnecting')) + ' · ' + t('party.stage')
+      renderPartyRoster(list, map.party ?? { members: [] }, { seat: app.seat })
+    } else {
+      count.textContent = (app.online ? players : t('overview.reconnecting')) + t('overview.world', { world })
+      renderPlayerDashboard(list, roster, { seat: app.seat })
+    }
     panel.scrollTop = 0
   }
   function hide() {
@@ -64,7 +72,7 @@ export function createOverview(app, toast) {
   $('closeParty').onclick = hide
   document.addEventListener('keydown', (e) => {
     const active = document.activeElement
-    if (!app.g || modalOpen() || isEditableTarget(active)) return
+    if ((!app.g && !app.mapSnapshot) || modalOpen() || isEditableTarget(active)) return
     if (e.key === 'Escape' && overviewVisible(state)) {
       e.preventDefault()
       e.stopImmediatePropagation()

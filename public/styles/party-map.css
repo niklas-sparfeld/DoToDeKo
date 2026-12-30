@@ -1,0 +1,52 @@
+/* Plain working view for the isolated campaign map stage. */
+body.party-map-open > header,
+body.party-map-open .hud-right,
+body.party-map-open .commands { display: none; }
+#partyMap {
+  position: fixed;
+  inset: var(--edge);
+  z-index: 4;
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid var(--brass);
+  border-radius: 5px;
+  background: #0d181fef;
+  color: #fff0cd;
+  text-align: left;
+}
+#partyMap[hidden] { display: none; }
+.party-map-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.party-map-head small { color: var(--gold); font: bold 11px system-ui; letter-spacing: 1.8px; text-transform: uppercase; }
+.party-map-head h2 { margin: 2px 0 0; font: bold 28px Georgia, serif; }
+#partyMapMeta { margin: 4px 0 0; color: #ffda83; font: bold 13px system-ui; }
+#partyMap .lobby-status { margin: 6px 0 12px; }
+.party-map-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr);
+  gap: 16px;
+}
+.party-map-panel {
+  padding: 12px;
+  border: 1px solid #443425;
+  border-radius: 4px;
+  background: #101c23cc;
+}
+.party-map-panel h3 {
+  margin: 0 0 8px;
+  color: var(--gold);
+  font: bold 16px Georgia, serif;
+}
+.party-map-field { display: grid; gap: 4px; margin-bottom: 10px; font: bold 12px system-ui; color: #ffda83; }
+.party-map-field select { padding: 7px; background: #10212b; color: #fff0cd; border: 1px solid #587071; font: 14px system-ui; }
+.party-map-actions { margin-top: 12px; }
+.party-map-actions button { padding: 9px 14px; font: bold 14px system-ui; }
+.party-map-reason, .party-map-hint { margin: 8px 0 0; color: #c9dcd4; font: 13px system-ui; }
+#partyMap .party-member .player-tag.leader { color: #ffda83; border: 1px solid #8a6b3d; border-radius: 999px; padding: 1px 6px; font: bold 10px system-ui; }
+#partyMap .party-replacement { flex: 1 1 100%; color: #ffb47a; font: 11px system-ui; }
+#partyMap .party-vacancy { padding: 6px 9px; }

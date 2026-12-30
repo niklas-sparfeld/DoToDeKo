@@ -9,8 +9,8 @@ import { reasonText } from './messages.js'
 import { areas } from './draft.js'
 
 const $ = (id) => document.getElementById(id)
-const modeLabels = { journey: 'Journey', endless: 'Endless', camp: 'Timberwatch', maul: 'Maul War' }
-const modeKey = mode => ({ journey: 'lobby.journey', endless: 'lobby.endless', camp: 'lobby.timberwatch', maul: 'lobby.maul' }[mode])
+const modeLabels = { journey: 'Journey', endless: 'Endless', camp: 'Timberwatch', maul: 'Maul War', campaign: 'Kampagne' }
+const modeKey = mode => ({ journey: 'lobby.journey', endless: 'lobby.endless', camp: 'lobby.timberwatch', maul: 'lobby.maul', campaign: 'lobby.campaign' }[mode])
 const modeLabel = mode => t(modeKey(mode), undefined, modeLabels[mode] ?? mode)
 const worldLabels = {
   ravine: 'The Ravine', 'mosswood-pass': 'Mosswood Pass', 'old-foundry': 'The Old Foundry',
