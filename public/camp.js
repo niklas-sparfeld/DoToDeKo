@@ -1,6 +1,6 @@
 import { moveBody, topAt, campOpen } from './voxel-world.js'
 import { worldPolicy, isTrenchworks, shovelAllowed } from './world-policy.js'
-import { resolveMovementProfile } from './movement.js'
+import { resolveMovementProfile, rifleBlastStride } from './movement.js'
 import { botMove } from './camp-ai.js'
 import { cell, worldCell, isGreatwood, boardHeight, fieldCell, x, y, position } from './world.js'
 import { greatwoodDeath } from './greatwood.js'
@@ -105,6 +105,7 @@ function spawn(g, f, { respawn = false } = {}) {
     blindTicks: 0, blind: 0,
   })
   delete f.moveDebt
+  delete f.blastVelocity
   f.trigger = false
   f.triggerSource = null
   f.fireQueued = false
@@ -427,6 +428,7 @@ function travel(g, f, { da, db, jump, crouch: orderCrouch }) {
     f.crouch = false
   if (orderCrouch) f.crouch = true
   const profile = resolveMovementProfile(g, f)
+  ;[da, db] = rifleBlastStride(f, da, db)
   const requested = Math.hypot(da, db)
   const stride = 0.15 * (f.crouch ? 0.58 : 1) * (f.slow ? 0.52 : 1)
   const budget = requested > 0 ? requested : stride

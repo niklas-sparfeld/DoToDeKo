@@ -65,8 +65,8 @@ on authored steps before implementing excavation.
 Prevent one-way traps. Test candidate cuts as a batch with the Rifleman's
 directed walking graph, without relying on jumps. Every reachable floor must
 retain a walk back to spawn, including current player positions. A voluntary
-jump must also have a safe landing exit on the range. Protect occupied ground
-and reject unsafe cuts while preserving independent rigid damage. Start with
+jump must also have a safe landing exit on the range. Apply the blast impulse
+to exposed Riflemen and reject unsafe cuts while preserving independent rigid damage. Start with
 shallow cuts, then enable steeper rims once return paths are verified.
 
 Use reverse reachability from spawn with 01's directed crossing predicate.

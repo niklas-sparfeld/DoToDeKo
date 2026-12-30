@@ -1,3 +1,4 @@
+import { MAX_SOIL_DEPTH } from './public/soil-ground.js'
 import { claySoil } from './public/clay-soil.js'
 import { grassShade, earthShade, earthTone } from './public/range-tone.js'
 import test from 'node:test'
@@ -198,6 +199,8 @@ test('range grass and exposed earth share deterministic organic pigment variatio
   assert.equal(earthTone(2.25, 3.75), earthTone(2.25, 3.75))
   // Depth still darkens fresh cuts while the pigment field breaks up flat soil.
   assert.ok(earthShade(2.25, 3.75, 7) < earthShade(2.25, 3.75, 1))
+  const deep = earthShade(2.25, 3.75, MAX_SOIL_DEPTH)
+  assert.ok(deep > 0 && deep < 0.65 * earthShade(2.25, 3.75, MAX_SOIL_DEPTH - 1))
 })
 
 test('clay soil joins across chunk corners without changing the excavated cells', () => {

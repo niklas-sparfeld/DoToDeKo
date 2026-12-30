@@ -27,7 +27,7 @@ import {
 } from './range-ground.js'
 import { applyRangeWorldBatch, validateRangeTerrainExits, RANGE_MOVEMENT_PROFILE } from './range-terrain.js'
 import { queueShovelSwing, applySoilSwings } from './shovel.js'
-import { normalizeMovementDebt, resolveMovementProfile } from './movement.js'
+import { normalizeMovementDebt, resolveMovementProfile, rifleBlastStride } from './movement.js'
 
 const finite = value => typeof value === 'number' && Number.isFinite(value)
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value))
@@ -229,6 +229,7 @@ function placeRangeActor(g, f, { preferred = null, reset = false } = {}) {
   const [a, b] = rangeSpawnSpot(g, f, preferred)
   const i = cell(a, b, g.width)
   delete f.moveDebt
+  delete f.blastVelocity
   Object.assign(f, {
     type: 'ranger', team: 0, active: true, a, b, i, to: i,
     z: topAt(g, a, b, rifleRadius), vz: 0, grounded: true,
@@ -516,6 +517,7 @@ function rangeTravel(g, f, { da, db, jump, crouch: orderCrouch }) {
     f.crouch = false
   if (orderCrouch) f.crouch = true
   const profile = resolveMovementProfile(g, f)
+  ;[da, db] = rifleBlastStride(f, da, db)
   const requested = Math.hypot(da, db)
   const stride = 0.15 * (f.crouch ? 0.58 : 1) * (f.slow ? 0.52 : 1)
   const budget = requested > 0 ? requested : stride

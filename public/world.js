@@ -1215,7 +1215,7 @@ export function mapAt(g, i) {
   if (isTrenchworks(g)) {
     let map = trenchMaps.get(g)
     if (!map) {
-      map = createTrenchworksMap(g.seed)
+      map = { ...createTrenchworksMap(g.seed) }
       map.soilDepthAt = id => {
         if (typeof g.trenchDepthAt === 'function') return g.trenchDepthAt(id)
         const rows = g.trench?.terrain?.depths

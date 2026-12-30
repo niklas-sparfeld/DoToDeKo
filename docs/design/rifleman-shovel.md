@@ -34,8 +34,8 @@ route and actual raider movement, and the Rifleman profile for walking.
   crossings should cost extra on descent and ascent. A flat trench bottom
   incurs no repeated slow. A full cut must divert ground raiders in both
   directions and leave a clear line of fire across the top.
-- The current range cap is eight voxels, within the Rifleman's normal step.
-  First test it with stricter raider limits. Measure standing and crouched
+- The original range cap was within the Rifleman's normal step.
+  The first tests used stricter raider limits. Measure standing and crouched
   exposure with actual rays. Keep the Rifleman able to enter, move along and
   leave the cut. If cover is too shallow, test a deeper versioned floor with
   jump or climb exits before changing the cap. Check mesh bottoms, save
@@ -61,8 +61,8 @@ supply each layout's bounds and protections, and key cells by row × `g.width`
 + column. Preserve existing range payloads and reset behavior.
 
 Extend the proposal and commit flow in `range-ground.js`, `range-terrain.js`
-and `range-impact.js`. A swing edits one targeted tile. Use the existing
-sparse depth and relief data. Do not synthesize an explosion.
+and `range-impact.js`. A digging swing lowers a voxel brush centred on the first visible soil hit.
+Use the existing sparse depth and relief data. Do not synthesize an explosion.
 
 - Lower soil progressively toward a continuous floor with irregular edges.
   Merge adjacent cuts without leaving walkable ridges. Preserve deeper blast
@@ -72,8 +72,8 @@ sparse depth and relief data. Do not synthesize an explosion.
 - Allow natural soil even where construction is forbidden. Preserve the
   underlying build mask. Exclude rock, water, map edges, protected routes
   and objectives, spawns, foundations and active construction footprints.
-  Check occupied bodies, clearance and return paths on both dig and fill.
-  Refuse a fill that would entomb someone or lift them through a ceiling.
+  Validate return paths on both dig and fill. Riflemen fall when a cut
+  removes support. Refuse a fill over an occupied tile.
 - Resolve simultaneous edits deterministically at 20 Hz. Process existing
   impacts in their established order, then completed swings in stable player
   order against the updated ground. Recheck reach and legality at commitment.
@@ -106,8 +106,8 @@ on role or encounter change. Old saves default to knife outside the range.
 - Hold to repeat every 10 ticks. Aim for two swings to shallow, six total to
   deep and three to refill a full cut. Restore smaller holes proportionally.
   Keep completed work when interrupted. Let players backpedal along a line,
-  with a stable tile highlight and a clear handoff to the next aimed tile.
-  Never auto-dig an unseen neighbor. No shooting while working.
+  with a clear handoff to the next aimed patch. Allow the cut to extend
+  across seams while clipping its footprint against protected tiles. No shooting while working.
 - In `camp-client.js` and the shared input path, preserve Ctrl-click, scope,
   ping, buy menu and pointer lock. Stop on release, focus loss, switching,
   death, disconnect or reset. Expire stale held input on the server.
@@ -182,7 +182,8 @@ Preserve personal and team slot counts.
 - `public/range-terrain.js` shares impact cuts and shovel proposals for both
   worlds, validates tentative ground atomically (range exit graph or TD
   real raider/walker routes with in-flight crossings), commits under one
-  geometry revision and refreshes `g.next`. `public/shovel.js` resolves swings
+  geometry revision and refreshes `g.next`. Blasts launch exposed Riflemen
+  without reserving the soil under them. `public/shovel.js` resolves swings
   server-side from the actor's current aim, reach and occlusion, deduplicates
   per tile/tick and resolves player order after impacts.
 - `public/rifle.js` and `public/rifle-skills.js` treat slot 3 as the equipped
@@ -195,6 +196,9 @@ Preserve personal and team slot counts.
   at reservation; deep cuts reserve the site with five extra seconds, level
   under the reserved tower after revalidation, and remain cut if canceled,
   sold or destroyed early.
+- `public/scene.js` meshes the same heightfield in Feldstellung and
+  Sprengplatz. Both styles use darker earth at maximum depth, where a
+  standing Rifleman fits below the surrounding surface.
 - Focused coverage lives in `shovel.test.mjs`, `destruction-excavation.test.mjs`,
   `destruction-range.test.mjs`, `terrain-movement.test.mjs`, `rifle*.test.mjs`,
   `construction.test.mjs`, `roster.test.mjs` and `server-persistence.test.mjs`.

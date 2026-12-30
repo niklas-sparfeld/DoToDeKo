@@ -9,7 +9,7 @@ import { radius, capture, heightOf } from './camp-map.js'
 import { hasLineOfSight } from './attack-ray.js'
 import { setClayEdges, Batch, gate, unit, body, itemModel, limb } from './voxels.js'
 import { claySoil } from './clay-soil.js'
-import { grassShade, earthShade, earthTone } from './range-tone.js'
+import { grassShade, earthShade } from './range-tone.js'
 import { clayModel } from './clay-geometry.js'
 import { clayMaterial } from './clay-material.js'
 import { tower, towerScale, landmarkModel, barricadeModel } from './voxel-models.js'
@@ -23,7 +23,7 @@ import { isRookArena } from './rook.js'
 import { ruinGeometry, ruinMaterial } from './ruins.js'
 import { ruinFootprint } from './expedition.js'
 import { clearing, rangeBaseCamp, yardCamp, rangerView } from './camp-scene.js'
-import { lightTrails, nightMist, terrainGround } from './land.js'
+import { lightTrails, nightMist, terrainGround, gridLines } from './land.js'
 import { coarseTerrain, terrainBytes, terrainLod, trimDetails, unpackMesh } from './terrain-lod.js'
 import {
   isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, isForestBoard, mapAt, elevationAt, fieldCell, cell, regionX, sectorWidth, areaAt, areaOf, sectorOf, localTile, fieldTile, forestX, isContinuation,
@@ -42,11 +42,13 @@ import { pingColor, PING_TICKS } from './ping.js'
 import { isBuilderType } from './builders.js'
 import { targetableUnit } from './invisible.js'
 import { skinForSeat } from './skins.js'
-import { isSprengplatz } from './world-policy.js'
+import { isSprengplatz, isTrenchworks } from './world-policy.js'
 import { rangeBlasts } from './range-blast.js'
 import { rangeObjects } from './range-models.js'
 import { ensureRangeStructure, rangeBuildingFoundations } from './range-structure.js'
-import { ensureRangeGround, rangeDepthsArray, RANGE_DEPTH_BOTTOM_VOXELS } from './range-ground.js'
+import { ensureRangeGround } from './range-ground.js'
+import { ensureTrenchGround } from './trench-ground.js'
+import { soilDepthsArray, SOIL_DEPTH_BOTTOM_VOXELS } from './soil-ground.js'
 import { changedStructureChunks, buildStructureChunkMesh, replaceStructureMesh, disposeStructureMesh } from './structure-mesh.js'
 
 const up = new T.Vector3(0, 1, 0)
@@ -291,14 +293,14 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       for (const entry of group.rangeChunks.values()) disposeStructureMesh(entry.mesh, group.structure)
       group.rangeChunks.clear()
     }
-    if (group.rangeGroundChunks) {
-      for (const entry of group.rangeGroundChunks.values()) {
+    if (group.groundChunks) {
+      for (const entry of group.groundChunks.values()) {
         entry.mesh?.geometry?.dispose()
         entry.mesh?.removeFromParent()
       }
-      group.rangeGroundChunks.clear()
+      group.groundChunks.clear()
     }
-    group.rangeGround?.removeFromParent()
+    group.soilMesh?.removeFromParent()
     group.structure?.removeFromParent()
     group.forts?.removeFromParent()
     group.ghosts?.removeFromParent()
@@ -608,17 +610,14 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     meshNext(group)
   }
 
-  // Range ground is a small authoritative heightfield. Rebuild only chunks
-  // whose tile depths changed, plus seam neighbours, from the same sparse
-  // depths used by collision and saves.
-  function syncRange(g) {
+  // Rebuild edited chunks and seam neighbours from the same soil heights
+  // used by collision and saves.
+  function syncSoil(g, showGrid) {
+    const range = isSprengplatz(g)
+    const area = range ? 'range' : 'trenchworks'
+    const terrain = (range ? g.range : g.trench).terrain
     let group = terrainGroups.get(1)
-    if (group?.area === 'range' && group.soil === g.range.terrain && group.soilClay === clay)
-      return syncRangeStructure(g, group)
-    const state = ensureRangeGround(g)
-    const size = W * H
-    const current = rangeDepthsArray(g)
-    if (!group || group.area !== 'range') {
+    if (!group || group.area !== area) {
       if (group) {
         terrainCache.delete(1)
         terrainGroups.delete(1)
@@ -626,24 +625,57 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       }
       group = new T.Group()
       Object.assign(group, {
-        area: 'range', mapDepth: 1, seed: g.seed, routeVersion: g.routeVersion,
-        width: g.width, rangeDepths: null, rangeGroundChunks: new Map(),
+        area, mapDepth: 1, seed: g.seed, routeVersion: g.routeVersion,
+        width: g.width, groundChunks: new Map(),
       })
       group.low = new T.Group()
-      group.rangeGround = new T.Group()
-      group.structure = new T.Group()
-      group.rangeChunks = new Map()
-      group.intact = new Map()
-      group.add(group.low, group.rangeGround, group.structure)
-      fixed(group, rangeBaseCamp())
+      group.soilMesh = new T.Group()
+      group.add(group.low, group.soilMesh)
+      if (range) {
+        group.structure = new T.Group()
+        group.rangeChunks = new Map()
+        group.intact = new Map()
+        group.add(group.structure)
+        fixed(group, rangeBaseCamp())
+      } else {
+        group.forts = new T.Group()
+        group.ghosts = new T.Group()
+        group.add(group.forts, group.ghosts)
+        const map = mapAt(g, 0)
+        const trees = new Batch()
+        for (let i = 0; i < map.tree.length; i++) {
+          if (map.tree[i]) treeModel(map, i, [], trees.at(x(i), y(i)))
+        }
+        fixed(group.low, trees.geometry())
+        fixedKeep(group.low, x(END) + 0.54, y(END))
+        const portal = new Batch()
+        gate(portal.at(-0.23, y(START)), false)
+        fixed(group.low, portal.geometry())
+        group.low.grid = new T.LineSegments(new T.BufferGeometry(), gridMaterial)
+        group.low.add(group.low.grid)
+      }
       terrainCache.set(1, group)
       terrainGroups.set(1, group)
       scene.add(group)
       renderer.shadowMap.needsUpdate = true
     }
-    group.soil = g.range.terrain
+    if (!group.soilDepths || group.soil !== terrain || group.soilClay !== clay) {
+      const state = range ? ensureRangeGround(g) : ensureTrenchGround(g)
+      updateSoilMesh(group, state, range)
+    }
+    group.soil = terrain
+    if (range) syncRangeStructure(g, group)
+    else {
+      group.low.grid.visible = showGrid
+      syncBuildings(g, group, 1, g.towers)
+    }
+  }
+
+  function updateSoilMesh(group, state, range) {
+    const size = W * H
+    const current = soilDepthsArray(state, size)
     const relief = state.relief
-    const previous = group.soilClay === clay ? group.rangeDepths : null
+    const previous = group.soilClay === clay ? group.soilDepths : null
     group.soilClay = clay
     const dirtyChunks = new Set()
     const chunkSize = 6, chunksX = Math.ceil(W / chunkSize)
@@ -663,14 +695,14 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
             if (clay || x === col || z === row) mark(z * W + x)
       }
     }
-    const foundations = rangeBuildingFoundations()
+    const foundations = range ? rangeBuildingFoundations() : null
     const soilSide = new T.Color('#99643d')
     for (const key of dirtyChunks) {
-      const old = group.rangeGroundChunks.get(key)
+      const old = group.groundChunks.get(key)
       if (old) {
         old.mesh?.geometry?.dispose()
         old.mesh?.removeFromParent()
-        group.rangeGroundChunks.delete(key)
+        group.groundChunks.delete(key)
       }
       const cx = key % chunksX, cy = Math.floor(key / chunksX)
       const startCol = cx * chunkSize, startRow = cy * chunkSize
@@ -678,9 +710,9 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       for (let row = startRow; row < Math.min(H, startRow + chunkSize); row++) {
         for (let col = startCol; col < Math.min(W, startCol + chunkSize); col++) {
           const id = row * W + col, depth = current[id]
-          const foundation = foundations.get(id)
+          const foundation = foundations?.get(id)
           if (clay && claySoil(batch, col, row, current, relief, grassShade, foundation, earthShade)) continue
-          const bottom = RANGE_DEPTH_BOTTOM_VOXELS
+          const bottom = SOIL_DEPTH_BOTTOM_VOXELS
           const box = batch.at(col, row)
           const grid = relief.get(id)?.grid
           if (!grid && !foundation) {
@@ -722,20 +754,20 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
         const { vertices, normals, colors } = batch
         for (let i = 0; i < normals.length; i += 3) {
           if (normals[i + 1] !== 0) continue
-          const shade = (0.9 + vertices[i + 1] * 1.4) * earthTone(vertices[i], vertices[i + 2])
+          const shade = 0.78 * earthShade(vertices[i], vertices[i + 2], -vertices[i + 1] * unit)
           colors[i] = soilSide.r * shade
           colors[i + 1] = soilSide.g * shade
           colors[i + 2] = soilSide.b * shade
         }
         const geometry = batch.geometry()
         geometry.computeBoundingSphere()
-        const mesh = fixed(group.rangeGround, geometry)
+        const mesh = fixed(group.soilMesh, geometry)
         mesh.castShadow = false
         mesh.receiveShadow = true
-        group.rangeGroundChunks.set(key, { mesh })
+        group.groundChunks.set(key, { mesh })
       }
     }
-    group.rangeDepths = current
+    group.soilDepths = current
     group.relief = relief
     group.ground = (a, b) => {
       const col = Math.floor(a + 0.5), row = Math.floor(b + 0.5)
@@ -744,13 +776,17 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       const i = Math.floor((b - row + 0.5) * 32) * 32 + Math.floor((a - col + 0.5) * 32)
       return ((relief.get(id)?.grid[i] ?? 0) - current[id]) / 32
     }
-    syncRangeStructure(g, group)
+    if (group.low.grid) {
+      group.low.grid.geometry.dispose()
+      group.low.grid.geometry = new T.BufferGeometry().setAttribute('position',
+        new T.Float32BufferAttribute(gridLines(group.ground, null, 8), 3))
+    }
     if (dirtyChunks.size) renderer.shadowMap.needsUpdate = true
   }
 
   function sync(g, depths, showGrid, focus, scale, pov) {
     const worldDepth = isForestBoard(g) ? g.branch + ':' + g.width
-      : isSprengplatz(g) ? 'range:' + (g.run?.id ?? '') + ':' + (g.range?.version ?? 1) : sectorMapDepth(g, 1)
+      : isSprengplatz(g) || isTrenchworks(g) ? g.area + ':' + (g.run?.id ?? '') : sectorMapDepth(g, 1)
     const reset = catalog !== rules || mode !== g.mode || seed !== g.seed ||
       mapDepthKey !== worldDepth || routeVersion !== g.routeVersion
     if (reset) {
@@ -779,7 +815,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       catalog = rules
     }
     if (isForestBoard(g)) return syncPatrol(g, showGrid)
-    if (isSprengplatz(g)) return syncRange(g)
+    if (isSprengplatz(g) || isTrenchworks(g)) return syncSoil(g, showGrid)
     const visible = new Set(depths)
     for (const [depth, group] of terrainGroups) {
       if (visible.has(depth)) continue

@@ -1,7 +1,8 @@
-// Deterministic pigment variation for the Sprengplatz ground. Both the voxel
+// Deterministic pigment variation for the excavated ground. Both the voxel
 // and clay renderers sample these fields so style switches and chunk seams
 // keep the same surface.
 import { valueNoise2 } from './noise.js'
+import { MAX_SOIL_DEPTH } from './soil-ground.js'
 
 const GRASS = 0x67726173
 const EARTH = 0x65617274
@@ -19,5 +20,7 @@ export function earthTone(u, v) {
 }
 
 export function earthShade(u, v, cut = 0) {
-  return (0.92 - cut * 0.048) * earthTone(u, v)
+  const depth = Math.max(0, Math.min(MAX_SOIL_DEPTH, cut))
+  const deepestLayer = Math.max(0, depth - (MAX_SOIL_DEPTH - 1))
+  return (0.96 - depth * 0.012 - deepestLayer * 0.29) * earthTone(u, v)
 }

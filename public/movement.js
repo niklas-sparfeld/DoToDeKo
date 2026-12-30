@@ -1,6 +1,8 @@
 // Pure terrain-movement rules shared by navigation, pathing and body movement.
 // Profiles are optional. An absent profile keeps the legacy movement path.
 
+import { MAX_SOIL_DEPTH } from './soil-ground.js'
+
 export const MAX_MOVEMENT_DEBT = 1_000_000
 
 const FIELDS = ['maxUp', 'maxDown', 'upCost', 'downCost']
@@ -9,10 +11,10 @@ const FIELDS = ['maxUp', 'maxDown', 'upCost', 'downCost']
 // planning and walking predicate, even when noisy relief would allow a
 // gradual sequence of smaller voxel steps.
 export const SOIL_MOVEMENT_PROFILE = Object.freeze({
-  maxUp: 8, maxDown: 16, upCost: 50, downCost: 25, maxTrench: 8,
+  maxUp: MAX_SOIL_DEPTH, maxDown: MAX_SOIL_DEPTH, upCost: 22, downCost: 22, maxTrench: MAX_SOIL_DEPTH,
 })
 export const DEEP_MOVEMENT_PROFILE = Object.freeze({
-  maxUp: 16, maxDown: 20, upCost: 25, downCost: 15, maxTrench: 16,
+  maxUp: MAX_SOIL_DEPTH, maxDown: MAX_SOIL_DEPTH, upCost: 25, downCost: 15, maxTrench: MAX_SOIL_DEPTH,
 })
 export const RAIDER_MOVEMENT_PROFILE = Object.freeze({
   maxUp: 7, maxDown: 8, upCost: 120, downCost: 60, maxTrench: 7,
@@ -100,4 +102,20 @@ export function validMovementDebt(value, profile = null) {
 
 export function normalizeMovementDebt(value, profile = null) {
   return validMovementDebt(value, profile) ? value : 0
+}
+
+
+// Combine the short blast impulse with input, keeping the body sweep inside
+// its normal maximum stride. Grounded actors have already landed.
+export function rifleBlastStride(f, da, db) {
+  const { a, b } = f.blastVelocity ?? {}
+  if (f.grounded || !Number.isFinite(a) || !Number.isFinite(b) || Math.hypot(a, b) < 0.008) {
+    delete f.blastVelocity
+    return [da, db]
+  }
+  f.blastVelocity = { a: a * 0.72, b: b * 0.72 }
+  da += a
+  db += b
+  const scale = Math.min(1, 0.15 / Math.hypot(da, db))
+  return [da * scale, db * scale]
 }

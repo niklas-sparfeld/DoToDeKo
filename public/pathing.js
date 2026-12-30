@@ -216,7 +216,8 @@ export const towerAt = (g, i) => Number.isInteger(i) ? g?.towers?.find(t => t.i 
 // and new towers do close every road, keep the real route empty for placement
 // checks and give raiders a breach route through the blocking towers instead.
 export function raiderRouteFor(g, towers = g.towers, goal = sectorEnd(g), profileMode) {
-  const profile = resolveMovementProfile(g, null, profileMode)
+  const profile = (profileMode === undefined ? resolveRaiderProfile(g) : null) ??
+    resolveMovementProfile(g, null, profileMode)
   const next = routeFor(g, towers, goal, false, { profile })
   const depth = g.mode === 'journey' ? g.frontier : g.depth ?? 1
   const yard = g.routeVersion && depth === 7 && goal === sectorEnd(g)

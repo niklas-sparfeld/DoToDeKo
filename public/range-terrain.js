@@ -2,29 +2,28 @@
 // impact batch, stage them against surviving geometry and commit only when
 // every standable floor still has a directed walk back to the spawn.
 import { W, H, x, y, cell, worldCell, sectorStart, sectorEnd, fieldCell } from './world.js'
-import { rifleRadius, rangerHeight } from './camp-map.js'
+import { rifleRadius, rangerHeight, heightOf } from './camp-map.js'
 import { directedEdge } from './navigation.js'
 import { crossing, profileSignature, SOIL_MOVEMENT_PROFILE, RAIDER_MOVEMENT_PROFILE } from './movement.js'
 import { raycast, traceMovement, surfaceFloor, headroomClear, topAt, rangeStaticVolume } from './voxel-world.js'
 import { worldPolicy, SPRENGLPATZ_ID, SPRENGLPATZ_VERSION, isSprengplatz, isTrenchworks } from './world-policy.js'
 import { rangeProtectedTile, RANGE_SPAWN_POINTS } from './range-models.js'
 import { validRangeImpact } from './range-impact.js'
-import { routeFor, walkRoute, refreshRaiderRoute } from './pathing.js'
+import { routeFor, walkRoute } from './pathing.js'
 import { pointOpen } from './navigation.js'
 import { applyRangeStructureBatch, ensureRangeStructure, rangeBuildingFoundations } from './range-structure.js'
 import { mixSeed, valueNoise2 } from './noise.js'
 import {
   MAX_RANGE_DEPTH, createRangeGroundState, attachRangeGround, ensureRangeGround,
-  encodeRangeGroundEdits, soilRelief, RANGE_SOIL_SPEC,
+  encodeRangeGroundEdits,
 } from './range-ground.js'
 import {
   MAX_TRENCH_DEPTH, createTrenchGroundState, attachTrenchGround, ensureTrenchGround,
   encodeTrenchGroundEdits, trenchProtectedTile,
 } from './trench-ground.js'
-import { sharedGeometryRevision } from './soil-ground.js'
+import { sharedGeometryRevision, setSoilColumns } from './soil-ground.js'
 
-// Rifleman walking limits on the range. Excavated depth stops at eight voxels,
-// so every terrain edge is a climbable step with a small per-voxel slowdown.
+// Riflemen can climb out of a full-depth range cut with a per-voxel slowdown.
 export const RANGE_MOVEMENT_PROFILE = SOIL_MOVEMENT_PROFILE
 
 export const RANGE_SOIL_CUT_PER_HIT = 4
@@ -73,7 +72,7 @@ export function soilMaxDepthOf(g) {
   return isSprengplatz(g) ? MAX_RANGE_DEPTH : MAX_TRENCH_DEPTH
 }
 
-function impactConstructionBlocked(g, col, row, index) {
+export function soilConstructionBlocked(g, index) {
   if ((g.towers ?? []).some(t => t.i === index)) return true
   if (g.towerMove && (g.towerMove.from === index || g.towerMove.to === index)) return true
   for (const job of g.blueprintJobs ?? []) if (job?.i === index) return true
@@ -99,21 +98,6 @@ export function proposeRangeTerrainCuts(g, impacts, options = {}) {
   if (!state) return null
   const width = g.width ?? W
   const maxDepth = soilMaxDepthOf(g)
-  // Reserve the entire circular footprint, including feet straddling a seam.
-  const occupied = new Set()
-  const reserveBodies = isTrenchworks(g)
-    ? [...(g.party ?? []), ...(g.units ?? []), ...(g.allies ?? []), ...(g.trench?.fillers ?? [])]
-    : (g.party ?? []).filter(f => f?.type === 'ranger')
-  for (const f of reserveBodies) {
-    if (!f || f.structure || !(f.hp > 0) || f.respawn) continue
-    if (!Number.isFinite(f.a) || !Number.isFinite(f.b)) continue
-    const col = Math.round(f.a), row = Math.round(f.b)
-    for (let b = row - 1; b <= row + 1; b++) for (let a = col - 1; a <= col + 1; a++) {
-      const dx = Math.max(0, Math.abs(f.a - a) - 0.5)
-      const dy = Math.max(0, Math.abs(f.b - b) - 0.5)
-      if (dx * dx + dy * dy <= rifleRadius ** 2) occupied.add(b * width + a)
-    }
-  }
   const foundations = rangeBuildingFoundations()
   const cuts = new Map()
   const seen = new Set()
@@ -171,8 +155,8 @@ export function proposeRangeTerrainCuts(g, impacts, options = {}) {
       for (let col = minCol; col <= maxCol; col++) {
         if (soilProtected(g, col, row)) continue
         const index = row * width + col
-        if (impactConstructionBlocked(g, col, row, index)) continue
-        if (occupied.has(index) || staticVolume.has(index)) continue
+        if (soilConstructionBlocked(g, index)) continue
+        if (staticVolume.has(index)) continue
         const startDepth = state.depths.get(index) ?? 0
         const dx = Math.max(0, Math.abs(origin.a - col) - 0.5) * 32
         const dz = Math.max(0, Math.abs(origin.b - row) - 0.5) * 32
@@ -229,15 +213,9 @@ export function proposeRangeTerrainCuts(g, impacts, options = {}) {
   for (const [index, added] of cuts) {
     const before = state.depths.get(index) ?? 0
     const old = state.relief.get(index)?.grid
-    let deepest = 0
-    for (let i = 0; i < added.length; i++) {
+    for (let i = 0; i < added.length; i++)
       added[i] = Math.min(maxDepth, before - (old?.[i] ?? 0) + added[i])
-      deepest = Math.max(deepest, added[i])
-    }
-    candidate.set(index, deepest)
-    for (let i = 0; i < added.length; i++) added[i] = deepest - added[i]
-    if (added.some(Boolean)) relief.set(index, soilRelief(added))
-    else relief.delete(index)
+    setSoilColumns({ depths: candidate, relief }, index, added)
     dirty.add(index)
   }
   return {
@@ -464,7 +442,12 @@ function commitTerrainProposal(g, proposal, beforeRevision) {
   candidate.depthsRef = r.terrain.depths
   if (isSprengplatz(g)) attachRangeGround(g, candidate)
   else attachTrenchGround(g, candidate)
-  if (isTrenchworks(g)) refreshRaiderRoute(g)
+  if (isTrenchworks(g)) g.next = validation.raider
+  for (const f of g.party ?? []) {
+    if (!liveRifleman(f) || !f.grounded) continue
+    const support = topAt(g, f.a, f.b, rifleRadius, f.z + heightOf(f))
+    if (Number.isFinite(support) && support < f.z - 1e-6) f.grounded = false
+  }
   const dirty = new Set(proposal.dirtyTiles)
   const width = g.width ?? W
   for (const i of proposal.dirtyTiles) {
@@ -484,6 +467,43 @@ function commitTerrainProposal(g, proposal, beforeRevision) {
   }
 }
 
+function liveRifleman(f) {
+  return f?.type === 'ranger' && f.hp > 0 && !f.respawn &&
+    Number.isFinite(f.a) && Number.isFinite(f.b) && Number.isFinite(f.z)
+}
+
+function launchBlastRiflemen(g, impacts, generation) {
+  for (const f of g.party ?? []) {
+    if (!liveRifleman(f)) continue
+    const centre = { a: f.a, b: f.b, z: f.z + heightOf(f) / 2 }
+    let strongest = 0, awayA = 0, awayB = 0
+    for (const hit of impacts) {
+      if (!validRangeImpact(hit) || (hit.layoutGeneration != null && hit.layoutGeneration !== generation)) continue
+      const { origin, direction } = hit
+      const da = f.a - origin.a, db = f.b - origin.b
+      const distance = Math.hypot(da, db, centre.z - origin.z)
+      const strength = 1 - distance / (hit.radiusVoxels / 32)
+      if (strength <= strongest) continue
+      // Move the sight origin to the incident side of a rocket contact.
+      const sight = {
+        a: origin.a - direction.a * 0.002,
+        b: origin.b - direction.b * 0.002,
+        z: origin.z - direction.z * 0.002,
+      }
+      if (raycast(g, sight, centre) < 1) continue
+      strongest = strength
+      const horizontal = Math.hypot(da, db)
+      awayA = horizontal > 1e-6 ? da / horizontal : Math.sin(f.yaw ?? 0)
+      awayB = horizontal > 1e-6 ? db / horizontal : -Math.cos(f.yaw ?? 0)
+    }
+    if (!strongest) continue
+    const push = 0.045 + 0.105 * strongest
+    f.blastVelocity = { a: awayA * push, b: awayB * push }
+    f.vz = Math.max(f.vz ?? 0, 0.095 + 0.12 * strongest)
+    f.grounded = false
+  }
+}
+
 // Apply one authoritative range batch. Soil cuts are proposed from the
 // starting cover before rigid damage mutates it; if the staged surface cannot
 // keep walkable exits the soil batch is discarded while rigid edits survive.
@@ -499,6 +519,7 @@ export function applyRangeWorldBatch(g, batch) {
   const proposal = policy.excavation
     ? proposeRangeTerrainCuts(g, batch.impacts, { generation })
     : null
+  if (policy.excavation) launchBlastRiflemen(g, batch.impacts, generation)
   const structureResult = policy.structural && isSprengplatz(g) ? applyRangeStructureBatch(g, batch) : null
   const terrainResult = proposal?.changed
     ? commitTerrainProposal(g, proposal, beforeRevision)

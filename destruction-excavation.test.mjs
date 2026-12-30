@@ -104,7 +104,7 @@ test('explosives dig a radial crater that deepens to a cap while preserving prot
   assert.ok(topAt(g, 7, 11, 0.16, rangerHeight) < 0)
   const hit = raycast(g, { a: 7, b: 11, z: 1 }, { a: 7, b: 11, z: -1 })
   assert.ok(Math.abs((1 - 2 * hit) - topAt(g, 7, 11, 0, 0)) < 0.02)
-  for (let n = 0; n < 3; n++) blast(g, f)
+  for (let n = 0; n < 6; n++) blast(g, f)
   assert.equal(rangeDepthAt(g, hill), MAX_RANGE_DEPTH)
   assert.equal(g.range.terrain.revision, g.structureState.revision)
   assert.equal(g.range.terrain.generation, g.range.generation)
@@ -158,13 +158,14 @@ test('full-depth pits stay walkable while stricter profiles reject unsafe exits'
   // The Rifleman profile reaches every maximum-depth floor straight out.
   assert.equal(validateRangeTerrainExits(g, RANGE_MOVEMENT_PROFILE).ok, true)
   // A stricter profile still cannot climb the same walls and rejects the soil.
-  const strict = { ...RANGE_MOVEMENT_PROFILE, maxUp: 4 }
+  const strict = { ...RANGE_MOVEMENT_PROFILE, maxUp: 8 }
   const rejected = validateRangeTerrainExits(g, strict)
   assert.equal(rejected.ok, false)
   assert.equal(rejected.reason, 'exits')
   // A shallow ramp into the same depression keeps a directed walk back out.
-  candidate.depths.set(tile(8, 12), 4)
-  candidate.depths.set(tile(9, 12), 8)
+  candidate.depths.set(tile(7, 12), 7)
+  candidate.depths.set(tile(8, 12), 14)
+  candidate.depths.set(tile(9, 12), 14)
   assert.equal(validateRangeTerrainExits(g, strict).ok, true)
   assert.equal(validateRangeTerrainExits(g, RANGE_MOVEMENT_PROFILE).ok, true)
   attachRangeGround(g, old)
@@ -193,16 +194,24 @@ function apply(g, ...impacts) {
   return applyRangeWorldBatch(g, { generation: g.range.generation, tick: g.tick, impacts })
 }
 
-test('excavation protects the whole player footprint and spawn marker supports', () => {
+test('explosions launch Riflemen and cut the same crater through their footprint', () => {
   const g = range()
   const f = deploy(g)
-  Object.assign(f, { a: 8.45, b: 14.45 })
-  const hit = rocket(1, f.a, f.b)
+  Object.assign(f, { a: 8.45, b: 14.45, z: 0, vz: 0, grounded: true })
+  const hit = rocket(1, f.a - 0.12, f.b)
   assert.equal(apply(g, { ...hit, radiusVoxels: 10000 }).changed, false)
-  assert.equal(apply(g, hit, rocket(2, 5, 7), rocket(3, 10, 14)).terrain.changed, true)
-  for (const a of [8, 9]) for (const b of [14, 15]) assert.equal(rangeDepthAt(g, tile(a, b)), 0)
-  assert.equal(rangeDepthAt(g, tile(5, 7)), 0)
-  assert.ok(rangeDepthAt(g, tile(10, 14)) > 0)
+  assert.equal(f.grounded, true)
+  const impacts = [hit, rocket(2, 5, 7), rocket(3, 10, 14)]
+  assert.equal(apply(g, ...impacts).terrain.changed, true)
+  const empty = range()
+  apply(empty, ...impacts)
+  assert.deepEqual(g.range.terrain.depths, empty.range.terrain.depths)
+  for (const a of [8, 9]) for (const b of [14, 15]) assert.ok(rangeDepthAt(g, tile(a, b)) > 0)
+  assert.equal(rangeDepthAt(g, tile(5, 7)), 0, 'spawn marker support stays intact')
+  assert.equal(f.grounded, false)
+  step(g)
+  assert.ok(f.z > 0)
+  assert.ok(f.a > 8.45, 'travel carries the Rifleman away from the blast')
 })
 
 test('later explosions deepen damaged neighbours instead of stopping at tile edges', () => {
@@ -244,7 +253,7 @@ test('building footings preserve only ground contacts, including after collapse 
   const copy = {}
   assert.equal(restoreState(copy, structuredClone(snapshotState(g))), true)
   assert.equal(topAt(copy, ...footing), 0, 'the pillar itself is gone')
-  for (let i = 3; i <= 5; i++) apply(copy, rocket(i, ...soil, groundFloor(copy, ...soil)))
+  for (let i = 3; i <= 8; i++) apply(copy, rocket(i, ...soil, groundFloor(copy, ...soil)))
   assert.equal(groundFloor(copy, ...soil), -MAX_RANGE_DEPTH / 32)
   assert.equal(groundFloor(copy, ...footing), 0)
   const a = footing[0], b = footing[1]
@@ -262,9 +271,10 @@ test('building footings preserve only ground contacts, including after collapse 
 
 test('simultaneous blasts keep a deep climbable crater and wall damage under one revision', () => {
   const g = range()
-  const wall = rocket(3, 11.95, 10, 0.53)
+  const wall = rocket(7, 11.95, 10, 0.53)
   wall.direction = { a: 1, b: 0, z: 0 }
-  const first = apply(g, rocket(1, 9, 14, 0.8), rocket(2, 9, 14, 0.8), wall)
+  const overlapping = Array.from({ length: 6 }, (_, id) => rocket(id + 1, 9, 14, 0.8))
+  const first = apply(g, ...overlapping, wall)
   assert.equal(first.terrain.rejected, null)
   assert.equal(first.terrain.changed, true)
   assert.equal(first.structure.changed, true)
@@ -272,7 +282,7 @@ test('simultaneous blasts keep a deep climbable crater and wall damage under one
   assert.equal(g.range.terrain.revision, g.range.edits.revision)
   assert.equal(rangeDepthAt(g, tile(9, 14)), MAX_RANGE_DEPTH)
   assert.equal(validateRangeTerrainExits(g).ok, true)
-  const next = apply(g, rocket(4, 9, 14, 0.8), { ...wall, projectileId: 5 })
+  const next = apply(g, rocket(8, 9, 14, 0.8), { ...wall, projectileId: 9 })
   assert.equal(next.terrain.changed, true)
   assert.equal(next.structure.changed, true)
   assert.equal(next.revision, 2)
@@ -378,7 +388,7 @@ test('subtile craters agree with rays and saved relief down to adjacent voxel co
 })
 
 
-test('shovel fills blast craters back to the original surface in range and refuses occupied soil', () => {
+test('shovel fills blast craters back to the original surface in range', () => {
   const g = range()
   const f = deploy(g)
   Object.assign(f, { a: 8.5, b: 15.5, z: 0, vz: 0, grounded: true, cooldown: 0, reload: 0 })

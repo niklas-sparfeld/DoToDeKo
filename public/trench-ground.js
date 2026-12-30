@@ -4,14 +4,14 @@ import { W, H, mapAt, localTile } from './world.js'
 import { TRENCHWORKS_ID, TRENCHWORKS_VERSION, isTrenchworks } from './world-policy.js'
 import { DEEP_MOVEMENT_PROFILE, RAIDER_MOVEMENT_PROFILE, normalizeMovementDebt } from './movement.js'
 import {
-  SOIL_TERRAIN_VERSION, MAX_SOIL_DEPTH,
+  SOIL_TERRAIN_VERSION, MAX_SOIL_DEPTH, SOIL_DEPTH_BOTTOM_VOXELS,
   createSoilState, soilRelief, decodeSoilDepths, encodeSoilEdits, validateSoilEdits,
   soilDepthsArray, attachSoilState, sharedGeometryRevision,
 } from './soil-ground.js'
 
 export const TRENCH_TERRAIN_VERSION = SOIL_TERRAIN_VERSION
-export const MAX_TRENCH_DEPTH = 16
-export const TRENCH_DEPTH_BOTTOM_VOXELS = -MAX_TRENCH_DEPTH - 5
+export const MAX_TRENCH_DEPTH = MAX_SOIL_DEPTH
+export const TRENCH_DEPTH_BOTTOM_VOXELS = SOIL_DEPTH_BOTTOM_VOXELS
 
 export function trenchProtectedTile(g, col, row) {
   if (col < 0 || col >= W || row < 0 || row >= H) return true

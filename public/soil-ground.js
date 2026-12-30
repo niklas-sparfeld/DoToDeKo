@@ -2,7 +2,8 @@
 // excavation layout supplies its own world id, bounds, protections and
 // foundation validation. Cells are keyed by row * width + column.
 export const SOIL_TERRAIN_VERSION = 1
-export const MAX_SOIL_DEPTH = 8
+// The first whole voxel below a standing Rifleman (0.66 tiles).
+export const MAX_SOIL_DEPTH = 22
 export const SOIL_DEPTH_BOTTOM_VOXELS = -MAX_SOIL_DEPTH - 5
 
 export const finiteInteger = value => Number.isInteger(value) && Number.isSafeInteger(value)
@@ -173,44 +174,19 @@ export function attachSoilState(g, state, names) {
   return state
 }
 
-export function applySoilColumnTarget(state, index, target, { fill = false } = {}) {
-  const oldDepth = state.depths.get(index) ?? 0
-  if (fill) {
-    if (oldDepth <= 0) return 0
-    const oldGrid = state.relief.get(index)?.grid
-    const grid = new Uint8Array(1024)
-    let deepest = 0
-    for (let i = 0; i < grid.length; i++) {
-      const columnDepth = Math.max(0, oldDepth - (oldGrid?.[i] ?? 0))
-      const raised = columnDepth <= 1 ? 0 : Math.floor(columnDepth * 0.4)
-      grid[i] = raised
-      if (raised > deepest) deepest = raised
-    }
-    if (deepest <= 0) {
-      state.depths.delete(index)
-      state.relief.delete(index)
-      return 0
-    }
-    state.depths.set(index, deepest)
-    for (let i = 0; i < grid.length; i++) grid[i] = deepest - grid[i]
-    if (grid.some(Boolean)) state.relief.set(index, soilRelief(grid))
-    else state.relief.delete(index)
-    return deepest
-  }
-  // Digging lowers every column toward the held floor. Preserve any deeper
-  // blast columns that already exist in this tile.
-  const oldGrid = state.relief.get(index)?.grid
-  const grid = new Uint8Array(1024)
+export function soilColumnDepth(state, index, column) {
+  return (state.depths.get(index) ?? 0) - (state.relief.get(index)?.grid[column] ?? 0)
+}
+
+// Edits work in absolute column depths. The wire format stores each height
+// relative to its tile's deepest column.
+export function setSoilColumns(state, index, columns) {
   let deepest = 0
-  for (let i = 0; i < grid.length; i++) {
-    const columnDepth = Math.max(0, oldDepth - (oldGrid?.[i] ?? 0))
-    const lowered = Math.max(columnDepth, target)
-    grid[i] = lowered
-    if (lowered > deepest) deepest = lowered
-  }
-  state.depths.set(index, deepest)
-  for (let i = 0; i < grid.length; i++) grid[i] = deepest - grid[i]
-  if (grid.some(Boolean)) state.relief.set(index, soilRelief(grid))
+  for (const depth of columns) deepest = Math.max(deepest, depth)
+  if (deepest) state.depths.set(index, deepest)
+  else state.depths.delete(index)
+  for (let i = 0; i < columns.length; i++) columns[i] = deepest - columns[i]
+  if (columns.some(Boolean)) state.relief.set(index, soilRelief(columns))
   else state.relief.delete(index)
   return deepest
 }

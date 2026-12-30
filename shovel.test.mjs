@@ -4,12 +4,12 @@ import { fresh, step, snapshotState, restoreState, preview, act as rawAct } from
 import { planPreview } from './public/actions.js'
 import { TRENCHWORKS_ID, worldPolicy } from './public/world-policy.js'
 import { trenchDepthAt, createTrenchGroundState, attachTrenchGround, MAX_TRENCH_DEPTH } from './public/trench-ground.js'
-import { applyRangeWorldBatch, RANGE_MOVEMENT_PROFILE } from './public/range-terrain.js'
+import { applyRangeWorldBatch } from './public/range-terrain.js'
 import { RAIDER_MOVEMENT_PROFILE, DEEP_MOVEMENT_PROFILE } from './public/movement.js'
 import { directedEdge, walker } from './public/navigation.js'
 import { routeFor } from './public/pathing.js'
 import { groundFloor, topAt, raycast } from './public/voxel-world.js'
-import { eyeOf, rifleRadius } from './public/camp-map.js'
+import { eyeOf, rifleRadius, rangerHeight, rangerEye } from './public/camp-map.js'
 import { soilLeveling, SOIL_LEVEL_DEEP_EXTRA_TICKS } from './public/construction.js'
 import { placeTower as placeTowerDirect } from './public/command-construction.js'
 import { buildTime } from './public/state.js'
@@ -148,11 +148,11 @@ test('digging lowers in stages with the last swing closing raider footing; filli
     } else {
       assert.equal(inEdge, null, 'last swing closes the tile for raiders')
       assert.equal(outEdge, null)
+      assert.equal(g.next[target], -1, 'live raiders use the validated route')
     }
   }
   assert.deepEqual(stageDepths, [2, 4, 5, 6, 7, MAX_TRENCH_DEPTH])
   // The deeper layout keeps the Rifleman able to walk in, along and out.
-  assert.ok(directedEdge(g, tile(9, 10), target, RANGE_MOVEMENT_PROFILE) === null)
   assert.ok(directedEdge(g, tile(9, 10), target, DEEP_MOVEMENT_PROFILE, { body: { radius: rifleRadius, height: 0.66 } }) > 0)
   assert.ok(directedEdge(g, target, tile(9, 10), DEEP_MOVEMENT_PROFILE, { body: { radius: rifleRadius, height: 0.66 } }) > 0)
   // Three right-click swings refill a full cut; a filled tile is intact.
@@ -164,8 +164,47 @@ test('digging lowers in stages with the last swing closing raider footing; filli
   assert.equal(directedEdge(g, tile(9, 10), target, RAIDER_MOVEMENT_PROFILE, { body: walker }), 0)
   swing(g, f, 10, 10, { fill: true })
   assert.equal(trenchDepthAt(g, target), 0)
-  assert.equal(g.trench.terrain.depths.length, 0, 'fully restored entries are dropped')
+  assert.equal(g.trench.terrain.depths.some(([id]) => id === target), false, 'fully restored entries are dropped')
   assert.deepEqual(g.trench.soilEvents.slice(-4).map(e => e.mode), ['fill', 'fill', 'fill', 'fill'])
+})
+
+test('an off-centre cut crosses tile seams, drops the digger and grows to standing cover', () => {
+  const g = readyTrench()
+  const f = g.party[0]
+  place(g, f, 10.37, 10)
+  const a = 10.42, b = 10
+  // Look almost straight down under the Rifleman's footprint.
+  f.yaw = Math.PI / 2
+  f.pitch = -1.3
+  assert.equal(act(g, { kind: 'rangerTrigger', down: true, yaw: f.yaw, pitch: f.pitch }), undefined)
+  assert.equal(act(g, { kind: 'rangerTrigger', down: false, press: f.pressId }), undefined)
+  step(g)
+  assert.equal(f.grounded, false)
+  assert.equal(f.z, 0, 'the edit removes support')
+  step(g)
+  assert.ok(f.z < 0 && !f.grounded, 'gravity moves the player on the next tick')
+  ticks(g, 9)
+  assert.equal(f.z, -2 / 32)
+  assert.equal(groundFloor(g, 10, 9.54), 0, 'the tile corner remains intact')
+  assert.ok(groundFloor(g, 10.5, 10) < 0 && groundFloor(g, 10.6, 10) < 0, 'one cut spans the seam')
+
+  place(g, f, 9.6, 10)
+  for (let n = 0; n < 5; n++) {
+    swing(g, f, a, b)
+    ticks(g, 10)
+  }
+  const floor = groundFloor(g, a, b, rifleRadius)
+  assert.equal(floor, -MAX_TRENCH_DEPTH / 32)
+  assert.ok(floor + rangerHeight < 0)
+  const head = { a, b, z: floor + rangerHeight }
+  assert.ok(raycast(g, { a: 27, b, z: rangerEye }, head) < 1, 'the rim occludes a standing Rifleman')
+  place(g, f, a, b)
+  swing(g, f, a + 0.16, b, { fill: true })
+  assert.equal(g.trench.soilEvents.at(-1)?.blocked, true)
+  assert.equal(groundFloor(g, a, b, rifleRadius), floor, 'fill is blocked under the Rifleman')
+  const restored = {}
+  assert.equal(restoreState(restored, structuredClone(snapshotState(g))), true)
+  assert.equal(groundFloor(restored, a, b, rifleRadius), floor)
 })
 
 test('shovel actions reject forged tiles, stale generations and blocked or protected ground', () => {
@@ -386,9 +425,9 @@ test('early cancellation and failed purchase leave a deep cut untouched and remo
   ticks(g, SOIL_LEVEL_DEEP_EXTRA_TICKS + 2)
   assert.equal(trenchDepthAt(g, target), MAX_TRENCH_DEPTH)
   // Direct placement with insufficient funds rolls back a shallow leveling.
-  const small = tile(10, 11)
-  place(g, r, 9, 11)
-  for (let n = 0; n < 2; n++) { swing(g, r, 10, 11); ticks(g, 10) }
+  const small = tile(10, 12)
+  place(g, r, 9, 12)
+  for (let n = 0; n < 2; n++) { swing(g, r, 10, 12); ticks(g, 10) }
   assert.equal(trenchDepthAt(g, small), 4)
   const saved = g.gold
   g.gold = 1

@@ -1,14 +1,15 @@
 // Server-resolved shovel actions. A completed swing carries only the actor and
-// mode; the server derives the targeted tile from the actor's current aim,
+// mode; the server derives the soil hit from the actor's current aim,
 // reach and occlusion, then rechecks legality against the committed ground.
 import { W, H, mapAt, localTile, position } from './world.js'
 import { eyeOf, rifleRadius } from './camp-map.js'
 import { raycast } from './voxel-world.js'
 import { shovelAllowed, isSprengplatz } from './world-policy.js'
-import { applySoilColumnTarget } from './soil-ground.js'
+import { MAX_SOIL_DEPTH, soilColumnDepth, setSoilColumns } from './soil-ground.js'
+import { valueNoise2 } from './noise.js'
 import {
   soilStoreOf, soilGroundOf, soilProtected, soilFoundationsOf, soilStaticVolumeOf,
-  soilMaxDepthOf, commitSoilProposal, isSoilWorld, applyRangeWorldBatch,
+  soilMaxDepthOf, soilConstructionBlocked, commitSoilProposal, isSoilWorld, applyRangeWorldBatch,
 } from './range-terrain.js'
 import { flushRangeImpacts } from './range-impact.js'
 import { pushNotice } from './notices.js'
@@ -17,22 +18,11 @@ export const SHOVEL_REACH = 2.2
 export const SHOVEL_HINTS = Object.freeze({
   dig: 'Graben', fill: 'Auffüllen', blocked: 'Weg versperrt',
 })
-export const SHOVEL_DIG_STAGES = Object.freeze([0, 2, 4, 5, 6, 7, 8])
+const SHOVEL_DIG_STAGES = [2, 4, 5, 6, 7, MAX_SOIL_DEPTH]
+const BRUSH_RADIUS = 0.62
 
-export function shovelDigStages(maxDepth = 8) {
-  const max = Math.max(1, maxDepth)
-  if (max <= 7) return [0, 2, 4, 5, 6, 7, max].filter((v, i, a) => i === 0 || v > a[i - 1])
-  // Intermediate stages stay walkable for the raider profile (maxTrench 7);
-  // the sixth swing drops the full deep floor and closes the tile.
-  return [0, 2, 4, 5, 6, 7, max]
-}
-
-export function nextDigDepth(depth, maxDepth = 8) {
-  const stages = shovelDigStages(maxDepth)
-  for (let i = 0; i < stages.length; i++) {
-    if (stages[i] > depth) return stages[i]
-  }
-  return maxDepth
+export function nextDigDepth(depth) {
+  return SHOVEL_DIG_STAGES.find(stage => stage > depth) ?? MAX_SOIL_DEPTH
 }
 
 export function shovelReady(g, actor) {
@@ -75,10 +65,11 @@ function rayTarget(g, actor) {
   // The first visible hit must be natural soil, never a rigid wall, tree,
   // building, target or the out-of-bounds shell.
   if (query.outOfBounds || query.owner || query.ownerId || query.localCell) return { blocked: 'rigid' }
+  // Step just into the struck column, including when aiming at a cut wall.
+  const inside = fraction + 1e-6
   const hit = {
-    a: from.a + (to.a - from.a) * fraction,
-    b: from.b + (to.b - from.b) * fraction,
-    z: from.z + (to.z - from.z) * fraction,
+    a: from.a + (to.a - from.a) * inside,
+    b: from.b + (to.b - from.b) * inside,
   }
   const width = g.width ?? W
   const col = Math.floor(hit.a + 0.5), row = Math.floor(hit.b + 0.5)
@@ -109,39 +100,64 @@ function bodyOccupies(g, col, row) {
   return false
 }
 
-function constructionOccupied(g, index) {
-  if ((g.towers ?? []).some(t => t.i === index)) return true
-  if (g.towerMove && (g.towerMove.from === index || g.towerMove.to === index)) return true
-  for (const job of g.blueprintJobs ?? []) if (job?.i === index) return true
-  for (const h of g.party ?? [])
-    for (const order of h.orders ?? [])
-      if (order?.kind === 'build' && order.i === index) return true
-  return false
-}
-
-export function shovelTileError(g, index, mode = 'dig', state = null) {
-  if (!isSoilWorld(g)) return 'Weg versperrt'
+function soilTileEditable(g, col, row) {
   const width = g.width ?? W
-  const col = index % width, row = Math.floor(index / width)
-  if (index < 0 || col < 0 || col >= width || row < 0 || row >= H) return 'Weg versperrt'
-  if (soilProtected(g, col, row, index)) return 'Weg versperrt'
-  if (soilStaticVolumeOf(g).has(index)) return 'Weg versperrt'
+  if (col < 0 || col >= width || row < 0 || row >= H) return false
+  const index = row * width + col
+  if (soilProtected(g, col, row) || soilStaticVolumeOf(g).has(index)) return false
   if (isSprengplatz(g)) {
-    if (soilFoundationsOf(g).has(index)) return 'Weg versperrt'
-    if (g.structureState?.partsAt?.(col, row)?.length) return 'Weg versperrt'
+    if (soilFoundationsOf(g).has(index) || g.structureState?.partsAt?.(col, row)?.length) return false
   } else {
     const map = mapAt(g, index)
-    if (map?.tree?.[localTile(g, index)]) return 'Weg versperrt'
+    if (map?.tree?.[localTile(g, index)]) return false
   }
-  if (constructionOccupied(g, index)) return 'Weg versperrt'
-  if (bodyOccupies(g, col, row)) return 'Weg versperrt'
-  const current = state ? (state.depths.get(index) ?? 0) : (soilGroundOf(g)?.depths.get(index) ?? 0)
-  if (mode === 'fill') {
-    if (current <= 0) return 'Weg versperrt'
-  } else if (current >= soilMaxDepthOf(g)) {
-    return 'Weg versperrt'
+  return !soilConstructionBlocked(g, index)
+}
+
+function digSoil(g, state, candidate, target, dirty) {
+  const { col, row, index, hit } = target
+  const width = g.width ?? W
+  const column = Math.floor((hit.b - row + 0.5) * 32) * 32 + Math.floor((hit.a - col + 0.5) * 32)
+  const current = soilColumnDepth(state, index, column)
+  const stage = Math.min(soilMaxDepthOf(g), nextDigDepth(current))
+  if (stage <= current) return false
+  // The broad floor lets repeated swings form a trench. A narrow, irregular
+  // bank blends one cut into the next across tile seams.
+  const extent = BRUSH_RADIUS + 0.045
+  let changed = false
+  for (let b = Math.floor(hit.b - extent + 0.5); b <= Math.floor(hit.b + extent + 0.5); b++) {
+    for (let a = Math.floor(hit.a - extent + 0.5); a <= Math.floor(hit.a + extent + 0.5); a++) {
+      if (!soilTileEditable(g, a, b)) continue
+      const tile = b * width + a
+      const columns = new Uint8Array(1024)
+      let edited = false
+      for (let i = 0; i < columns.length; i++) {
+        const u = a + ((i % 32) - 15.5) / 32
+        const v = b + ((i >> 5) - 15.5) / 32
+        const old = soilColumnDepth(candidate, tile, i)
+        const distance = Math.hypot(u - hit.a, v - hit.b)
+        let depth = old
+        if (distance < extent) {
+          const rim = BRUSH_RADIUS + (valueNoise2(0x73706164, u * 5, v * 5) * 2 - 1) * 0.045
+          const taper = Math.max(0, Math.min(1, (rim - distance) / 0.15))
+          depth = Math.max(old, Math.ceil(stage * taper))
+        }
+        columns[i] = depth
+        if (depth !== old) edited = true
+      }
+      if (!edited) continue
+      setSoilColumns(candidate, tile, columns)
+      dirty.add(tile)
+      changed = true
+    }
   }
-  return null
+  return changed
+}
+
+function fillSoil(state, index) {
+  const columns = new Uint8Array(1024)
+  for (let i = 0; i < columns.length; i++) columns[i] = Math.floor(soilColumnDepth(state, index, i) / 3)
+  return setSoilColumns(state, index, columns)
 }
 
 function recordSoilEvent(g, event) {
@@ -180,8 +196,8 @@ export function applySoilSwings(g, tick = g.tick ?? 0) {
     .filter(entry => entry && entry.tick === tick && (entry.generation ?? generation) === generation)
     .sort((a, b) => (a.player ?? 0) - (b.player ?? 0) || String(a.key).localeCompare(String(b.key)))
   const edited = new Set()
+  const dirty = new Set()
   const results = []
-  const maxDepth = soilMaxDepthOf(g)
   for (const entry of ordered) {
     const actor = (g.party ?? []).find(h => h?.type === 'ranger' &&
       ((entry.player && h.player === entry.player) || ('p' + h.player) === entry.key))
@@ -196,32 +212,27 @@ export function applySoilSwings(g, tick = g.tick ?? 0) {
       continue
     }
     const { index, col, row } = target
-    const blocked = shovelTileError(g, index, mode, candidate)
-    if (blocked) {
-      results.push({ key: entry.key, mode, index, col, row, blocked: true, reason: blocked })
-      recordSoilEvent(g, { tick, player: entry.player ?? 0, mode, index, col, row, blocked: true, reason: blocked })
-      blockedNotice(g, entry.player ?? 0, blocked)
-      continue
-    }
     if (edited.has(index)) {
       results.push({ key: entry.key, mode, index, col, row, skipped: true })
       continue
     }
     const current = candidate.depths.get(index) ?? 0
-    let depth
-    if (mode === 'fill') {
-      depth = applySoilColumnTarget(candidate, index, 0, { fill: true })
-      if (depth === current) continue
-    } else {
-      const targetDepth = nextDigDepth(current, maxDepth)
-      if (targetDepth <= current || targetDepth > maxDepth) {
-        const reason = SHOVEL_HINTS.blocked
-        results.push({ key: entry.key, mode, index, col, row, blocked: true, reason })
-        blockedNotice(g, entry.player ?? 0, reason)
-        continue
-      }
-      depth = applySoilColumnTarget(candidate, index, targetDepth, { fill: false })
+    const legal = soilTileEditable(g, col, row)
+    let changed = false
+    if (legal && mode === 'dig') changed = digSoil(g, state, candidate, target, dirty)
+    if (legal && mode === 'fill' && current > 0 && !bodyOccupies(g, col, row)) {
+      fillSoil(candidate, index)
+      dirty.add(index)
+      changed = true
     }
+    if (!changed) {
+      const reason = SHOVEL_HINTS.blocked
+      results.push({ key: entry.key, mode, index, col, row, blocked: true, reason })
+      recordSoilEvent(g, { tick, player: entry.player ?? 0, mode, index, col, row, blocked: true, reason })
+      blockedNotice(g, entry.player ?? 0, reason)
+      continue
+    }
+    const depth = candidate.depths.get(index) ?? 0
     edited.add(index)
     results.push({
       key: entry.key, mode, index, col, row, blocked: false,
@@ -233,7 +244,7 @@ export function applySoilSwings(g, tick = g.tick ?? 0) {
     changed: true,
     depths: candidate.depths,
     relief: candidate.relief,
-    dirtyTiles: [...edited].sort((a, b) => a - b),
+    dirtyTiles: [...dirty].sort((a, b) => a - b),
   })
   if (!commit.changed) {
     for (const result of results) {
