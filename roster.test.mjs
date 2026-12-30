@@ -1,3 +1,4 @@
+import { renderPartyStrip } from './public/party-map.js'
 import test from 'node:test'
 import { createHud, resourceSlots } from './public/hud.js'
 import { fresh } from './public/game.js'
@@ -238,4 +239,19 @@ test('campaign party roster exposes leader, preferences, offline state and legal
   const actionRow = bob.children.find(child => child.className === 'room-actions')
   actionRow.children[0].onclick()
   assert.deepEqual(clicks, [2])
+})
+
+test('party strip follows leadership, disconnected seats and bot replacement', t => {
+  fakeDom(t)
+  const strip = document.createElement('ul')
+  const alice = { seat: 1, name: 'Alice', online: true, leader: true }
+  const bob = { seat: 2, name: 'Bob', online: false }
+  renderPartyStrip(strip, [alice, bob], 1)
+  assert.equal(strip.children[0].className, 'leader mine')
+  assert.equal(strip.children[1].children[1].textContent, 'Nicht verbunden')
+  renderPartyStrip(strip, [{ ...alice, leader: false, online: false }, { ...bob, online: true, leader: true }], 1)
+  assert.equal(strip.children[0].className, 'offline mine')
+  assert.equal(strip.children[1].className, 'leader')
+  renderPartyStrip(strip, [{ seat: 2, bot: true }], 1)
+  assert.equal(strip.children[0].children[0].textContent, 'KI 2')
 })

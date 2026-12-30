@@ -241,29 +241,7 @@ window.addEventListener('pagehide', () => persistCamera(performance.now(), true)
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) persistCamera(performance.now(), true)
 })
-function clearRunState() {
-  persistCamera(performance.now(), true)
-  cursor?.clearTransient('reset')
-  cursor?.cancelBindingCapture?.()
-  resetRestartConfirm({ focus: false })
-  destinationOrigin = null
-  menuReturnDefeat = false
-  menuReturnLobby = false
-  menuLaunchFocus = null
-  document.body.classList.remove('lobby-subview')
-  resetView()
-  defeat?.reset()
-  notices?.reset()
-  app.g = undefined
-  app.mapSnapshot = undefined
-  app.hero = false
-  app.seat = undefined
-  app.online = false
-  document.body.classList.remove('party-map-open')
-  partyMap?.close()
-  app.type = 0
-  app.tool = null
-  app.selection = noneSelection()
+function resetBattleHud() {
   $('paused').hidden = true
   overview?.hide()
   room?.close()
@@ -290,6 +268,31 @@ function clearRunState() {
   soundEffects.setAmbience(null)
   discovery?.reset()
   coach?.reset()
+}
+function clearRunState() {
+  persistCamera(performance.now(), true)
+  cursor?.clearTransient('reset')
+  cursor?.cancelBindingCapture?.()
+  resetRestartConfirm({ focus: false })
+  destinationOrigin = null
+  menuReturnDefeat = false
+  menuReturnLobby = false
+  menuLaunchFocus = null
+  document.body.classList.remove('lobby-subview')
+  resetView()
+  defeat?.reset()
+  notices?.reset()
+  app.g = undefined
+  app.mapSnapshot = undefined
+  app.hero = false
+  app.seat = undefined
+  app.online = false
+  document.body.classList.remove('party-map-open')
+  partyMap?.close()
+  app.type = 0
+  app.tool = null
+  app.selection = noneSelection()
+  resetBattleHud()
   for (const id of ['deploy', 'discovery', 'menu', 'settings']) {
     const dialog = $(id)
     if (dialog?.open) dialog.close()
@@ -867,6 +870,9 @@ function enterPartyMap(snapshot) {
   }
   if (app.g) {
     resetView()
+    resetBattleHud()
+    clearTimeout(timer)
+    $('toast').hidden = true
     draft?.close()
     defeat?.reset?.()
     app.g = undefined

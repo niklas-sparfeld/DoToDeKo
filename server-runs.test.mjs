@@ -1046,15 +1046,32 @@ test('switching a two-player room to Maul War keeps both human seats', async () 
   }
 })
 
+test('a client development flag alone cannot create a campaign', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const server = await startServer(join(dir, 'world.json'), { BRAMBLEWATCH_PARTY_MAP: '0' })
+  try {
+    const { cookie } = await login(server.port)
+    assert.equal((await api(server.port, cookie, '/runs', {
+      method: 'POST', body: { mode: 'campaign', dev: true },
+    })).status, 400)
+  } finally {
+    await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('campaign map records party identity, leader, preferences and companions without a board', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server, a, b, carol
   try {
-    server = await startServer(stateFile)
+    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
     const { cookie } = await login(server.port)
     assert.equal((await api(server.port, cookie, '/runs', {
       method: 'POST', body: { mode: 'campaign', difficulty: 'easy' },
+    })).status, 400)
+    assert.equal((await api(server.port, cookie, '/runs', {
+      method: 'POST', body: { mode: 'campaign', dev: true, difficulty: 'constructor' },
     })).status, 400)
     const created = await api(server.port, cookie, '/runs', {
       method: 'POST', body: { mode: 'campaign', dev: true, difficulty: 'easy', player: 'Alice' },
@@ -1153,7 +1170,7 @@ test('campaign leadership survives reconnect grace, elects the longest connected
   const tabs = []
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
   try {
-    server = await startServer(stateFile, { BRAMBLEWATCH_RETREAT_MS: '120', BRAMBLEWATCH_RELEASE_MS: '120' })
+    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1', BRAMBLEWATCH_RETREAT_MS: '120', BRAMBLEWATCH_RELEASE_MS: '120' })
     const { cookie } = await login(server.port)
     const run = (await api(server.port, cookie, '/runs', {
       method: 'POST', body: { mode: 'campaign', dev: true },
@@ -1162,6 +1179,12 @@ test('campaign leadership survives reconnect grace, elects the longest connected
     b = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
     tabs.push(a, b)
     await waitFor(() => a.snapshot.party.members.length === 2 && a.snapshot.party.leader === 1)
+    a.close()
+    await waitFor(() => !b.snapshot.party.members[0].online)
+    a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
+    tabs.push(a)
+    await sleep(300)
+    assert.equal(a.snapshot.allowed.transferLeader, true)
     a.close()
     await sleep(30)
     assert.equal(b.snapshot.party.leader, 1)
@@ -1202,7 +1225,7 @@ test('campaign fixture boards swap twice without losing late joiners, companions
   const stateFile = join(dir, 'world.json')
   let server, a, b
   try {
-    server = await startServer(stateFile)
+    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
     const { cookie } = await login(server.port)
     const run = (await api(server.port, cookie, '/runs', {
       method: 'POST', body: { mode: 'campaign', dev: true, name: 'Swap', player: 'Alice' },

@@ -479,7 +479,7 @@ test('campaign map survives restart without a board, retains difficulty and part
   const stateFile = join(dir, 'world.json')
   let server, a, b
   try {
-    server = await startServer(stateFile)
+    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
     const { cookie } = await login(server.port)
     const created = await api(server.port, cookie, '/runs', {
       method: 'POST',
@@ -521,7 +521,12 @@ test('campaign map survives restart without a board, retains difficulty and part
     assert.equal(Object.hasOwn(saved.party.members[0], 'online'), false)
     const raw = readFileSync(stateFile)
 
-    server = await startServer(stateFile)
+    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '0' })
+    assert.deepEqual(await listRuns(server.port, cookie), [])
+    assert.equal((await api(server.port, cookie, '/events?run=' + run.id)).status, 404)
+    await stopServer(server)
+
+    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
     assert.equal(readFileSync(stateFile).equals(raw), true, 'campaign map loads without rewriting')
     const listed = (await listRuns(server.port, cookie)).find(item => item.id === run.id)
     assert.equal(listed.stage, 'map')

@@ -312,7 +312,7 @@ test('campaign map streams compact party snapshots and patches without board dat
   const stateFile = join(dir, 'world.json')
   let server, a, b, c
   try {
-    server = await startServer(stateFile)
+    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
     const { cookie } = await login(server.port)
     const run = (await api(server.port, cookie, '/runs', {
       method: 'POST', body: { mode: 'campaign', dev: true, name: 'Map stream' },

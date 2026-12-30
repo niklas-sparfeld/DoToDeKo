@@ -1,52 +1,98 @@
-/* Plain working view for the isolated campaign map stage. */
 body.party-map-open > header,
-body.party-map-open .hud-right,
-body.party-map-open .commands { display: none; }
+body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
+#partyMap [hidden], #partyMap[hidden] { display: none; }
+
 #partyMap {
   position: fixed;
-  inset: var(--edge);
+  inset: 0;
   z-index: 4;
-  overflow: auto;
-  padding: 20px;
-  border: 1px solid var(--brass);
-  border-radius: 5px;
-  background: #0d181fef;
+  padding: var(--edge);
+  background: radial-gradient(ellipse at 38% 38%, #193536, #0c1920 76%);
   color: #fff0cd;
   text-align: left;
+  font: 14px system-ui;
 }
-#partyMap[hidden] { display: none; }
+.party-map-head, .party-map-panel, #partyMapSwap, #partyMapStatus {
+  border: 1px solid #816943;
+  border-radius: 6px;
+  background: linear-gradient(160deg, #1d3136, #101e26 72%);
+  box-shadow: inset 0 1px #ffdf9330, 0 6px 16px #0004;
+  padding: 18px;
+}
 .party-map-head {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
+  gap: 16px;
+  align-items: center;
+  padding-block: 10px;
 }
-.party-map-head small { color: var(--gold); font: bold 11px system-ui; letter-spacing: 1.8px; text-transform: uppercase; }
-.party-map-head h2 { margin: 2px 0 0; font: bold 28px Georgia, serif; }
-#partyMapMeta { margin: 4px 0 0; color: #ffda83; font: bold 13px system-ui; }
-#partyMap .lobby-status { margin: 6px 0 12px; }
+.party-map-head > div { max-width: 24%; }
+.party-map-head small, .party-map-field {
+  color: var(--gold);
+  font: bold 12px system-ui;
+}
+.party-map-head > div > small { text-transform: uppercase; letter-spacing: 2px; }
+.party-map-head h2, #partyStrip b, #partyStrip small {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.party-map-head h2 { margin: 1px 0; font: bold 23px Georgia, serif; }
+#partyMapMeta { margin: 0; color: #b7cfc9; font-size: 12px; }
+.party-map-head button, #partyClose { padding: 9px 13px; white-space: nowrap; }
+#partyToggle[aria-expanded=true] { border-color: var(--gold); color: var(--gold); }
+#partyToggle kbd { position: static; margin-left: 6px; padding: 2px 5px; background: #0005; border-radius: 3px; }
+#partyStrip {
+  flex: 1;
+  display: flex;
+  overflow-x: auto;
+  list-style: none;
+  gap: 6px;
+  margin: 0;
+  padding: 3px;
+  scrollbar-width: thin;
+}
+#partyStrip li {
+  position: relative;
+  flex: 0 1 152px;
+  min-width: 109px;
+  border-radius: 4px;
+  border-left: 4px solid var(--accent);
+  background: #07151b9c;
+  padding: 7px 10px;
+}
+#partyStrip .mine { box-shadow: inset 0 0 0 1px var(--accent); }
+#partyStrip b { color: var(--accent); }
+#partyStrip small { margin-top: 2px; color: #c1d4cc; }
+#partyStrip .leader b::before { content: '♛'; color: var(--gold); margin-right: 5px; }
+#partyStrip .offline { border-left-style: dashed; }
+#partyStrip .offline b { color: #aab9bc; }
+#partyStrip .offline small, #partyMapStatus { color: #ffba89; }
+#partyMapStatus, #partyMapSwap { margin: 12px auto; width: fit-content; padding: 10px 18px; }
 .party-map-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr);
+  grid-template-columns: minmax(0, 1fr) 310px;
   gap: 16px;
+  margin-top: 16px;
+  align-items: start;
 }
-.party-map-panel {
-  padding: 12px;
-  border: 1px solid #443425;
-  border-radius: 4px;
-  background: #101c23cc;
+.party-map-panel:last-child { grid-column: 2; }
+#partyDetails { max-height: 52vh; overflow: auto; }
+#partyClose { float: right; padding: 2px 9px; font-size: 18px; }
+.party-map-panel h3 { margin: 0 0 16px; font: bold 21px Georgia, serif; }
+.party-map-field { display: grid; gap: 5px; margin-bottom: 16px; }
+.party-map-field select {
+  padding: 9px;
+  background: #10212b;
+  color: #fff0cd;
+  border: 1px solid #587071;
+  border-radius: 3px;
+  font: 14px system-ui;
 }
-.party-map-panel h3 {
-  margin: 0 0 8px;
-  color: var(--gold);
-  font: bold 16px Georgia, serif;
-}
-.party-map-field { display: grid; gap: 4px; margin-bottom: 10px; font: bold 12px system-ui; color: #ffda83; }
-.party-map-field select { padding: 7px; background: #10212b; color: #fff0cd; border: 1px solid #587071; font: 14px system-ui; }
-.party-map-actions { margin-top: 12px; }
-.party-map-actions button { padding: 9px 14px; font: bold 14px system-ui; }
-.party-map-reason, .party-map-hint { margin: 8px 0 0; color: #c9dcd4; font: 13px system-ui; }
-#partyMap .party-member .player-tag.leader { color: #ffda83; border: 1px solid #8a6b3d; border-radius: 999px; padding: 1px 6px; font: bold 10px system-ui; }
-#partyMap .party-replacement { flex: 1 1 100%; color: #ffb47a; font: 11px system-ui; }
+.party-map-field select:disabled { opacity: .7; }
+.party-map-actions button { padding: 10px; width: 100%; font: bold 14px system-ui; }
+.party-map-reason, .party-map-hint { margin: 9px 0 0; color: #c9dcd4; font-size: 13px; }
+.party-map-hint { padding-top: 12px; border-top: 1px solid #ffffff20; }
+#partyMap .player-tag.leader { color: var(--gold); font-weight: bold; }
+#partyMap .party-replacement { flex: 1 1 100%; color: #ffb47a; font-size: 12px; }
 #partyMap .party-vacancy { padding: 6px 9px; }

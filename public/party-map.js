@@ -1,9 +1,30 @@
-// Plain working view for the isolated campaign map stage. The server owns
+// Party strip and management controls for the isolated campaign map stage. The server owns
 // party, leader, difficulty and allowed actions; this module only renders them.
 import { rules } from './config.js'
 import { t, tn } from './i18n.js'
-import { heroDisplayName, playerName, renderPartyRoster } from './roster.js'
+import { heroDisplayName, playerColor, playerName, rolePreferenceText, renderPartyRoster } from './roster.js'
 import { rolePreferenceForType } from './party.js'
+import { hasKeyboardFocus, isEditableTarget } from './keyboard.js'
+
+export function renderPartyStrip(strip, members, seat) {
+  strip.replaceChildren()
+  for (const member of members) {
+    const item = document.createElement('li')
+    item.style.setProperty('--accent', playerColor(member))
+    const name = member.bot ? 'KI ' + member.seat : playerName(member)
+    const offline = !member.bot && !member.online
+    item.className = [member.leader && 'leader', offline && 'offline', member.seat === seat && 'mine'].filter(Boolean).join(' ')
+    const label = document.createElement('b')
+    label.textContent = name
+    const detail = document.createElement('small')
+    detail.textContent = offline ? t('party.state.offline') : rolePreferenceText(member.rolePreference)
+    item.title = [name, member.seat === seat && t('common.you'), member.leader && t('party.leader'),
+      detail.textContent].filter(Boolean).join(' · ')
+    item.setAttribute('aria-label', item.title)
+    item.append(label, detail)
+    strip.append(item)
+  }
+}
 
 const $ = id => document.getElementById(id)
 
@@ -65,6 +86,23 @@ export function createPartyMap(app, { send, onLeave }) {
     return el
   }
 
+  const details = $('partyDetails')
+  const toggle = $('partyToggle')
+  function showDetails(open) {
+    details.hidden = !open
+    toggle.setAttribute('aria-expanded', String(open))
+  }
+  toggle.onclick = () => showDetails(details.hidden)
+  $('partyClose').onclick = () => showDetails(false)
+  document.addEventListener('keydown', event => {
+    if (panel.hidden || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        document.querySelector('dialog[open]') || isEditableTarget(event.target)) return
+    const escape = event.key === 'Escape' && !details.hidden
+    if (!escape && (event.key !== 'Tab' || hasKeyboardFocus(event.target))) return
+    event.preventDefault()
+    if (!event.repeat) showDetails(!escape && details.hidden)
+  }, true)
+
   $('partyMapLeave').onclick = () => onLeave?.()
   difficulty.onchange = () => {
     if (!latest || !app.online) return
@@ -112,7 +150,7 @@ export function createPartyMap(app, { send, onLeave }) {
     const party = snapshot.party ?? { members: [], leader: null, difficulty: 'normal' }
     const members = Array.isArray(party.members) ? party.members : []
     const own = members.find(member => member.seat === app.seat) ?? null
-    const key = JSON.stringify([snapshot, app.seat, online])
+    const key = JSON.stringify([party.members, party.difficulty, snapshot.run?.name, snapshot.allowed, snapshot.transfers, snapshot.reasons, snapshot.destinations, app.seat, online])
     if (key === lastKey) return
     lastKey = key
     syncOptions()
@@ -133,6 +171,7 @@ export function createPartyMap(app, { send, onLeave }) {
     preference.title = !online ? t('party.reconnect')
       : own?.bot ? t('party.state.companion')
         : !snapshot.allowed?.preference ? t('party.reason.leaderOnly') : ''
+    renderPartyStrip($('partyStrip'), members, app.seat)
     renderPartyRoster(list, party, {
       seat: app.seat,
       onAction: member => {
@@ -152,7 +191,7 @@ export function createPartyMap(app, { send, onLeave }) {
             onclick: () => send('removeBot', null, { target: member.seat }),
           })
         }
-        if (member.seat !== app.seat && !member.bot && member.online) {
+        if (member.seat !== app.seat && member.online) {
           actions.push({
             label: t('party.swap'),
             disabled: busy || !snapshot.allowed?.swap,
@@ -215,6 +254,7 @@ export function createPartyMap(app, { send, onLeave }) {
     if (latest) render(latest, { online: false })
   }
   function close() {
+    showDetails(false)
     panel.hidden = true
     latest = null
     lastKey = null

@@ -61,6 +61,8 @@ const RELEASE_DELAY_MS = envDelay('BRAMBLEWATCH_RELEASE_MS', 10000)
 const PRESENCE_AWAY_MS = RETREAT_DELAY_MS + RELEASE_DELAY_MS
 const HEARTBEAT_MS = envDelay('BRAMBLEWATCH_HEARTBEAT_MS', 15000)
 const TICK_SAVE_MS = envDelay('BRAMBLEWATCH_TICK_SAVE_MS', 2000)
+const campaignDev = !httpsRequested && !lanRequested && !!process.env.BRAMBLEWATCH_STATE &&
+  process.env.BRAMBLEWATCH_PARTY_MAP === '1'
 const STATE_VERSION = 4
 const PREVIOUS_STATE_VERSION = 3
 const stateFile = process.env.BRAMBLEWATCH_STATE ||
@@ -307,6 +309,7 @@ function seatInfo(h) {
   }
 }
 const isCampaignRun = run => run?.kind === 'campaign'
+const visibleRun = run => !!run && (campaignDev || !isCampaignRun(run))
 
 function campaignConnectedSeats(run) {
   return [...new Set([...run.sessions].map(session => session.seat))]
@@ -519,6 +522,7 @@ function campaignPartyCommand(run, seat, command) {
     return 'No destination available'
   }
   if (kind === 'devBoard') {
+    if (!campaignDev) return 'Action unavailable'
     if (party.leader !== seat) return 'Leader only'
     if (command.fixture === null) {
       detachCampaignBoard(run)
@@ -1782,7 +1786,7 @@ const route = async (req, res) => {
     }
   }
   if (req.method === 'GET' && url.pathname === '/runs') {
-    const list = [...runs.values()].map(runInfo)
+    const list = [...runs.values()].filter(visibleRun).map(runInfo)
       .sort((a, b) => b.lastPlayedAt - a.lastPlayedAt || b.createdAt - a.createdAt)
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
     res.end(JSON.stringify({
@@ -1801,9 +1805,9 @@ const route = async (req, res) => {
       return reply(403, 'Forbidden')
     try {
       const body = JSON.parse(await readBody(req, 8192))
-      if (body.mode === 'campaign' && body.dev === true) {
+      if (campaignDev && body.mode === 'campaign' && body.dev === true) {
         const difficulty = body.difficulty ?? 'normal'
-        if (!rules.wave.difficulties?.[difficulty]) return reply(400, 'Unknown difficulty')
+        if (typeof difficulty !== 'string' || !Object.hasOwn(rules.wave.difficulties, difficulty)) return reply(400, 'Unknown difficulty')
         const now = Date.now()
         const run = {
           id: randomUUID(),
@@ -1896,7 +1900,7 @@ const route = async (req, res) => {
       return reply(400, 'Bad request')
     }
     const run = runs.get(id)
-    if (!run) return reply(404, 'Missing run')
+    if (!visibleRun(run)) return reply(404, 'Missing run')
     if (req.method === 'DELETE') {
       removeRun(run)
       saveNow()
@@ -1929,7 +1933,7 @@ const route = async (req, res) => {
       return
     }
     const run = runs.get(runId)
-    if (!run) return reply(404, 'Missing run')
+    if (!visibleRun(run)) return reply(404, 'Missing run')
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' })
     if (url.searchParams.get('v') !== assets) {
       res.write('event: reload\ndata: ' + assets + '\n\n')

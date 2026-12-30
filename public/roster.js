@@ -324,7 +324,7 @@ export function replacementText(replacement) {
   return t('party.replacement', { preferred, actual })
 }
 
-// Plain map roster used by the map screen and the TAB glance. Actions are
+// Campaign management roster. Actions are
 // supplied by the view so the same rows stay testable without client wiring.
 export function renderPartyRoster(list, party, { seat, onAction } = {}) {
   list.replaceChildren()
@@ -339,7 +339,7 @@ export function renderPartyRoster(list, party, { seat, onAction } = {}) {
     dot.setAttribute('aria-hidden', 'true')
     const name = document.createElement('b')
     name.className = 'player-name'
-    name.textContent = member.bot ? 'AI ' + member.seat : playerName(member)
+    name.textContent = member.bot ? 'KI ' + member.seat : playerName(member)
     item.append(dot, name)
     if (member.seat === seat) {
       const you = document.createElement('span')

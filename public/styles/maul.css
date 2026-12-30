@@ -1,4 +1,5 @@
 /* Maul War send strip and dual-side readout. Desktop only. */
+.maul-hud[hidden] { display: none; }
 .maul-hud {
   position: fixed;
   left: 50%;

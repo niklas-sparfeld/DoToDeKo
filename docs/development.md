@@ -49,7 +49,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | [Client rendering performance](#client-rendering-performance) | `tools/client.mjs`, `tools/client/` | client, scene, motion, range-blast, range-structure, range-models, `tools/remote/` | client-perf, remote |
 | [Remote play performance](#remote-play-performance) | `tools/remote.mjs`, `tools/remote/` | `server.mjs`, net, motion, `tests/playthrough.mjs` | remote, journey-playthrough, server-streams |
 | Runs, sessions and chat | `server.mjs`, net | lobby, profile, chat, client-runs, client-camera | server, server-runs, server-persistence, server-streams, server-catalog |
-| Party map (phase 1) | [party design](design/party-map/01-party.md), party, party-map | server, companions, roster, overview, client, net | server-runs, server-streams, server-persistence, net, roster |
+| Party map (phase 1) | [party design](design/party-map/01-party.md), party, party-map, styles/party-map.css | server, companions, roster, chat, client, net | server-runs, server-streams, server-persistence, net, roster |
 | Navigation and focused checks | `tools/context.mjs`, `tools/check.mjs`, `tools/lib.mjs` | `docs/development.md` | agent-tools |
 | HTTPS and DNS | `cert.mjs`, `internetbs.mjs` | [VM operations](../infra/README.md) | tls |
 | Notices, kills, callouts | notices, stats, ping | notice-feed, chat | notices, stats, ping |
