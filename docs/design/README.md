@@ -8,6 +8,8 @@
 
 ## Pending plans and sign-off
 
+- [Continuous party and campaign map](party-map/README.md) contains seven numbered DeepSeek implementation and Astra review handoffs, including the Timberwatch reveal.
+
 - [Destructible worlds](destruction.md) links the four integrated handoffs for terrain movement, rigid destruction, the Endless Sprengplatz and excavation.
 - [Rifleman shovel](rifleman-shovel.md) plans reversible trenches, raider routing and building on damaged soil.
 
