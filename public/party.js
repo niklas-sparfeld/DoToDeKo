@@ -4,6 +4,7 @@
 import { rules } from './config.js'
 import { BLUEPRINT, WORKER } from './builders.js'
 import { DEFAULT_SKIN, normalizeSkin } from './skins.js'
+import { attemptKey, normalizeAttempt } from './campaign.js'
 
 export const PARTY_VERSION = 1
 export const CAMPAIGN_VERSION = 1
@@ -153,13 +154,22 @@ function normalizeCampaign(raw) {
     throw new Error('Invalid campaign records')
   if (campaign.attempts !== undefined && !isRecord(campaign.attempts))
     throw new Error('Invalid campaign attempts')
+  const attempts = {}
+  for (const [key, rawAttempt] of Object.entries(campaign.attempts ?? {})) {
+    const attempt = normalizeAttempt(rawAttempt, { key, requireSnapshot: true })
+    if (attemptKey(attempt.destination, attempt.variant) !== key)
+      throw new Error('Invalid campaign attempt key')
+    if (!['suspended', 'defeated'].includes(attempt.status))
+      throw new Error('Invalid parked campaign attempt status')
+    attempts[key] = attempt
+  }
   return {
     version: CAMPAIGN_VERSION,
     heroProgress: clone(campaign.heroProgress ?? {}),
     playerStats: clone(campaign.playerStats ?? {}),
     unlocked: [...new Set(campaign.unlocked ?? [])],
     records: clone(campaign.records ?? {}),
-    attempts: clone(campaign.attempts ?? {}),
+    attempts,
   }
 }
 

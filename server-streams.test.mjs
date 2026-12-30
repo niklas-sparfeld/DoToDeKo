@@ -360,3 +360,34 @@ test('campaign map streams compact party snapshots and patches without board dat
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('campaign board replacement sends a fresh full baseline to connected tabs', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, a
+  try {
+    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    const { cookie } = await login(server.port)
+    const run = (await api(server.port, cookie, '/runs', {
+      method: 'POST', body: { mode: 'campaign', dev: true, difficulty: 'easy', name: 'Baseline', player: 'Alice' },
+    })).data
+    a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
+    assert.equal(await action(server.port, a, { kind: 'launch', destination: 'ravine', seed: 5, revision: a.snapshot.revision }), 204)
+    await waitFor(() => a.snapshot.stage === 'briefing')
+    assert.equal(await action(server.port, a, { kind: 'ready', revision: a.snapshot.revision }), 204)
+    await waitFor(() => a.snapshot.stage === 'active')
+    assert.equal(await action(server.port, a, { kind: 'pause', paused: true }), 204)
+    assert.equal(await action(server.port, a, { kind: 'suspend', revision: a.snapshot.revision }), 204)
+    await waitFor(() => a.snapshot.stage === 'map')
+    const before = a.frames.length
+    assert.equal(await action(server.port, a, { kind: 'resume', destination: 'ravine', revision: a.snapshot.revision }), 204)
+    await waitFor(() => a.snapshot.stage === 'active')
+    await waitFor(() => a.frames.length > before)
+    assert.equal(a.frames[before].patch, false, 'resume replaces the active stream with a full baseline')
+    assert.equal(a.snapshot.stage, 'active')
+  } finally {
+    a?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

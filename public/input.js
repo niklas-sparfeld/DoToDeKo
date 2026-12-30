@@ -54,7 +54,7 @@ export function createInput(app, api) {
     draft = $('deploy')
   const DIALOG_IDS = [
     'howToPlay', 'discovery', 'deploy', 'menu',
-    'settings', 'defeat', 'room', 'lobby', 'createRun', 'profile',
+    'settings', 'defeat', 'room', 'lobby', 'createRun', 'profile', 'campaignConfirm',
   ]
   const anyDialogOpen = () => DIALOG_IDS.some(id => !!($(id)?.open))
   const ended = () => app.g.phase === 'lost'
@@ -276,6 +276,7 @@ export function createInput(app, api) {
   }
   document.onkeydown = (e) => {
     if (isEditableTarget(e.target)) return
+    if ($('campaignConfirm')?.open) return
     if (hasKeyboardFocus(e.target) &&
         (e.key === ' ' || e.key === 'Enter' || e.key === 'Tab' || e.key.startsWith('Arrow'))) return
     const bcode = eventKeyCode(e)

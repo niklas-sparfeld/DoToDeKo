@@ -322,6 +322,10 @@
         <h3 id="partyMapRosterTitle">Gruppe</h3>
         <ul id="partyMapRoster" class="player-list room-slots" aria-label="Gruppenplätze"></ul>
       </section>
+      <section class="party-map-panel" aria-labelledby="partyMapDestinationsTitle">
+        <h3 id="partyMapDestinationsTitle">Reiseziele</h3>
+        <ul id="partyMapDestinations" class="party-map-list" aria-label="Reiseziele"></ul>
+      </section>
       <section class="party-map-panel" aria-labelledby="partyMapOptionsTitle">
         <h3 id="partyMapOptionsTitle">Vorbereitung</h3>
         <label class="party-map-field"><span>Schwierigkeit</span><select id="partyMapDifficulty"></select></label>
@@ -334,6 +338,54 @@
       </section>
     </div>
   </section>
+  <section id="campaignStage" class="party-map" aria-label="Kampagnenschritt" hidden>
+    <div class="party-map-head">
+      <div>
+        <small id="campaignStageKind">Kampagne</small>
+        <h2 id="campaignStageTitle">Ziel</h2>
+        <p id="campaignStageMeta"></p>
+      </div>
+      <ul id="campaignStageStrip" aria-label="Gruppe" aria-live="polite"></ul>
+    </div>
+    <p id="campaignStageStatus" role="status" class="lobby-status" hidden></p>
+    <div class="party-map-columns">
+      <section class="party-map-panel" aria-labelledby="campaignStageInfoTitle">
+        <h3 id="campaignStageInfoTitle">Ziel</h3>
+        <p id="campaignStageObjective"></p>
+        <ul id="campaignStageObjectives" class="party-map-list"></ul>
+        <p id="campaignStageReadyCount"></p>
+      </section>
+      <section class="party-map-panel" aria-labelledby="campaignStageActionsTitle">
+        <h3 id="campaignStageActionsTitle">Aktionen</h3>
+        <div class="party-map-actions">
+          <button id="campaignReady" type="button">Bereit</button>
+          <button id="campaignSuspend" type="button">Aussetzen</button>
+          <button id="campaignRetry" type="button">Checkpoint erneut versuchen</button>
+          <button id="campaignRestart" type="button">Neu starten</button>
+          <button id="campaignMapReturn" type="button">Zurück zur Karte</button>
+          <button id="campaignAbandon" type="button" class="danger">Versuch verwerfen</button>
+        </div>
+        <p id="campaignStageReason" class="party-map-reason" hidden></p>
+      </section>
+    </div>
+  </section>
+  <aside id="campaignControls" class="panel campaign-controls" aria-label="Kampagnensteuerung" hidden>
+    <strong id="campaignControlsTitle">Kampagne</strong>
+    <small id="campaignControlsMeta"></small>
+    <div class="campaign-controls-actions">
+      <button id="campaignControlsSuspend" type="button">Aussetzen</button>
+      <button id="campaignControlsAbandon" type="button" class="danger">Versuch verwerfen</button>
+    </div>
+    <p id="campaignControlsReason" class="party-map-reason" hidden></p>
+  </aside>
+  <dialog id="campaignConfirm" aria-labelledby="campaignConfirmTitle">
+    <h2 id="campaignConfirmTitle">Versuch verwerfen?</h2>
+    <p id="campaignConfirmText"></p>
+    <div class="restart-confirm-actions">
+      <button id="campaignConfirmCancel" type="button" class="plain">Abbrechen</button>
+      <button id="campaignConfirmButton" type="button" class="danger">Verwerfen</button>
+    </div>
+  </dialog>
   <div class="panel" id="toast" hidden></div>
   <div id="paused" hidden><strong>Pausiert</strong><small>Spiel für alle eingefroren · P drücken oder Menü öffnen zum Fortsetzen</small></div>
   <dialog id="howToPlay" aria-labelledby="helpTitle">

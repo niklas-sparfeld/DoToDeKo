@@ -208,6 +208,18 @@ const exact = new Map([
   ['Unknown preference', 'unknownPreference'],
   ['Both players must be online', 'bothOnline'],
   ['Unknown fixture', 'unknownFixture'],
+  ['Unknown destination', 'unknownDestination'],
+  ['Destination locked', 'destinationLocked'],
+  ['Attempt exists', 'attemptExists'],
+  ['Invalid seed', 'invalidSeed'],
+  ['Could not prepare destination', 'couldNotPrepare'],
+  ['Stale attempt', 'staleAttempt'],
+  ['No attempt', 'noAttempt'],
+  ['Attempt is not resumable', 'attemptNotResumable'],
+  ['Could not restore attempt', 'couldNotRestore'],
+  ['No checkpoint', 'noCheckpoint'],
+  ['Confirmation required', 'confirmationRequired'],
+  ['Stale revision', 'staleRevision'],
 ])
 
 const patterns = [

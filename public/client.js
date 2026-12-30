@@ -101,6 +101,8 @@ const app = {
   relocatePreview: null,
   maulView: 'home',
   mapSnapshot: undefined,
+  stageSnapshot: undefined,
+  revision: undefined,
 }
 const cameraPersistence = createCameraPersistence({ view, app, storage: cameraStorage })
 const { persistCamera, restoreCamera } = cameraPersistence
@@ -284,6 +286,8 @@ function clearRunState() {
   notices?.reset()
   app.g = undefined
   app.mapSnapshot = undefined
+  app.stageSnapshot = undefined
+  app.revision = undefined
   app.hero = false
   app.seat = undefined
   app.online = false
@@ -858,6 +862,37 @@ function maulEnemyDisplay(g) {
     hero: { ...(g.hero ?? {}), active: false },
   }
 }
+function leaveCampaignOverlay() {
+  if (!app.g) return
+  resetView()
+  resetBattleHud()
+  clearTimeout(timer)
+  $('toast').hidden = true
+  draft?.close()
+  defeat?.reset?.()
+  app.g = undefined
+  app.hero = false
+  app.tool = null
+  app.selection = noneSelection()
+  app.enemyId = null
+}
+function enterCampaignStage(snapshot) {
+  motion.reset()
+  cancelRestartIfChanged(snapshot)
+  room?.close()
+  if (lobby?.isOpen()) lobby.close()
+  if (pendingCatalog) {
+    const data = pendingCatalog
+    pendingCatalog = null
+    applyCatalog(data)
+  }
+  leaveCampaignOverlay()
+  app.mapSnapshot = undefined
+  app.stageSnapshot = snapshot
+  document.body.classList.add('party-map-open')
+  partyMap?.updateStage(snapshot)
+  overview?.update()
+}
 function enterPartyMap(snapshot) {
   motion.reset()
   cancelRestartIfChanged(snapshot)
@@ -868,19 +903,8 @@ function enterPartyMap(snapshot) {
     pendingCatalog = null
     applyCatalog(data)
   }
-  if (app.g) {
-    resetView()
-    resetBattleHud()
-    clearTimeout(timer)
-    $('toast').hidden = true
-    draft?.close()
-    defeat?.reset?.()
-    app.g = undefined
-    app.hero = false
-    app.tool = null
-    app.selection = noneSelection()
-    app.enemyId = null
-  }
+  leaveCampaignOverlay()
+  app.stageSnapshot = undefined
   app.mapSnapshot = snapshot
   document.body.classList.add('party-map-open')
   partyMap?.update(snapshot)
@@ -889,11 +913,20 @@ function enterPartyMap(snapshot) {
 function handleSnapshot(rawSnapshot) {
   const snapshot = rawSnapshot.mode === 'maul' ? maulHomeSnapshot(rawSnapshot, app.seat) : rawSnapshot
   if (snapshot.stage === 'map') {
+    app.revision = snapshot.revision
     enterPartyMap(snapshot)
     return
   }
-  if (app.mapSnapshot) {
+  if (snapshot.stage === 'briefing' || snapshot.stage === 'result') {
+    app.revision = snapshot.revision
+    enterCampaignStage(snapshot)
+    return
+  }
+  if (typeof snapshot.stage === 'string') app.revision = snapshot.revision
+  else app.revision = undefined
+  if (app.mapSnapshot || app.stageSnapshot) {
     app.mapSnapshot = undefined
+    app.stageSnapshot = undefined
     document.body.classList.remove('party-map-open')
     partyMap?.close()
   }
@@ -1089,6 +1122,8 @@ function handleSnapshot(rawSnapshot) {
   discovery?.update(previous)
   defeat?.update()
   coach?.update(true)
+  if (snapshot.stage === 'active' && snapshot.encounter) partyMap?.updateActive(snapshot)
+  else partyMap?.closeControls()
   restoreCamera(restored)
 }
 function handleError() {
@@ -1097,12 +1132,13 @@ function handleError() {
   resetRestartConfirm({ focus: false })
   cursor?.clearTransient('disconnect')
   room?.offline()
-  if (app.mapSnapshot) {
+  if (app.mapSnapshot || app.stageSnapshot) {
     partyMap?.offline()
     overview?.update()
     return
   }
   if (!app.g) return
+  partyMap?.offline()
   overview?.update()
   if (app.g.hero.type === 'ranger') camp.update()
   hud.update()

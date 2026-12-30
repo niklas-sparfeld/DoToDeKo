@@ -203,7 +203,11 @@ export function createNet(app, handlers, version, nickname = () => '', skin = ()
       const response = await fetch('/action', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind, i, token, ...data }),
+        body: JSON.stringify({
+          kind, i, token,
+          ...(app.revision != null && !Object.hasOwn(data, 'revision') ? { revision: app.revision } : {}),
+          ...data,
+        }),
       })
       if (!response.ok) {
         const body = await response.text()

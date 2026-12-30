@@ -559,3 +559,98 @@ test('campaign map survives restart without a board, retains difficulty and part
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('campaign suspends A, plays and wins B, survives restart and resumes A with fixed parked ticks', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const stateFile = join(dir, 'world.json')
+  let server, a
+  const edit = fn => {
+    const state = readState(stateFile)
+    fn(state)
+    writeFileSync(stateFile, JSON.stringify(state))
+  }
+  try {
+    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    const { cookie } = await login(server.port)
+    const run = (await api(server.port, cookie, '/runs', {
+      method: 'POST', body: { mode: 'campaign', dev: true, difficulty: 'easy', name: 'Parked', player: 'Alice' },
+    })).data
+    a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
+    assert.equal(await action(server.port, a, { kind: 'launch', destination: 'ravine', seed: 42, revision: a.snapshot.revision }), 204)
+    await waitFor(() => a.snapshot.stage === 'briefing')
+    assert.equal(await action(server.port, a, { kind: 'ready', revision: a.snapshot.revision }), 204)
+    await waitFor(() => a.snapshot.stage === 'active')
+    assert.equal(await action(server.port, a, { kind: 'start', revision: a.snapshot.revision }), 204)
+    await waitFor(() => a.snapshot.tick > 2)
+    assert.equal(await action(server.port, a, { kind: 'pause', paused: true }), 204)
+    await waitFor(() => a.snapshot.paused === true)
+    assert.equal(await action(server.port, a, { kind: 'move', i: START + 6 }), 204)
+    await waitFor(() => !!savedRun(stateFile, run.id).game.party[0]?.destination)
+    assert.equal(await action(server.port, a, { kind: 'suspend', revision: a.snapshot.revision }), 204)
+    await waitFor(() => a.snapshot.stage === 'map')
+    const parkedSnapshot = structuredClone(savedRun(stateFile, run.id).party.campaign.attempts['ravine:standard'].game)
+    const parkedTicks = parkedSnapshot.tick
+    assert.equal(parkedSnapshot.seed, 42)
+    assert.ok(parkedSnapshot.party[0]?.destination)
+
+    assert.equal(await action(server.port, a, { kind: 'launch', destination: 'mosswood-pass', seed: 7, revision: a.snapshot.revision }), 204)
+    await waitFor(() => a.snapshot.stage === 'briefing')
+    assert.equal(await action(server.port, a, { kind: 'ready', revision: a.snapshot.revision }), 204)
+    await waitFor(() => a.snapshot.stage === 'active')
+    a.close()
+    await stopServer(server)
+    edit(state => {
+      const saved = state.runs.find(item => item.id === run.id)
+      saved.game.phase = 'plan'
+      saved.game.wave = 4
+      saved.game.hp = 5
+    })
+    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
+    await waitFor(() => a.snapshot.stage === 'result')
+    assert.equal(a.snapshot.outcome.result, 'victory')
+    assert.equal(savedRun(stateFile, run.id).party.campaign.attempts['ravine:standard'].counters.ticks, parkedTicks)
+    assert.equal(await action(server.port, a, { kind: 'mapReturn', revision: a.snapshot.revision }), 204)
+    await waitFor(() => a.snapshot.stage === 'map')
+    let saved = savedRun(stateFile, run.id)
+    assert.equal(saved.party.campaign.attempts['ravine:standard'].counters.ticks, parkedTicks)
+    assert.equal(saved.party.campaign.records['mosswood-pass:standard:easy'].wins, 1)
+    assert.equal(saved.party.campaign.attempts['mosswood-pass:standard'], undefined)
+
+    a.close()
+    await stopServer(server)
+    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
+    saved = savedRun(stateFile, run.id)
+    assert.equal(saved.party.campaign.attempts['ravine:standard'].counters.ticks, parkedTicks)
+    assert.equal(saved.party.campaign.records['mosswood-pass:standard:easy'].wins, 1)
+    assert.equal(a.snapshot.destinations.find(entry => entry.id === 'mosswood-pass').record.wins, 1)
+    assert.equal(await action(server.port, a, { kind: 'resume', destination: 'ravine', revision: a.snapshot.revision }), 204)
+    await waitFor(() => a.snapshot.stage === 'active')
+    await waitFor(() => savedRun(stateFile, run.id).game?.seed === 42)
+    await waitFor(() => a.snapshot.paused === true || a.snapshot.tick >= parkedTicks)
+    const resumed = savedRun(stateFile, run.id).game
+    for (const key of ['seed', 'difficulty', 'phase', 'wave', 'gold', 'hp', 'towers', 'party', 'next'])
+      assert.deepEqual(resumed[key], parkedSnapshot[key], key)
+    assert.equal(savedRun(stateFile, run.id).party.campaign.attempts['ravine:standard'], undefined)
+
+    a.close()
+    await stopServer(server)
+    edit(state => {
+      state.runs.find(item => item.id === run.id).party.campaign.attempts['mosswood-pass:standard'] = {
+        version: 1, id: 'bad', destination: 'mosswood-pass', variant: 'standard', mode: 'endless',
+        seed: 1, difficulty: 'easy', status: 'suspended', outcome: null,
+        objectives: [], counters: {}, committed: false,
+        game: { mode: 'endless', area: 'forest', party: [null] }, checkpoint: null,
+      }
+    })
+    const raw = readFileSync(stateFile)
+    await expectStartupRejected(stateFile, /corrupt parked attempt mosswood-pass:standard/)
+    assert.equal(readFileSync(stateFile).equals(raw), true, 'corrupt parked attempt is never overwritten')
+    server = null
+  } finally {
+    a?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

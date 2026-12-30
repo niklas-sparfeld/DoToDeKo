@@ -1,8 +1,10 @@
 body.party-map-open > header,
 body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
-#partyMap [hidden], #partyMap[hidden] { display: none; }
+#partyMap [hidden], #partyMap[hidden],
+#campaignStage [hidden], #campaignStage[hidden],
+#campaignControls[hidden] { display: none; }
 
-#partyMap {
+#partyMap, #campaignStage {
   position: fixed;
   inset: 0;
   z-index: 4;
@@ -93,6 +95,32 @@ body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
 .party-map-actions button { padding: 10px; width: 100%; font: bold 14px system-ui; }
 .party-map-reason, .party-map-hint { margin: 9px 0 0; color: #c9dcd4; font-size: 13px; }
 .party-map-hint { padding-top: 12px; border-top: 1px solid #ffffff20; }
-#partyMap .player-tag.leader { color: var(--gold); font-weight: bold; }
-#partyMap .party-replacement { flex: 1 1 100%; color: #ffb47a; font-size: 12px; }
+#partyMap .player-tag.leader, #campaignStage .player-tag.leader { color: var(--gold); font-weight: bold; }
+#partyMap .party-replacement, #campaignStage .party-replacement { flex: 1 1 100%; color: #ffb47a; font-size: 12px; }
 #partyMap .party-vacancy { padding: 6px 9px; }
+.party-map-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.party-map-list li { border: 1px solid #81694366; border-radius: 4px; padding: 9px 11px; background: #0a1820; }
+.party-map-list li strong, .party-map-list li small { display: block; }
+.party-map-list li p { margin: 4px 0 8px; color: #c9dcd4; font-size: 13px; }
+.party-map-list li small { color: #b7cfc9; margin-bottom: 7px; }
+.party-map-list .party-map-list-actions, .campaign-controls-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.party-map-list button, .campaign-controls button { padding: 6px 9px; }
+.party-map-list li[data-available=false] { opacity: .65; }
+.party-map-list li[data-attempt-status=defeated] strong { color: #ffba89; }
+.campaign-controls {
+  position: fixed;
+  right: var(--edge);
+  bottom: var(--edge);
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 300px;
+  padding: 10px 12px;
+  text-align: left;
+}
+.campaign-controls small { color: #c9dcd4; }
+.campaign-controls .party-map-reason { margin: 0; }
+#campaignStageReadyCount { color: #c9dcd4; font-size: 13px; }
+#campaignConfirm { max-width: 440px; }
+#campaignConfirm p { color: #fff0cd; }

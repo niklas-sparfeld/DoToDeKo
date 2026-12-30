@@ -1,5 +1,6 @@
-// Party strip and management controls for the isolated campaign map stage. The server owns
-// party, leader, difficulty and allowed actions; this module only renders them.
+// Party strip, campaign map and encounter controls for the isolated campaign
+// flow. The server owns party, leader, destinations, attempts, revision and
+// authoritative allowed actions; this module only renders and sends commands.
 import { rules } from './config.js'
 import { t, tn } from './i18n.js'
 import { heroDisplayName, playerColor, playerName, rolePreferenceText, renderPartyRoster } from './roster.js'
@@ -47,20 +48,60 @@ function preferenceOptions() {
   return options
 }
 
-function reasonText(snapshot, online) {
+function localizedReason(snapshot, key, online) {
   if (!online) return t('party.reconnect')
-  const reason = snapshot.reasons?.launch
-  if (!reason) {
-    if (!Array.isArray(snapshot.destinations) || !snapshot.destinations.length)
-      return t('party.reason.noDestination')
-    return ''
+  const reason = snapshot.reasons?.[key]
+  return reason ? t('party.reason.' + reason, undefined, reason) : ''
+}
+
+function destinationTitle(entry) {
+  return t(entry?.titleKey ?? 'party.stage', undefined, entry?.id ?? t('party.stage'))
+}
+
+function destinationObjective(entry) {
+  return t(entry?.objectiveKey ?? 'party.objective.none', undefined, '')
+}
+
+function outcomeLabel(result) {
+  return t('party.result.' + (result ?? 'defeat'), undefined, result ?? '')
+}
+
+function attemptStatusText(attempt) {
+  if (!attempt) return ''
+  if (attempt.status === 'suspended') {
+    const wave = Number.isInteger(attempt.counters?.wave) ? attempt.counters.wave + 1 : 1
+    return t('party.attempt.suspended', {
+      wave, difficulty: difficultyLabel(attempt.difficulty),
+    })
   }
-  return t('party.reason.' + reason)
+  if (attempt.status === 'defeated') {
+    return outcomeLabel(attempt.outcome?.result) + ' · ' + difficultyLabel(attempt.difficulty)
+  }
+  if (attempt.status === 'result') {
+    return outcomeLabel(attempt.outcome?.result) + ' · ' + difficultyLabel(attempt.difficulty)
+  }
+  return t('party.stage.' + attempt.status, undefined, attempt.status)
+}
+
+function objectiveText(entry) {
+  if (!entry) return ''
+  if (entry.kind === 'waves')
+    return t('party.objective.waves', {
+      progress: entry.progress ?? 0, target: entry.target ?? 0,
+    })
+  if (entry.kind === 'tickets')
+    return t('party.objective.tickets', {
+      progress: entry.progress ?? 0, target: entry.target ?? 0,
+    })
+  return t('party.objective.' + (entry.id ?? 'none'), undefined, '')
 }
 
 export function createPartyMap(app, { send, onLeave }) {
   const panel = $('partyMap')
+  const stage = $('campaignStage')
+  const controls = $('campaignControls')
   const list = $('partyMapRoster')
+  const destinationsList = $('partyMapDestinations')
   const title = $('partyMapTitle')
   const meta = $('partyMapMeta')
   const status = $('partyMapStatus')
@@ -70,21 +111,83 @@ export function createPartyMap(app, { send, onLeave }) {
   const launch = $('partyMapLaunch')
   const launchReason = $('partyMapLaunchReason')
   const hint = $('partyMapHint')
+  const stageTitle = $('campaignStageTitle')
+  const stageKind = $('campaignStageKind')
+  const stageMeta = $('campaignStageMeta')
+  const stageStatus = $('campaignStageStatus')
+  const stageObjective = $('campaignStageObjective')
+  const stageObjectives = $('campaignStageObjectives')
+  const stageReadyCount = $('campaignStageReadyCount')
+  const stageReason = $('campaignStageReason')
+  const readyButton = $('campaignReady')
+  const suspendStageButton = $('campaignSuspend')
+  const retryButton = $('campaignRetry')
+  const restartButton = $('campaignRestart')
+  const mapReturnButton = $('campaignMapReturn')
+  const abandonStageButton = $('campaignAbandon')
+  const controlsTitle = $('campaignControlsTitle')
+  const controlsMeta = $('campaignControlsMeta')
+  const controlsSuspend = $('campaignControlsSuspend')
+  const controlsAbandon = $('campaignControlsAbandon')
+  const controlsReason = $('campaignControlsReason')
+  const confirmDialog = $('campaignConfirm')
+  const confirmText = $('campaignConfirmText')
+  const confirmCancel = $('campaignConfirmCancel')
+  const confirmButton = $('campaignConfirmButton')
+
   let latest = null
+  let latestStage = null
+  let latestActive = null
   let lastKey = null
+  let lastStageKey = null
+  let lastActiveKey = null
   let difficultiesKey = ''
   let preferencesKey = ''
+  let pendingAbandon = null
 
-  function button(label, onclick, { disabled = false, className = '', title = '' } = {}) {
+  function button(label, onclick, { disabled = false, className = '', title = '', id = '' } = {}) {
     const el = document.createElement('button')
     el.type = 'button'
     el.textContent = label
+    if (id) el.id = id
     if (className) el.className = className
     el.disabled = disabled
     if (title) el.title = title
     el.onclick = onclick
     return el
   }
+
+  function onlineNow(explicit) {
+    return explicit === undefined ? app.online !== false : explicit
+  }
+
+  function askAbandon(attempt, description = '') {
+    if (!attempt) return
+    pendingAbandon = {
+      destination: attempt.destination,
+      variant: attempt.variant,
+      attemptId: attempt.id,
+    }
+    confirmText.textContent = t('party.confirm.abandon', {
+      name: description || attempt.destination,
+      variant: attempt.variant,
+    })
+    if (!confirmDialog.open) confirmDialog.showModal()
+    try { confirmCancel.focus({ preventScroll: true }) } catch { confirmCancel.focus?.() }
+  }
+
+  confirmCancel.onclick = () => {
+    pendingAbandon = null
+    if (confirmDialog.open) confirmDialog.close()
+  }
+  confirmButton.onclick = () => {
+    const target = pendingAbandon
+    pendingAbandon = null
+    if (confirmDialog.open) confirmDialog.close()
+    if (!target || app.online === false) return
+    send('abandon', null, { ...target, confirm: true })
+  }
+  confirmDialog.addEventListener('close', () => { pendingAbandon = null })
 
   const details = $('partyDetails')
   const toggle = $('partyToggle')
@@ -114,8 +217,64 @@ export function createPartyMap(app, { send, onLeave }) {
     send('setPreference', null, { preference: value })
   }
   launch.onclick = () => {
-    if (!app.online) return
-    send('launch')
+    if (!latest || !app.online) return
+    const entry = (latest.destinations ?? []).find(item =>
+      item.available && !item.attempt && item.id)
+    if (entry) send('launch', null, { destination: entry.id, variant: entry.variant })
+  }
+
+  readyButton.onclick = () => {
+    if (!latestStage || !app.online) return
+    const ready = Array.isArray(latestStage.ready) ? latestStage.ready : []
+    const own = ready.includes(app.seat)
+    send('ready', null, { ready: !own })
+  }
+  suspendStageButton.onclick = () => {
+    if (!latestStage || !app.online || !latestStage.allowed?.suspend) return
+    const encounter = latestStage.encounter
+    send('suspend', null, {
+      ...(encounter ? { destination: encounter.destination, variant: encounter.variant, attemptId: encounter.id } : {}),
+    })
+  }
+  retryButton.onclick = () => {
+    if (!latestStage || !app.online || !latestStage.allowed?.retry) return
+    const encounter = latestStage.encounter
+    send('retry', null, {
+      ...(encounter ? { destination: encounter.destination, variant: encounter.variant, attemptId: encounter.id } : {}),
+    })
+  }
+  restartButton.onclick = () => {
+    if (!latestStage || !app.online || !latestStage.allowed?.restart) return
+    const encounter = latestStage.encounter
+    send('restart', null, {
+      ...(encounter ? { destination: encounter.destination, variant: encounter.variant, attemptId: encounter.id } : {}),
+    })
+  }
+  mapReturnButton.onclick = () => {
+    if (!latestStage || !app.online || !latestStage.allowed?.mapReturn) return
+    const encounter = latestStage.encounter
+    send('mapReturn', null, {
+      ...(encounter ? { destination: encounter.destination, variant: encounter.variant, attemptId: encounter.id } : {}),
+    })
+  }
+  abandonStageButton.onclick = () => {
+    if (!latestStage || !app.online) return
+    const encounter = latestStage.encounter
+    if (!encounter) return
+    askAbandon(encounter, destinationTitle({ id: encounter.destination }))
+  }
+  controlsSuspend.onclick = () => {
+    if (!latestActive || !app.online || !latestActive.allowed?.suspend) return
+    const encounter = latestActive.encounter
+    send('suspend', null, {
+      ...(encounter ? { destination: encounter.destination, variant: encounter.variant, attemptId: encounter.id } : {}),
+    })
+  }
+  controlsAbandon.onclick = () => {
+    if (!latestActive || !app.online) return
+    const encounter = latestActive.encounter
+    if (!encounter) return
+    askAbandon(encounter, destinationTitle({ id: encounter.destination }))
   }
 
   function syncOptions() {
@@ -145,12 +304,97 @@ export function createPartyMap(app, { send, onLeave }) {
     }
   }
 
+  function renderDestinations(snapshot, online) {
+    destinationsList.replaceChildren()
+    const entries = Array.isArray(snapshot.destinations) ? snapshot.destinations : []
+    if (!entries.length) {
+      const empty = document.createElement('li')
+      empty.className = 'party-map-empty'
+      empty.textContent = t('party.destinations.empty')
+      destinationsList.append(empty)
+      return
+    }
+    for (const entry of entries) {
+      const item = document.createElement('li')
+      item.className = 'campaign-destination'
+      item.dataset.destination = entry.id
+      item.dataset.variant = entry.variant
+      item.dataset.available = String(entry.available !== false)
+      if (entry.attempt) item.dataset.attemptStatus = entry.attempt.status
+      const name = document.createElement('strong')
+      name.textContent = destinationTitle(entry)
+      const objective = document.createElement('p')
+      objective.textContent = destinationObjective(entry)
+      const note = document.createElement('small')
+      const lines = []
+      if (!entry.available) lines.push(t('party.destination.locked'))
+      if (entry.record?.wins) lines.push(t('party.destination.completed', { wins: entry.record.wins }))
+      if (entry.attempt) lines.push(attemptStatusText(entry.attempt))
+      note.textContent = lines.join(' · ')
+      item.append(name, objective, note)
+      const actions = document.createElement('div')
+      actions.className = 'party-map-list-actions'
+      const attempt = entry.attempt
+      if (attempt?.status === 'suspended') {
+        actions.append(button(t('party.resumeDestination'), () => {
+          if (!app.online) return
+          send('resume', null, {
+            destination: attempt.destination, variant: attempt.variant, attemptId: attempt.id,
+          })
+        }, {
+          id: 'partyDestinationResume-' + entry.id,
+          disabled: !online || !snapshot.allowed?.resume,
+          title: localizedReason(snapshot, 'resume', online),
+          className: 'primary',
+        }))
+      }
+      if (attempt?.status === 'defeated' && attempt.retryable) {
+        actions.append(button(t('party.retry'), () => {
+          if (!app.online) return
+          send('retry', null, {
+            destination: attempt.destination, variant: attempt.variant, attemptId: attempt.id,
+          })
+        }, {
+          id: 'partyDestinationRetry-' + entry.id,
+          disabled: !online || !snapshot.allowed?.retry,
+          title: localizedReason(snapshot, 'retry', online),
+          className: 'primary',
+        }))
+      }
+      if (!attempt && entry.available) {
+        const reason = localizedReason(snapshot, 'launch', online)
+        actions.append(button(t('party.launchDestination'), () => {
+          if (!app.online) return
+          send('launch', null, { destination: entry.id, variant: entry.variant })
+        }, {
+          id: 'partyDestinationLaunch-' + entry.id,
+          disabled: !online || !snapshot.allowed?.launch,
+          title: reason,
+          className: 'primary',
+        }))
+      }
+      if (attempt) {
+        actions.append(button(t('party.attempt.abandon'), () => {
+          if (!online) return
+          askAbandon(attempt, destinationTitle(entry))
+        }, {
+          id: 'partyDestinationAbandon-' + entry.id,
+          disabled: !online || !snapshot.allowed?.abandon,
+          title: localizedReason(snapshot, 'abandon', online),
+        }))
+      }
+      item.append(actions)
+      destinationsList.append(item)
+    }
+  }
+
   function render(snapshot, { online = app.online !== false } = {}) {
     latest = snapshot
     const party = snapshot.party ?? { members: [], leader: null, difficulty: 'normal' }
     const members = Array.isArray(party.members) ? party.members : []
     const own = members.find(member => member.seat === app.seat) ?? null
-    const key = JSON.stringify([party.members, party.difficulty, snapshot.run?.name, snapshot.allowed, snapshot.transfers, snapshot.reasons, snapshot.destinations, app.seat, online])
+    const key = JSON.stringify([party.members, party.difficulty, snapshot.run?.name, snapshot.allowed,
+      snapshot.transfers, snapshot.reasons, snapshot.destinations, snapshot.records, app.seat, online])
     if (key === lastKey) return
     lastKey = key
     syncOptions()
@@ -218,6 +462,7 @@ export function createPartyMap(app, { send, onLeave }) {
         className: 'room-add-ai',
       }))
     list.append(vacancy)
+    renderDestinations(snapshot, online)
 
     const incoming = own?.swapFrom ? members.find(member => member.seat === own.swapFrom) : null
     swap.replaceChildren()
@@ -234,30 +479,157 @@ export function createPartyMap(app, { send, onLeave }) {
       )
     }
     const destinations = Array.isArray(snapshot.destinations) ? snapshot.destinations : []
-    const reason = reasonText(snapshot, online)
+    const available = destinations.filter(entry => entry.available)
+    const reason = localizedReason(snapshot, 'launch', online) ||
+      (available.length ? '' : t('party.reason.noDestination'))
     launch.textContent = t('party.launch')
-    launch.disabled = !online || !snapshot.allowed?.launch || !destinations.length
+    launch.disabled = !online || !snapshot.allowed?.launch ||
+      !available.some(entry => !entry.attempt)
     launch.title = reason
     launchReason.textContent = reason
     launchReason.hidden = !reason
-    hint.textContent = destinations.length ? '' : t('party.hint')
-    hint.hidden = !!destinations.length
+    hint.textContent = available.length ? '' : t('party.hint')
+    hint.hidden = !!available.length
     panel.hidden = false
   }
 
+  function renderStage(snapshot, { online = app.online !== false } = {}) {
+    latestStage = snapshot
+    const members = Array.isArray(snapshot.run?.roster) ? snapshot.run.roster : []
+    const encounter = snapshot.encounter ?? null
+    const key = JSON.stringify([snapshot.stage, snapshot.revision, encounter, snapshot.allowed,
+      snapshot.reasons, snapshot.outcome, snapshot.ready, snapshot.run?.roster, app.seat, online])
+    if (key === lastStageKey) return
+    lastStageKey = key
+    const entry = { id: encounter?.destination, titleKey: 'party.destination.' + encounter?.destination }
+    stage.dataset.stage = snapshot.stage
+    stageKind.textContent = t('party.stage.' + snapshot.stage)
+    stageTitle.textContent = encounter ? destinationTitle(entry) : t('party.stage')
+    stageMeta.textContent = [
+      encounter ? difficultyLabel(encounter.difficulty) : '',
+      encounter ? objectiveText(encounter.objectives?.[0]) : '',
+    ].filter(Boolean).join(' · ')
+    stageStatus.textContent = online ? '' : t('party.reconnect')
+    stageStatus.hidden = online
+    stageObjective.textContent = encounter ? destinationObjective(entry) : ''
+    stageObjectives.replaceChildren()
+    for (const objective of encounter?.objectives ?? []) {
+      const item = document.createElement('li')
+      item.textContent = objectiveText(objective)
+      stageObjectives.append(item)
+    }
+    const ready = Array.isArray(snapshot.ready) ? snapshot.ready : []
+    const humans = (snapshot.run?.roster ?? []).filter(member => !member.bot && member.online)
+    stageReadyCount.hidden = snapshot.stage !== 'briefing'
+    if (snapshot.stage === 'briefing') {
+      stageReadyCount.textContent = t('party.readyCount', {
+        ready: ready.length, total: Math.max(ready.length, humans.length),
+      })
+    }
+    readyButton.hidden = snapshot.stage !== 'briefing'
+    readyButton.disabled = !online || !snapshot.allowed?.ready
+    readyButton.textContent = ready.includes(app.seat) ? t('party.readyCancel') : t('party.ready')
+    readyButton.title = localizedReason(snapshot, 'ready', online)
+    suspendStageButton.hidden = snapshot.stage !== 'briefing'
+    suspendStageButton.disabled = !online || !snapshot.allowed?.suspend
+    suspendStageButton.title = localizedReason(snapshot, 'suspend', online)
+    retryButton.hidden = snapshot.stage !== 'result'
+    retryButton.disabled = !online || !snapshot.allowed?.retry
+    retryButton.title = localizedReason(snapshot, 'retry', online)
+    restartButton.hidden = snapshot.stage !== 'result'
+    restartButton.disabled = !online || !snapshot.allowed?.restart
+    restartButton.title = localizedReason(snapshot, 'restart', online)
+    mapReturnButton.hidden = snapshot.stage !== 'result'
+    mapReturnButton.disabled = !online || !snapshot.allowed?.mapReturn
+    mapReturnButton.title = localizedReason(snapshot, 'mapReturn', online)
+    abandonStageButton.disabled = !online || !snapshot.allowed?.abandon
+    abandonStageButton.title = localizedReason(snapshot, 'abandon', online)
+    const outcome = snapshot.outcome ? outcomeLabel(snapshot.outcome.result) : ''
+    const primaryReason = !online ? t('party.reconnect')
+      : snapshot.stage === 'result'
+        ? [outcome, localizedReason(snapshot, 'mapReturn', online)].filter(Boolean).join(' · ')
+        : localizedReason(snapshot, 'suspend', online)
+    stageReason.textContent = primaryReason
+    stageReason.hidden = !primaryReason
+    renderPartyStrip($('campaignStageStrip'), members, app.seat)
+    stage.hidden = false
+  }
+
+  function renderActive(snapshot, { online = app.online !== false } = {}) {
+    latestActive = snapshot
+    const encounter = snapshot.encounter ?? null
+    const key = JSON.stringify([snapshot.revision, encounter, snapshot.allowed, snapshot.reasons,
+      snapshot.run?.stage, online])
+    if (key === lastActiveKey) return
+    lastActiveKey = key
+    const entry = { id: encounter?.destination, titleKey: 'party.destination.' + encounter?.destination }
+    controlsTitle.textContent = destinationTitle(entry)
+    controlsMeta.textContent = [
+      t('party.stage.active'),
+      encounter ? difficultyLabel(encounter.difficulty) : '',
+      encounter ? objectiveText(encounter.objectives?.[0]) : '',
+    ].filter(Boolean).join(' · ')
+    controlsSuspend.disabled = !online || !snapshot.allowed?.suspend
+    controlsSuspend.title = localizedReason(snapshot, 'suspend', online)
+    controlsAbandon.disabled = !online || !snapshot.allowed?.abandon
+    controlsAbandon.title = localizedReason(snapshot, 'abandon', online)
+    const reason = !online ? t('party.reconnect')
+      : localizedReason(snapshot, 'suspend', online)
+    controlsReason.textContent = reason
+    controlsReason.hidden = !reason
+    controls.hidden = false
+  }
+
   function update(snapshot) {
+    stage.hidden = true
+    controls.hidden = true
     panel.hidden = false
     render(snapshot)
   }
+  function updateStage(snapshot) {
+    panel.hidden = true
+    controls.hidden = true
+    renderStage(snapshot)
+  }
+  function updateActive(snapshot) {
+    panel.hidden = true
+    stage.hidden = true
+    renderActive(snapshot)
+  }
   function offline() {
     lastKey = null
-    if (latest) render(latest, { online: false })
+    lastStageKey = null
+    lastActiveKey = null
+    if (!panel.hidden && latest) render(latest, { online: false })
+    if (!stage.hidden && latestStage) renderStage(latestStage, { online: false })
+    if (!controls.hidden && latestActive) renderActive(latestActive, { online: false })
   }
   function close() {
     showDetails(false)
     panel.hidden = true
+    stage.hidden = true
+    controls.hidden = true
     latest = null
+    latestStage = null
+    latestActive = null
     lastKey = null
+    lastStageKey = null
+    lastActiveKey = null
+    pendingAbandon = null
+    if (confirmDialog.open) confirmDialog.close()
   }
-  return { update, offline, close, isOpen: () => !panel.hidden }
+  function closeStage() {
+    stage.hidden = true
+    latestStage = null
+    lastStageKey = null
+  }
+  function closeControls() {
+    controls.hidden = true
+    latestActive = null
+    lastActiveKey = null
+  }
+  return {
+    update, updateStage, updateActive, offline, close, closeStage, closeControls,
+    isOpen: () => !panel.hidden, isStageOpen: () => !stage.hidden,
+  }
 }

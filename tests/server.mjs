@@ -11,7 +11,7 @@ export const root = fileURLToPath(new URL('..', import.meta.url))
 export const PASSWORD = 'test-password-123'
 
 export function copyProject(dir) {
-  for (const file of ['server.mjs', 'companions.mjs', 'balance/bot.mjs', 'catalog.mjs', 'cert.mjs', 'internetbs.mjs'])
+  for (const file of ['server.mjs', 'campaign.mjs', 'companions.mjs', 'balance/bot.mjs', 'catalog.mjs', 'cert.mjs', 'internetbs.mjs'])
     cpSync(join(root, file), join(dir, file))
   cpSync(join(root, 'public'), join(dir, 'public'), { recursive: true })
   cpSync(join(root, 'config'), join(dir, 'config'), { recursive: true })

@@ -1,5 +1,5 @@
 import { initParty, cancelSwaps, requestFor, partyAction, assignRoles, playCompanions, syncSeats } from './companions.mjs'
-import { configure, rules, ranger, skillRank, skillDef, skillId, saveHeroProgress, normalizeHeroProgress } from './public/config.js'
+import { configure, rules, ranger, skillRank, skillDef, skillId } from './public/config.js'
 import { readCatalog } from './catalog.mjs'
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { createServer as createHttpServer } from 'node:http'
@@ -15,10 +15,20 @@ import {
   retreat, modes, endlessWorlds, endlessWorldName, resolveMode, worldDefFor, worldAllowsBlueprint,
   buildingCap, builtBuilds,
 } from './public/state.js'
-import { worldNumber, killStatsFor, normalizePlayerStats } from './public/stats.js'
+import { randomSeed } from './public/world.js'
+import {
+  CAMPAIGN_DESTINATIONS, attemptKey, attemptSummary, destinationUnlocked,
+  findCampaignDestination, normalizeAttempt,
+} from './public/campaign.js'
+import {
+  applyCampaignToBoard, campaignOutcome, captureCampaignFromBoard, clearCampaignTransient,
+  commitCampaignVictory, packAttemptSnapshot, prepareCampaignAttempt, reconcileCampaignBoard,
+  restoreCampaignSnapshot, updateAttemptProgress, validateParkedAttempt,
+} from './campaign.mjs'
+import { worldNumber, killStatsFor } from './public/stats.js'
 import { serverErrorPayload } from './public/messages.js'
 import { isAct1, act1Battlefield, act1TeamUsage } from './public/act1.js'
-import { cancelPlayerHold, savePlayerInventory } from './public/rifle-skills.js'
+import { cancelPlayerHold } from './public/rifle-skills.js'
 import { usesBuildingShares, buildingSlotUsage } from './public/building-slots.js'
 import { WORKER, builderColor, builderName, isBuilderType } from './public/builders.js'
 import { DEFAULT_SKIN, normalizeSkin } from './public/skins.js'
@@ -26,11 +36,10 @@ import { content, t } from './public/i18n.js'
 import { isMaulMatch, maulSeatSide } from './public/maul.js'
 import { isSprengplatz } from './public/world-policy.js'
 import { invisibleRoundNumbers } from './public/invisible.js'
-import { availableCharacters, isHeroChoice } from './public/expedition.js'
 import {
-  addPartyMember, createPartyRecord, legalRoleForPreference, normalizePartyRecord,
-  normalizeRolePreference, partyMember, partyRecordSerial, removePartyMember,
-  rolePreferenceForType, roleTypeForPreference, seatColor,
+  addPartyMember, createPartyRecord, normalizePartyRecord,
+  normalizeRolePreference, partyMember, partyRecordSerial,
+  roleTypeForPreference, seatColor,
 } from './public/party.js'
 const envDelay = (name, fallback) => {
   const value = Number(process.env[name])
@@ -379,7 +388,50 @@ function campaignRosterFor(run) {
     }
   })
 }
-function partyWire(run, viewerSeat) {
+function campaignAttemptWire(attempt, { current = false } = {}) {
+  const summary = attemptSummary(attempt)
+  if (!summary) return null
+  summary.resumable = !current && summary.status === 'suspended' && summary.hasSnapshot
+  summary.retryable = summary.hasCheckpoint && (summary.status === 'defeated' ||
+    (current && summary.status === 'result' && summary.outcome?.result !== 'victory'))
+  if (current && summary.status === 'result') summary.restartable = true
+  return summary
+}
+
+function campaignDestinationsWire(run) {
+  const party = run.party
+  return CAMPAIGN_DESTINATIONS.map(destination => {
+    const key = attemptKey(destination.id, destination.variant)
+    const parked = party.campaign.attempts[key] ?? null
+    const available = destinationUnlocked(destination, party.campaign)
+    const record = party.campaign.records[
+      destination.id + ':' + destination.variant + ':' + party.difficulty
+    ]
+    return {
+      id: destination.id,
+      variant: destination.variant,
+      mode: destination.mode,
+      titleKey: destination.titleKey,
+      objectiveKey: destination.objectiveKey,
+      available,
+      lockedReason: available ? null : 'locked',
+      attempt: parked ? campaignAttemptWire(parked) : null,
+      record: record == null ? null : {
+        wins: Number.isInteger(record.wins) ? record.wins : 0,
+        lastWinAt: Number.isFinite(record.lastWinAt) ? record.lastWinAt : null,
+      },
+    }
+  })
+}
+
+function campaignVisibleAttempts(run) {
+  return Object.values(run.party.campaign.attempts)
+    .map(attempt => campaignAttemptWire(attempt))
+    .filter(Boolean)
+    .sort((a, b) => a.destination.localeCompare(b.destination) || a.variant.localeCompare(b.variant))
+}
+
+function partyWire(run, viewerSeat, stage = run.stage) {
   const party = run.party
   const connected = new Set(campaignConnectedSeats(run))
   const members = party.members.slice().sort((a, b) => a.seat - b.seat).map(member => ({
@@ -395,6 +447,46 @@ function partyWire(run, viewerSeat) {
     swapFrom: requestFor(run, member.seat) ?? null,
   }))
   const isLeader = Number.isInteger(viewerSeat) && party.leader === viewerSeat && connected.has(viewerSeat)
+  const isMember = connected.has(viewerSeat) &&
+    !!partyMember(party, viewerSeat) && !partyMember(party, viewerSeat).bot
+  const current = run.attempt ? campaignAttemptWire(run.attempt, { current: true }) : null
+  const parked = campaignVisibleAttempts(run)
+  const destinations = campaignDestinationsWire(run)
+  const availableDestinations = destinations.filter(entry => entry.available)
+  const hasResume = isLeader && parked.some(attempt => attempt.resumable)
+  const hasRetry = isLeader && (parked.some(attempt => attempt.retryable) ||
+    (stage === 'result' && current?.retryable))
+  const currentOutcome = run.attempt?.outcome ? { ...run.attempt.outcome } : null
+  const currentCanMapReturn = stage === 'result' && isLeader
+  const canAbandonCurrent = ['briefing', 'active', 'result'].includes(stage) && !!run.attempt
+  const allowed = {
+    launch: isLeader && stage === 'map',
+    resume: stage === 'map' && hasResume,
+    suspend: isLeader && (stage === 'active' || stage === 'briefing') && !!run.attempt,
+    abandon: isLeader && ((stage === 'map' && parked.length > 0) || canAbandonCurrent),
+    retry: stage === 'map' || stage === 'result' ? hasRetry : false,
+    restart: isLeader && stage === 'result' && !!run.attempt,
+    mapReturn: isLeader && currentCanMapReturn,
+    ready: stage === 'briefing' && isMember,
+    transferLeader: isLeader,
+    difficulty: isLeader && stage === 'map',
+    preference: isMember,
+    companions: isMember,
+    swap: isMember,
+  }
+  const reasons = {
+    launch: !isLeader ? 'leaderOnly' : availableDestinations.length ? null : 'noDestination',
+    resume: !isLeader ? 'leaderOnly' : hasResume ? null : 'noAttempt',
+    suspend: !isLeader ? 'leaderOnly' : stage === 'active' || stage === 'briefing' ? null : 'stage',
+    abandon: !isLeader ? 'leaderOnly' : allowed.abandon ? null : 'noAttempt',
+    retry: !isLeader ? 'leaderOnly' : hasRetry ? null : 'noAttempt',
+    restart: !isLeader ? 'leaderOnly' : stage === 'result' ? null : 'stage',
+    mapReturn: !isLeader ? 'leaderOnly' : stage === 'result' ? null : 'stage',
+    ready: stage === 'briefing' ? (isMember ? null : 'leaderOnly') : 'stage',
+    transferLeader: !isLeader ? 'leaderOnly'
+      : members.some(member => !member.bot && member.online && member.seat !== viewerSeat) ? null : 'noTarget',
+    difficulty: !isLeader ? 'leaderOnly' : stage === 'map' ? null : 'stage',
+  }
   return {
     party: {
       version: party.version,
@@ -405,26 +497,22 @@ function partyWire(run, viewerSeat) {
         version: party.campaign.version,
         unlocked: party.campaign.unlocked.slice(),
         records: structuredClone(party.campaign.records),
-        attempts: structuredClone(party.campaign.attempts),
+        attempts: Object.fromEntries(Object.entries(party.campaign.attempts)
+          .map(([key, attempt]) => [key, campaignAttemptWire(attempt)])),
       },
     },
-    allowed: {
-      launch: isLeader,
-      transferLeader: isLeader,
-      difficulty: isLeader,
-      preference: connected.has(viewerSeat),
-      companions: connected.has(viewerSeat),
-      swap: connected.has(viewerSeat),
-    },
+    allowed,
     transfers: isLeader
       ? members.filter(member => !member.bot && member.online && member.seat !== viewerSeat).map(member => member.seat)
       : [],
-    reasons: {
-      launch: !isLeader ? 'leaderOnly' : 'noDestination',
-      transferLeader: !isLeader ? 'leaderOnly'
-        : members.some(member => !member.bot && member.online && member.seat !== viewerSeat) ? null : 'noTarget',
-      difficulty: !isLeader ? 'leaderOnly' : null,
-    },
+    reasons,
+    destinations,
+    attempts: parked,
+    currentAttempt: current,
+    ready: stage === 'briefing'
+      ? members.filter(member => !member.bot && member.online && run.ready?.has(member.seat)).map(member => member.seat)
+      : [],
+    outcome: currentOutcome,
   }
 }
 
@@ -500,11 +588,11 @@ function campaignPartyCommand(run, seat, command) {
   }
   if (kind === 'difficulty') {
     if (party.leader !== seat) return 'Leader only'
+    if (run.stage !== 'map') return 'Action unavailable'
     const difficulty = command.difficulty
     if (typeof difficulty !== 'string' || !Object.hasOwn(rules.wave.difficulties ?? {}, difficulty))
       return 'Unknown difficulty'
     party.difficulty = difficulty
-    if (run.game) run.game.difficulty = difficulty
     return
   }
   if (kind === 'setPreference') {
@@ -515,11 +603,6 @@ function campaignPartyCommand(run, seat, command) {
     member.rolePreference = preference
     member.replacement = null
     return
-  }
-  if (kind === 'launch') {
-    if (party.leader !== seat) return 'Leader only'
-    if (run.stage !== 'map') return 'Action unavailable'
-    return 'No destination available'
   }
   if (kind === 'devBoard') {
     if (!campaignDev) return 'Action unavailable'
@@ -533,6 +616,353 @@ function campaignPartyCommand(run, seat, command) {
     return
   }
   return 'Action unavailable'
+}
+
+function bumpCampaignTransition(run) {
+  run.transition = (Number.isInteger(run.transition) ? run.transition : 0) + 1
+  for (const session of run.sessions) {
+    session.needsFull = true
+    session.wireState = null
+  }
+}
+
+function campaignParkedTarget(run, command) {
+  const attempts = run.party.campaign.attempts
+  if (typeof command.attemptId === 'string') {
+    for (const [key, attempt] of Object.entries(attempts))
+      if (attempt.id === command.attemptId) return { key, attempt }
+    return null
+  }
+  if (command.destination != null) {
+    const destination = findCampaignDestination(command.destination, command.variant)
+    if (!destination) return null
+    const key = attemptKey(destination.id, destination.variant)
+    return attempts[key] ? { key, attempt: attempts[key] } : null
+  }
+  return null
+}
+
+function campaignCurrentMatches(attempt, command) {
+  if (!attempt) return false
+  if (typeof command.attemptId === 'string' && command.attemptId !== attempt.id) return false
+  if (command.destination != null) {
+    const destination = findCampaignDestination(command.destination, command.variant)
+    if (!destination || destination.id !== attempt.destination || destination.variant !== attempt.variant)
+      return false
+  } else if (command.variant != null && command.variant !== attempt.variant) return false
+  return true
+}
+
+function applyCampaignReplacements(run, replacements) {
+  for (const member of run.party.members)
+    member.replacement = replacements.get(member.seat) ?? null
+}
+
+function campaignBriefingComplete(run) {
+  const humans = campaignConnectedSeats(run)
+  return humans.length > 0 && humans.every(seat => run.ready.has(seat))
+}
+
+function startCampaignBriefing(run) {
+  run.stage = 'active'
+  run.active = true
+  run.started = true
+  if (run.attempt) run.attempt.status = 'active'
+  run.ready.clear()
+  clearCampaignTransient(run.game)
+  cancelAllIdle(run)
+  run.swaps.clear()
+  syncSeats(run)
+  bumpCampaignTransition(run)
+  invalidateRun(run)
+}
+
+function campaignLifecycleCommand(run, seat, command) {
+  const { kind } = command
+  const party = run.party
+  const isLeader = party.leader === seat
+  if (kind === 'launch') {
+    if (!isLeader) return 'Leader only'
+    if (run.stage !== 'map') return 'Action unavailable'
+    const destination = findCampaignDestination(command.destination, command.variant ?? 'standard')
+    if (!destination) return 'Unknown destination'
+    if (!destinationUnlocked(destination, party.campaign)) return 'Destination locked'
+    const key = attemptKey(destination.id, destination.variant)
+    if (party.campaign.attempts[key]) return 'Attempt exists'
+    const seed = command.seed === undefined ? randomSeed() : command.seed
+    if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) return 'Invalid seed'
+    let prepared
+    try {
+      prepared = prepareCampaignAttempt(run, destination, {
+        seed, difficulty: party.difficulty, id: randomUUID(),
+      })
+    } catch {
+      return 'Could not prepare destination'
+    }
+    applyCampaignReplacements(run, prepared.replacements)
+    run.attempt = prepared.attempt
+    run.game = prepared.game
+    run.stage = 'briefing'
+    run.active = false
+    run.started = true
+    run.ready.clear()
+    cancelAllIdle(run)
+    run.swaps.clear()
+    clearCampaignTransient(run.game)
+    syncSeats(run)
+    bumpCampaignTransition(run)
+    return
+  }
+  if (kind === 'ready') {
+    if (run.stage !== 'briefing' || !run.attempt) return 'Action unavailable'
+    const member = partyMember(party, seat)
+    if (!member || member.bot) return 'Invalid action'
+    const ready = command.ready !== false
+    if (ready) run.ready.add(seat)
+    else run.ready.delete(seat)
+    if (campaignBriefingComplete(run)) startCampaignBriefing(run)
+    return
+  }
+  if (kind === 'suspend') {
+    if (!isLeader) return 'Leader only'
+    if (run.stage !== 'active' && run.stage !== 'briefing') return 'Action unavailable'
+    if (!run.attempt || !run.game) return 'Action unavailable'
+    if (!campaignCurrentMatches(run.attempt, command)) return 'Stale attempt'
+    const key = attemptKey(run.attempt.destination, run.attempt.variant)
+    if (party.campaign.attempts[key]) return 'Attempt exists'
+    clearCampaignTransient(run.game)
+    captureCampaignFromBoard(run)
+    let packed
+    try {
+      packed = packAttemptSnapshot(run.attempt, run.game, { status: 'suspended', outcome: null })
+    } catch {
+      return 'Could not prepare destination'
+    }
+    party.campaign.attempts[key] = packed
+    run.game = null
+    run.attempt = null
+    run.stage = 'map'
+    run.active = false
+    run.ready.clear()
+    run.swaps.clear()
+    cancelAllIdle(run)
+    for (const member of party.members) member.replacement = null
+    bumpCampaignTransition(run)
+    return
+  }
+  if (kind === 'resume') {
+    if (!isLeader) return 'Leader only'
+    if (run.stage !== 'map') return 'Action unavailable'
+    const target = campaignParkedTarget(run, command)
+    if (!target) return 'No attempt'
+    if (target.attempt.status !== 'suspended') return 'Attempt is not resumable'
+    const destination = findCampaignDestination(target.attempt.destination, target.attempt.variant)
+    if (!destination) return 'Unknown destination'
+    if (!destinationUnlocked(destination, party.campaign)) return 'Destination locked'
+    if (target.attempt.mode !== destination.mode) return 'Attempt is not resumable'
+    let game
+    try {
+      game = restoreCampaignSnapshot(destination, target.attempt, target.attempt.difficulty)
+    } catch {
+      return 'Could not restore attempt'
+    }
+    applyCampaignToBoard(run, game)
+    clearCampaignTransient(game)
+    const replacements = reconcileCampaignBoard(run, game)
+    if (campaignOutcome(target.attempt, game)) return 'Attempt is not resumable'
+    delete party.campaign.attempts[target.key]
+    applyCampaignReplacements(run, replacements)
+    run.attempt = normalizeAttempt({
+      version: 1, id: target.attempt.id,
+      destination: target.attempt.destination, variant: target.attempt.variant,
+      mode: target.attempt.mode, seed: target.attempt.seed, difficulty: target.attempt.difficulty,
+      status: 'active', outcome: null,
+      objectives: target.attempt.objectives, counters: target.attempt.counters,
+      committed: false,
+    })
+    run.game = game
+    run.stage = 'active'
+    run.active = true
+    run.started = true
+    run.ready.clear()
+    cancelAllIdle(run)
+    run.swaps.clear()
+    syncSeats(run)
+    bumpCampaignTransition(run)
+    return
+  }
+  if (kind === 'retry') {
+    if (!isLeader) return 'Leader only'
+    if (run.stage !== 'result' && run.stage !== 'map') return 'Action unavailable'
+    let targetAttempt
+    let targetKey
+    if (run.stage === 'result') {
+      if (!run.attempt || !run.game) return 'Action unavailable'
+      if (!campaignCurrentMatches(run.attempt, command)) return 'Stale attempt'
+      if (run.attempt.outcome?.result === 'victory') return 'Action unavailable'
+      targetAttempt = run.attempt
+      targetKey = attemptKey(targetAttempt.destination, targetAttempt.variant)
+    } else {
+      const target = campaignParkedTarget(run, command)
+      if (!target) return 'No attempt'
+      if (target.attempt.status !== 'defeated') return 'Attempt is not resumable'
+      targetAttempt = target.attempt
+      targetKey = target.key
+    }
+    const destination = findCampaignDestination(targetAttempt.destination, targetAttempt.variant)
+    if (!destination) return 'Unknown destination'
+    if (!destinationUnlocked(destination, party.campaign)) return 'Destination locked'
+    const checkpoint = run.stage === 'result'
+      ? snapshotState(run.game).checkpoint ?? targetAttempt.checkpoint
+      : targetAttempt.checkpoint
+    if (!checkpoint || !isPlainRecord(checkpoint)) return 'No checkpoint'
+    let game
+    try {
+      game = restoreCampaignSnapshot(destination, {
+        seed: targetAttempt.seed, game: checkpoint, checkpoint,
+      }, targetAttempt.difficulty)
+    } catch {
+      return 'Could not restore attempt'
+    }
+    applyCampaignToBoard(run, game)
+    clearCampaignTransient(game)
+    const replacements = reconcileCampaignBoard(run, game, { clearAllOrders: true })
+    if (run.stage === 'map') delete party.campaign.attempts[targetKey]
+    applyCampaignReplacements(run, replacements)
+    run.attempt = normalizeAttempt({
+      version: 1, id: targetAttempt.id,
+      destination: targetAttempt.destination, variant: targetAttempt.variant,
+      mode: targetAttempt.mode, seed: targetAttempt.seed, difficulty: targetAttempt.difficulty,
+      status: 'active', outcome: null, objectives: targetAttempt.objectives,
+      counters: targetAttempt.counters, committed: false,
+    })
+    run.game = game
+    run.stage = 'active'
+    run.active = true
+    run.started = true
+    run.ready.clear()
+    cancelAllIdle(run)
+    run.swaps.clear()
+    syncSeats(run)
+    bumpCampaignTransition(run)
+    return
+  }
+  if (kind === 'restart') {
+    if (!isLeader) return 'Leader only'
+    if (run.stage !== 'result' || !run.attempt) return 'Action unavailable'
+    if (!campaignCurrentMatches(run.attempt, command)) return 'Stale attempt'
+    const destination = findCampaignDestination(run.attempt.destination, run.attempt.variant)
+    if (!destination) return 'Unknown destination'
+    if (!destinationUnlocked(destination, party.campaign)) return 'Destination locked'
+    const difficulty = command.difficulty ?? run.attempt.difficulty
+    if (typeof difficulty !== 'string' || !Object.hasOwn(rules.wave.difficulties ?? {}, difficulty))
+      return 'Unknown difficulty'
+    const seed = command.seed === undefined ? randomSeed() : command.seed
+    if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) return 'Invalid seed'
+    captureCampaignFromBoard(run)
+    let prepared
+    try {
+      prepared = prepareCampaignAttempt(run, destination, {
+        seed, difficulty, id: randomUUID(),
+      })
+    } catch {
+      return 'Could not prepare destination'
+    }
+    applyCampaignReplacements(run, prepared.replacements)
+    run.attempt = prepared.attempt
+    run.game = prepared.game
+    run.stage = 'briefing'
+    run.active = false
+    run.started = true
+    run.ready.clear()
+    cancelAllIdle(run)
+    run.swaps.clear()
+    clearCampaignTransient(run.game)
+    syncSeats(run)
+    bumpCampaignTransition(run)
+    return
+  }
+  if (kind === 'abandon') {
+    if (!isLeader) return 'Leader only'
+    if (command.confirm !== true) return 'Confirmation required'
+    if (run.stage === 'map') {
+      const target = campaignParkedTarget(run, command)
+      if (!target) return 'No attempt'
+      delete party.campaign.attempts[target.key]
+      run.swaps.clear()
+      bumpCampaignTransition(run)
+      return
+    }
+    if (!['briefing', 'active', 'result'].includes(run.stage) || !run.attempt) return 'Action unavailable'
+    if (!campaignCurrentMatches(run.attempt, command)) return 'Stale attempt'
+    if (run.game) clearCampaignTransient(run.game)
+    captureCampaignFromBoard(run)
+    run.game = null
+    run.attempt = null
+    run.stage = 'map'
+    run.active = false
+    run.ready.clear()
+    cancelAllIdle(run)
+    run.swaps.clear()
+    for (const member of party.members) member.replacement = null
+    bumpCampaignTransition(run)
+    return
+  }
+  if (kind === 'mapReturn') {
+    if (!isLeader) return 'Leader only'
+    if (run.stage !== 'result' || !run.attempt || !run.game) return 'Action unavailable'
+    if (!campaignCurrentMatches(run.attempt, command)) return 'Stale attempt'
+    const key = attemptKey(run.attempt.destination, run.attempt.variant)
+    const outcome = run.attempt.outcome
+    if (!outcome) return 'Action unavailable'
+    captureCampaignFromBoard(run)
+    if (outcome.result !== 'victory') {
+      if (party.campaign.attempts[key]) return 'Attempt exists'
+      let packed
+      try {
+        packed = packAttemptSnapshot(run.attempt, run.game, {
+          status: 'defeated', outcome,
+        })
+      } catch {
+        return 'Could not prepare destination'
+      }
+      party.campaign.attempts[key] = packed
+    }
+    run.game = null
+    run.attempt = null
+    run.stage = 'map'
+    run.active = false
+    run.ready.clear()
+    cancelAllIdle(run)
+    run.swaps.clear()
+    for (const member of party.members) member.replacement = null
+    bumpCampaignTransition(run)
+    return
+  }
+  return 'Action unavailable'
+}
+
+function checkCampaignTerminal(run) {
+  if (!isCampaignRun(run) || run.stage !== 'active' || !run.attempt || !run.game) return false
+  const outcome = campaignOutcome(run.attempt, run.game)
+  if (!outcome) return false
+  captureCampaignFromBoard(run)
+  run.attempt.status = 'result'
+  run.attempt.outcome = outcome
+  updateAttemptProgress(run.attempt, run.game)
+  const snapshot = snapshotState(run.game)
+  run.attempt.checkpoint = snapshot.checkpoint ?? null
+  commitCampaignVictory(run, run.attempt, outcome)
+  run.stage = 'result'
+  run.active = false
+  run.started = true
+  run.ready.clear()
+  cancelAllIdle(run)
+  run.swaps.clear()
+  clearCampaignTransient(run.game)
+  bumpCampaignTransition(run)
+  run.lastPlayedAt = Date.now()
+  return true
 }
 
 // Connected tabs plus deployed seats still inside their disconnect grace period.
@@ -618,6 +1048,11 @@ function runInfo(run) {
       world: game ? worldNumber(game) : 0,
       phase: game?.phase ?? 'map',
       stage: run.stage,
+      transition: run.transition,
+      destination: run.attempt?.destination ?? null,
+      variant: run.attempt?.variant ?? null,
+      attemptId: run.attempt?.id ?? null,
+      outcome: run.attempt?.outcome ? { ...run.attempt.outcome } : null,
       leader: run.party.leader,
       campaign: true,
       active: run.stage === 'active' ? run.active : false,
@@ -658,104 +1093,45 @@ function runInfo(run) {
 function invalidateRun(run) {
   run.savedJson = null
 }
-function campaignBattleStore(game) {
-  return game?.camp ?? game?.range ?? game?.trench ?? game?.light ?? game?.greatwood?.rifle ?? null
-}
-function captureCampaign(run) {
-  const game = run.game
-  if (!game) return
-  for (const h of game.party ?? []) {
-    saveHeroProgress(game, h)
-    if (h.type === 'ranger') savePlayerInventory(game, h.player, h)
-  }
-  const campaign = run.party.campaign
-  campaign.heroProgress = structuredClone(game.heroProgress ?? {})
-  campaign.playerStats = structuredClone(game.playerStats ?? {})
-  const store = campaignBattleStore(game)
-  if (isPlainRecord(store?.saved)) {
-    for (const member of run.party.members) {
-      const saved = store.saved[String(member.seat)]
-      if (isPlainRecord(saved)) member.inventory = structuredClone(saved)
-    }
-  }
-}
-function applyCampaign(run, game) {
-  const campaign = run.party.campaign
-  if (isPlainRecord(campaign.heroProgress) && Object.keys(campaign.heroProgress).length) {
-    game.heroProgress = structuredClone(campaign.heroProgress)
-    normalizeHeroProgress(game)
-  }
-  if (isPlainRecord(campaign.playerStats))
-    game.playerStats = normalizePlayerStats(structuredClone(campaign.playerStats))
-  const store = campaignBattleStore(game)
-  if (store) {
-    store.saved ??= {}
-    for (const member of run.party.members) {
-      if (member.inventory && !store.saved[String(member.seat)])
-        store.saved[String(member.seat)] = structuredClone(member.inventory)
-    }
-  }
-}
-function deployCampaignParty(run, game) {
-  const choices = availableCharacters(game)
-  const usedHeroes = new Set()
-  for (const member of run.party.members.slice().sort((a, b) => a.seat - b.seat)) {
-    const result = legalRoleForPreference(member.rolePreference, choices, usedHeroes)
-    let type = result.type
-    let replacement = result.replacement
-    if (type == null) {
-      member.replacement = replacement
-      continue
-    }
-    let error = act(game, { kind: 'deploy', type }, undefined, member.seat)
-    if (error) {
-      const fallback = legalRoleForPreference(null, choices, usedHeroes)
-      if (fallback.type == null || fallback.type === type) {
-        member.replacement = replacement
-        continue
-      }
-      type = fallback.type
-      replacement = member.rolePreference
-        ? { preference: member.rolePreference, reason: 'unavailable', actual: rolePreferenceForType(type) }
-        : null
-      error = act(game, { kind: 'deploy', type }, undefined, member.seat)
-    }
-    member.replacement = replacement
-    if (!error && isHeroChoice(type)) usedHeroes.add(type)
-  }
-}
 function attachCampaignBoard(run, fixture) {
-  captureCampaign(run)
+  captureCampaignFromBoard(run)
   run.swaps.clear()
   const game = fresh('endless', 1, undefined, run.party.difficulty, fixture)
-  applyCampaign(run, game)
-  deployCampaignParty(run, game)
+  applyCampaignToBoard(run, game)
+  const replacements = reconcileCampaignBoard(run, game)
+  applyCampaignReplacements(run, replacements)
   for (const seat of run.bots.keys()) run.bots.set(seat, null)
   run.game = game
+  run.attempt = null
   run.stage = 'active'
   run.active = true
   run.started = true
   run.ready.clear()
+  clearCampaignTransient(game)
   cancelAllIdle(run)
   syncSeats(run)
+  bumpCampaignTransition(run)
   invalidateRun(run)
 }
 function detachCampaignBoard(run) {
-  captureCampaign(run)
+  if (run.game) clearCampaignTransient(run.game)
+  captureCampaignFromBoard(run)
   run.game = null
+  run.attempt = null
   run.stage = 'map'
   run.active = false
   run.ready.clear()
   cancelAllIdle(run)
   run.swaps.clear()
   for (const member of run.party.members) member.replacement = null
+  bumpCampaignTransition(run)
   invalidateRun(run)
 }
 function serializeRun(run, catalog) {
   if (syncSeats(run)) run.savedJson = null
   if (run.savedJson != null && run.savedCatalog === catalog) return run.savedJson
   if (isCampaignRun(run)) {
-    captureCampaign(run)
+    captureCampaignFromBoard(run)
     const saved = {
       id: run.id,
       name: run.name,
@@ -770,7 +1146,12 @@ function serializeRun(run, catalog) {
       stage: run.stage,
       active: run.active,
       started: !!run.started,
+      transition: run.transition,
       party: run.party,
+      attempt: run.attempt ? (() => {
+        const { game: _game, checkpoint: _checkpoint, ...meta } = run.attempt
+        return meta
+      })() : null,
       game: null,
       checkpoint: null,
     }
@@ -855,14 +1236,19 @@ function serialFor(game, savedSerial) {
 const isPlainRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 
 function prepareCampaignRun(saved, label) {
-  if (saved.stage !== 'map' && saved.stage !== 'active')
+  if (!['map', 'briefing', 'active', 'result'].includes(saved.stage))
     throw new Error(label + ' has an unknown campaign stage')
   if (saved.stage === 'map' && saved.game != null)
     throw new Error(label + ' has a map stage with a saved board')
-  if (saved.stage === 'active' && !isPlainRecord(saved.game))
+  if (saved.stage === 'map' && saved.attempt != null)
+    throw new Error(label + ' has a map stage with a saved attempt')
+  if (saved.stage !== 'map' && !isPlainRecord(saved.game))
     throw new Error(label + ' has no saved game')
   if (saved.checkpoint != null && !isPlainRecord(saved.checkpoint))
     throw new Error(label + ' has an invalid checkpoint')
+  if (saved.transition !== undefined &&
+      (!Number.isInteger(saved.transition) || saved.transition < 0))
+    throw new Error(label + ' has an invalid transition revision')
   const savedSerial = Number.isInteger(saved.serial) && saved.serial >= 0 ? saved.serial : 0
   let party
   try {
@@ -870,8 +1256,16 @@ function prepareCampaignRun(saved, label) {
   } catch (error) {
     throw new Error(label + ' has an invalid party record: ' + error.message)
   }
+  for (const [key, attempt] of Object.entries(party.campaign.attempts)) {
+    try {
+      validateParkedAttempt(attempt)
+    } catch (error) {
+      throw new Error(label + ' has a corrupt parked attempt ' + key + ': ' + error.message)
+    }
+  }
   let game = null
-  if (saved.stage === 'active') {
+  let attempt = null
+  if (saved.stage !== 'map') {
     const savedGame = saved.game
     const resolved = resolveMode(savedGame.mode, savedGame.area, savedGame.world)
     if (!resolved) throw new Error(label + ' has an unknown mode or world')
@@ -887,7 +1281,33 @@ function prepareCampaignRun(saved, label) {
       throw new Error(label + ' could not be restored: ' + error.message)
     }
     if (!restored) throw new Error(label + ' is invalid or has an invalid checkpoint')
-    game.difficulty = party.difficulty
+    if (saved.attempt != null) {
+      try {
+        attempt = normalizeAttempt(saved.attempt)
+      } catch (error) {
+        throw new Error(label + ' has an invalid campaign attempt: ' + error.message)
+      }
+      const expected = { briefing: 'briefing', active: 'active', result: 'result' }[saved.stage]
+      if (attempt.status !== expected)
+        throw new Error(label + ' has an attempt status that does not match its stage')
+      if (saved.stage === 'result' && !attempt.outcome)
+        throw new Error(label + ' has a result stage without an outcome')
+      if (saved.stage !== 'active' && saved.checkpoint == null)
+        throw new Error(label + ' has no checkpoint for its encounter')
+    } else if (saved.stage === 'active') {
+      // Older phase 1 campaigns saved a live fixture board without an attempt.
+      attempt = normalizeAttempt({
+        version: 1, id: 'legacy-attempt',
+        destination: worldDefFor(game)?.id ?? 'ravine', variant: 'standard',
+        mode: game.mode ?? 'endless', seed: game.seed ?? 1,
+        difficulty: party.difficulty, status: 'active', outcome: null,
+        objectives: [], counters: {}, committed: false,
+      })
+    } else {
+      throw new Error(label + ' has no saved attempt')
+    }
+    game.difficulty = attempt.difficulty
+    attempt.checkpoint = snapshotState(game, { clone: false }).checkpoint ?? null
   }
   const now = Date.now()
   const name = cleanName(saved.name) || defaultName('campaign')
@@ -901,7 +1321,9 @@ function prepareCampaignRun(saved, label) {
     lastPlayedBy: cleanNickname(saved.lastPlayedBy),
     kind: 'campaign',
     stage: saved.stage,
+    transition: Number.isInteger(saved.transition) && saved.transition >= 0 ? saved.transition : 0,
     party,
+    attempt,
     serial: partyRecordSerial(party, savedSerial),
     game,
     active: saved.stage === 'active' && saved.active === true,
@@ -1189,12 +1611,17 @@ function snapshotForWire(run, seat = null) {
     const wire = partyWire(run, seat)
     return {
       stage: 'map',
+      revision: run.transition,
       run: runWire,
       party: wire.party,
       allowed: wire.allowed,
       transfers: wire.transfers,
       reasons: wire.reasons,
-      destinations: [],
+      destinations: wire.destinations,
+      attempts: wire.attempts,
+      encounter: null,
+      ready: [],
+      outcome: null,
       players: run.sessions.size,
     }
   }
@@ -1203,7 +1630,16 @@ function snapshotForWire(run, seat = null) {
   runWire.playedMs = Math.floor(runWire.playedMs / 1000) * 1000
   runWire.lastPlayedAt = Math.floor(runWire.lastPlayedAt / 1000) * 1000
   const snapshot = { ...game, run: runWire, players: run.sessions.size }
-  if (isCampaignRun(run)) snapshot.stage = 'active'
+  if (isCampaignRun(run)) {
+    const wire = partyWire(run, seat, run.stage)
+    snapshot.stage = run.stage
+    snapshot.revision = run.transition
+    snapshot.encounter = wire.currentAttempt
+    snapshot.allowed = wire.allowed
+    snapshot.reasons = wire.reasons
+    snapshot.ready = wire.ready
+    snapshot.outcome = wire.outcome
+  }
   if (Array.isArray(snapshot.party)) snapshot.party = snapshot.party.map(wireFighter)
   if (snapshot.camp) snapshot.camp = { ...snapshot.camp, bots: (snapshot.camp.bots ?? []).map(wireBot) }
   // The suspended camp is only needed by the server to return to it later.
@@ -1388,6 +1824,17 @@ function broadcast(run) {
   if (!run.sessions.size) return
   if (isMaulMatch(run.game) || isCampaignRun(run)) {
     for (const session of [...run.sessions]) {
+      if (session.res.writableNeedDrain) {
+        // Keep a pending full baseline for the next drain, even mid-replacement.
+        if (!session.flushOnDrain) {
+          session.flushOnDrain = true
+          session.res.once('drain', () => {
+            session.flushOnDrain = false
+            if (run.sessions.has(session)) broadcast(run)
+          })
+        }
+        continue
+      }
       const snapshot = snapshotForWire(run, session.seat)
       const keys = Object.keys(snapshot)
       const previous = session.wireState
@@ -1488,6 +1935,30 @@ setInterval(() => {
   let ticked = false
   for (const run of runs.values()) {
     const game = run.game
+    if (isCampaignRun(run)) {
+      if (!game || !run.sessions.size || !run.active || run.stage !== 'active') continue
+      syncSeats(run)
+      if (game.paused) {
+        if (checkCampaignTerminal(run)) {
+          broadcast(run)
+          saveNow()
+          ticked = true
+        }
+        continue
+      }
+      if (game.phase !== 'lost' && !(game.camp && game.camp.winner !== null) &&
+          !game.maul?.result) {
+        playCompanions(run)
+        step(game)
+        run.playedMs += 50
+        run.lastPlayedAt = now
+      }
+      const ended = checkCampaignTerminal(run)
+      broadcast(run)
+      if (ended) saveNow()
+      ticked = true
+      continue
+    }
     if (!game || !run.sessions.size || !run.active || game.paused || game.phase === 'lost' ||
         (game.camp && game.camp.winner !== null)) continue
     syncSeats(run)
@@ -1819,7 +2290,9 @@ const route = async (req, res) => {
           lastPlayedBy: '',
           kind: 'campaign',
           stage: 'map',
+          transition: 0,
           party: createPartyRecord({ difficulty }),
+          attempt: null,
           game: null,
           serial: 0,
           active: false,
@@ -2023,7 +2496,10 @@ const route = async (req, res) => {
           run.ready.clear()
           cancelAllIdle(run)
         } else if (run.active && run.game) scheduleIdle(run, seat)
-        else run.ready.delete(seat)
+        else {
+          run.ready.delete(seat)
+          if (run.stage === 'briefing' && campaignBriefingComplete(run)) startCampaignBriefing(run)
+        }
         broadcast(run)
         saveNow()
         return
@@ -2056,6 +2532,9 @@ const route = async (req, res) => {
       if (!session || runs.get(session.run.id) !== session.run) return replyActionError(403, 'Reconnect to play')
       const run = session.run
       const game = run.game
+      if (isCampaignRun(run) && command.revision !== undefined &&
+          command.revision !== run.transition)
+        return replyActionError(409, 'Stale revision')
       const channel = commandChannel(kind)
       if (channel && typeof command.seq === 'number' && Number.isFinite(command.seq)) {
         const last = session.controlSeq[channel]
@@ -2096,7 +2575,22 @@ const route = async (req, res) => {
         return reply(204, '')
       }
       if (isCampaignRun(run)) {
-        const campaignKinds = ['transferLeader', 'difficulty', 'setPreference', 'launch', 'devBoard']
+        const campaignLifecycle = [
+          'launch', 'ready', 'suspend', 'resume', 'retry', 'restart', 'abandon', 'mapReturn',
+        ]
+        if (campaignLifecycle.includes(kind)) {
+          const error = campaignLifecycleCommand(run, session.seat, command)
+          if (error) return replyActionError(409, error)
+          syncCampaignMaps(run)
+          invalidateRun(run)
+          const player = run.names.get(session.seat) || partyMember(run.party, session.seat)?.name
+          if (player) run.lastPlayedBy = player
+          run.lastPlayedAt = Date.now()
+          broadcast(run)
+          saveNow()
+          return reply(204, '')
+        }
+        const campaignKinds = ['transferLeader', 'difficulty', 'setPreference', 'devBoard']
         if (campaignKinds.includes(kind)) {
           const error = campaignPartyCommand(run, session.seat, command)
           if (error) return replyActionError(409, error)
@@ -2109,9 +2603,10 @@ const route = async (req, res) => {
           saveNow()
           return reply(204, '')
         }
-        if (run.stage === 'map') {
-          const management = ['addBot', 'removeBot', 'swapRole', 'answerSwap'].includes(kind)
-          if (!management) return replyActionError(409, 'Action unavailable')
+        const management = ['addBot', 'removeBot', 'swapRole', 'answerSwap'].includes(kind)
+        if (run.stage !== 'active') {
+          if (run.stage !== 'map' || !management)
+            return replyActionError(409, 'Action unavailable')
           const error = partyAction(run, session.seat, command)
           if (error) return replyActionError(409, error)
           if (!run.party.leader) electCampaignLeader(run)
@@ -2124,6 +2619,7 @@ const route = async (req, res) => {
           saveNow()
           return reply(204, '')
         }
+        if (!game) return replyActionError(409, 'Action unavailable')
       }
       if (kind === 'ready' && (!run.active || !game.gatheringStorm)) {
         if (run.active) return replyActionError(409, 'Run already started')
@@ -2177,6 +2673,7 @@ const route = async (req, res) => {
       }
       if (['deploy', 'redeploy', 'reset', 'mode'].includes(kind)) cancelSwaps(run, session.seat)
       if (management || ['departGate', 'deploy', 'discover', 'reset', 'trade', 'chooseTrade', 'pickTrade', 'combine', 'combineRecipe', 'combineTowers', 'buildRecipe', 'recipe', 'placeRecipe', 'proposeRecipe', 'accept', 'acceptProposal', 'decline', 'declineProposal', 'dismantle', 'mark', 'markSquare', 'cancelRecipePlan', 'cancelRecipeOrder', 'cancelRecipe'].includes(kind)) assignRoles(run)
+      const campaignEnded = isCampaignRun(run) && checkCampaignTerminal(run)
       invalidateRun(run)
       if (reloading) for (const client of run.sessions) sendCatalog(client.res)
       // Continuous controls and active-run move steering are reflected by the
@@ -2188,7 +2685,7 @@ const route = async (req, res) => {
       const player = run.names.get(session.seat)
       if (player) run.lastPlayedBy = player
       run.lastPlayedAt = Date.now()
-      if (kind === 'reset' || kind === 'mode' || kind === 'pause') saveNow()
+      if (kind === 'reset' || kind === 'mode' || kind === 'pause' || campaignEnded) saveNow()
       else saveSoon()
       broadcast(run)
       if (receipt) {
