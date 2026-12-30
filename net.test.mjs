@@ -170,31 +170,6 @@ test('net keeps seats across browser restarts and skips seats taken by another t
   otherRun.disconnect()
 })
 
-test('Maul War enemy view reports blocked building locally', async t => {
-  let source
-  t.mock.method(globalThis, 'fetch', () => assert.fail('Unexpected network request'))
-  const previous = Object.getOwnPropertyDescriptor(globalThis, 'EventSource')
-  globalThis.EventSource = class extends MockSource {
-    constructor(url) { super(url); source = this }
-  }
-  t.after(() => previous
-    ? Object.defineProperty(globalThis, 'EventSource', previous)
-    : delete globalThis.EventSource)
-  const app = { maulView: 'enemy', g: { mode: 'maul' } }
-  const reports = []
-  const net = createNet(app, {
-    onSession() {}, toast() {}, onAction: outcome => reports.push(outcome),
-  }, 'v1')
-  net.connect('maul')
-  source.listeners.session[0]({ data: 'session' })
-  app.online = true
-  const result = await net.send('build', 12, { type: 0 }, { result: true })
-  assert.equal(result.ok, false)
-  assert.deepEqual(reports, [result])
-  assert.equal(globalThis.fetch.mock.callCount(), 0)
-  net.disconnect()
-})
-
 test('net merges campaign map patches and replaces the view across board transitions', t => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'EventSource')
   const created = []

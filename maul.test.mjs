@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { storeGroup, resolveGroup } from './public/groups.js'
+import { createSelection, SELECTION } from './public/selection.js'
 import { configure, rules } from './public/config.js'
 import { readCatalog, validate } from './catalog.mjs'
 import {
@@ -8,12 +9,19 @@ import {
   maulSlotsAt, maulPreviewBuild, maulQueueOrder, maulCancelOrder, maulMoveOrder, maulCaptainPlan,
 } from './public/game.js'
 import { maulBoards, maulSeatSide, maulSlotUsage } from './public/maul.js'
-import { sectorStart, sectorEnd, x, y, W, H } from './public/world.js'
+import { sectorStart, sectorEnd, x, y, MAUL_WIDTH as W, H, maulOffset } from './public/world.js'
 
 configure(readCatalog())
 
+import { station } from './public/units.js'
+import { walk } from './public/sim.js'
 const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
 const T = (col, row = 10) => row * W + col
+
+function finishOrder(board) {
+  for (let i = 0; i < 1000 && board.party[0].orders.length; i++) walk(board)
+  assert.equal(board.party[0].orders.length, 0)
+}
 
 function freshDuel(overrides = {}, seed = 42, difficulty = 'normal') {
   return fresh('maul', 1, seed, difficulty, undefined, undefined,
@@ -26,14 +34,23 @@ function advanceTo(g, tick) {
   return g
 }
 
-test('whole-map building: two mirrored boards share layout and route helpers; build, upgrade, route preview and blocked entrance', () => {
+test('whole-map building: separate routes in one world; build, upgrade, route preview and blocked entrance', () => {
   const g = freshDuel()
   const boards = maulBoards(g)
   assert.equal(boards.length, 2)
   assert.equal(g.maul.version, 1)
   assert.equal(g.mode, 'maul')
   assert.equal(g.area, 'maul')
-  assert.deepEqual(g.next, g.maul.rival.next)
+  assert.equal(g.next[sectorStart(g.maul.rival)], -1)
+  assert.equal(g.maul.rival.next[sectorEnd(g)], -1)
+  assert.equal(act(g, { kind: 'build', i: T(40), type: 0 }), 'No construction here')
+  assert.ok(act(g, { kind: 'move', i: T(40) }))
+  const h = g.party[0], from = h.a
+  assert.equal(act(g, { kind: 'move', i: T(18) }), undefined)
+  assert.equal(h.a, from)
+  step(g)
+  assert.ok(h.a < from && h.a > 18)
+  act(g, { kind: 'stop' })
   assert.equal(g.width, W)
   assert.equal(g.next.length, W * H)
   assert.equal(maulSeatSide(g, 1), 0)
@@ -53,8 +70,10 @@ test('whole-map building: two mirrored boards share layout and route helpers; bu
   const preview = maulPreviewBuild(g, 0, 1, T(15), 0)
   assert.equal(preview.error, null)
   assert.ok(preview.route.length > 30, 'the wall forces a detour')
-  assert.equal(preview.startsFiringTick, g.tick + preview.buildTicks)
+  assert.ok(preview.startsFiringTick > g.tick + preview.buildTicks)
   assert.equal(act(g, { kind: 'build', i: T(15), type: 0 }), undefined)
+  assert.equal(g.towers.length, 0)
+  for (let tick = 0; tick < 500 && !g.towers.length; tick++) step(g)
   assert.equal(g.towers.length, 1)
   assert.equal(g.gold, rules.wave.maul.openingGold - 10)
   assert.equal(g.towers[0].building, rules.wave.buildTicks)
@@ -70,20 +89,20 @@ test('whole-map building: two mirrored boards share layout and route helpers; bu
   step(g)
   assert.equal(g.towers[0].building, 0)
 
-  // Selling and removal are disabled for committed duel towers.
-  assert.match(act(g, { kind: 'sell', id: g.towers[0].id }), /disabled/i)
-  assert.equal(g.towers.length, 1)
-  assert.match(act(g, { kind: 'relocate', id: g.towers[0].id, i: T(16) }), /disabled/i)
-
   // Occupied tiles, rock outcrops and insufficient gold are rejected before mutation.
   const gold = g.gold
   assert.equal(act(g, { kind: 'build', i: T(15), type: 0 }), 'Occupied tile')
   assert.equal(act(g, { kind: 'build', i: T(8, 4), type: 0 }), 'No construction here')
   assert.equal(g.gold, gold)
 
-  // Three placements around the single entrance close it off; the last is rejected.
+  assert.equal(act(g, { kind: 'sell', id: g.towers[0].id }), undefined)
+  assert.equal(g.towers.length, 0)
+  assert.ok(g.gold > gold)
+
+  // Placements around the single entrance close it off; the last is rejected.
   const entrance = freshDuel()
   assert.equal(act(entrance, { kind: 'build', i: T(1, 9), type: 0 }), undefined)
+  finishOrder(entrance)
   const blocked = act(entrance, { kind: 'build', i: T(1, 10), type: 0 })
   assert.equal(blocked, 'Keep a path open')
   assert.equal(entrance.towers.length, 1)
@@ -223,9 +242,12 @@ test('leaks cost the displayed lives, kills grant no gold, XP or income, and sim
   const kill = freshDuel()
   assert.equal(act(kill, { kind: 'send', orderId: 'patrol' }, 1), undefined)
   // Put three spires on side 2's board with its opening purse.
-  assert.equal(act(kill, { kind: 'build', i: T(5, 9), type: 2 }, 2), undefined)
-  assert.equal(act(kill, { kind: 'build', i: T(7, 9), type: 2 }, 2), undefined)
-  assert.equal(act(kill, { kind: 'build', i: T(9, 9), type: 2 }, 2), undefined)
+  assert.equal(act(kill, { kind: 'build', i: T(5, 9) + maulOffset(1), type: 2 }, 2), undefined)
+  finishOrder(kill.maul.rival)
+  assert.equal(act(kill, { kind: 'build', i: T(7, 9) + maulOffset(1), type: 2 }, 2), undefined)
+  finishOrder(kill.maul.rival)
+  assert.equal(act(kill, { kind: 'build', i: T(9, 9) + maulOffset(1), type: 2 }, 2), undefined)
+  finishOrder(kill.maul.rival)
   advanceTo(kill, 361)
   const goldBefore = kill.maul.rival.gold
   const incomeBefore = kill.maul.sides[1].income
@@ -392,7 +414,9 @@ function captainFixture(towers, { tick = 4000, gold = 120, style = 'mason', seed
   g.gold = 300
   g.maul.rival.gold = gold
   for (const [col, type, row = 10] of towers) {
+    Object.assign(g.party[0], station(T(28), W))
     const error = act(g, { kind: 'build', i: T(col, row), type }, 1)
+    finishOrder(g)
     assert.equal(error, undefined)
   }
   g.maul.captain.style = style
@@ -465,8 +489,11 @@ test('captain counterbuilds a revealed skitter pack and all styles still operate
   const bank = fresh('maul', 1, 3, 'normal', undefined, undefined,
     { captain: true, captainStyle: 'saver', captainDelay: 0 })
   bank.gold = 300
-  for (const [col, type, row] of splashLine)
+  for (const [col, type, row] of splashLine) {
+    Object.assign(bank.party[0], station(T(28), W))
     assert.equal(act(bank, { kind: 'build', i: T(col, row), type }, 1), undefined)
+    finishOrder(bank)
+  }
   for (let i = 0; i < rules.wave.maul.openingTicks + 60; i++) step(bank)
   assert.equal(bank.maul.captain.save?.orderId, 'ox')
   assert.equal(bank.maul.sides[1].launches[0].orders.length, 0)
@@ -503,18 +530,41 @@ test('co-op shares one budget and queue, tracks issuer editing and preserves com
   assert.equal(g.party.some(h => h.player === 1), false)
 })
 
-test('desktop Maul War strip is present with German labels and side shape distinction', () => {
-  const html = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8')
-  const css = readFileSync(new URL('./public/styles/maul.css', import.meta.url), 'utf8')
-  const ui = readFileSync(new URL('./public/maul-ui.js', import.meta.url), 'utf8')
-  assert.match(html, /id="maulHud"/)
-  assert.match(html, /id="maulOrders"/)
-  assert.match(html, /id="maulViewToggle"/)
-  assert.match(html, /Truppen schicken/)
-  assert.match(ui, /maul\.nextPayout/)
-  assert.match(ui, /maul\.attackIn/)
-  assert.match(html, /value="maul"/)
-  assert.match(css, /data-side="1"/)
-  assert.match(css, /clip-path/)
-  assert.match(css, /maul-portrait/)
+test('barracks selection persists in control groups only in Maul', () => {
+  const g = freshDuel()
+  const { groups } = storeGroup({}, 3, createSelection(SELECTION.BARRACKS), { seat: 1 })
+  assert.ok(resolveGroup(groups[3], g, 1).barracks)
+  assert.equal(resolveGroup(groups[3], {}, 1), null)
+})
+
+test('queued walking and construction survive a save and stop cancels pending work', () => {
+  const g = freshDuel()
+  assert.equal(act(g, { kind: 'move', i: T(20) }), undefined)
+  assert.equal(act(g, { kind: 'build', i: T(10), type: 0, queue: true }), undefined)
+  advanceTo(g, 9)
+  const copy = freshDuel()
+  assert.ok(restoreState(copy, snapshotState(g)))
+  assert.equal(act(g, { kind: 'stop' }), undefined)
+  advanceTo(g, 210)
+  advanceTo(copy, 210)
+  assert.equal(g.towers.length, 0)
+  assert.equal(copy.towers[0].i, T(10))
+  assert.equal(copy.towers[0].building, 0)
+})
+
+test('legacy saves place both local builders and routes on their own side of the forest', () => {
+  const g = freshDuel()
+  const saved = snapshotState(g)
+  for (const board of maulBoards(saved.game)) {
+    board.width = 31
+    board.next = Array(31 * H).fill(-1)
+    Object.assign(board.party[0], station(338, 31))
+  }
+  assert.ok(restoreState(g, saved))
+  for (const [side, board] of maulBoards(g).entries()) {
+    assert.equal(board.width, W)
+    assert.equal(board.party[0].i, T(28 + maulOffset(side)))
+    assert.ok(board.next[sectorStart(board)] >= 0)
+    assert.equal(board.next[T(31)], -1)
+  }
 })

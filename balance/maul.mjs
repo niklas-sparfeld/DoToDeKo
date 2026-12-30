@@ -7,7 +7,7 @@ import { configure, rules } from '../public/config.js'
 import { fresh, act, step, maulSlotsAt, maulOrderCatalog } from '../public/game.js'
 import { boardForSide } from '../public/maul.js'
 
-import { W } from '../public/world.js'
+import { MAUL_WIDTH as W, maulOffset } from '../public/world.js'
 const T = (col, row = 10) => row * W + col
 
 const FIXED_MAZE = [
@@ -106,8 +106,9 @@ function opponentAct(g, side, seat, strategyName, tick, state) {
   // Priority: build the fixed maze unless the strategy is pure economy.
   if (plan.towers && !g.maul.ordersClosed) {
     const budgetTowers = board.towers.length < (plan.towers === 'one' ? 1 : FIXED_MAZE.length)
-    if (budgetTowers) {
-      for (const [tile, type] of FIXED_MAZE) {
+    if (budgetTowers && !board.party.some(h => h.orders?.length)) {
+      for (const [local, type] of FIXED_MAZE) {
+        const tile = local + maulOffset(side)
         if (board.towers.some(t => t.i === tile)) continue
         const cost = rules.towers[type].levels[0].cost
         if (board.gold < cost) break
@@ -118,12 +119,15 @@ function opponentAct(g, side, seat, strategyName, tick, state) {
     }
   }
   if (g.maul.ordersClosed || g.maul.result) return
+  // A distant order is charged on arrival. Keep its gold while the worker walks.
+  const pending = board.party.find(h => h.player === seat)?.orders?.find(o => o.kind === 'build')
+  const reserved = pending ? rules.towers[pending.type].levels[0].cost : 0
   // Fill free queue slots in the strategy's preferred order.
   while (countOrders() < slots) {
     const index = countOrders() % plan.orders.length
     const priorities = [...plan.orders.slice(index), ...plan.orders.slice(0, index)]
     const orderId = priorities.find(id => catalog.some(order =>
-      order.orderId === id && order.tier === 0 && !order.locked && order.cost <= board.gold))
+      order.orderId === id && order.tier === 0 && !order.locked && order.cost <= board.gold - reserved))
     if (!orderId) break
     if (act(g, { kind: 'send', action: 'queue', orderId }, undefined, seat)) {
       state.failedOrders++

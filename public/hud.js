@@ -553,7 +553,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       $('price').textContent = price
       $('upgrade').setAttribute('aria-label', tr(blueprint ? 'commands.upgradeTool' : 'commands.upgradeAria', { key: 'Q' }) + ' · ' + price)
       $('sell').setAttribute('aria-label', blueprint ? tr('commands.sellLabel') : tr('commands.sellAria', { key: 'R' }))
-      $('sell').disabled = locked || fixed || !online || g.mode === 'maul'
+      $('sell').disabled = locked || fixed || !online
       $('refund').textContent = locked ? '' : '+' + tr('common.goldShort', { amount: sale })
       renderTowerInfo($('towerInfo'), towerInfo(g, displayed.length ? displayed : placed), towerIcons)
       const cycleHint = placedTypes.length > 1 && activeType != null
@@ -587,7 +587,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       const single = worker && placed.length === 1 ? placed[0] : null
       const oldTower = single && act1 && act1OldTower(g, single)
       const eligible = single && !single.fixed && !(single.building > 0) &&
-        !oldTower && Number.isInteger(single.owner) && g.mode !== 'maul'
+        !oldTower && Number.isInteger(single.owner)
       relocateButton.hidden = !eligible
       if (eligible) {
         const moving = g.towerMove?.id === single.id
@@ -610,7 +610,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const rushButton = $('rushTower')
     if (rushButton) {
       const single = worker && placed.length === 1 ? placed[0] : null
-      const rushable = single && !single.fixed && (single.building > 0) && g.mode !== 'maul' &&
+      const rushable = single && !single.fixed && (single.building > 0) &&
         !(isAct1(g) && act1OldTower(g, single)) && !g.towerMove
       rushButton.hidden = !rushable
       if (rushable) {
@@ -623,14 +623,14 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const focusTowers = placed
     const focusButton = $('focusTarget')
     if (focusButton) {
-      focusButton.disabled = !worker || !online || ended() || !focusTowers.length || g.mode === 'maul'
+      focusButton.disabled = !worker || !online || ended() || !focusTowers.length
       focusButton.setAttribute('aria-pressed', String(app.tool === 'focus'))
       focusButton.title = tr('commands.focusFireTitle', { key: 'W' })
     }
     const clearFocusButton = $('clearFocus')
     const focusedSelection = focusTowers.filter(t => t.focusId != null)
     if (clearFocusButton) {
-      clearFocusButton.disabled = !worker || !online || ended() || !focusedSelection.length || g.mode === 'maul'
+      clearFocusButton.disabled = !worker || !online || ended() || !focusedSelection.length
       clearFocusButton.title = tr('commands.clearFocusTitle', { key: 'E' })
     }
     const focusStatus = $('focusStatus')

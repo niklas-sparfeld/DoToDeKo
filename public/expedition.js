@@ -74,6 +74,7 @@ export function towerLimit(g) {
   return isForestBoard(g) || g.light || legacyEndless ? ordinary : Math.min(3, ordinary)
 }
 export function towerAllowed(g, type, player) {
+  if (g?.mode === 'maul') return availableTowerIndices(g, player).includes(type)
   if (isSprengplatz(g)) return false
   if (!Number.isInteger(type) || !rules.towers?.[type]) return false
   if (!isThreeWatches(g) && !isForkedPath(g) && !isIronwood(g) && !isGatheringStorm(g)) {

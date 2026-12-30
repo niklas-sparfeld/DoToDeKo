@@ -424,7 +424,7 @@ function tickRelocate(g, h, order) {
   return true
 }
 
-function walk(g) {
+export function walk(g) {
   for (const h of g.party) {
     if (!h.active || h.respawn) continue
     if (isBlueprintType(h.type) && h.blueprintMove) {

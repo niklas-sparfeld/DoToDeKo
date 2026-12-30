@@ -228,8 +228,6 @@ body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
   font-weight: bold;
   text-shadow: none;
 }
-/* Leave both the construction tools and minimap clickable during the duel. */
-body:has(#campaignControls:not([hidden])) .maul-hud { width: min(980px, calc(100vw - 620px)); }
 .party-briefing { margin: 12px 0; padding: 10px 0; border-top: 1px solid #ffffff20; border-bottom: 1px solid #ffffff20; }
 .party-briefing p { margin: 4px 0; }
 .party-briefing summary { cursor: pointer; color: var(--gold); }

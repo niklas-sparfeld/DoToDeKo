@@ -608,7 +608,7 @@
   .game-controls { padding: 3px 4px; gap: 3px; }
   #menuButton, #fullscreen, #startWave { padding: 3px 5px; font-size: 10px; }
 }
-.commands:has(#vitals[hidden]):has(#blueprintBar[hidden]):has(#tools[hidden]):has(#towers[hidden]):has(#tradeTowers[hidden]):has(#actions[hidden]) {
+.commands:has(#vitals[hidden]):has(#blueprintBar[hidden]):has(#tools[hidden]):has(#towers[hidden]):has(#tradeTowers[hidden]):has(#actions[hidden]):has(#barracks[hidden]) {
   display: none;
 }
 

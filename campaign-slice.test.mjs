@@ -216,9 +216,14 @@ test('campaign Maul uses the real duel, shared side, reserved captain and isolat
   assert.equal(act(g, { kind: 'send', orderId: 'patrol' }, 2), undefined)
   assert.equal(g.gold, opening - 15)
   assert.equal(g.maul.sides[0].orders[0].issuer, 2)
-  assert.equal(act(g, { kind: 'build', i: 10 * W + 15, type: 0 }, 1), undefined)
-  assert.equal(g.towers.length, 1)
+  const site = 10 * g.width + 15
+  assert.equal(act(g, { kind: 'build', i: site, type: 0 }, 1), undefined)
+  assert.equal(g.towers.length, 0, 'a distant site requires walking')
+  assert.equal(g.gold, opening - 15)
   assert.equal(g.maul.rival.gold, 45, 'rival captain keeps its own purse')
+  for (let tick = 0; tick < 100 && !g.towers.length; tick++) step(g)
+  assert.equal(g.towers.length, 1)
+  assert.equal(g.towers[0].i, site)
 
   const packed = packAttemptSnapshot(
     { ...prepared.attempt, status: 'active' },
@@ -455,7 +460,7 @@ test('seeded post-Timberwatch campaign unlocks Maul, keeps captain and resumptio
     assert.equal(await action(server.port, b, { kind: 'send', orderId: 'patrol' }), 204)
     await waitFor(() => a.snapshot.maul.sides[0].orders[0]?.issuer === 2)
     assert.equal(a.snapshot.gold, 30)
-    assert.equal(await action(server.port, a, { kind: 'build', i: 10 * W + 15, type: 0 }), 204)
+    assert.equal(await action(server.port, a, { kind: 'build', i: 10 * a.snapshot.width + 15, type: 0 }), 204)
     await waitFor(() => a.snapshot.towers.some(tower => tower.owner === 1))
     await waitFor(() => a.snapshot.run.roster.find(member => member.seat === 1)?.slots?.used === 1)
     assert.deepEqual(a.snapshot.run.roster.find(member => member.seat === 1).slots, { used: 1, cap: 6 })

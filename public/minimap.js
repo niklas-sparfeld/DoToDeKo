@@ -240,7 +240,7 @@ function drawMinimapMarkers(c, g, t) {
     const i = cell(...position(u, g.width), g.width)
     if (!targetableUnit(g, u) || !isVisible(g, i)) continue
     const [a, b] = pointOf(u)
-    markerBox(c, a, b, unit * 1.5, enemy(u).color)
+    markerBox(c, a, b, unit * 1.5, g.maul ? (u.side === g.maulBoard.side ? mint : '#ff785f') : enemy(u).color)
   }
   for (const pile of g.groundItems ?? []) {
     if (!inRegion(region, pile.a, pile.b, g)) continue
@@ -269,7 +269,7 @@ function drawMinimapMarkers(c, g, t) {
     const outer = unit * 2.1,
       inner = unit * 1.6
     box(c, a - outer / 2, b - outer / 2, outer, outer, ink)
-    box(c, a - inner / 2, b - inner / 2, inner, inner, actor === g.hero ? mint : gold)
+    box(c, a - inner / 2, b - inner / 2, inner, inner, actor.maulOpponent ? '#ff785f' : actor === g.hero ? mint : gold)
     if (actor === g.hero) {
       c.strokeStyle = '#ffffffdd'
       c.lineWidth = Math.max(1.5, unit * 0.14)

@@ -34,7 +34,7 @@
     <div class="panel resources" id="resourcePanel" aria-label="Ressourcen">
       <div class="purse">
         <span id="treasury" title="Verfügbares Gold"><b class="coin"></b><em id="gold">80</em><small>Gold</small></span>
-        <span id="goldSplit"><small>Du</small><em id="ownGold">0</em><small>Team</small><em id="teamGold">80</em></span>
+        <span id="maulIncome" hidden></span><span id="goldSplit"><small>Du</small><em id="ownGold">0</em><small>Team</small><em id="teamGold">80</em></span>
       </div>
       <span title="Leben der Festung"><b>♥</b> <em id="hp">5</em><i id="hearts">/5</i></span>
       <section id="builds" class="builds-hud" hidden tabindex="0" aria-label="Bauplätze">
@@ -52,7 +52,7 @@
       </section>
     </div>
     <div class="panel wave" id="wavePanel">
-      <div id="waveSummary"><strong id="phase">Planung</strong><small id="count">Warte auf Welle</small><progress id="nexusHealth" aria-labelledby="count" hidden></progress><div id="waveEnemies"></div></div>
+      <div id="waveSummary"><strong id="phase">Planung</strong><small id="count">Warte auf Welle</small><progress id="nexusHealth" aria-labelledby="count" hidden></progress><small id="maulScore" hidden></small><div id="waveEnemies"></div></div>
       <section id="rookBar" class="rook-bar" hidden aria-label="Rooks Gesundheit">
         <div class="rook-head">
           <strong class="rook-name">ROOK</strong>
@@ -98,46 +98,6 @@
       <div id="notices" class="notices" role="log" aria-live="polite" aria-label="Spielmeldungen"></div>
     </div>
   </header>
-  <section id="maulHud" class="panel maul-hud" hidden aria-label="Maul War">
-    <div class="maul-top">
-      <div class="maul-side home">
-        <span id="maulHomeBanner" class="maul-banner" data-side="0" aria-hidden="true">◆</span>
-        <div>
-          <small id="maulSideHomeName">Eigene Seite</small>
-          <strong><span id="maulLivesHome">10</span> ♥</strong>
-          <em id="maulIncomeHome">+15G</em>
-        </div>
-      </div>
-      <div class="maul-clock">
-        <strong id="maulAttackLabel">Angriff in 15 s</strong>
-        <small id="maulPayoutLabel">Nächste Auszahlung 15G · Danach +0G</small>
-        <button id="maulViewToggle" type="button" data-maul-action="view" aria-pressed="false">Gegnermaze</button>
-      </div>
-      <div class="maul-side enemy">
-        <div>
-          <small id="maulSideEnemyName">Gegnerseite</small>
-          <strong><span id="maulLivesEnemy">10</span> ♥</strong>
-          <em id="maulIncomeEnemy">+15G</em>
-        </div>
-        <span id="maulEnemyBanner" class="maul-banner" data-side="1" aria-hidden="true">▲</span>
-      </div>
-    </div>
-    <div id="maulResult" class="maul-result" hidden></div>
-    <div class="maul-body">
-      <div class="maul-orders-wrap">
-        <div class="maul-heading">Truppen schicken <span id="maulSlotSummary"></span></div>
-        <div id="maulOrders" class="maul-orders"></div>
-      </div>
-      <div class="maul-queue-wrap">
-        <div class="maul-heading">Geordnete Plätze <span id="maulSlotCount">0/3</span> <button id="maulClear" type="button" data-maul-action="clear">Leeren</button></div>
-        <div id="maulSlots" class="maul-slots"></div>
-      </div>
-    </div>
-    <div class="maul-results-wrap">
-      <small>Letzte Gruppen</small>
-      <div id="maulResults" class="maul-results"></div>
-    </div>
-  </section>
   <div class="top-center">
     <div id="builderHealth" class="builder-health" hidden>
       <div class="health-track" id="healthBar" role="progressbar" aria-label="Leben" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
@@ -239,6 +199,11 @@
         <div class="vitals-stats advanced-stats" id="heroAdvancedStats" hidden aria-label="Detaillierte Heldenwerte"></div>
         <div class="buffs" id="buffs" hidden></div>
       </div>
+      <section id="barracks" hidden>
+        <strong>Kaserne · Truppen schicken</strong>
+        <div id="maulSlots"></div>
+        <div id="maulOrders" aria-label="Truppen schicken"></div>
+      </section>
       <div id="workerCommands" class="command-row" hidden aria-label="Baumeisterbefehle">
         <button type="button" class="empty" disabled tabindex="-1" aria-hidden="true"><kbd>Q</kbd></button>
         <button type="button" class="empty" disabled tabindex="-1" aria-hidden="true"><kbd>W</kbd></button>

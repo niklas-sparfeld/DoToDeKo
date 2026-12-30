@@ -99,7 +99,6 @@ const app = {
   rushArmed: false,
   relocateTowerId: null,
   relocatePreview: null,
-  maulView: 'home',
   mapSnapshot: undefined,
   stageSnapshot: undefined,
   revision: undefined,
@@ -202,7 +201,6 @@ function resetView() {
   app.rushArmed = false
   app.relocateTowerId = null
   app.relocatePreview = null
-  app.maulView = 'home'
   motion.reset()
   resetBlueprintLocal(app.blueprint)
   $('tooltip').hidden = true
@@ -616,9 +614,8 @@ function render(now) {
   persistCamera(now)
   coach?.tick(now)
   const g = app.g, hero = app.hero, pointer = app.pointer, drag = app.drag
-  const maulEnemy = app.maulView === 'enemy' && g?.mode === 'maul'
   const motionFrame = g ? motion.frame(now) : null
-  const viewG = maulEnemy ? maulEnemyDisplay(g) : motionFrame?.game ?? g
+  const viewG = battlefieldView(motionFrame?.game ?? g)
   if (g) combatSounds.update(g, app.seat)
   if (g?.hero.type === 'ranger') {
     const pov = camp.controls(now, viewG?.hero)
@@ -665,7 +662,7 @@ function render(now) {
   })
   const overWorld = !!pointer && (!cursor || cursor.overWorld())
   if (g) {
-    const pointerTile = pointer && overWorld && !modalOpen && !buildingsOpen && !ended() && !maulEnemy
+    const pointerTile = pointer && overWorld && !modalOpen && !buildingsOpen && !ended()
       ? view.tile(...view.world(pointer.clientX, pointer.clientY), g)
       : null
     const i = drag ? null : pointerTile
@@ -737,7 +734,6 @@ function render(now) {
       app.localOrder,
       app.enemyId,
       app.armyGroupId,
-      app.maulView,
       app.grid,
       graphicsSettings.clay(),
       blueprintPreview,
@@ -762,15 +758,15 @@ function render(now) {
         map,
         viewG,
         i,
-        maulEnemy ? null : app.tool,
-        maulEnemy ? viewG.next : cached.next,
+        app.tool,
+        cached.next,
         view,
         (!hero || app.grid),
         app.type,
-        maulEnemy ? null : app.selected,
-        maulEnemy ? null : app.enemyId,
-        hero && pointer && overWorld && !maulEnemy ? view.world(pointer.clientX, pointer.clientY) : null,
-        maulEnemy ? noneSelection() : app.selection,
+        app.selected,
+        app.enemyId,
+        hero && pointer && overWorld ? view.world(pointer.clientX, pointer.clientY) : null,
+        app.selection,
         app.marquee,
         app.localOrder,
         blueprintPreview ??
@@ -841,6 +837,20 @@ function handleSession() {
   app.selection = noneSelection()
 }
 const rangeWireOwners = new WeakMap()
+function battlefieldView(g) {
+  if (g?.maul) {
+    // Render both armies together without exposing foreign orders to local selection.
+    const other = g.maul.rival
+    g = {
+      ...g,
+      party: [...g.party, ...other.party.map(h => ({ ...h, maulOpponent: true, orders: [] }))],
+      shots: [...g.shots, ...other.shots],
+      towers: [...g.towers, ...other.towers.map(t => ({ ...t, id: -t.id, fixed: true }))],
+      units: [...g.units, ...other.units.map(u => ({ ...u, id: -u.id }))],
+    }
+  }
+  return g
+}
 function maulHomeSnapshot(raw, seat) {
   if (raw?.mode !== 'maul' || !raw.maul) return raw
   if (maulSeatSide(raw, seat) === 0) return raw
@@ -850,17 +860,6 @@ function maulHomeSnapshot(raw, seat) {
     ...board,
     mode: 'maul',
     maul: { ...raw.maul, rival: raw },
-  }
-}
-function maulEnemyDisplay(g) {
-  const m = g?.maul
-  if (!m?.rival) return g
-  return {
-    ...g,
-    ...m.rival,
-    mode: 'maul',
-    maul: m,
-    hero: { ...(g.hero ?? {}), active: false },
   }
 }
 function leaveCampaignOverlay() {

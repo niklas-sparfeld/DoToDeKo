@@ -63,6 +63,9 @@ export const isForestMap = map => map?.branch === GREATWOOD_ID ||
   map?.branch === THREE_WATCHES_ID || map?.branch === FORKED_PATH_ID ||
   map?.branch === IRONWOOD_ID || map?.branch === GATHERING_STORM_ID
 export const boardHeight = g => isForestBoard(g) ? forestHeight(g.width) : H
+export const MAUL_WIDTH = W * 2 + 1
+export const maulOffset = side => side * (W + 1)
+export const maulBarracks = (g, side = g.maulBoard.side) => 7 * g.width + maulOffset(side) + W - 1
 export const boardTiles = g => (g?.width ?? W) * boardHeight(g)
 export const greatwoodMap = seed => generateGreatwoodMap(seed)
 export const threeWatchesMap = seed => generateThreeWatchesMap(seed)
@@ -864,8 +867,8 @@ function generateFlora(map) {
 }
 
 // Maul War clearings are broad, fully visible fields with a single entrance,
-// one keep and fixed rock outcrops that anchor player-built walls. Both boards
-// share the same local layout; only the presentation side is mirrored.
+// one keep and fixed rock outcrops that anchor player-built walls. The same terrain
+// pattern repeats across the divider. Each keep has its own global route.
 const maulRocks = [
   [8, 4], [9, 4], [8, 5], [13, 6], [14, 6], [15, 6], [20, 15], [21, 15], [21, 16], [23, 5], [24, 5],
 ]
@@ -882,6 +885,7 @@ function generateMaulMap(map) {
   for (const [col, row] of maulRocks) map.tree[row * W + col] = 1
   map.tree[START] = 0
   map.tree[END] = 0
+  map.tree[7 * W + W - 1] = 0
 }
 
 // Build (or reuse) every generated property for one revealed sector.
@@ -1066,7 +1070,7 @@ export const modelScale = (stats) => ((unitWidth * 32) / 19) * (stats.size ?? 1)
 // Each new frontier opens on the enemy side (the left), shifting earlier sectors right.
 // Blocks are ordered left to right. A wide camp occupies two blocks at one depth.
 export const regionX = (depth, frontier = 1, g) =>
-  isForestBoard(g) ? 0 : (g?.blocks ? g.blocks.indexOf(depth) : frontier - depth) * W
+  g?.maulBoard ? maulOffset(1 - depth) : isForestBoard(g) ? 0 : (g?.blocks ? g.blocks.indexOf(depth) : frontier - depth) * W
 export const sectorWidth = (g, depth = g.frontier) =>
   isForestBoard(g) ? g.width : g.blocks && g.blocks.indexOf(depth) !== g.blocks.lastIndexOf(depth) ? 2 * W : W
 export const areas = ['ravine', 'forest', 'ruins', 'camp']
@@ -1078,6 +1082,7 @@ export function areaAt(depth, g) {
   return depth < first ? areas[((depth - first) % 3 + 3) % 3] : areas[(depth - first + 3) % 4]
 }
 export function sectorOf(g, i) {
+  if (g.maulBoard) return i % g.width > W ? 0 : 1
   if (isContinuation(g)) {
     const col = i % g.width
     if (g.continuation.version === 2) {
@@ -1102,6 +1107,7 @@ export function sectorOf(g, i) {
   return blocks ? (blocks[block] ?? frontier - block) : frontier - block
 }
 export function localTile(g, i) {
+  if (g.maulBoard) return Math.floor(i / g.width) * W + (i % g.width) % (W + 1)
   if (isForestBoard(g)) return i
   const width = g.width ?? W
   return Math.floor(i / width) * W + (i % width) % W
@@ -1134,6 +1140,7 @@ export const greatwoodKeepTile = g =>
 export const greatwoodEntryTile = (g, entry) =>
   forestRow(g, entry.b) * (g.width ?? GREATWOOD_WIDTH) + forestColumn(g, entry.a) + forestX(g)
 export const sectorStart = (g, depth = g.frontier) =>
+  g.maulBoard ? 10 * g.width + maulOffset(g.maulBoard.side) :
   isThreeWatches(g)
     ? greatwoodEntryTile(g, THREE_WATCHES_ENTRIES[1])
     : isForkedPath(g)
@@ -1282,6 +1289,7 @@ export function mapAt(g, i) {
   return map
 }
 export function treeAt(g, i) {
+  if (g.maulBoard && (i % g.width === W || i === maulBarracks(g, 0) || i === maulBarracks(g, 1))) return true
   if (!fieldTile(g, i)) return false
   return localTree(mapAt(g, i), localTile(g, i))
 }
@@ -1375,6 +1383,7 @@ export function buildable(area, i, seed = 0, depth = 1) {
   return true
 }
 export function buildableAt(g, i) {
+  if (g.maulBoard && (sectorOf(g, i) !== 1 - g.maulBoard.side || i === sectorStart(g) || i === sectorEnd(g))) return false
   if (!Number.isInteger(i) || i < 0 || i >= boardTiles(g) || treeAt(g, i)) return false
   if (isForestBoard(g)) {
     if (!activeForestTile(g, i)) return false

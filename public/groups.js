@@ -26,6 +26,7 @@ function cloneGroups(groups) {
   for (const [digit, group] of Object.entries(groups)) {
     if (!GROUP_DIGITS.includes(digit) || !group) continue
     out[digit] = {
+      ...(group.barracks && { barracks: true }),
       worker: Number.isInteger(group.worker) ? group.worker : null,
       towers: Array.isArray(group.towers) ? group.towers.map(towerRef) : [],
     }
@@ -39,6 +40,7 @@ export function createGroups() {
 
 export function selectionGroup(selection, seat) {
   if (!selection) return null
+  if (selection.kind === 'barracks') return { barracks: true, towers: [], worker: null }
   if (selection.kind === 'worker') {
     const worker = Number.isInteger(selection.worker) ? selection.worker : seat
     return Number.isInteger(worker) ? { worker, towers: [] } : null
@@ -55,7 +57,7 @@ export function storeGroup(groups, digit, selection, { seat = null, add = false 
   if (!GROUP_DIGITS.includes(key)) return { groups: next, changed: false }
   const incoming = selectionGroup(selection, seat)
   if (!incoming) return { groups: next, changed: false }
-  if (!add) {
+  if (!add || incoming.barracks || next[key]?.barracks) {
     next[key] = incoming
     return { groups: next, changed: true }
   }
@@ -75,6 +77,7 @@ export function storeGroup(groups, digit, selection, { seat = null, add = false 
 
 export function resolveGroup(group, g, seat) {
   if (!group) return null
+  if (group.barracks) return g?.maul ? group : null
   let worker = null
   if (Number.isInteger(group.worker)) {
     const own = g?.party?.find(p => p.player === seat)

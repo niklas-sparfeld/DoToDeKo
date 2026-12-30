@@ -69,7 +69,7 @@ test('the client wires the menu and reaches profile selection on first visit', a
   assert.equal(storage.get('bramblewatch.clay'), 'true')
 
   // Suspending Maul must release the map's recovery buttons in the same session.
-  elements.get('maulHud').hidden = false
+  elements.get('barracks').hidden = false
   resetBattleHud()
-  assert.equal(elements.get('maulHud').hidden, true)
+  assert.equal(elements.get('barracks').hidden, true)
 })

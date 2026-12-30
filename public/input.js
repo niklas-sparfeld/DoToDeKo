@@ -1,6 +1,6 @@
 import { browserStorage } from './browser-storage.js'
 import { ruinFootprint } from './expedition.js'
-import { globalTile, worldCell, position, x, y, boardHeight, mapAt, forestX } from './world.js'
+import { maulBarracks, globalTile, worldCell, position, x, y, boardHeight, mapAt, forestX } from './world.js'
 import { isThreeWatches, THREE_WATCHES_ROADS } from './three-watches-map.js'
 import { isForkedPath, FORKED_PATH_ROADS } from './forked-path-map.js'
 import { isIronwood, IRONWOOD_ROADS } from './ironwood-map.js'
@@ -13,7 +13,7 @@ import {
   edgeIntent, resolveCamera, panCamera, wheelCameraAction,
 } from './cursor.js'
 import {
-  SELECTION, boxFromPoints, boxSelection, doubleClickTowerSelection, inspectSelection,
+  SELECTION, createSelection, boxFromPoints, boxSelection, doubleClickTowerSelection, inspectSelection,
   noneSelection, screenPoint, towerInspectSelection, towerSelection, towersInBox, workerInBox,
   workerSelection,
 } from './selection.js'
@@ -296,6 +296,21 @@ export function createInput(app, api) {
       return
     }
     if (anyDialogOpen()) return
+    if (g.maul && g.hero.active && !ended() && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      if (e.key === 'F2') {
+        e.preventDefault()
+        if (!e.repeat) applySelection(createSelection(SELECTION.BARRACKS))
+        return
+      }
+      if (app.selection.kind === SELECTION.BARRACKS) {
+        const index = [...'qwerasdfyxcv'].indexOf(e.key.toLowerCase())
+        if (index >= 0) {
+          e.preventDefault()
+          if (!e.repeat) $('maulOrders').children[index]?.click()
+          return
+        }
+      }
+    }
     if (g.hero.type === 'ranger') {
       if (hKey && !e.repeat) {
         e.preventDefault()
@@ -836,6 +851,13 @@ export function createInput(app, api) {
       app.tool = hero ? 'move' : null
       update()
       return
+    }
+    if (g.maul && !app.tool && g.hero.active) {
+      const tile = maulBarracks(g)
+      const [cx, cy] = screenPoint(view, x(tile, g.width), y(tile, g.width), 1.6)
+      const [, base] = screenPoint(view, x(tile, g.width), y(tile, g.width))
+      if (i === tile || (Math.abs(e.clientX - cx) <= 53 && e.clientY >= cy - 16 && e.clientY <= base))
+        return applySelection(createSelection(SELECTION.BARRACKS))
     }
     if (app.site != null) {
       const onSite = ruinFootprint(g, g.frontier).some(t => globalTile(g, t, g.frontier) === i)

@@ -113,7 +113,7 @@ export function createStatusHud(app) {
     $('hearts').textContent = '/' + maxHealth
     $('hp').parentElement.title = tr(lane ? 'hud.alliedNexus' : 'hud.keepHealth')
     const bounty = g.area === 'ruins' ? laneGoldScale(g) : 1
-    const goldHint = g.camp ? tr('hud.sharedGold') : [
+    const goldHint = g.camp || maul ? tr('hud.sharedGold') : [
       tr('hud.goldSplit'),
       isAct1(g) && tr('hud.goldLand'),
       bounty < 1 && tr('hud.goldBounty', { percent: Math.round(bounty * 100) }),
@@ -123,8 +123,8 @@ export function createStatusHud(app) {
     const nexus = g.allies.find(u => u.structure === 'Nexus' && u.sector === sector)
     $('hp').textContent = lane ? nexus?.hp ?? 0 : g.hp
     const wave = maul ? null : currentWave(g)
-    $('phase').textContent = ended() ? tr('defeat.title')
-      : maul ? tr('lobby.maul')
+    $('phase').textContent = maul ? 'Runde ' + (1 + g.maul.sides[0].payouts)
+      : ended() ? tr('defeat.title')
       : range ? areaName(g)
       : isForestBoard(g) ? areaName(g)
       : lane ? (g.light ? areaName(g) ?? tr('hud.sunkenRoad') : tr('hud.sunkenRoad'))
@@ -133,11 +133,7 @@ export function createStatusHud(app) {
     if (g.camp) $('phase').textContent = content('world', 'timberwatch', 'name', 'Timberwatch')
     const threats = []
     const rook = g.units.find(u => u.type === 'champion' && u.hp > 0)
-    if (maul && !ended()) {
-      if (g.paused) threats.push(tr('light.paused'))
-      else if (g.maul?.ordersClosed) threats.push(tr('maul.finalStretch'))
-      else threats.push(tr('maul.attackIn', { seconds: Math.max(0, Math.ceil((g.maul.nextLockTick - g.tick) / 20)) }))
-    } else if (g.paused) threats.push(tr('light.paused'))
+    if (g.paused) threats.push(tr('light.paused'))
     else if (lane && !ended()) {
       if (!g.party.length && !g.hero.active) threats.push(tr('hud.waitingDeploy'))
       else if (!playing) threats.push(tr('hud.escortHint'))
@@ -219,7 +215,7 @@ export function createStatusHud(app) {
       count.textContent = g.maul?.result
         ? tr('maul.result.final', { result: g.maul.result.draw ? tr('maul.result.draw')
           : g.maul.result.winner === (g.maulBoard?.side ?? 0) ? tr('maul.result.win') : tr('maul.result.loss') })
-        : '♥ ' + g.hp + ' / ' + maxHealth
+        : g.maul.ordersClosed ? tr('maul.finalStretch') : tr('maul.attackIn', { seconds: Math.max(0, Math.ceil((g.maul.nextLockTick - g.tick) / 20)) })
     } else if (!g.light && !g.camp && !isForestBoard(g)) {
       const left = waveSize(g) - g.spawned + g.units.length
       count.textContent = '⚑ ' + (g.wave + 1) + (endlessWaves ? '' : '/' + waves(g).length) +

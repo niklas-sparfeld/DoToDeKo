@@ -9,7 +9,7 @@ import { soilStateSignature } from './soil-ground.js'
 import { rules, structure } from './config.js'
 import {
   position, sectorStart, sectorOf, W, H, WOODS, END, x, y, fieldCell, fieldMargin, fieldTile, areaAt,
-  mapAt, localTile, localTree, sectorEnd, yardBarricadeAt, worldRevision,
+  mapAt, localTile, treeAt, localTree, sectorEnd, yardBarricadeAt, worldRevision,
   boardHeight, boardTiles, boardRow, isGreatwood, isThreeWatches, isForestBoard,
 } from './world.js'
 
@@ -72,7 +72,7 @@ function buildTileGeometry(g, cache, i) {
   const depth = g.mode === 'journey' ? sector : g.depth ?? sector
   const localA = x(i, width) - x(sectorStart(g, sector), width)
   const row = y(i, width)
-  const tree = localTree(map, local)
+  const tree = g.maulBoard ? treeAt(g, i) : localTree(map, local)
   const obstacles = tree ? null : staticTileObstacles(g, i, area, sector, localA, row, map, local, cache.profile)
   const blocked = obstacles === null
   cache.boxes[i] = blocked ? null : obstacles

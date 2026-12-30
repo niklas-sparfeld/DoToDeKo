@@ -5,7 +5,7 @@ one AI captain. Then let friends share the same defense against that captain.
 Keep Journey, its saves and its unlocks independent. All timings and prices
 below are playtest hypotheses.
 
-**Status.** The headless duel, shared AI captain, desktop send strip,
+**Status.** The headless duel, shared AI captain, selectable barracks,
 shared-budget co-op loop, save contract and dedicated balance runner are
 implemented as the optional `maul` mode. The later siege experiment remains
 deferred.
@@ -42,11 +42,11 @@ differ and the accounts do not establish a popularity ranking.
 
 ## First playable duel
 
-Two equally sized, fully visible forest clearings separated by a ravine. Each
+Two equally sized, fully visible forest clearings separated by an impassable forest. Each
 has one entrance, a broad building field with a few fixed rock outcrops for
 anchoring walls, and one keep. Generate one layout and give both sides the
-same local coordinates and tie breaks. Mirror only the presentation. Leave
-room for several switchbacks and a last line. No shooting across the ravine.
+same terrain and tie breaks. Both clearings share one 63×21 coordinate system. Leave
+room for several switchbacks and a last line. No shooting across the forest.
 A friendly column carries your colors through the opposing maze. It is an
 ordinary hostile raider group to that board. It never fights other creeps.
 Only purchased groups spawn. No scripted waves, heroes or siege in this test.
@@ -99,11 +99,9 @@ your own keep, buy the missing coverage and send one patrol instead. Show
 the next payout and the following increase separately.
 
 Allow building and upgrades during combat. Reject a placement that blocks
-the entrance or strands any moving destination. Disable selling and removal
-of committed towers for the duel. With finite slots, fixed terrain and no
-reopening walls, repeated path resets are bounded. Preview the resulting
-route before commitment. Keep normal construction time and show when a new
-tower will start firing.
+the entrance or strands any moving destination. Use normal walking, queued orders, construction,
+upgrades and sale refunds. The captain budgets for travel and submits
+the same construction orders as the player.
 
 ## Make the enemy worth playing against
 
@@ -183,14 +181,13 @@ switch after reveal and still have to pay for the mistake.
 
 ## Player view and co-op
 
-Keep both life totals, both incomes and the launch clock visible. Beside
-gold keep team and personal building counts, seat dots and hover details.
-Use a compact German send strip with portraits, price, income gain, leak
-damage and ordered slots. Example labels include “Truppen schicken”,
-“Nächste Auszahlung” and “Angriff in 5 s”. One click jumps to the enemy
-maze and back without losing selection. Show a small result for each
-outgoing group even while watching home. Distinguish sides by banner and
-silhouette as well as color.
+Pan continuously between the two keeps. Select the Kaserne near your
+keep with a click, F2 or a control group. Q/W/E/R/A order standard groups.
+S/D/F/Y/X order their veteran equivalents. C cancels the last editable
+order and V clears editable orders. Reorder groups in the selection panel.
+Show gold, income, pending income and slots in resources. The wave panel
+shows the round, launch clock, both scores, rival income and reserved
+groups. Hover the score for recent results.
 
 For co-op keep one team budget, slot total, queue and opponent. Split
 building capacity by seat as usual. Credit send income to shared gold.
@@ -203,9 +200,8 @@ against two generalists. Defer human opponents until the duel works.
 
 ## Implementation order and gates
 
-1. **Headless duel.** Add a versioned match owning two independent board
-   states and one 20 Hz clock. Use local `g.width` IDs and `g.next` per
-   board via `public/pathing.js`. Route validated `act` commands by seat.
+1. **Headless duel.** Use one 20 Hz clock and global tile IDs, with a
+   route table and combat roster for each territory. Route to each keep via `public/pathing.js`. Route validated `act` commands by seat.
    Keep the ledger in the mode using `public/gold.js` spending rules.
    In `public/sim.js` isolate the mode from campaign spawns, rewards and
    completion. Serialize both boards, reservations, release cursors, clocks,

@@ -6,6 +6,7 @@ import { WORKER } from './builders.js'
 import { isVisible } from './explore.js'
 
 export const SELECTION = Object.freeze({
+  BARRACKS: 'barracks',
   WORKER: 'worker',
   TOWERS: 'towers',
   INSPECT: 'inspect',
@@ -42,6 +43,7 @@ export function sameTower(selected, live) {
 
 export function reconcileSelection(selection, g, seat) {
   if (!g || !selection) return noneSelection()
+  if (selection.kind === SELECTION.BARRACKS && g.maul && !g.maul.result) return selection
   if (selection.kind === SELECTION.WORKER) {
     const own = g.party?.find(p => p.player === seat)
     if (!own || own.type !== WORKER || !own.active) return noneSelection()

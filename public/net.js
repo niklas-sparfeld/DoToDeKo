@@ -191,14 +191,6 @@ export function createNet(app, handlers, version, nickname = () => '', skin = ()
     const report = outcome => {
       if (!continuous && session === token && app.online) handlers.onAction?.(outcome)
     }
-    if (app.maulView === 'enemy' && app.g?.mode === 'maul' &&
-        ['build', 'upgrade', 'sell', 'relocate', 'relocateTower', 'moveTower', 'rush', 'blueprint', 'move', 'attackMove', 'stop'].includes(kind)) {
-      const error = t('maul.enemyViewOnly')
-      handlers.toast(error)
-      const outcome = { ok: false, kind, i, data, error }
-      report(outcome)
-      return result ? outcome : undefined
-    }
     try {
       const response = await fetch('/action', {
         method: 'POST',

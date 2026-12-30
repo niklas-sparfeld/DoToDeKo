@@ -4,7 +4,7 @@
 import { planPreview, preview, relocatePreview } from './actions.js'
 import { simpleTowerIndices, towerAllowed } from './expedition.js'
 import { isAct1, act1TowerActive } from './act1.js'
-import { position } from './world.js'
+import { position, maulBarracks } from './world.js'
 import { isForkedPath } from './forked-path-map.js'
 import { isIronwood } from './ironwood-map.js'
 import { isGatheringStorm } from './gathering-storm-map.js'
@@ -12,7 +12,7 @@ import { isThreeWatches } from './three-watches-map.js'
 import { tradeFor, tradeLocked, isWatchWorld } from './watch-trades.js'
 import { rules } from './config.js'
 import { pickEnemy } from './camera.js'
-import { SELECTION, towerSelection } from './selection.js'
+import { SELECTION, createSelection, towerSelection } from './selection.js'
 import { createGroups, cycleSubgroup, resolveGroup, storeGroup, towerTypes } from './groups.js'
 import { WORKER, isBuilderType } from './builders.js'
 import { matchesBinding, normalizeBindingCode } from './bindings.js'
@@ -168,13 +168,15 @@ export function createBuilderControls(app, {
     ensureGroups()
     const members = resolveGroup(groups[digit], app.g, app.seat)
     if (!members) return toast(t('input.groupEmpty', { digit }))
-    if (members.worker != null) chooseWorker(app.seat)
+    if (members.barracks) applySelection(createSelection(SELECTION.BARRACKS))
+    else if (members.worker != null) chooseWorker(app.seat)
     else applySelection(towerSelection(members.towers))
     const now = performance.now()
     const double = lastGroupTap.digit === digit && now - lastGroupTap.at <= 350
     lastGroupTap = { digit, at: now }
     if (!double) return
-    if (members.worker != null) focusWorker()
+    if (members.barracks) focus(maulBarracks(app.g))
+    else if (members.worker != null) focusWorker()
     else if (members.towers.length) focus(members.towers[0].i)
   }
   function runTowerAction(slot, scope = false) {

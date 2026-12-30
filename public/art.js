@@ -2,7 +2,7 @@ import { graphicsSettings } from './graphics-settings.js'
 import { drawLanterns } from './fog.js'
 import { t, content } from './i18n.js'
 import {
-  boardTiles, fieldCell, worldCell, modelScale, elevationAt, sectorEnd, x, y, position, isForestBoard,
+  maulBarracks, boardTiles, fieldCell, worldCell, modelScale, elevationAt, sectorEnd, x, y, position, isForestBoard,
 } from './world.js'
 import { rules, enemy, skill, range, itemTint, heroStats } from './config.js'
 import { isHidden, isVisible } from './explore.js'
@@ -79,6 +79,18 @@ export function draw(canvas, g, hover, tool, next, view, showGrid, type, selecte
   c.imageSmoothingEnabled = false
   c.setTransform(z, 0, 0, z, w / 2 - view.a * z, h / 2 - view.b * z)
   overlay(g, view, z, g.hero, hover, tool, next, type, selected, inspectedId, cursor, view.tacticalLabelAlpha(), selection, localOrder, blueprint, armyGroupId)
+  if (g.maul && mix < 1) {
+    const i = maulBarracks(g)
+    const [a, b] = view.project(x(i, g.width), y(i, g.width), 1.6)
+    c.save()
+    c.font = 'bold ' + 13 / z + 'px system-ui'
+    c.textAlign = 'center'
+    c.fillStyle = '#122827ef'
+    c.fillRect(a - 53 / z, b - 16 / z, 106 / z, 22 / z)
+    c.fillStyle = selection?.kind === 'barracks' ? '#ffd67e' : '#9bffdf'
+    c.fillText('Kaserne · F2', a, b)
+    c.restore()
+  }
   if (marquee) {
     c.save()
     c.setTransform(1, 0, 0, 1, 0, 0)
@@ -686,7 +698,8 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
       if (isForestBoard(g) && !isVisible(g, u.i)) continue
       if (!targetableUnit(g, u)) continue
       if (!stats.heroFinish && !u.structure)
-        bar(pointOf(u), u.z ?? elev(u.i), 1.16 * modelScale(stats), u.hp / u.max, stats.color)
+        bar(pointOf(u), u.z ?? elev(u.i), 1.16 * modelScale(stats), u.hp / u.max,
+          g.maul ? (u.side === g.maulBoard.side ? mint : '#ff785f') : stats.color)
     }
     for (const u of g.allies)
       bar(pointOf(u), u.z ?? elev(u.i), u.structure ? 1.9 : 0.68, u.hp / u.max, '#57ffdf')
@@ -726,7 +739,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
         title = u.structure === 'Tower' ? t('content.structure.tower.name') : t('content.structure.nexus.name')
         if (u.locked) meta = t('art.locked')
       } else if (controlled) {
-        title = self ? t('common.you') : controllerName(roster, u.player)
+        title = u.maulOpponent ? '▲ Gegner' : self ? t('common.you') : controllerName(roster, u.player)
         const detail = []
         if (!isBuilderType(u.type) && Number.isInteger(u.level)) detail.push(t('common.lvCompact', { level: u.level }))
         if (u.type === 'champion' && u.state === 'recall') detail.push(t('art.recalling'))

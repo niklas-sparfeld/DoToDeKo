@@ -1,4 +1,4 @@
-:is(#tools, #towers, #actions, #blueprintQuickbar, #workerCommands, #tradeTowers) {
+:is(#maulOrders, #tools, #towers, #actions, #blueprintQuickbar, #workerCommands, #tradeTowers) {
   display: grid;
   grid-template-columns: repeat(4, var(--slot));
   gap: 0;
@@ -6,7 +6,7 @@
 #towers {
   grid-template-columns: repeat(5, var(--slot));
 }
-:is(#tools, #towers, #actions, #blueprintQuickbar, #workerCommands, #tradeTowers) button:not(.learn) {
+:is(#maulOrders, #tools, #towers, #actions, #blueprintQuickbar, #workerCommands, #tradeTowers) button:not(.learn) {
   position: relative;
   height: var(--slot);
   padding: 0;
@@ -17,7 +17,7 @@
   background: transparent;
   box-shadow: none;
 }
-:is(#tools, #towers, #actions, #blueprintQuickbar, #workerCommands, #tradeTowers) > :not([hidden]) ~ :not([hidden])::after {
+:is(#maulOrders, #tools, #towers, #actions, #blueprintQuickbar, #workerCommands, #tradeTowers) > :not([hidden]) ~ :not([hidden])::after {
   content: '';
   position: absolute;
   inset: 0 auto 0 0;
@@ -25,11 +25,11 @@
   background: #b58d5066;
   pointer-events: none;
 }
-:is(#tools, #towers, #actions, #blueprintQuickbar, #workerCommands, #tradeTowers) button:not(.learn):enabled:is(:hover, .cursor-hover, :focus-visible),
+:is(#maulOrders, #tools, #towers, #actions, #blueprintQuickbar, #workerCommands, #tradeTowers) button:not(.learn):enabled:is(:hover, .cursor-hover, :focus-visible),
 .item-slot:enabled:is(:hover, .cursor-hover, :focus-visible) {
   background: #ffe4a317;
 }
-:is(#tools, #towers, #actions, #blueprintQuickbar, #workerCommands, #tradeTowers) button:not(.learn)[aria-pressed='true'] {
+:is(#maulOrders, #tools, #towers, #actions, #blueprintQuickbar, #workerCommands, #tradeTowers) button:not(.learn)[aria-pressed='true'] {
   background: #e6a54338;
   box-shadow: inset 0 -2px var(--gold);
 }
@@ -327,7 +327,7 @@ dialog::backdrop {
   #mini, #ping {
     width: min(40vw, 180px);
   }
-  :is(#tools, #towers, #actions) {
+  :is(#maulOrders, #tools, #towers, #actions) {
     gap: 2px;
   }
   kbd {
@@ -393,7 +393,7 @@ dialog::backdrop {
     font-size: 9px;
   }
 }
-:is(#tools, #towers, #actions, #tradeTowers) button[hidden] {
+:is(#maulOrders, #tools, #towers, #actions, #tradeTowers) button[hidden] {
   display: none;
 }
 .charge {
