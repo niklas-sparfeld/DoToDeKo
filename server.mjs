@@ -471,12 +471,8 @@ function partyWire(run, viewerSeat, stage = run.stage) {
     .filter(([seat]) => !!optionalPartyMember(party, Number(seat)))
     .map(([seat, choice]) => ({ seat: Number(seat), ...choice }))
     .sort((a, b) => a.seat - b.seat)
-  const leaderSuggestion = party.leader == null ? null
-    : party.campaign.suggestions?.[String(party.leader)] ?? null
-  const storedSelection = party.campaign.selection
-  const selection = storedSelection && storedSelection.seat === party.leader
-    ? { ...storedSelection }
-    : leaderSuggestion ? { seat: party.leader, ...leaderSuggestion } : null
+  const choice = party.campaign.selection
+  const selection = choice && choice.seat === party.leader ? { ...choice } : null
   const hasResume = isLeader && parked.some(attempt => attempt.resumable)
   const hasRetry = isLeader && (stage === 'map' ? parked.some(attempt => attempt.retryable) : !!current?.retryable)
   const currentOutcome = run.attempt?.outcome ? { ...run.attempt.outcome } : null
@@ -645,9 +641,8 @@ function campaignPartyCommand(run, seat, command) {
     if (!destinationUnlocked(destination, party.campaign)) return 'Destination locked'
     const choice = { destination: destination.id, variant: destination.variant }
     party.campaign.suggestions ??= {}
-    party.campaign.suggestions[String(seat)] = choice
-    if (kind === 'select' || party.leader === seat)
-      party.campaign.selection = { seat, ...choice }
+    if (kind === 'select') party.campaign.selection = { seat, ...choice }
+    else party.campaign.suggestions[String(seat)] = choice
     return
   }
   if (kind === 'devBoard') {

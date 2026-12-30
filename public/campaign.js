@@ -60,7 +60,7 @@ export function campaignHasVictory(campaign, destinationId) {
   if (!isRecord(records)) return false
   for (const [key, record] of Object.entries(records)) {
     if (!isRecord(record) || !(Number.isInteger(record.wins) && record.wins > 0)) continue
-    if (record.destination === destinationId || key.startsWith(destinationId + ':')) return true
+    if (record.destination === destinationId && key.startsWith(destinationId + ':')) return true
   }
   return false
 }
@@ -103,14 +103,7 @@ export function findCampaignDestination(value, variant = 'standard') {
 
 export function destinationUnlocked(destination, campaign) {
   if (!destination || destination.unavailable) return false
-  const unlocked = Array.isArray(campaign?.unlocked) ? campaign.unlocked : []
-  if (unlocked.includes(destination.id)) return true
-  if (!destination.unlock) return true
-  if (unlocked.includes(destination.unlock)) return true
-  if (destination.unlock === 'ravine') return campaignHasVictory(campaign, 'ravine')
-  if (destination.unlock === 'timberwatch')
-    return unlocked.includes('timberwatch') || campaignHasVictory(campaign, 'timberwatch')
-  return campaignHasVictory(campaign, destination.unlock)
+  return !destination.unlock || campaignHasVictory(campaign, destination.unlock)
 }
 
 export function campaignLockReason(destination, campaign) {

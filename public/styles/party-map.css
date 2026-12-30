@@ -128,25 +128,6 @@ body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
 
 .party-map-columns { max-width: 1040px; margin: 6vh auto 0; }
 .party-map-actions { display: grid; gap: 9px; }
-#partyMapDestinations { max-height: 53vh; overflow-y: auto; }
-.campaign-destination {
-  display: grid;
-  grid-template-columns: 44px 1fr auto;
-  align-items: center;
-  gap: 14px;
-}
-.campaign-destination::before {
-  content: '⚑';
-  font: 26px/42px Georgia, serif;
-  text-align: center;
-  color: var(--gold);
-  border: 1px solid #816943;
-  border-radius: 50%;
-  background: #243437;
-}
-.campaign-destination[data-available=false]::before { content: '◆'; color: #aab9bc; }
-.campaign-destination[data-attempt-status]::before { content: '↻'; }
-.campaign-destination[data-attempt-status=suspended]::before { content: '▶'; font-size: 18px; color: #a4efd0; }
 .party-map-list li[data-attempt-status=suspended] {
   border-color: #59977d;
   background: linear-gradient(110deg, #193e39, #0a1820);
@@ -154,9 +135,9 @@ body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
 .campaign-destination strong { font: bold 19px Georgia, serif; }
 .campaign-destination small:empty { display: none; }
 .campaign-destination[data-attempt-status] small { color: #b7f4df; font-weight: bold; margin: 0; }
-.party-map-list .party-map-list-actions { flex-direction: column; }
+
 .party-map-list-actions button { min-width: 132px; padding: 8px 12px; }
-:is(#campaignReady, #campaignRetry, #campaignControlsSuspend, .party-map-list [id^=partyDestinationResume]):enabled {
+:is(#campaignReady, #campaignRetry, #campaignControlsSuspend, [id^=partyDestinationResume]):enabled {
   background: linear-gradient(#356f5b, #204838);
   color: #edfff2;
   border-color: #72bc97;
@@ -177,16 +158,75 @@ body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
 #campaignConfirm h2 { color: #ffc09e; font: bold 23px Georgia, serif; margin: 0; }
 #campaignConfirmText { white-space: pre-line; line-height: 1.5; margin: 16px 0 24px; }
 
-.party-destination-details {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid #81694366;
-  color: #d5e4dc;
-  font-size: 13px;
+#partyMap { overflow-y: auto; }
+#partyMap .party-map-columns { max-width: 1190px; grid-template-columns: minmax(0, 1fr) 250px; margin-top: 4vh; }
+.destination-browser {
+  display: grid;
+  grid-template-columns: 31% minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  column-gap: 20px;
 }
-.party-destination-details h4 { margin: 0 0 6px; color: var(--gold); font: bold 18px Georgia, serif; }
-.party-destination-details p { margin: 0 0 8px; }
-.party-destination-details dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 12px; }
-.party-destination-details dt { color: var(--gold); }
-.party-destination-details dd { margin: 0; }
-.party-destination-details[hidden] { display: none; }
+#partyMapDestinations { align-content: start; }
+#partyMapDestinations li { display: flex; padding: 3px; align-items: center; }
+#partyMapDestinations li:has([aria-pressed=true]) { border-color: #e4bd70; background: #294044; }
+#partyMapDestinations .destination-inspect {
+  text-align: left;
+  background: none;
+  border: none;
+  box-shadow: none;
+  flex: 1;
+  color: #ffedca;
+  padding: 11px;
+}
+.destination-inspect[aria-pressed=true] strong::before { content: '› '; color: var(--gold); }
+#partyMapDestinations small { margin: 4px 0 0; font: 12px/1.5 system-ui; }
+#partyMapDestinations .party-map-list-actions button { min-width: 34px; padding: 6px; margin-right: 6px; }
+.party-destination-details {
+  grid-area: 1 / 2 / 3 / 3;
+  color: #d5e4dc;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.party-destination-details[data-destination=ravine] { --art: url(../destinations.svg#ravine); }
+.party-destination-details[data-destination=mosswood-pass] { --art: url(../destinations.svg#mosswood-pass); }
+.party-destination-details[data-destination=maul] { --art: url(../destinations.svg#maul); }
+.party-destination-details[data-destination=old-foundry] { --art: url(../destinations.svg#old-foundry); }
+.destination-preview {
+  background: linear-gradient(90deg, #081a22 0%, #091c26bd 28%, transparent 64%), var(--art) center / cover;
+  aspect-ratio: 540 / 156;
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  padding: 20px;
+  border-radius: 5px;
+  text-shadow: 0 2px 6px #001721;
+}
+.destination-preview h4 { margin: 4px 0 0; color: #fff0cd; font: bold 32px Georgia, serif; }
+#partyDestinationDetailsMode { color: var(--gold); font-weight: bold; }
+#partyDestinationDetailsMode::before { content: '♜ '; font: 22px Georgia, serif; }
+[data-mode=maul] #partyDestinationDetailsMode::before { content: '⚔ '; }
+.destination-meta { display: flex; justify-content: space-between; margin: 12px 0; color: #99e2be; }
+[data-available=false] .destination-meta { color: #ffbe88; }
+.party-destination-details p { margin: 6px 0; }
+#partyDestinationDetailsObjective { color: #fff0cd; font: bold 18px/1.35 Georgia, serif; }
+#partyDestinationDetailsRoles { margin-bottom: 12px; color: #acc9c9; }
+#partyDestinationDetailsAttempt { color: #aff1d2; }
+#partyDestinationDetailsSelection { color: var(--gold); }
+#partyDestinationDetailsSelection:not(:empty)::before { content: '♛ '; }
+#partyDestinationDetailsSuggestions:not(:empty)::before, #partyDestinationDetailsSuggest::before { content: '⚑ '; }
+.party-destination-details .party-map-list-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+#partyDestinationRecovery { display: contents; }
+#partyDestinationDetailsLaunch, #partyDestinationRecovery .primary { order: 1; margin-left: auto; }
+#partyDestinationDetailsLaunch:enabled {
+  background: linear-gradient(#f9da8d, #d59a4c);
+  color: #242019;
+  font-weight: bold;
+  text-shadow: none;
+}
+/* Leave both the construction tools and minimap clickable during the duel. */
+body:has(#campaignControls:not([hidden])) .maul-hud { width: min(980px, calc(100vw - 620px)); }

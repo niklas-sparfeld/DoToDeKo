@@ -244,6 +244,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) persistCamera(performance.now(), true)
 })
 function resetBattleHud() {
+  maulUi?.reset()
   $('paused').hidden = true
   overview?.hide()
   room?.close()

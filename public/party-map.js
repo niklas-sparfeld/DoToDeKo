@@ -385,6 +385,10 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
     detailsPanel.hidden = false
     detailsPanel.dataset.destination = entry.id
     detailsPanel.dataset.variant = entry.variant
+    detailsPanel.dataset.mode = entry.mode
+    detailsPanel.dataset.available = String(entry.available)
+    $('partyDestinationDetailsRoles').textContent = entry.lockedReason === 'sliceEnd'
+      ? '' : t('party.roles.' + entry.mode, undefined, '')
     detailsTitle.textContent = destinationTitle(entry)
     detailsObjective.textContent = destinationObjective(entry)
     detailsMode.textContent = destinationMode(entry)
@@ -393,23 +397,22 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
       ? t('party.available') : destinationLockText(entry)
     detailsRecord.textContent = entry.record?.wins
       ? t('party.destination.completed', { wins: entry.record.wins })
-      : t('party.field.recordNone')
-    detailsAttempt.textContent = entry.attempt
-      ? attemptStatusText(entry.attempt) : t('party.field.attemptNone')
-    detailsSuggestions.textContent = suggestionText(entry, members)
+      : ''
+    detailsAttempt.textContent = attemptStatusText(entry.attempt)
+    detailsSuggestions.textContent = entry.suggestedBy?.length ? suggestionText(entry, members) : ''
     const selected = snapshot.selection
-    detailsSelection.textContent = selected && selected.destination === entry.id &&
-        selected.variant === entry.variant
-      ? t('party.suggested', {
-          players: memberLabel(members.find(member => member.seat === selected.seat), selected.seat),
+    detailsSelection.textContent = entry.selected && selected
+      ? t('party.chosenBy', {
+          player: memberLabel(members.find(member => member.seat === selected.seat), selected.seat),
         })
-      : t('party.noLeaderSelection')
+      : ''
+    detailsSuggest.hidden = !entry.available || snapshot.allowed?.select
     const suggestReason = !online ? t('party.reconnect')
       : entry.available === false ? destinationLockText(entry)
         : localizedReason(snapshot, 'suggest', online)
     detailsSuggest.disabled = !online || !entry.available || !snapshot.allowed?.suggest
     detailsSuggest.title = suggestReason
-    detailsSelect.hidden = !snapshot.allowed?.select
+    detailsSelect.hidden = !entry.available || !snapshot.allowed?.select || !!entry.selected
     detailsSelect.disabled = !online || !entry.available || !snapshot.allowed?.select
     detailsSelect.title = !online ? t('party.reconnect')
       : entry.available === false ? destinationLockText(entry)
@@ -417,7 +420,7 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
     const launchReason = !online ? t('party.reconnect')
       : entry.available === false ? destinationLockText(entry)
         : localizedReason(snapshot, 'launch', online)
-    detailsLaunch.hidden = !entry.available || !!entry.attempt
+    detailsLaunch.hidden = !entry.available || !!entry.attempt || !snapshot.allowed?.launch
     detailsLaunch.disabled = !online || !entry.available || !!entry.attempt || !snapshot.allowed?.launch
     detailsLaunch.title = launchReason
   }
@@ -435,6 +438,8 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
       inspectedDestination = inspected ? destinationKey(inspected) : null
     }
     destinationsList.replaceChildren()
+    const recovery = $('partyDestinationRecovery')
+    recovery.replaceChildren()
     if (!entries.length) {
       const empty = document.createElement('li')
       empty.className = 'party-map-empty'
@@ -454,38 +459,31 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
       if (entry.selected) item.dataset.selected = 'true'
       if (Array.isArray(entry.suggestedBy) && entry.suggestedBy.length)
         item.dataset.suggestedBy = entry.suggestedBy.join(',')
-      const name = document.createElement('strong')
-      name.textContent = destinationTitle(entry)
-      const objective = document.createElement('p')
-      objective.textContent = destinationObjective(entry)
-      const note = document.createElement('small')
-      const lines = [destinationMode(entry)]
-      if (!entry.available) lines.push(destinationLockText(entry))
-      if (entry.record?.wins) lines.push(t('party.destination.completed', { wins: entry.record.wins }))
-      if (entry.attempt) lines.push(attemptStatusText(entry.attempt))
-      if (Array.isArray(entry.suggestedBy) && entry.suggestedBy.length)
-        lines.push(suggestionText(entry, members))
-      if (entry.selected) lines.push(t('party.leaderSelection'))
-      note.textContent = lines.filter(Boolean).join(' · ')
-      const info = document.createElement('div')
-      info.append(name, objective, note)
-      item.append(info)
-      const actions = document.createElement('div')
-      actions.className = 'party-map-list-actions'
       const active = destinationKey(entry) === destinationKey(inspected)
-      const inspect = button(t('party.inspect'), () => {
+      const inspect = button('', () => {
         inspectedDestination = destinationKey(entry)
         renderDestinations(snapshot, online)
-      }, {
-        id: 'partyDestinationInspect-' + entry.id,
-        className: active ? 'primary' : '',
-      })
+      }, { id: 'partyDestinationInspect-' + entry.id, className: 'destination-inspect' })
       inspect.setAttribute('aria-pressed', String(active))
-      actions.append(inspect)
+      inspect.setAttribute('aria-controls', 'partyDestinationDetails')
+      const name = document.createElement('strong')
+      name.textContent = destinationTitle(entry)
+      const note = document.createElement('small')
+      const lines = [active ? t('party.inspecting') : t('party.inspect')]
+      if (!entry.available) lines.push(t('party.destination.locked'))
+      if (entry.record?.wins) lines.push('✓ ' + entry.record.wins)
+      if (entry.attempt) lines.push(t('party.stage.' + entry.attempt.status))
+      if (entry.suggestedBy?.length) lines.push('⚑ ' + t('party.proposals') + ' (' + entry.suggestedBy.length + ')')
+      if (entry.selected) lines.push('♛ ' + t('party.leaderSelection'))
+      note.textContent = lines.join(' · ')
+      inspect.append(name, note)
+      item.append(inspect)
+      const actions = document.createElement('div')
+      actions.className = 'party-map-list-actions'
       const suggestReason = !online ? t('party.reconnect')
         : entry.available === false ? destinationLockText(entry)
           : localizedReason(snapshot, 'suggest', online)
-      actions.append(button(t('party.suggest'), () => {
+      if (entry.available && !snapshot.allowed?.select) actions.append(button(t('party.suggest'), () => {
         if (!app.online) return
         send('suggest', null, { destination: entry.id, variant: entry.variant })
       }, {
@@ -494,8 +492,8 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
         title: suggestReason,
       }))
       const attempt = entry.attempt
-      if (attempt?.status === 'suspended') {
-        actions.append(button(t('party.resumeDestination'), () => {
+      if (active && attempt?.status === 'suspended') {
+        recovery.append(button(t('party.resumeDestination'), () => {
           if (!app.online) return
           send('resume', null, {
             destination: attempt.destination, variant: attempt.variant, attemptId: attempt.id,
@@ -507,8 +505,8 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
           className: 'primary',
         }))
       }
-      if (attempt?.status === 'defeated' && attempt.retryable) {
-        actions.append(button(t('party.retry'), () => {
+      if (active && attempt?.status === 'defeated' && attempt.retryable) {
+        recovery.append(button(t('party.retry'), () => {
           if (!app.online) return
           send('retry', null, {
             destination: attempt.destination, variant: attempt.variant, attemptId: attempt.id,
@@ -520,7 +518,7 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
           className: 'primary',
         }))
       }
-      if (!attempt && entry.available) {
+      if (!attempt && entry.available && snapshot.allowed?.launch) {
         const reason = !online ? t('party.reconnect')
           : localizedReason(snapshot, 'launch', online)
         actions.append(button(t('party.launchDestination'), () => {
@@ -533,8 +531,8 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
           className: 'primary',
         }))
       }
-      if (attempt) {
-        actions.append(button(t('party.attempt.abandon'), () => {
+      if (active && attempt) {
+        recovery.append(button(t('party.attempt.abandon'), () => {
           if (!online) return
           askDiscard(attempt)
         }, {
@@ -543,6 +541,11 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
           disabled: !online || !snapshot.allowed?.abandon,
           title: localizedReason(snapshot, 'abandon', online),
         }))
+      }
+      for (const shortcut of actions.children) {
+        shortcut.title = shortcut.title || shortcut.textContent + ' · ' + name.textContent
+        shortcut.setAttribute('aria-label', shortcut.title)
+        shortcut.textContent = snapshot.allowed?.launch ? '▶' : '⚑'
       }
       item.append(actions)
       destinationsList.append(item)

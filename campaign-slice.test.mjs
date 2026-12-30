@@ -174,8 +174,8 @@ test('slice victory completes in place while defeat does not advance the campaig
   assert.equal(commitCampaignVictory(run, maulAttempt, { result: 'victory' }, 5000), false)
 
   const seededUnlock = createPartyRecord({ difficulty: 'easy' }).campaign
-  seededUnlock.unlocked.push('timberwatch')
-  assert.equal(destinationUnlocked(maul, seededUnlock), true)
+  seededUnlock.unlocked.push('timberwatch', 'maul', 'ravine', 'mosswood-pass')
+  assert.equal(destinationUnlocked(maul, seededUnlock), false)
   assert.equal(destinationUnlocked(mosswood, seededUnlock), false)
   const seededRecord = createPartyRecord({ difficulty: 'easy' }).campaign
   seededRecord.records['timberwatch:standard:normal'] = {
@@ -280,9 +280,11 @@ test('two-client campaign slice wins Ravine, suspends Mosswood, replays Ravine a
     assert.deepEqual(a.snapshot.destinations.find(entry => entry.id === 'ravine').suggestedBy, [2])
     assert.equal(await action(server.port, b, { kind: 'suggest', destination: 'mosswood-pass' }), 409)
     assert.equal(await action(server.port, b, { kind: 'select', destination: 'ravine' }), 409)
+    assert.equal(a.snapshot.selection, null)
     assert.equal(await action(server.port, a, { kind: 'select', destination: 'ravine' }), 204)
     await waitFor(() => a.snapshot.selection?.seat === 1 &&
       a.snapshot.destinations.find(entry => entry.id === 'ravine').selected === true)
+    assert.deepEqual(a.snapshot.destinations.find(entry => entry.id === 'ravine').suggestedBy, [2])
 
     assert.equal(await action(server.port, a, { kind: 'launch', destination: 'ravine', seed: 42 }), 204)
     await waitFor(() => a.snapshot.stage === 'briefing')

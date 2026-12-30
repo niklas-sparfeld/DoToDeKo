@@ -322,25 +322,29 @@
         <h3 id="partyMapRosterTitle">Gruppe</h3>
         <ul id="partyMapRoster" class="player-list room-slots" aria-label="Gruppenplätze"></ul>
       </section>
-      <section class="party-map-panel" aria-labelledby="partyMapDestinationsTitle">
+      <section class="party-map-panel destination-browser" aria-labelledby="partyMapDestinationsTitle">
         <h3 id="partyMapDestinationsTitle">Reiseziele</h3>
         <ul id="partyMapDestinations" class="party-map-list" aria-label="Reiseziele"></ul>
         <div id="partyDestinationDetails" class="party-destination-details" aria-live="polite" hidden>
-          <h4 id="partyDestinationDetailsTitle">Reiseziel</h4>
+          <div class="destination-preview">
+            <span id="partyDestinationDetailsMode"></span>
+            <h4 id="partyDestinationDetailsTitle"></h4>
+          </div>
+          <div class="destination-meta">
+            <strong id="partyDestinationDetailsStatus"></strong>
+            <span id="partyDestinationDetailsRecord"></span>
+          </div>
           <p id="partyDestinationDetailsObjective"></p>
-          <dl>
-            <dt>Modus</dt><dd id="partyDestinationDetailsMode"></dd>
-            <dt>Neue Mechanik</dt><dd id="partyDestinationDetailsMechanic"></dd>
-            <dt>Verfügbarkeit</dt><dd id="partyDestinationDetailsStatus"></dd>
-            <dt>Abschluss</dt><dd id="partyDestinationDetailsRecord"></dd>
-            <dt>Versuch</dt><dd id="partyDestinationDetailsAttempt"></dd>
-            <dt>Vorschläge</dt><dd id="partyDestinationDetailsSuggestions"></dd>
-            <dt>Leiterwahl</dt><dd id="partyDestinationDetailsSelection"></dd>
-          </dl>
+          <p id="partyDestinationDetailsMechanic"></p>
+          <p id="partyDestinationDetailsRoles"></p>
+          <strong id="partyDestinationDetailsAttempt"></strong>
+          <div id="partyDestinationDetailsSuggestions"></div>
+          <div id="partyDestinationDetailsSelection"></div>
           <div class="party-map-list-actions">
+            <div id="partyDestinationRecovery"></div>
             <button id="partyDestinationDetailsSuggest" type="button">Vorschlagen</button>
-            <button id="partyDestinationDetailsSelect" type="button">Als Leiter auswählen</button>
-            <button id="partyDestinationDetailsLaunch" type="button" class="primary">Neu beginnen</button>
+            <button id="partyDestinationDetailsSelect" type="button">♛ Als Ziel wählen</button>
+            <button id="partyDestinationDetailsLaunch" type="button" class="primary">Reise starten</button>
           </div>
         </div>
       </section>

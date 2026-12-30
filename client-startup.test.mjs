@@ -41,9 +41,14 @@ test('the client wires the menu and reaches profile selection on first visit', a
     Object.defineProperty(globalThis, key, { value, configurable: true })
     t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key])
   }
+  const client = new URL('./public/client.js', import.meta.url).href
   const scene = new URL('./public/scene.js', import.meta.url).href
   const hooks = registerHooks({
     load(url, context, next) {
+      if (url === client) {
+        const module = next(url, context)
+        return { ...module, source: module.source + '\nexport { resetBattleHud }' }
+      }
       if (url === scene)
         return { shortCircuit: true, format: 'module', source: `export const battlefield = (_canvas, { clayEnabled }) => {
           window.clayAtStartup = clayEnabled()
@@ -54,7 +59,7 @@ test('the client wires the menu and reaches profile selection on first visit', a
     },
   })
   t.after(() => hooks.deregister())
-  await import('./public/client.js')
+  const { resetBattleHud } = await import('./public/client.js')
   assert.equal(elements.get('profile').open, true)
   assert.equal(document.activeElement, elements.get('nickname'))
   assert.equal(typeof elements.get('restartConfirmButton').onclick, 'function')
@@ -62,4 +67,9 @@ test('the client wires the menu and reaches profile selection on first visit', a
   elements.get('clayEnabled').onchange({ target: { checked: true } })
   assert.equal(window.currentClay(), true)
   assert.equal(storage.get('bramblewatch.clay'), 'true')
+
+  // Suspending Maul must release the map's recovery buttons in the same session.
+  elements.get('maulHud').hidden = false
+  resetBattleHud()
+  assert.equal(elements.get('maulHud').hidden, true)
 })

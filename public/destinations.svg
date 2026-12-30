@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 156" preserveAspectRatio="xMidYMid slice">
+  <style>.scene{display:none}.scene:target{display:inline}</style>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#51989b"/><stop offset=".68" stop-color="#ffdc99"/>
+    </linearGradient>
+    <linearGradient id="dusk" x2="0" y2="1">
+      <stop stop-color="#654363"/><stop offset=".66" stop-color="#ff935c"/>
+    </linearGradient>
+    <g id="pine">
+      <path fill="#183c3d" d="M0 0l-14 31h6l-13 22h7l-14 24h56L14 53h7L8 31h6Z"/>
+      <path fill="#508968" d="M0 0l-14 31h6l-13 22h7l-14 24 28-14-6-3 8-17-7 1 7-20-6 2Z"/>
+    </g>
+    <g id="keep">
+      <path fill="#283443" d="M-21 0h42v12h-4v49h-34V12h-4Z"/>
+      <path fill="#c08054" d="M-21 0H2v11h-23Zm4 15H0v46h-17Z"/>
+      <path fill="#31404a" d="M-26 0 0-30 26 0Z"/>
+      <path fill="#c84e35" d="M-26 0 0-30 4 0Z"/>
+      <path stroke="#302a32" stroke-width="2" d="M0-29v-22"/>
+      <path fill="currentColor" d="M1-51h29l-7 5 7 6H1Z"/>
+      <path stroke="#ffe18b" stroke-width="4" d="M-8 22v11M8 22v11"/>
+    </g>
+    <g id="ridge">
+      <circle cx="388" cy="51" r="32" fill="#fff1bc"/>
+      <path fill="#536271" opacity=".55" d="M0 88 159 3 202 49 259 22 357 90 443 42 478 66 540 12V156H0Z"/>
+      <path fill="#345560" d="M0 100 216 55 325 104 424 72 540 104V156H0Z"/>
+      <path fill="#233e41" d="M0 93 285 112 366 97 427 109 540 71V156H0Z"/>
+    </g>
+  </defs>
+  <rect width="540" height="156" fill="url(#sky)"/>
+  <use href="#ridge"/>
+  <g id="ravine" class="scene">
+    <path fill="#83b6aa" d="M364 101q-42 15 16 21t-27 34h94q19-22-47-33t-36-22"/>
+    <use href="#keep" x="462" y="58" color="#f65238"/>
+    <path fill="#804339" d="M0 56h251v18h33v34h25v48H0ZM429 95h111v61H396v-34h33Z"/>
+    <path fill="#c87045" d="M252 78h32v30h-32ZM429 95h20v48h-20Zm35 0h28v61h-28ZM286 109h23v38h-23Z"/>
+    <path stroke="#c0b954" stroke-width="7" d="M181 56h70m-18 18h51m145 21h111m-144 27h39"/>
+    <use href="#pine" x="204" y="4"/><use href="#pine" x="524" y="46"/>
+  </g>
+  <g id="mosswood-pass" class="scene">
+    <path fill="#8ea85e" d="M0 83 318 99 393 119 540 75V156H0Z"/>
+    <path fill="#e1bd81" d="M382 156q-93-28-25-38t-2-16q96 6 19 21t65 33"/>
+    <path stroke="#455452" stroke-width="14" fill="none" d="M412 112V71h44v30"/>
+    <path stroke="#889b66" stroke-width="9" d="M399 68h67"/>
+    <use href="#pine" x="311" y="33"/><use href="#pine" x="278" y="8"/>
+    <use href="#pine" transform="translate(225 2) scale(2)"/>
+    <use href="#pine" x="469" y="36"/><use href="#pine" transform="translate(518 -6) scale(2)"/>
+    <use href="#pine" x="298" y="81"/><use href="#pine" x="500" y="90"/>
+  </g>
+  <g id="maul" class="scene">
+    <rect width="540" height="156" fill="url(#dusk)"/><use href="#ridge"/>
+    <use href="#keep" x="295" y="69" color="#5af9df"/>
+    <use href="#keep" x="479" y="69" color="#ff382e"/>
+    <path fill="#1e3036" d="M0 107h323v16h128v-16h89v49H0Z"/>
+    <path stroke="#e19c56" stroke-width="5" stroke-dasharray="9 6" d="M324 124h126"/>
+  </g>
+  <g id="old-foundry" class="scene">
+    <rect width="540" height="156" fill="url(#dusk)"/><use href="#ridge"/>
+    <path fill="#322e39" d="M255 156V94l59-23v18l50-18v18l51-18v85Zm54-64 4-67h16l4 67Zm73 0 4-49h14l4 49Z"/>
+    <path stroke="#ffb053" stroke-width="16" stroke-dasharray="12 9" d="M274 112h129"/>
+    <use href="#pine" x="463" y="70"/><use href="#pine" x="509" y="50"/>
+  </g>
+</svg>

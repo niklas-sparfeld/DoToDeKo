@@ -191,7 +191,8 @@ export function createStatusHud(app) {
         threats.push(tr('hud.holdRingsRiflemen', { count: held }))
       }
     } else if (g.area === 'forest' && !playing && !ended()) {
-      threats.push(g.mode === 'journey' ? tr('hud.defendKeepPortal', { count: waves(g).length }) : tr('hud.endlessPath'))
+      threats.push(g.standalone === 'mosswood-pass' ? tr('party.objective.mosswood-pass')
+        : g.mode === 'journey' ? tr('hud.defendKeepPortal', { count: waves(g).length }) : tr('hud.endlessPath'))
     }
     if (range) $('threats').textContent = g.hero.active ? '' : tr('deploy.rangeHint')
     else if (g.camp) {

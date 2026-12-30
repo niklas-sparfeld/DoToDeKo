@@ -601,8 +601,10 @@ test('campaign suspends A, plays and wins B, survives restart and resumes A with
     await stopServer(server)
     edit(state => {
       const saved = state.runs.find(item => item.id === run.id)
-      if (!saved.party.campaign.unlocked.includes('mosswood-pass'))
-        saved.party.campaign.unlocked.push('mosswood-pass')
+      saved.party.campaign.records['ravine:standard:easy'] = {
+        destination: 'ravine', variant: 'standard', difficulty: 'easy', wins: 1,
+        firstWinAt: 1000, lastWinAt: 1000,
+      }
     })
     server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
