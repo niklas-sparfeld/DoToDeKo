@@ -184,7 +184,7 @@ export async function action(port, tab, body) {
       'Content-Type': 'application/json',
       Cookie: tab.cookie,
     },
-    body: JSON.stringify({ token: tab.token, ...body }),
+    body: JSON.stringify({ token: tab.token, revision: tab.snapshot?.revision, ...body }),
   })
   await res.text()
   return res.status

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { START, fresh, act as simAct, snapshotState } from './public/game.js'
+import { START, fresh, act as simAct, restoreState, step, snapshotState } from './public/game.js'
 import { startServer, stopServer, login, api, createRun, listRuns, connect, action, beginRun, readState, savedRun, predecessorState, predecessorBackup, expectStartupRejected, readHistory, waitFor } from './tests/server.mjs'
 import { campDeparture } from './tests/forest.mjs'
 
@@ -586,6 +586,8 @@ test('campaign suspends A, plays and wins B, survives restart and resumes A with
     await waitFor(() => a.snapshot.paused === true)
     assert.equal(await action(server.port, a, { kind: 'move', i: START + 6 }), 204)
     await waitFor(() => !!savedRun(stateFile, run.id).game.party[0]?.destination)
+    const uninterrupted = fresh()
+    assert.ok(restoreState(uninterrupted, savedRun(stateFile, run.id)))
     assert.equal(await action(server.port, a, { kind: 'suspend', revision: a.snapshot.revision }), 204)
     await waitFor(() => a.snapshot.stage === 'map')
     const parkedSnapshot = structuredClone(savedRun(stateFile, run.id).party.campaign.attempts['ravine:standard'].game)
@@ -632,6 +634,14 @@ test('campaign suspends A, plays and wins B, survives restart and resumes A with
     const resumed = savedRun(stateFile, run.id).game
     for (const key of ['seed', 'difficulty', 'phase', 'wave', 'gold', 'hp', 'towers', 'party', 'next'])
       assert.deepEqual(resumed[key], parkedSnapshot[key], key)
+    const continued = fresh()
+    assert.ok(restoreState(continued, savedRun(stateFile, run.id)))
+    for (const board of [uninterrupted, continued]) {
+      board.paused = false
+      for (let tick = 0; tick < 100; tick++) step(board)
+    }
+    assert.ok(continued.tick > parkedTicks)
+    assert.deepEqual(snapshotState(continued).game, snapshotState(uninterrupted).game)
     assert.equal(savedRun(stateFile, run.id).party.campaign.attempts['ravine:standard'], undefined)
 
     a.close()

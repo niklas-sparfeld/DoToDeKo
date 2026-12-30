@@ -454,8 +454,7 @@ function partyWire(run, viewerSeat, stage = run.stage) {
   const destinations = campaignDestinationsWire(run)
   const availableDestinations = destinations.filter(entry => entry.available)
   const hasResume = isLeader && parked.some(attempt => attempt.resumable)
-  const hasRetry = isLeader && (parked.some(attempt => attempt.retryable) ||
-    (stage === 'result' && current?.retryable))
+  const hasRetry = isLeader && (stage === 'map' ? parked.some(attempt => attempt.retryable) : !!current?.retryable)
   const currentOutcome = run.attempt?.outcome ? { ...run.attempt.outcome } : null
   const currentCanMapReturn = stage === 'result' && isLeader
   const canAbandonCurrent = ['briefing', 'active', 'result'].includes(stage) && !!run.attempt
@@ -605,7 +604,7 @@ function campaignPartyCommand(run, seat, command) {
     return
   }
   if (kind === 'devBoard') {
-    if (!campaignDev) return 'Action unavailable'
+    if (!campaignDev || run.attempt) return 'Action unavailable'
     if (party.leader !== seat) return 'Leader only'
     if (command.fixture === null) {
       detachCampaignBoard(run)
@@ -628,9 +627,9 @@ function bumpCampaignTransition(run) {
 
 function campaignParkedTarget(run, command) {
   const attempts = run.party.campaign.attempts
-  if (typeof command.attemptId === 'string') {
+  if (command.attemptId !== undefined) {
     for (const [key, attempt] of Object.entries(attempts))
-      if (attempt.id === command.attemptId) return { key, attempt }
+      if (attempt.id === command.attemptId && campaignCurrentMatches(attempt, command)) return { key, attempt }
     return null
   }
   if (command.destination != null) {
@@ -644,7 +643,7 @@ function campaignParkedTarget(run, command) {
 
 function campaignCurrentMatches(attempt, command) {
   if (!attempt) return false
-  if (typeof command.attemptId === 'string' && command.attemptId !== attempt.id) return false
+  if (command.attemptId !== undefined && command.attemptId !== attempt.id) return false
   if (command.destination != null) {
     const destination = findCampaignDestination(command.destination, command.variant)
     if (!destination || destination.id !== attempt.destination || destination.variant !== attempt.variant)
@@ -851,6 +850,7 @@ function campaignLifecycleCommand(run, seat, command) {
     if (!isLeader) return 'Leader only'
     if (run.stage !== 'result' || !run.attempt) return 'Action unavailable'
     if (!campaignCurrentMatches(run.attempt, command)) return 'Stale attempt'
+    if (run.attempt.outcome?.result !== 'victory' && command.confirm !== true) return 'Confirmation required'
     const destination = findCampaignDestination(run.attempt.destination, run.attempt.variant)
     if (!destination) return 'Unknown destination'
     if (!destinationUnlocked(destination, party.campaign)) return 'Destination locked'
@@ -1635,6 +1635,7 @@ function snapshotForWire(run, seat = null) {
     snapshot.stage = run.stage
     snapshot.revision = run.transition
     snapshot.encounter = wire.currentAttempt
+    if (run.stage === 'active') updateAttemptProgress(snapshot.encounter, game)
     snapshot.allowed = wire.allowed
     snapshot.reasons = wire.reasons
     snapshot.ready = wire.ready
@@ -2532,8 +2533,7 @@ const route = async (req, res) => {
       if (!session || runs.get(session.run.id) !== session.run) return replyActionError(403, 'Reconnect to play')
       const run = session.run
       const game = run.game
-      if (isCampaignRun(run) && command.revision !== undefined &&
-          command.revision !== run.transition)
+      if (isCampaignRun(run) && command.revision !== run.transition)
         return replyActionError(409, 'Stale revision')
       const channel = commandChannel(kind)
       if (channel && typeof command.seq === 'number' && Number.isFinite(command.seq)) {

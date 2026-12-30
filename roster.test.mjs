@@ -1,4 +1,4 @@
-import { renderPartyStrip } from './public/party-map.js'
+import { confirmationValid, renderPartyStrip } from './public/party-map.js'
 import test from 'node:test'
 import { createHud, resourceSlots } from './public/hud.js'
 import { fresh } from './public/game.js'
@@ -254,4 +254,16 @@ test('party strip follows leadership, disconnected seats and bot replacement', t
   assert.equal(strip.children[1].className, 'leader')
   renderPartyStrip(strip, [{ seat: 2, bot: true }], 1)
   assert.equal(strip.children[0].children[0].textContent, 'KI 2')
+})
+
+test('discard consent expires with the leader, revision or selected attempt', () => {
+  const attempt = { id: 'a', destination: 'ravine', variant: 'standard' }
+  const target = { kind: 'abandon', revision: 3, attemptId: 'a', destination: 'ravine', variant: 'standard' }
+  const map = { revision: 3, allowed: { abandon: true }, attempts: [attempt] }
+  assert.ok(confirmationValid(target, map))
+  assert.ok(confirmationValid(target, { ...map, encounter: attempt }))
+  assert.equal(confirmationValid(target, { ...map, allowed: { abandon: false } }), false)
+  assert.equal(confirmationValid(target, { ...map, revision: 4 }), false)
+  assert.equal(confirmationValid(target, { ...map, attempts: [{ ...attempt, id: 'b' }] }), false)
+  assert.equal(confirmationValid(target, { ...map, encounter: { ...attempt, variant: 'other' } }), false)
 })

@@ -303,7 +303,7 @@
       </button>
     </section>
   </div>
-  <section id="partyMap" class="party-map" aria-label="Kampagnenkarte" hidden>
+  <section id="partyMap" tabindex="-1" class="party-map" aria-label="Kampagnenkarte" hidden>
     <div class="party-map-head">
       <div>
         <small>Kampagne</small>
@@ -359,8 +359,8 @@
         <h3 id="campaignStageActionsTitle">Aktionen</h3>
         <div class="party-map-actions">
           <button id="campaignReady" type="button">Bereit</button>
-          <button id="campaignSuspend" type="button">Aussetzen</button>
-          <button id="campaignRetry" type="button">Checkpoint erneut versuchen</button>
+          <button id="campaignSuspend" type="button">Speichern und zur Karte</button>
+          <button id="campaignRetry" type="button">Ab Checkpoint weiterspielen</button>
           <button id="campaignRestart" type="button">Neu starten</button>
           <button id="campaignMapReturn" type="button">Zurück zur Karte</button>
           <button id="campaignAbandon" type="button" class="danger">Versuch verwerfen</button>
@@ -370,19 +370,21 @@
     </div>
   </section>
   <aside id="campaignControls" class="panel campaign-controls" aria-label="Kampagnensteuerung" hidden>
-    <strong id="campaignControlsTitle">Kampagne</strong>
-    <small id="campaignControlsMeta"></small>
-    <div class="campaign-controls-actions">
-      <button id="campaignControlsSuspend" type="button">Aussetzen</button>
-      <button id="campaignControlsAbandon" type="button" class="danger">Versuch verwerfen</button>
-    </div>
-    <p id="campaignControlsReason" class="party-map-reason" hidden></p>
+    <details id="campaignMenu">
+      <summary><strong id="campaignControlsTitle">Kampagne</strong></summary>
+      <small id="campaignControlsMeta"></small>
+      <div class="campaign-controls-actions">
+        <button id="campaignControlsSuspend" type="button">Speichern und zur Karte</button>
+        <button id="campaignControlsAbandon" type="button" class="danger">Versuch verwerfen</button>
+      </div>
+      <p id="campaignControlsReason" class="party-map-reason" hidden></p>
+    </details>
   </aside>
-  <dialog id="campaignConfirm" aria-labelledby="campaignConfirmTitle">
+  <dialog id="campaignConfirm" aria-labelledby="campaignConfirmTitle" aria-describedby="campaignConfirmText">
     <h2 id="campaignConfirmTitle">Versuch verwerfen?</h2>
     <p id="campaignConfirmText"></p>
     <div class="restart-confirm-actions">
-      <button id="campaignConfirmCancel" type="button" class="plain">Abbrechen</button>
+      <button autofocus id="campaignConfirmCancel" type="button" class="plain">Abbrechen</button>
       <button id="campaignConfirmButton" type="button" class="danger">Verwerfen</button>
     </div>
   </dialog>

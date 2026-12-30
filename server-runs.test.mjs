@@ -1323,6 +1323,7 @@ test('campaign lifecycle parks attempts, validates launches and resumes by desti
     assert.equal(await action(server.port, a, { kind: 'ready', revision: a.snapshot.revision }), 204)
     await waitFor(() => a.snapshot.stage === 'active' && a.snapshot.run.active)
     const activeRevision = a.snapshot.revision
+    assert.equal(await action(server.port, a, { kind: 'devBoard', fixture: null }), 409)
     assert.equal(await action(server.port, a, { kind: 'start' }), 204)
     await waitFor(() => a.snapshot.tick > 2)
     assert.equal(await action(server.port, a, { kind: 'suspend', revision: activeRevision - 1 }), 409)
@@ -1352,12 +1353,16 @@ test('campaign lifecycle parks attempts, validates launches and resumes by desti
     await waitFor(() => a.snapshot.stage === 'active')
     assert.equal(await action(server.port, a, { kind: 'start' }), 204)
     await waitFor(() => a.snapshot.tick > 1)
+    assert.equal(a.snapshot.encounter.counters.ticks, a.snapshot.tick)
     assert.equal(JSON.stringify(a.snapshot).includes('ravine:standard'), false)
     await waitFor(() => savedRun(stateFile, run.id).party.campaign.attempts['ravine:standard'].counters.ticks === parkedTicks)
     assert.equal(await action(server.port, a, { kind: 'suspend', revision: a.snapshot.revision }), 204)
     await waitFor(() => a.snapshot.stage === 'map')
     assert.equal(Object.keys(savedRun(stateFile, run.id).party.campaign.attempts).length, 2)
 
+    const discard = { kind: 'abandon', destination: 'mosswood-pass', confirm: true }
+    assert.equal(await action(server.port, a, { ...discard, revision: undefined }), 409)
+    assert.equal(await action(server.port, a, { ...discard, attemptId: parked.id }), 409)
     assert.equal(await action(server.port, a, { kind: 'abandon', destination: 'mosswood-pass' }), 409)
     assert.equal(Object.keys(savedRun(stateFile, run.id).party.campaign.attempts).length, 2)
     assert.equal(await action(server.port, a, { kind: 'abandon', destination: 'mosswood-pass', confirm: true }), 204)
@@ -1411,6 +1416,7 @@ test('campaign defeat keeps a checkpoint retry and victory records once with fre
     await waitFor(() => a.snapshot.stage === 'result')
     assert.equal(a.snapshot.outcome.result, 'defeat')
     assert.equal(a.snapshot.allowed.retry, true)
+    assert.equal(await action(server.port, a, { kind: 'restart' }), 409)
     assert.equal(await action(server.port, a, { kind: 'mapReturn', revision: a.snapshot.revision }), 204)
     await waitFor(() => a.snapshot.stage === 'map')
     const defeated = a.snapshot.destinations.find(entry => entry.id === 'ravine').attempt

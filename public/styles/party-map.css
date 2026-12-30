@@ -33,7 +33,7 @@ body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
   font: bold 12px system-ui;
 }
 .party-map-head > div > small { text-transform: uppercase; letter-spacing: 2px; }
-.party-map-head h2, #partyStrip b, #partyStrip small {
+.party-map-head h2, :is(#partyStrip, #campaignStageStrip) b, :is(#partyStrip, #campaignStageStrip) small {
   display: block;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -44,7 +44,7 @@ body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
 .party-map-head button, #partyClose { padding: 9px 13px; white-space: nowrap; }
 #partyToggle[aria-expanded=true] { border-color: var(--gold); color: var(--gold); }
 #partyToggle kbd { position: static; margin-left: 6px; padding: 2px 5px; background: #0005; border-radius: 3px; }
-#partyStrip {
+:is(#partyStrip, #campaignStageStrip) {
   flex: 1;
   display: flex;
   overflow-x: auto;
@@ -54,7 +54,7 @@ body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
   padding: 3px;
   scrollbar-width: thin;
 }
-#partyStrip li {
+:is(#partyStrip, #campaignStageStrip) li {
   position: relative;
   flex: 0 1 152px;
   min-width: 109px;
@@ -63,13 +63,13 @@ body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
   background: #07151b9c;
   padding: 7px 10px;
 }
-#partyStrip .mine { box-shadow: inset 0 0 0 1px var(--accent); }
-#partyStrip b { color: var(--accent); }
-#partyStrip small { margin-top: 2px; color: #c1d4cc; }
-#partyStrip .leader b::before { content: '♛'; color: var(--gold); margin-right: 5px; }
-#partyStrip .offline { border-left-style: dashed; }
-#partyStrip .offline b { color: #aab9bc; }
-#partyStrip .offline small, #partyMapStatus { color: #ffba89; }
+:is(#partyStrip, #campaignStageStrip) .mine { box-shadow: inset 0 0 0 1px var(--accent); }
+:is(#partyStrip, #campaignStageStrip) b { color: var(--accent); }
+:is(#partyStrip, #campaignStageStrip) small { margin-top: 2px; color: #c1d4cc; }
+:is(#partyStrip, #campaignStageStrip) .leader b::before { content: '♛'; color: var(--gold); margin-right: 5px; }
+:is(#partyStrip, #campaignStageStrip) .offline { border-left-style: dashed; }
+:is(#partyStrip, #campaignStageStrip) .offline b { color: #aab9bc; }
+:is(#partyStrip, #campaignStageStrip) .offline small, #partyMapStatus { color: #ffba89; }
 #partyMapStatus, #partyMapSwap { margin: 12px auto; width: fit-content; padding: 10px 18px; }
 .party-map-columns {
   display: grid;
@@ -79,7 +79,8 @@ body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
   align-items: start;
 }
 .party-map-panel:last-child { grid-column: 2; }
-#partyDetails { max-height: 52vh; overflow: auto; }
+#partyDetails { grid-column: 1; grid-row: 1; max-height: 60vh; overflow: auto; }
+#partyDetails:not([hidden]) + section { display: none; }
 #partyClose { float: right; padding: 2px 9px; font-size: 18px; }
 .party-map-panel h3 { margin: 0 0 16px; font: bold 21px Georgia, serif; }
 .party-map-field { display: grid; gap: 5px; margin-bottom: 16px; }
@@ -109,13 +110,13 @@ body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
 .party-map-list li[data-attempt-status=defeated] strong { color: #ffba89; }
 .campaign-controls {
   position: fixed;
-  right: var(--edge);
-  bottom: var(--edge);
+  left: var(--edge);
+  top: 22%;
   z-index: 4;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-width: 300px;
+  max-width: 240px;
   padding: 10px 12px;
   text-align: left;
 }
@@ -124,3 +125,54 @@ body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
 #campaignStageReadyCount { color: #c9dcd4; font-size: 13px; }
 #campaignConfirm { max-width: 440px; }
 #campaignConfirm p { color: #fff0cd; }
+
+.party-map-columns { max-width: 1040px; margin: 6vh auto 0; }
+.party-map-actions { display: grid; gap: 9px; }
+#partyMapDestinations { max-height: 53vh; overflow-y: auto; }
+.campaign-destination {
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  align-items: center;
+  gap: 14px;
+}
+.campaign-destination::before {
+  content: '⚑';
+  font: 26px/42px Georgia, serif;
+  text-align: center;
+  color: var(--gold);
+  border: 1px solid #816943;
+  border-radius: 50%;
+  background: #243437;
+}
+.campaign-destination[data-available=false]::before { content: '◆'; color: #aab9bc; }
+.campaign-destination[data-attempt-status]::before { content: '↻'; }
+.campaign-destination[data-attempt-status=suspended]::before { content: '▶'; font-size: 18px; color: #a4efd0; }
+.party-map-list li[data-attempt-status=suspended] {
+  border-color: #59977d;
+  background: linear-gradient(110deg, #193e39, #0a1820);
+}
+.campaign-destination strong { font: bold 19px Georgia, serif; }
+.campaign-destination small:empty { display: none; }
+.campaign-destination[data-attempt-status] small { color: #b7f4df; font-weight: bold; margin: 0; }
+.party-map-list .party-map-list-actions { flex-direction: column; }
+.party-map-list-actions button { min-width: 132px; padding: 8px 12px; }
+:is(#campaignReady, #campaignRetry, #campaignControlsSuspend, .party-map-list [id^=partyDestinationResume]):enabled {
+  background: linear-gradient(#356f5b, #204838);
+  color: #edfff2;
+  border-color: #72bc97;
+  font-weight: bold;
+}
+:is(.party-map, #campaignMenu) button.danger { background: transparent; color: #ffb49e; border-color: transparent; }
+:is(.party-map, #campaignMenu) button:enabled:hover { filter: brightness(1.3); border-color: var(--gold); }
+:is(.party-map, #campaignMenu, #campaignConfirm) :focus-visible { outline: 2px solid var(--gold); outline-offset: -3px; }
+#campaignMenu summary { cursor: pointer; color: var(--gold); }
+#campaignMenu small { display: block; margin: 8px 0; }
+.campaign-controls-actions button { width: 100%; }
+#campaignStageObjective { margin-bottom: 14px; }
+#campaignStageReadyCount { margin-top: 16px; }
+#campaignStage[data-outcome=defeat] #campaignStageKind { color: #ffab8b; }
+#campaignStage[data-outcome=victory] #campaignStageKind { color: #9deac0; }
+#campaignConfirm { padding: 24px; background: #13262c; border: 1px solid #c38867; border-radius: 8px; }
+#campaignConfirm::backdrop { background: #020c13bd; }
+#campaignConfirm h2 { color: #ffc09e; font: bold 23px Georgia, serif; margin: 0; }
+#campaignConfirmText { white-space: pre-line; line-height: 1.5; margin: 16px 0 24px; }

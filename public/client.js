@@ -864,6 +864,7 @@ function maulEnemyDisplay(g) {
 }
 function leaveCampaignOverlay() {
   if (!app.g) return
+  releaseGameplayInput()
   resetView()
   resetBattleHud()
   clearTimeout(timer)
@@ -1178,7 +1179,7 @@ $('restartConfirmButton').onclick = confirmRestart
 overview = createOverview(app, toast)
 notices = createNoticeFeed(app)
 room = createRoom(app, { send: net.send, onLeave: openRuns })
-partyMap = createPartyMap(app, { send: net.send, onLeave: openRuns })
+partyMap = createPartyMap(app, { send: net.send, onLeave: openRuns, releaseGameplayInput })
 discovery = createDiscovery(app, view, net.send, toast, { onOpen: releaseGameplayInput })
 coach = createCoach(app, { toast })
 const camp = createCamp(app, net.send, { toast })
