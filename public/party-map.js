@@ -693,7 +693,7 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
     if (!roadsList) return
     roadsList.replaceChildren()
     const roads = (Array.isArray(snapshot.roads) ? snapshot.roads : [])
-      .filter(edge => edge.visible !== false && edge.state !== 'hidden')
+      .filter(edge => edge.visible !== false && edge.state !== 'hidden' && edge.state !== 'locked')
     for (const edge of roads) {
       const item = document.createElement('li')
       item.className = 'campaign-road'
@@ -714,7 +714,7 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
     const reveal = snapshot.reveal ?? null
     revealPanel.dataset.source = reveal?.source ?? ''
     revealPanel.dataset.derived = String(!!reveal?.derived)
-    revealPanel.querySelector('strong').textContent = reveal ? t('party.reveal.title') : ''
+    revealPanel.querySelector('strong').textContent = revealAward?.includes('maul') ? t('party.reveal.title') : ''
   }
 
   function renderDestinations(snapshot, online) {
@@ -724,7 +724,7 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
     const members = Array.isArray(snapshot.party?.members) ? snapshot.party.members : []
     const allEntries = Array.isArray(snapshot.destinations) ? snapshot.destinations : []
     const entries = allEntries.filter(entry => !entry.hidden && entry.visible !== false &&
-      entry.state !== 'hidden').map(entry => {
+      entry.state !== 'hidden' && entry.state !== 'locked').map(entry => {
         if (!Array.isArray(entry.variants) || !entry.variants.length) return entry
         const preferred = chosenVariants.get(entry.id) ??
           entry.variants.find(item => item.selected)?.variant ??
@@ -772,6 +772,7 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
       }
       const item = document.createElement('li')
       item.className = 'campaign-destination'
+      item.hidden = !!landscape.pending(entry.id)
       const [x, y] = sites[entry.id]
       item.style.left = x + 'px'
       item.style.top = y + 'px'
@@ -791,7 +792,7 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
       if (Array.isArray(entry.suggestedBy) && entry.suggestedBy.length)
         item.dataset.suggestedBy = entry.suggestedBy.join(',')
       const incomingRoad = (Array.isArray(snapshot.roads) ? snapshot.roads : [])
-        .find(edge => edge.to === entry.id && edge.visible !== false && edge.state !== 'hidden')
+        .find(edge => edge.to === entry.id && edge.visible !== false && edge.state !== 'hidden' && edge.state !== 'locked')
       if (incomingRoad) item.dataset.roadFrom = incomingRoad.from
       const active = destinationKey(entry) === destinationKey(inspected)
       const inspect = button('', () => {
@@ -1325,7 +1326,7 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
       showDetails(false)
       arriving = true
       inspectedDestination = null
-      revealAward = !!latestStage?.encounter?.rewards?.reveal
+      revealAward = latestStage?.encounter?.rewards?.unlocked
       latestStage = null
     }
     panel.hidden = false

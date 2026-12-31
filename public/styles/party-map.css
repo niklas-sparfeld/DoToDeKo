@@ -449,8 +449,6 @@ body:has(#campaignStage:not([hidden])) :is(#map, #mapHover, #campOverlay) { visi
   [data-badge=recommended] { animation: beckon 1.6s ease-in-out alternate infinite; }
 }
 @keyframes beckon { to { translate: 0 4px; box-shadow: 0 0 10px #ffeeb1; } }
-.campaign-plane:has(.mist) [data-optional] { animation: reveal-road 1.8s step-end; }
-@keyframes reveal-road { from { visibility: hidden; } to { visibility: visible; } }
 .map-camera, #partyMapReveal {
   position: absolute;
   bottom: 14px;

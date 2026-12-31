@@ -402,3 +402,26 @@ test('campaign geography fixtures survive reconnect, hide optional roads before 
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('roads follow tile axes between rounded bends and join at shared grid sites', async () => {
+  const { roadPath } = await import('./public/campaign-landscape.js')
+  const anchors = new Map()
+  for (const edge of CAMPAIGN_ROADS) {
+    const path = roadPath(edge)
+    for (const [id, point] of [[edge.from, path[0]], [edge.to, path.at(-1)]]) {
+      assert.ok(point.every(n => Number.isInteger(n / 32)), id)
+      if (anchors.has(id)) assert.deepEqual(point, anchors.get(id))
+      anchors.set(id, point)
+    }
+    let straight = 0
+    for (let i = 1; i < path.length; i++) {
+      const [x, z] = path[i], [a, b] = path[i - 1]
+      assert.ok(Math.hypot(x - a, z - b) <= 8.001, edge.id)
+      if (x === a || z === b) {
+        assert.equal(Math.abs((x === a ? x : z) % 32), 0, edge.id)
+        straight++
+      }
+    }
+    assert.ok(straight, edge.id)
+  }
+})

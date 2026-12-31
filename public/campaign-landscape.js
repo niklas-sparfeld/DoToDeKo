@@ -5,27 +5,27 @@ import { miniature } from './campaign-miniatures.js'
 
 // Orthographic relief. Labels use the same local coordinates as the painted
 // bases, so browser hit testing works at any camera scale.
-export const sites = {
-  ravine: [310, 830],
-  'mosswood-pass': [475, 660],
-  'old-foundry': [665, 815],
-  'sunken-road': [755, 605],
-  timberwatch: [1020, 670],
-  'rime-cut': [875, 395],
-  halyards: [1100, 260],
-  'ferry-bell': [1280, 420],
-  'lamp-house': [1460, 235],
-  'blind-end': [1650, 380],
-  'timberwatch-roads': [1570, 502],
-  greatwood: [1500, 630],
-  'three-watches': [1810, 590],
-  'forked-path': [1670, 825],
-  ironwood: [1870, 990],
-  'gathering-storm': [1590, 1110],
-  maul: [825, 1000],
-  endless: [1020, 1180],
-  sprengplatz: [1240, 1040],
-  feldstellung: [1325, 800],
+const grid = {
+  ravine: [-24, -6],
+  'mosswood-pass': [-16, -11],
+  'old-foundry': [-14, -2],
+  'sunken-road': [-7, -9],
+  timberwatch: [-1, -3],
+  'rime-cut': [1, -17],
+  halyards: [10, -19],
+  'ferry-bell': [12, -10],
+  'lamp-house': [20, -15],
+  'blind-end': [23, -6],
+  'timberwatch-roads': [18, -2],
+  greatwood: [13, 2],
+  'three-watches': [23, 5],
+  'forked-path': [14, 13],
+  ironwood: [16, 23],
+  'gathering-storm': [6, 24],
+  maul: [-13, 8],
+  endless: [-12, 19],
+  sprengplatz: [-3, 16],
+  feldstellung: [5, 7],
 }
 export const width = 2180,
   height = 1430
@@ -37,28 +37,56 @@ const yaw = -0.46,
 const sin = Math.sin(yaw),
   cos = Math.cos(yaw),
   depth = Math.sin(pitch)
-function ground([x, y]) {
-  const u = x - width / 2,
-    v = (y - height / 2) / depth
-  return [u * cos + v * sin, v * cos - u * sin]
+const tile = 32
+function project([x, z]) {
+  return [width / 2 + x * cos - z * sin, height / 2 + (x * sin + z * cos) * depth]
+}
+const center = id => grid[id].map(n => n * tile)
+export const sites = Object.fromEntries(Object.keys(grid).map(id => [id, project(center(id))]))
+
+// Pick the elbow that keeps successive roads clear of each other.
+const zFirst = new Set(['mosswood-pass', 'rime-cut', 'ferry-bell',
+  'greatwood', 'forked-path', 'sprengplatz'])
+export function roadPath({ from, to }) {
+  const [x, z] = center(from), [a, b] = center(to)
+  const bends = to === 'endless' ? [[x, 3 * tile], [-8 * tile, 3 * tile], [-8 * tile, b]]
+    : to === 'maul' ? [[x, 0], [a, 0]]
+    : to === 'timberwatch' ? [[-4 * tile, z], [-4 * tile, b]]
+    : [zFirst.has(to) ? [x, b] : [a, z]]
+  const points = [[x, z], ...bends, [a, b]]
+  const path = [[x, z]]
+  function line(u, v) {
+    const [p, q] = path.at(-1)
+    const count = Math.ceil(Math.hypot(u - p, v - q) / 8)
+    for (let i = 1; i <= count; i++) path.push([p + (u - p) * i / count, q + (v - q) * i / count])
+  }
+  bends.forEach(([u, v], i) => {
+    const [p, q] = points[i], [m, n] = points[i + 2]
+    const r = Math.min(3 * tile, Math.hypot(p - u, q - v) / (i ? 2 : 1),
+      Math.hypot(m - u, n - v) / (i + 1 < bends.length ? 2 : 1))
+    const dx = Math.sign(p - u) * r, dz = Math.sign(q - v) * r
+    const ex = Math.sign(m - u) * r, ez = Math.sign(n - v) * r
+    line(u + dx, v + dz)
+    const count = Math.ceil(Math.PI * r / 16)
+    for (let j = 1; j <= count; j++) {
+      const angle = j * Math.PI / (2 * count)
+      const h = 1 - Math.sin(angle), k = 1 - Math.cos(angle)
+      path.push([u + dx * h + ex * k, v + dz * h + ez * k])
+    }
+  })
+  line(a, b)
+  return path
 }
 
-export function relief(roads, entries) {
+export function relief(roads, entries, hidden = new Set()) {
   const batch = new Batch({ foliage: true })
   let seed
   const rand = (n) => Math.floor(((seed = (seed * 16807) % 2147483647) / 2147483647) * n)
-  const centers = entries.map((e) => ground(sites[e.id]))
+  const centers = entries.map((e) => center(e.id))
   const trail = []
   for (const { from, to, kind, state } of roads) {
-    const [x, z] = ground(sites[from]),
-      [a, b] = ground(sites[to])
-    const length = Math.hypot(a - x, b - z)
-    const steps = Math.ceil(length / 9)
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps,
-        bend = Math.sin(t * Math.PI * 2) * 0.065
-      const u = x + (a - x) * t + (b - z) * bend,
-        v = z + (b - z) * t - (a - x) * bend
+    const path = roadPath({ from, to })
+    for (const [i, [u, v]] of path.entries()) {
       trail.push([u, v])
       batch.box(u, -13, v, 25, 16 + (i % 2), 25, '#87562f')
       batch.box(u, 4, v, 19, 2 + (i % 2), 19, kind === 'optional' ? '#ef975a' : '#ffda86')
@@ -66,7 +94,6 @@ export function relief(roads, entries) {
     }
   }
   const revealed = entries.some((e) => e.optional)
-  const tile = 32
   for (let x = -1504; x <= 1504; x += tile)
     for (let z = -1504; z <= 1504; z += tile) {
       const u = width / 2 + x * cos - z * sin,
@@ -138,7 +165,7 @@ export function relief(roads, entries) {
       }
     }
   entries.forEach(({ id, completed }, i) =>
-    miniature(batch.at(centers[i][0] / unit, centers[i][1] / unit), id, completed),
+    !hidden.has(id) && miniature(batch.at(centers[i][0] / unit, centers[i][1] / unit), id, completed),
   )
   const geo = batch.geometry()
   setClayEdges(geo, true)
@@ -146,8 +173,8 @@ export function relief(roads, entries) {
 }
 
 // Bake only when the visible route changes. Panning and zooming need no GPU
-// scene updates, and the reveal can composite two snapshots of the same view.
-function paintLandscape(draw, canvas, roads, entries) {
+// scene updates, and the reveal can composite snapshots of the same view.
+function paintLandscape(draw, canvas, roads, entries, hidden) {
   const scene = new T.Scene()
   const w = width / (2 * unit),
     h = height / (2 * unit)
@@ -162,7 +189,7 @@ function paintLandscape(draw, canvas, roads, entries) {
   sun.shadow.normalBias = 0.045
   sun.shadow.bias = -0.00015
   scene.add(sun, new T.HemisphereLight('#fffaff', '#c7b8ac', 1.68))
-  const geometry = relief(roads, entries)
+  const geometry = relief(roads, entries, hidden)
   try {
     canvas.width = width * 1.5
     canvas.height = height * 1.5
@@ -269,11 +296,12 @@ export function createLandscape(view, list, reveal, draw) {
   }).observe(view)
   function finish() {
     if (animation) {
-      animation.cancel()
+      cancelAnimationFrame(animation.frame)
+      animation.overlay.remove()
+      for (const item of list.children) item.hidden = false
       home()
     }
     animation = null
-    plane.querySelector('.mist')?.remove()
     reveal.hidden = true
   }
   view.querySelector('[data-skip]').onclick = finish
@@ -281,35 +309,74 @@ export function createLandscape(view, list, reveal, draw) {
     current = sites[snapshot.partyPosition?.destination] ?? sites.ravine
     next = sites[snapshot.recommended?.destination] ?? current
     if (entering || x == null) home()
-    const roads = snapshot.roads ?? []
+    const roads = (snapshot.roads ?? []).filter(r => r.state !== 'locked')
     const signature = JSON.stringify([roads, entries.map((e) => [e.id, e.completed])])
     if (signature !== key) {
+      finish()
       paintLandscape(draw, canvas, roads, entries)
       key = signature
     }
-    if (award && snapshot.reveal && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      // Include the continuing main road and the southernmost optional junction.
-      scale = clamp(Math.min(view.clientWidth / 1020, view.clientHeight / 1080), 0.5, 1.1)
-      frame(sites['rime-cut'], sites.endless)
-      const mist = document.createElement('canvas')
-      mist.className = 'mist'
-      paintLandscape(
-        draw,
-        mist,
-        roads.filter((r) => r.kind !== 'optional'),
-        entries.filter((e) => !e.optional),
-      )
-      plane.prepend(mist)
-      const center = sites.timberwatch.join('px ') + 'px'
-      animation = canvas.animate(
-        [0, 850].map((r) => ({
-          clipPath: `circle(${r}px at ${center})`,
-        })),
-        { duration: 3400, easing: 'ease-in-out' },
-      )
-      animation.onfinish = finish
+    if (award?.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const pending = new Set(award)
+      // The road to Greatwood passes through a navigation-only junction.
+      if (pending.has('greatwood')) pending.add('timberwatch-roads')
+      const growing = roads.filter(r => pending.has(r.to))
+      if (growing.length) grow(roads, entries, pending, growing)
     }
     reveal.hidden = !animation
+  }
+  function grow(roads, entries, pending, growing) {
+    const overlay = document.createElement('canvas')
+    const bare = document.createElement('canvas')
+    paintLandscape(draw, overlay, roads.filter(r => !pending.has(r.to)), entries.filter(e => !pending.has(e.id)))
+    paintLandscape(draw, bare, roads, entries, pending)
+    canvas.after(overlay)
+    const ctx = overlay.getContext('2d')
+    ctx.scale(overlay.width / width, overlay.height / height)
+    const paths = growing.filter(r => !pending.has(r.from)).map(edge => {
+      const points = roadPath(edge)
+      const onward = growing.find(r => r.from === edge.to)
+      if (onward) points.push(...roadPath(onward))
+      return { id: onward?.to ?? edge.to, points: points.map(project), index: 0 }
+    })
+    const points = paths.flatMap(path => path.points)
+    const xs = points.map(p => p[0]), ys = points.map(p => p[1])
+    const lo = [Math.min(...xs), Math.min(...ys)], hi = [Math.max(...xs), Math.max(...ys)]
+    scale = Math.min(1.25, view.clientWidth / (hi[0] - lo[0] + 350), view.clientHeight / (hi[1] - lo[1] + 320))
+    frame(lo, hi)
+    // Stamp only the newly travelled stretch. The intermediate bake keeps
+    // tall models invisible until the last paving stone reaches their base.
+    function stamp(source, [u, v], radius) {
+      ctx.save()
+      ctx.beginPath()
+      ctx.arc(u, v, radius, 0, Math.PI * 2)
+      ctx.clip()
+      ctx.drawImage(source, 0, 0, width, height)
+      ctx.restore()
+    }
+    let previous, elapsed = 0, done
+    function tick(now) {
+      elapsed += Math.min(64, now - (previous ?? now))
+      previous = now
+      const count = Math.floor(elapsed / 23)
+      for (const path of paths) {
+        while (path.index < path.points.length && path.index < count) {
+          stamp(bare, path.points[path.index++], 48)
+          if (path.index === path.points.length) {
+            stamp(canvas, sites[path.id], 150)
+            pending.delete(path.id)
+            list.querySelector('[data-destination="' + path.id + '"]')?.removeAttribute('hidden')
+          }
+        }
+      }
+      if (paths.every(p => p.index === p.points.length)) {
+        done ??= now
+        overlay.style.opacity = Math.max(0, 1 - (now - done) / 350)
+        if (now - done >= 500) return finish()
+      }
+      animation.frame = requestAnimationFrame(tick)
+    }
+    animation = { overlay, pending, frame: requestAnimationFrame(tick) }
   }
   function release() {
     finish()
@@ -317,5 +384,5 @@ export function createLandscape(view, list, reveal, draw) {
     if (key) canvas.width = 0
     key = null
   }
-  return { render, ensure, release }
+  return { render, ensure, release, pending: id => animation?.pending.has(id) }
 }
