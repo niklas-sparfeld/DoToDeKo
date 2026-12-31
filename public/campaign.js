@@ -283,6 +283,10 @@ export function validateCampaignGeography({
     }
     if (nodes.has(id)) errors.push('duplicate node id ' + id)
     nodes.set(id, entry)
+    if (entry.aliases != null && !Array.isArray(entry.aliases)) {
+      errors.push('invalid aliases on ' + id)
+      continue
+    }
     for (const alias of entry.aliases ?? []) {
       const key = cleanToken(alias)
       if (!key) {
@@ -334,6 +338,8 @@ export function validateCampaignGeography({
       errors.push('missing road source ' + String(edge.from) + ' on ' + String(edge.id))
     if (!nodes.has(edge.to))
       errors.push('missing road target ' + String(edge.to) + ' on ' + String(edge.id))
+    if (edge.reveal != null && !nodes.has(edge.reveal))
+      errors.push('missing road reveal ' + String(edge.reveal) + ' on ' + id)
     if (edge.from === edge.to)
       errors.push('road cycle on ' + String(edge.id))
     if (nodes.has(edge.from) && nodes.has(edge.to))
@@ -361,6 +367,9 @@ export function validateCampaignGeography({
     if (!isRecord(entry) || !cleanToken(entry.id)) continue
     if (entry.unlock != null && nodes.has(entry.unlock))
       prereq.get(entry.id).push(entry.unlock)
+    if (entry.reveal != null && nodes.has(entry.reveal))
+      prereq.get(entry.id).push(entry.reveal)
+    for (const next of entry.unlocks ?? []) prereq.get(next)?.push(entry.id)
   }
   visit(prereq, 'prerequisite')
 

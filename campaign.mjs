@@ -512,7 +512,9 @@ function mergeBests(existing, current) {
 
 export function commitCampaignVictory(run, attempt, outcome, now = Date.now(), { game = null } = {}) {
   if (!attempt || attempt.committed) return false
-  if (outcome?.result !== 'victory') {
+  // The record itself opens the roads, even without an unlock or reveal event.
+  if (outcome?.result !== 'victory' ||
+      (attempt.destination === 'timberwatch' && outcome.reason !== 'tickets')) {
     attempt.rewards = { unlocked: [], record: null }
     return false
   }
@@ -535,12 +537,8 @@ export function commitCampaignVictory(run, attempt, outcome, now = Date.now(), {
   }
   if (bests && Object.keys(bests).length) updated.bests = bests
   campaign.records[key] = updated
-  const firstWin = firstDestinationWin
-  const ticketVictory = attempt.destination === 'timberwatch' &&
-    (outcome.reason == null || outcome.reason === 'tickets')
-  const awardEligible = attempt.destination !== 'timberwatch' || ticketVictory
-  const unlocked = firstWin && awardEligible ? unlockCampaignVictory(campaign, attempt.destination) : []
-  const reveal = recordCampaignReveal(campaign, ticketVictory ? attempt.destination : null, now, { first: firstWin })
+  const unlocked = firstDestinationWin ? unlockCampaignVictory(campaign, attempt.destination) : []
+  const reveal = recordCampaignReveal(campaign, attempt.destination, now, { first: firstDestinationWin })
   attempt.rewards = {
     unlocked,
     record: {

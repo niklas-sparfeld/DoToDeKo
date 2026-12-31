@@ -1,6 +1,7 @@
 // Party strip, campaign map and encounter controls for the isolated campaign
 // flow. The server owns party, leader, destinations, attempts, revision and
 // authoritative allowed actions; this module only renders and sends commands.
+import { createLandscape, sites } from './campaign-landscape.js'
 import { tower } from './voxel-models.js'
 import { svgWrap, uiIcons, statIcons, towerIcons } from './icons.js'
 import { rules } from './config.js'
@@ -215,6 +216,9 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
   const list = $('partyMapRoster')
   const destinationsList = $('partyMapDestinations')
   const revealPanel = $('partyMapReveal')
+  let landscape
+  let arriving = false
+  let revealAward = false
   const roadsList = $('partyMapRoads')
   const title = $('partyMapTitle')
   const meta = $('partyMapMeta')
@@ -536,7 +540,7 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
     ].filter(Boolean).join(' · ')
     const recordLines = []
     if (entry.record?.wins) {
-      recordLines.push(t('party.destination.completed', { wins: entry.record.wins }))
+      if (!entry.available) recordLines.push(destinationLockText(entry))
       if (Array.isArray(entry.completedDifficulties) && entry.completedDifficulties.length)
         recordLines.push(t('party.destination.difficulties', {
           difficulties: entry.completedDifficulties.map(difficultyLabel).join(', '),
@@ -580,7 +584,7 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
     return milestone ? t(milestone.titleKey, undefined, milestone.id) : id
   }
 
-  function renderRoads(snapshot, entries, milestones, online) {
+  function renderRoads(snapshot, entries, milestones) {
     if (!roadsList) return
     roadsList.replaceChildren()
     const roads = (Array.isArray(snapshot.roads) ? snapshot.roads : [])
@@ -603,25 +607,9 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
       roadsList.append(item)
     }
     const reveal = snapshot.reveal ?? null
-    if (!revealPanel) return
-    revealPanel.replaceChildren()
-    revealPanel.hidden = !reveal
-    delete revealPanel.dataset.source
-    delete revealPanel.dataset.derived
-    if (!reveal) return
-    revealPanel.dataset.source = reveal.source ?? 'timberwatch'
-    revealPanel.dataset.derived = String(!!reveal.derived)
-    const heading = document.createElement('strong')
-    heading.textContent = t('party.reveal.title')
-    const summary = document.createElement('p')
-    const roadNames = (Array.isArray(reveal.roads) ? reveal.roads : [])
-      .map(id => roadTitle(id, entries, milestones)).join(', ')
-    const mainName = reveal.main ? roadTitle(reveal.main, entries, milestones) : ''
-    summary.textContent = t('party.reveal.summary', {
-      roads: roadNames,
-      main: mainName,
-    })
-    revealPanel.append(heading, summary)
+    revealPanel.dataset.source = reveal?.source ?? ''
+    revealPanel.dataset.derived = String(!!reveal?.derived)
+    revealPanel.querySelector('strong').textContent = reveal ? t('party.reveal.title') : ''
   }
 
   function renderDestinations(snapshot, online) {
@@ -636,12 +624,16 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
     let inspected = entries.find(entry => inspectedDestination === destinationKey(entry)) ?? null
     if (!inspected) {
       inspected = entries.find(entry => entry.recommended) ??
+        entries.find(entry => entry.id === snapshot.partyPosition?.destination) ??
         entries.find(entry => entry.selected) ??
         entries.find(entry => entry.available) ?? entries[0] ?? null
       inspectedDestination = inspected ? destinationKey(inspected) : null
     }
     destinationsList.replaceChildren()
-    renderRoads(snapshot, allEntries, milestones, online)
+    renderRoads(snapshot, allEntries, milestones)
+    landscape ??= createLandscape($('campaignLandscape'), destinationsList, revealPanel)
+    landscape.render(snapshot, entries, arriving, revealAward)
+    arriving = revealAward = false
     const recovery = $('partyDestinationRecovery')
     recovery.replaceChildren()
     if (!entries.length) {
@@ -666,6 +658,10 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
       }
       const item = document.createElement('li')
       item.className = 'campaign-destination'
+      const [x, y] = sites[entry.id]
+      item.style.left = x + 'px'
+      item.style.top = y + 'px'
+      if (snapshot.partyPosition?.destination === entry.id) item.dataset.party = 'true'
       item.dataset.destination = entry.id
       item.dataset.variant = entry.variant
       item.dataset.available = String(entry.available !== false)
@@ -685,6 +681,7 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
       if (incomingRoad) item.dataset.roadFrom = incomingRoad.from
       const active = destinationKey(entry) === destinationKey(inspected)
       const inspect = button('', () => {
+        landscape.ensure(entry.id)
         inspectedDestination = destinationKey(entry)
         renderDestinations(snapshot, online)
       }, { id: 'partyDestinationInspect-' + entry.id, className: 'destination-inspect' })
@@ -703,7 +700,19 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
       if (entry.suggestedBy?.length) lines.push('⚑ ' + t('party.proposals') + ' (' + entry.suggestedBy.length + ')')
       if (entry.selected) lines.push('♛ ' + t('party.leaderSelection'))
       note.textContent = lines.join(' · ')
+      inspect.title = note.textContent
       inspect.append(name, note)
+      const pins = document.createElement('span')
+      pins.className = 'destination-pins'
+      for (const seat of entry.suggestedBy ?? []) {
+        const member = members.find(m => m.seat === seat)
+        const pin = document.createElement('b')
+        pin.style.color = member ? playerColor(member) : 'white'
+        pin.textContent = '⚑' + seat
+        pin.title = memberLabel(member, seat)
+        pins.append(pin)
+      }
+      if (pins.childElementCount) inspect.append(pins)
       item.append(inspect)
       if (entry.resumable) {
         const badge = document.createElement('span')
@@ -1164,6 +1173,13 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
     stage.hidden = true
     controls.hidden = true
     const entering = panel.hidden
+    if (entering) {
+      showDetails(false)
+      arriving = true
+      inspectedDestination = null
+      revealAward = !!latestStage?.encounter?.rewards?.reveal
+      latestStage = null
+    }
     panel.hidden = false
     render(snapshot)
     if (entering && !isEditableTarget(document.activeElement))
@@ -1171,6 +1187,7 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
   }
   function updateStage(snapshot, celebrate) {
     checkConfirmation(snapshot)
+    if (!panel.hidden) landscape?.release()
     panel.hidden = true
     controls.hidden = true
     lastKey = null
@@ -1184,6 +1201,7 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
   function updateActive(snapshot) {
     checkConfirmation(snapshot)
     if (!stage.hidden) closeStage()
+    if (!panel.hidden) landscape?.release()
     panel.hidden = true
     renderActive(snapshot)
   }
@@ -1200,6 +1218,7 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
     inspectedDestination = null
     showDetails(false)
     showHelp(false)
+    if (!panel.hidden) landscape?.release()
     panel.hidden = true
     hideCelebration()
     stage.hidden = true

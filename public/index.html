@@ -288,11 +288,23 @@
         <ul id="partyMapRoster" class="player-list room-slots" aria-label="Gruppenplätze"></ul>
       </section>
       <section class="party-map-panel destination-browser" aria-labelledby="partyMapDestinationsTitle">
-        <h3 id="partyMapDestinationsTitle">Reiseziele</h3>
-        <div id="partyMapReveal" class="campaign-reveal" aria-live="polite" hidden></div>
-        <h4 class="party-map-subtitle">Wege</h4>
-        <ul id="partyMapRoads" class="party-map-roads" aria-label="Wege"></ul>
-        <ul id="partyMapDestinations" class="party-map-list" aria-label="Reiseziele"></ul>
+        <h3 id="partyMapDestinationsTitle" hidden>Reiseziele</h3>
+        <div id="campaignLandscape">
+          <div class="campaign-plane">
+            <canvas aria-hidden="true"></canvas>
+            <ul id="partyMapRoads" class="party-map-roads" aria-label="Wege"></ul>
+            <ul id="partyMapDestinations" aria-label="Reiseziele"></ul>
+          </div>
+          <div id="partyMapReveal" aria-live="polite" hidden>
+            <strong></strong>
+            <button type="button" data-skip>Überspringen</button>
+          </div>
+          <div class="map-camera">
+            <button type="button" data-out aria-label="Verkleinern">−</button>
+            <button type="button" data-in aria-label="Vergrößern">+</button>
+            <button type="button" data-home>⌖ Zur Gruppe</button>
+          </div>
+        </div>
         <div id="partyDestinationDetails" class="party-destination-details" aria-live="polite" hidden>
           <div class="destination-preview">
             <span id="partyDestinationDetailsMode"></span>

@@ -55,6 +55,15 @@ test('campaign geography follows the real route and validates references, aliase
   assert.deepEqual(CAMPAIGN_MILESTONES.map(entry => entry.id), ['timberwatch-roads'])
   assert.equal(validateCampaignGeography(), true)
 
+  for (const invalid of [{ aliases: 'xyz' }, { unlocks: ['ravine'] }, { reveal: 'maul' }]) {
+    assert.throws(() => validateCampaignGeography({
+      destinations: CAMPAIGN_DESTINATIONS.map(entry => entry.id === 'maul'
+        ? { ...entry, ...invalid } : entry),
+    }), /invalid aliases|prerequisite cycle/)
+  }
+  assert.throws(() => validateCampaignGeography({
+    roads: CAMPAIGN_ROADS.map(edge => edge.to === 'maul' ? { ...edge, reveal: 'missing' } : edge),
+  }), /missing road reveal/)
   const cloneDestinations = CAMPAIGN_DESTINATIONS.map(entry => ({ ...entry, aliases: [...entry.aliases], unlocks: [...entry.unlocks] }))
   assert.throws(() => validateCampaignGeography({
     destinations: cloneDestinations.map(entry => entry.id === 'halyards' ? { ...entry, unlock: 'missing-node' } : entry),
@@ -164,14 +173,19 @@ test('destination states distinguish hidden, locked, available and completed wit
   assert.equal(campaignHasVictory(completed, 'ravine'), true)
 })
 
-test('plain map view groups roads and reveal summary while preserving phase 3 hooks', async () => {
+test('every road and destination has a landscape anchor and inspection hooks', async () => {
+  const { sites, width, height } = await import('./public/campaign-landscape.js')
+  for (const id of [...CAMPAIGN_MAIN_ROUTE, ...CAMPAIGN_OPTIONAL_DESTINATIONS]) {
+    const [x, y] = sites[id]
+    assert.ok(x > 0 && x < width && y > 0 && y < height, id)
+  }
   const { readFileSync } = await import('node:fs')
   const html = readFileSync('public/index.html', 'utf8')
   const source = readFileSync('public/party-map.js', 'utf8')
   for (const id of ['partyMapDestinations', 'partyDestinationDetails', 'partyMapReveal', 'partyMapRoads']) {
     assert.match(html, new RegExp('id="' + id + '"'))
   }
-  assert.match(source, /renderRoads\(snapshot, allEntries, milestones, online\)/)
+  assert.match(source, /renderRoads\(snapshot, allEntries, milestones\)/)
   assert.match(source, /partyDestinationResumableBadge-/)
   assert.match(source, /partyDestinationRecommendedBadge-/)
   assert.match(source, /entry\.hidden &&/)
@@ -188,6 +202,11 @@ test('Timberwatch reveal is granted once, persists separately from unlocks and i
   const party = createPartyRecord({ difficulty: 'easy' })
   const campaign = party.campaign
   const run = { party }
+  for (const reason of ['practice', 'waves', undefined]) {
+    assert.equal(commitVictory(run, attempt('invalid'), { result: 'victory', reason }), false)
+    assert.equal(campaignRoadsRevealed(campaign), false)
+    assert.equal(campaignRevealSummary(campaign), null)
+  }
   const first = attempt('timberwatch-1')
   assert.equal(commitVictory(run, first, first.outcome, 1000), true)
   assert.deepEqual(first.rewards.unlocked, ['rime-cut', 'maul', 'endless', 'sprengplatz', 'feldstellung'])
