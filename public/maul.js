@@ -17,6 +17,10 @@ import { WORKER, isBuilderType } from './builders.js'
 import { station } from './units.js'
 import { tickPings } from './ping.js'
 import { freshBase } from './fresh.js'
+import {
+  recordBattleFriendlyKill, recordBattleIncome, recordBattleKill,
+  recordBattleLeak, recordBattleLivesTaken, recordBattleSend,
+} from './battle-stats.js'
 
 export const MAUL_VERSION = 1
 const MAUL_AREA = 'maul'
@@ -501,12 +505,21 @@ function recordGroupResult(g, board, u, outcome) {
   group.lastResultTick = board.tick
 }
 
+function maulGroupIssuer(g, u) {
+  const state = g.maul?.sides?.[u.side]
+  const launch = state?.launches?.find(entry => entry.id === u.launchId)
+  const issuer = launch?.orders?.[u.groupIndex]?.issuer
+  return Number.isInteger(issuer) && issuer > 0 ? issuer : null
+}
+
 function resolveMaulLeaks(g, board, side, tick) {
   const survivors = []
   for (const u of board.units) {
     if (u.hp > 0 && u.reachedKeep) {
       const loss = Math.max(1, Number.isFinite(u.leak) ? u.leak : (enemy(u).leak ?? 1))
       board.hp = Math.max(0, board.hp - loss)
+      if (u.side === 0) recordBattleLivesTaken(g, maulGroupIssuer(g, u), loss)
+      else recordBattleLeak(g)
       recordGroupResult(g, board, u, 'leaked')
       u.leaked = true
       continue
@@ -534,7 +547,7 @@ function fireMaulTowers(g, board, side, tick) {
     if (!target) target = board.units.find(u => eligible(u))
     if (!target) continue
     const stats = towerStats(tower)
-    impact(board, target, stats, board.width, { player: tower.owner, source: 'tower' })
+    impact(board, target, stats, board.width, { player: tower.owner, source: 'tower' }, side === 0 ? g : null)
     board.shots.push({
       i: tower.i,
       tick,
@@ -555,6 +568,8 @@ function reapMaulUnits(g, board, side, tick) {
       survivors.push(u)
       continue
     }
+    if (u.side === 0) recordBattleFriendlyKill(g, maulGroupIssuer(g, u))
+    else recordBattleKill(g, u.killedBy?.player, { defended: true })
     recordGroupResult(g, board, u, 'killed')
     u.killed = true
   }
@@ -634,6 +649,12 @@ function lockMaulOrders(g, tick) {
     }))
     const launchId = ++m.launchSerial
     const incomeGain = orders.reduce((sum, order) => sum + (order.income ?? 0), 0)
+    if (side === 0) {
+      for (const order of orders) {
+        recordBattleSend(g, order.issuer, order.count)
+        recordBattleIncome(g, order.issuer, order.income ?? 0)
+      }
+    }
     state.income = (state.income ?? 0) + incomeGain
     state.lastIncomeGain = incomeGain
     state.nextPayout = tuning.baseIncome + state.income

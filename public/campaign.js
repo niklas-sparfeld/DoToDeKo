@@ -16,6 +16,17 @@ const cleanToken = (value, max = 64) => typeof value === 'string' &&
 const cleanId = value => typeof value === 'string' && value.trim().length > 0 &&
   value.length <= 128 && /^[A-Za-z0-9_.:-]+$/.test(value) ? value : null
 
+const frozenBriefing = (goalKey, noveltyKey, steps) => Object.freeze({
+  goalKey,
+  noveltyKey,
+  steps: Object.freeze(steps.map(step => Object.freeze({
+    textKey: step.textKey,
+    controls: Object.freeze(step.controls ?? []),
+    model: step.model,
+    icon: step.icon,
+  }))),
+})
+
 // Playable campaign slice. Ravine and Mosswood Pass are independent local
 // Journey sectors; Old Foundry is the explicit end of the slice. Maul War is
 // the optional duel gated on a Timberwatch ticket-battle victory.
@@ -26,6 +37,11 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
     mechanicKey: 'party.mechanic.ravine',
     aliases: Object.freeze([]), unlock: null, unlocks: Object.freeze(['mosswood-pass']),
     unavailable: null,
+    briefing: frozenBriefing('party.objective.ravine', 'party.briefing.ravine.novelty', [
+      { textKey: 'content.progression.ravine.hint', controls: ['1', '2', 'lmb'], model: 'watchtower', icon: 'deck' },
+      { textKey: 'party.briefing.ravine.steps.upgrade', controls: ['q', 'r', 'x'], model: 'ember', icon: 'rune' },
+      { textKey: 'party.briefing.ravine.steps.team', controls: ['tab', 'g'], model: 'party', icon: 'crew' },
+    ]),
   }),
   Object.freeze({
     id: 'mosswood-pass', variant: 'standard', mode: 'journey', fixture: 'forest',
@@ -33,13 +49,18 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
     mechanicKey: 'party.mechanic.mosswood-pass',
     aliases: Object.freeze(['forest', 'mosswood']), unlock: 'ravine', unlocks: Object.freeze([]),
     unavailable: null,
+    briefing: frozenBriefing('party.objective.mosswood-pass', 'party.briefing.mosswood-pass.novelty', [
+      { textKey: 'content.progression.mosswood-pass.hint', controls: ['lmb', 'q'], model: 'spire', icon: 'solid' },
+      { textKey: 'party.briefing.mosswood-pass.steps.ruin', controls: ['lmb'], model: 'ruin', icon: 'gold' },
+      { textKey: 'party.briefing.mosswood-pass.steps.defend', controls: ['1', '2', 'lmb'], model: 'ember', icon: 'rune' },
+    ]),
   }),
   Object.freeze({
     id: 'old-foundry', variant: 'standard', mode: 'journey', fixture: null,
     titleKey: 'party.destination.old-foundry', objectiveKey: 'party.objective.old-foundry',
     mechanicKey: 'party.mechanic.old-foundry',
     aliases: Object.freeze(['foundry']), unlock: 'mosswood-pass', unlocks: Object.freeze([]),
-    unavailable: 'sliceEnd',
+    unavailable: 'sliceEnd', briefing: null,
   }),
   Object.freeze({
     id: 'maul', variant: 'standard', mode: 'maul', fixture: 'maul',
@@ -47,8 +68,18 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
     mechanicKey: 'party.mechanic.maul',
     aliases: Object.freeze(['maul-war']), unlock: 'timberwatch', unlocks: Object.freeze([]),
     unavailable: null,
+    briefing: frozenBriefing('party.objective.maul', 'party.briefing.maul.novelty', [
+      { textKey: 'party.briefing.maul.steps.economy', controls: ['lmb', '1'], model: 'gold', icon: 'gold' },
+      { textKey: 'lobby.maulHint', controls: ['lmb'], model: 'orders', icon: 'crew' },
+      { textKey: 'party.briefing.maul.steps.captain', controls: ['lmb'], model: 'keep', icon: 'shield' },
+    ]),
   }),
 ])
+
+export function campaignBriefingFor(destinationId) {
+  const destination = findCampaignDestination(destinationId)
+  return destination?.briefing ?? null
+}
 
 const VICTORY_UNLOCKS = Object.freeze({
   ravine: Object.freeze(['mosswood-pass']),
@@ -149,6 +180,17 @@ export function normalizeAttempt(raw, { key = null, requireSnapshot = false } = 
   if (raw.counters !== undefined && !isRecord(raw.counters))
     throw new Error('Invalid campaign attempt counters')
   const counters = raw.counters === undefined ? {} : clone(raw.counters)
+  let rewards = null
+  if (raw.rewards != null) {
+    if (!isRecord(raw.rewards) || !Array.isArray(raw.rewards.unlocked) ||
+        !raw.rewards.unlocked.every(id => typeof id === 'string' && id.length > 0 && id.length <= 64) ||
+        (raw.rewards.record != null && !isRecord(raw.rewards.record)))
+      throw new Error('Invalid campaign attempt rewards')
+    rewards = {
+      unlocked: [...new Set(raw.rewards.unlocked)],
+      record: raw.rewards.record == null ? null : clone(raw.rewards.record),
+    }
+  }
   if (raw.committed !== undefined && typeof raw.committed !== 'boolean')
     throw new Error('Invalid campaign attempt commit flag')
   const game = raw.game == null ? null : (() => {
@@ -172,6 +214,7 @@ export function normalizeAttempt(raw, { key = null, requireSnapshot = false } = 
     outcome,
     objectives,
     counters,
+    rewards,
     committed: raw.committed === true,
     game,
     checkpoint,
@@ -193,6 +236,7 @@ export function attemptSummary(raw) {
     outcome: raw.outcome == null ? null : { ...raw.outcome },
     objectives: clone(raw.objectives ?? []),
     counters: clone(raw.counters ?? {}),
+    rewards: raw.rewards == null ? null : clone(raw.rewards),
     committed: raw.committed === true,
     hasSnapshot: isRecord(raw.game),
     hasCheckpoint: isRecord(raw.checkpoint),

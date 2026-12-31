@@ -4,6 +4,7 @@ import { aimPoint, exposed } from './attack-ray.js'
 import { enemy, heroArmor, heroStats, item } from './config.js'
 import { isNamedHero } from './inventory.js'
 import { markBuilderCombat } from './builder-health.js'
+import { recordBattleDamage } from './battle-stats.js'
 import { x, y, W } from './world.js'
 export const vulnFactor = (u) => (u.vulnTicks > 0 ? 1 + (u.vuln ?? 0) / 100 : 1)
 export const slowFactor = (u) => (u.slowTicks > 0 ? 1 - Math.min(95, u.slow ?? 0) / 100 : 1)
@@ -100,7 +101,10 @@ export function characterDamage(g, h, u, source, bonus) {
   const support = h.type >= 0 && g.area !== 'ruins' && !u.task && !u.structure && !enemy(u).heroFinish
   const before = u.hp
   damage(u, source, bonus, 'hero', { player: h.player, source: 'self' }, support ? 0.1 : 1)
-  if (u.hp < before) markBuilderCombat(h)
+  if (u.hp < before) {
+    markBuilderCombat(h)
+    recordBattleDamage(g, h.player, before - u.hp)
+  }
 }
 
 function immuneTo(u, kind) {
@@ -112,14 +116,16 @@ function immuneTo(u, kind) {
   const stats = enemy(u)
   return !!stats?.immunities?.includes(kind)
 }
-export function impact(g, target, source, width = g.width, killer) {
+export function impact(g, target, source, width = g.width, killer, statsGame = g) {
   const origin = source.radius && aimPoint(g, target)
   for (const u of g.units) {
     if (u.warded || u.task === 'officer' || (rebalancedForest(g) && !targetableUnit(g, u))) continue
     if (u.structure && killer?.source === 'tower') continue
     if (u.arenaBoss && killer?.source === 'tower') continue
     if (u === target || (source.radius && exposed(g, origin, u, source.radius))) {
+      const before = u.hp
       damage(u, source, undefined, undefined, killer)
+      if (u.hp < before) recordBattleDamage(statsGame, killer?.player, before - u.hp)
       if (source.slow && source.slowTicks) {
         const slowKind = source.slowType ?? 'ice'
         if (!immuneTo(u, slowKind)) {

@@ -1,5 +1,19 @@
 // Reproducible campaign-slice fixtures. They edit only saved isolated
 // development runs between server restarts; normal play uses real commands.
+import { emptyBattleStats } from '../public/battle-stats.js'
+
+export function seedSavedBattleStats(state, runId, { team = {}, players = {}, activeTicks = 0 } = {}) {
+  const saved = state.runs.find(run => run.id === runId)
+  if (!saved?.game) return null
+  const stats = emptyBattleStats()
+  stats.activeTicks = activeTicks
+  Object.assign(stats.team, team)
+  for (const [seat, row] of Object.entries(players)) {
+    stats.players[String(seat)] = { ...emptyBattleStats().team, ...row }
+  }
+  saved.game.battleStats = stats
+  return saved
+}
 
 export function seedTimberwatchVictory(state, runId, difficulty = 'normal', now = 1000) {
   const saved = state.runs.find(run => run.id === runId)

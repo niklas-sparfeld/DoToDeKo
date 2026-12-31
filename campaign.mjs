@@ -20,6 +20,9 @@ import {
 import {
   attemptKey, findCampaignDestination, normalizeAttempt, recordKey, unlockCampaignVictory,
 } from './public/campaign.js'
+import {
+  battleStatsSnapshot, ensureBattlePlayers, ensureBattleStats,
+} from './public/battle-stats.js'
 
 const isPlainRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 
@@ -124,25 +127,29 @@ export function captureCampaignFromBoard(run) {
 export function campaignBoardFor(destination, seed, difficulty, { legacy = false } = {}) {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new Error('Invalid seed')
   if (!rules.wave.difficulties?.[difficulty]) throw new Error('Unknown difficulty')
+  let game
   if (destination.id === 'maul' || destination.mode === 'maul')
-    return freshMaul(seed, difficulty, { captain: true, captainSide: 1 })
-  if (destination.id === 'ravine')
-    return legacy ? fresh('endless', 1, seed, difficulty, 'ravine')
+    game = freshMaul(seed, difficulty, { captain: true, captainSide: 1 })
+  else if (destination.id === 'ravine')
+    game = legacy ? fresh('endless', 1, seed, difficulty, 'ravine')
       : freshCampaignBoard({ id: 'ravine', area: 'ravine', depth: 1, frontier: 1, discovered: 0 }, seed, difficulty)
-  if (destination.id === 'mosswood-pass')
-    return legacy ? fresh('endless', 1, seed, difficulty, 'forest')
+  else if (destination.id === 'mosswood-pass')
+    game = legacy ? fresh('endless', 1, seed, difficulty, 'forest')
       : freshCampaignBoard({ id: 'mosswood-pass', area: 'forest', depth: 2, frontier: 2, discovered: 1 }, seed, difficulty)
   // Retired development fixtures remain readable until their saves expire.
-  if (destination.fixture === 'ravine') return fresh('endless', 1, seed, difficulty, 'ravine')
-  if (destination.fixture === 'forest') return fresh('endless', 1, seed, difficulty, 'forest')
-  if (destination.fixture === 'camp') return fresh('endless', 1, seed, difficulty, 'camp')
-  throw new Error('Unknown destination board')
+  else if (destination.fixture === 'ravine') game = fresh('endless', 1, seed, difficulty, 'ravine')
+  else if (destination.fixture === 'forest') game = fresh('endless', 1, seed, difficulty, 'forest')
+  else if (destination.fixture === 'camp') game = fresh('endless', 1, seed, difficulty, 'camp')
+  else throw new Error('Unknown destination board')
+  ensureBattleStats(game)
+  return game
 }
 
 // Campaign Maul keeps every party seat on the home side while the captain owns
 // the opposing side from a reserved seat outside the party.
 export function reconcileCampaignMaul(party, game, { clearAllOrders = false } = {}) {
   if (!isMaulMatch(game)) return new Map()
+  if (game.battleStats) ensureBattlePlayers(game, party.members.map(member => member.seat))
   const m = game.maul
   const members = party.members.slice().sort((a, b) => a.seat - b.seat)
   const seats = new Set(members.map(member => member.seat))
@@ -235,6 +242,8 @@ function preparationParty(run) {
 
 export function prepareCampaignAttempt(run, destination, { seed, difficulty, id }) {
   const game = campaignBoardFor(destination, seed, difficulty)
+  ensureBattleStats(game)
+  ensureBattlePlayers(game, run.party.members.map(member => member.seat))
   const party = preparationParty(run)
   const tempRun = { ...run, party, game }
   applyCampaignToBoard(tempRun, game)
@@ -271,6 +280,7 @@ function computeReplacement(member, actor, choices) {
 // while standing towers and parked board state stay intact.
 export function reconcileCampaignBoard(run, game, { clearAllOrders = false } = {}) {
   if (isMaulMatch(game)) return reconcileCampaignMaul(run.party, game, { clearAllOrders })
+  if (game.battleStats) ensureBattlePlayers(game, run.party.members.map(member => member.seat))
   const live = new Map(run.party.members.map(member => [member.seat, member]))
   for (const actor of [...(game.party ?? [])]) {
     if (live.has(actor.player)) continue
@@ -344,6 +354,7 @@ export function restoreCampaignSnapshot(destination, snapshot, difficulty) {
   if (!restoreState(game, { game: snapshot.game, checkpoint: snapshot.checkpoint ?? null }))
     throw new Error('Could not restore attempt')
   game.difficulty = difficulty
+  ensureBattleStats(game)
   return game
 }
 
@@ -433,11 +444,23 @@ export function updateAttemptProgress(attempt, game) {
   } else if (!Array.isArray(attempt.objectives)) {
     attempt.objectives = []
   }
+  const stats = battleStatsSnapshot(game.battleStats)
+  const towersBySeat = new Map()
+  for (const tower of Array.isArray(game.towers) ? game.towers : [])
+    if (Number.isInteger(tower?.owner) && tower.owner > 0)
+      towersBySeat.set(tower.owner, (towersBySeat.get(tower.owner) ?? 0) + 1)
+  const players = stats.players.map(row => ({
+    ...row,
+    towers: towersBySeat.get(row.seat) ?? 0,
+  }))
   const counters = {
     ticks: Number.isInteger(game.tick) ? game.tick : 0,
+    activeTicks: stats.activeTicks,
     wave: Number.isInteger(game.wave) ? game.wave : 0,
     hearts: Number.isFinite(game.hp) ? game.hp : 0,
     towers: Array.isArray(game.towers) ? game.towers.length : 0,
+    team: stats.team,
+    players,
   }
   if (Array.isArray(game.camp?.tickets)) counters.tickets = game.camp.tickets.slice()
   if (game.maul) {
@@ -450,15 +473,55 @@ export function updateAttemptProgress(attempt, game) {
   attempt.counters = counters
 }
 
-export function commitCampaignVictory(run, attempt, outcome, now = Date.now()) {
+function currentBests(attempt, game) {
+  if (!game) return null
+  const stats = battleStatsSnapshot(game.battleStats)
+  const bests = {
+    activeTicks: stats.activeTicks,
+    lives: Number.isFinite(game.hp) ? game.hp : 0,
+  }
+  if (attempt.mode === 'maul') {
+    bests.sends = stats.team.sends
+    bests.income = stats.team.income
+    bests.livesTaken = stats.team.livesTaken
+    bests.defended = stats.team.defended
+  } else {
+    bests.kills = stats.team.kills
+    bests.damage = stats.team.damage
+    bests.towers = Array.isArray(game.towers) ? game.towers.length : 0
+  }
+  return bests
+}
+
+function mergeBests(existing, current) {
+  if (!current) return isPlainRecord(existing) ? { ...existing } : null
+  const merged = {}
+  for (const [key, value] of Object.entries(current)) {
+    if (!Number.isFinite(value)) continue
+    const previous = existing?.[key]
+    merged[key] = Number.isFinite(previous)
+      ? (key === 'activeTicks' ? Math.min(previous, value) : Math.max(previous, value))
+      : value
+  }
+  if (isPlainRecord(existing))
+    for (const [key, value] of Object.entries(existing))
+      if (merged[key] === undefined && Number.isFinite(value)) merged[key] = value
+  return merged
+}
+
+export function commitCampaignVictory(run, attempt, outcome, now = Date.now(), { game = null } = {}) {
   if (!attempt || attempt.committed) return false
-  if (outcome?.result !== 'victory') return false
+  if (outcome?.result !== 'victory') {
+    attempt.rewards = { unlocked: [], record: null }
+    return false
+  }
   attempt.committed = true
   const campaign = run.party.campaign
   const key = recordKey(attempt.destination, attempt.variant, attempt.difficulty)
   const existing = isPlainRecord(campaign.records[key]) ? campaign.records[key] : null
   const wins = (Number.isInteger(existing?.wins) && existing.wins >= 0 ? existing.wins : 0) + 1
-  campaign.records[key] = {
+  const bests = mergeBests(existing?.bests, currentBests(attempt, game))
+  const updated = {
     ...(existing ?? {}),
     destination: attempt.destination,
     variant: attempt.variant,
@@ -467,7 +530,17 @@ export function commitCampaignVictory(run, attempt, outcome, now = Date.now()) {
     lastWinAt: now,
     ...(Number.isFinite(existing?.firstWinAt) ? {} : { firstWinAt: now }),
   }
-  unlockCampaignVictory(campaign, attempt.destination)
+  if (bests && Object.keys(bests).length) updated.bests = bests
+  campaign.records[key] = updated
+  const unlocked = unlockCampaignVictory(campaign, attempt.destination)
+  attempt.rewards = {
+    unlocked,
+    record: {
+      key, destination: attempt.destination, variant: attempt.variant,
+      difficulty: attempt.difficulty, wins,
+      ...(updated.bests ? { bests: { ...updated.bests } } : {}),
+    },
+  }
   return true
 }
 

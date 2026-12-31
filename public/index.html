@@ -374,6 +374,14 @@
       <section class="party-map-panel" aria-labelledby="campaignStageInfoTitle">
         <h3 id="campaignStageInfoTitle">Ziel</h3>
         <p id="campaignStageObjective"></p>
+        <div id="campaignBriefing" class="party-briefing" hidden>
+          <p><strong>Ziel</strong> <span id="campaignBriefingGoal"></span></p>
+          <p><strong>Neuheit</strong> <span id="campaignBriefingNovelty"></span></p>
+          <details id="campaignBriefingDetails" open>
+            <summary>Anleitung / Schritte anzeigen</summary>
+            <ol id="campaignBriefingSteps" class="party-briefing-steps"></ol>
+          </details>
+        </div>
         <ul id="campaignStageObjectives" class="party-map-list"></ul>
         <p id="campaignStageReadyCount"></p>
       </section>
@@ -389,6 +397,15 @@
         </div>
         <p id="campaignStageReason" class="party-map-reason" hidden></p>
       </section>
+      <section id="campaignResult" class="party-map-panel" aria-labelledby="campaignResultTitle" hidden>
+        <h3 id="campaignResultTitle">Ergebnis</h3>
+        <dl id="campaignResultTeam" class="campaign-result-team"></dl>
+        <table class="campaign-result-table">
+          <thead id="campaignResultHead"></thead>
+          <tbody id="campaignResultPlayers"></tbody>
+        </table>
+        <div id="campaignResultRewards" class="party-map-list"></div>
+      </section>
     </div>
   </section>
   <aside id="campaignControls" class="panel campaign-controls" aria-label="Kampagnensteuerung" hidden>
@@ -401,6 +418,13 @@
       </div>
       <p id="campaignControlsReason" class="party-map-reason" hidden></p>
     </details>
+    <button id="campaignHelpToggle" type="button" aria-expanded="false" aria-controls="campaignHelpPanel">Hilfe</button>
+    <section id="campaignHelpPanel" aria-live="polite" hidden>
+      <h3 id="campaignHelpTitle">Kurze Einweisung</h3>
+      <p id="campaignHelpGoal"></p>
+      <p id="campaignHelpNovelty"></p>
+      <ol id="campaignHelpSteps" class="party-briefing-steps"></ol>
+    </section>
   </aside>
   <dialog id="campaignConfirm" aria-labelledby="campaignConfirmTitle" aria-describedby="campaignConfirmText">
     <h2 id="campaignConfirmTitle">Versuch verwerfen?</h2>

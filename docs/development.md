@@ -52,6 +52,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Party map (phase 1) | [party design](design/party-map/01-party.md), party, party-map, styles/party-map.css | server, companions, roster, chat, client, net | server-runs, server-streams, server-persistence, net, roster |
 | Party map (phase 2) | [encounter design](design/party-map/02-encounters.md), campaign, party-map, styles/party-map.css | state, fresh, checkpoints, save-validation, save-normalize, command-world, `server.mjs`, `campaign.mjs` | server-runs, server-streams, server-persistence, journey-checkpoints, net |
 | Party map (phase 3) | [slice design](design/party-map/03-slice.md), campaign, fresh, party-map, party, maul | campaign.mjs, state, sim, command-world, `server.mjs`, locales/de | campaign-slice, server-runs, server-persistence, server-streams, journey, journey-orders, journey-playthrough, maul, roster |
+| Party map (phase 4) | [results design](design/party-map/04-results.md), battle-stats, campaign, party-map, save-validation | campaign.mjs, combat, rewards, sim, maul, checkpoints, `server.mjs`, locales/de | campaign-results, campaign-slice, server-runs, server-persistence, server-streams, journey-checkpoints, maul, i18n, client-startup |
 | Navigation and focused checks | `tools/context.mjs`, `tools/check.mjs`, `tools/lib.mjs` | `docs/development.md` | agent-tools |
 | HTTPS and DNS | `cert.mjs`, `internetbs.mjs` | [VM operations](../infra/README.md) | tls |
 | Notices, kills, callouts | notices, stats, ping | notice-feed, chat | notices, stats, ping |

@@ -5,6 +5,7 @@ import { position, isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGath
 import { greatwoodBearerDefeated } from './greatwood.js'
 import { halt } from './units.js'
 import { creditKill } from './stats.js'
+import { recordBattleKill } from './battle-stats.js'
 import { recordDeath } from './camp-map.js'
 import { spawnSplitOnDeath } from './forked-path.js'
 
@@ -18,6 +19,7 @@ export function reap(g) {
   }
   g.units = g.units.filter((u) => {
     if (u.hp > 0) return true
+    if (!u.structure) recordBattleKill(g, u.killedBy?.player)
     if (g.light && u.task === 'bearer')
       recordDeath(g.light.deaths ??= [], u, g.light.time ?? g.tick, u.killedBy?.zone)
     for (const h of g.party) if (h.target === u.id) {

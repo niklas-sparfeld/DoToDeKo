@@ -59,6 +59,7 @@ import { WORKER, isBuilderType, isBlueprintType, engineerRobotLimit } from './bu
 import { markBuilderCombat, clearBuilderCombat, tickBuilderHealth } from './builder-health.js'
 import { towerSilenced, towerMoving, cancelTowerMove, cancelRushForTower } from './relocate.js'
 import { isMaulMatch, stepMaul } from './maul.js'
+import { recordBattleDespawn, recordBattleLeak } from './battle-stats.js'
 
 // Both builders approach the nearest reachable tile within construction range.
 function buildGoal(g, h, i, previous, stepAside = false) {
@@ -722,6 +723,7 @@ function tickTimers(g) {
 export function step(g) {
   if (g.paused || g.phase === 'lost') return
   if (g.standalone && g.cleared) return
+  if (g.battleStats) g.battleStats.activeTicks++
   if (isMaulMatch(g)) return stepMaul(g)
   if (finishDefeatedRook(g, true)) return
   if (extendWest(g)) return
@@ -991,6 +993,7 @@ function resolveBreaches(g) {
     const loss = isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)
       ? Math.max(1, u.leak ?? enemy(u)?.leak ?? (u.type === 'ox' ? 4 : 1))
       : 1
+    recordBattleLeak(g)
     if (isGatheringStorm(g) && (u.boss || enemy(u)?.boss)) g.hp = 0
     else g.hp = Math.max(0, g.hp - loss)
     for (const h of g.party) if (h.target === u.id) {
@@ -1179,6 +1182,7 @@ function concludeTick(g, threeWatchesPlay, greatwoodPlay, forkedPathPlay = false
 // Independent campaign sectors finish in place instead of expanding into the
 // next Journey land. Keep the final board frozen until the result transitions.
 function completeStandalone(g) {
+  for (const u of g.units) if (u.hp > 0 && !u.structure) recordBattleDespawn(g)
   cancelTowerMove(g)
   cancelRushForTower(g, null)
   g.cleared = true

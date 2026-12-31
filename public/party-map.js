@@ -77,6 +77,58 @@ function destinationLockText(entry) {
     reason === 'locked' ? t('party.destination.locked') : t('party.reason.locked'))
 }
 
+function controlLabel(token) {
+  return t('party.control.' + token, undefined, String(token).toUpperCase())
+}
+
+function modelLabel(model) {
+  return t('party.briefing.model.' + model, undefined, model)
+}
+
+function fillBriefing(briefing, { goal, novelty, steps }) {
+  if (goal) goal.textContent = briefing ? t(briefing.goalKey, undefined, '') : ''
+  if (novelty) novelty.textContent = briefing ? t(briefing.noveltyKey, undefined, '') : ''
+  if (!steps) return
+  steps.replaceChildren()
+  for (const [index, step] of (briefing?.steps ?? []).entries()) {
+    const item = document.createElement('li')
+    item.dataset.step = String(index + 1)
+    if (step.model) item.dataset.model = step.model
+    if (step.icon) item.dataset.icon = step.icon
+    const text = document.createElement('span')
+    text.textContent = t(step.textKey, undefined, '')
+    item.append(text)
+    if (step.model) {
+      const model = document.createElement('small')
+      model.className = 'briefing-model'
+      model.textContent = t('party.briefing.model', { model: modelLabel(step.model) })
+      item.append(model)
+    }
+    if (Array.isArray(step.controls) && step.controls.length) {
+      const controls = document.createElement('small')
+      controls.className = 'briefing-controls'
+      controls.textContent = t('party.briefing.controls', {
+        controls: step.controls.map(controlLabel).join(', '),
+      })
+      item.append(controls)
+    }
+    steps.append(item)
+  }
+}
+
+function bestsText(bests) {
+  if (!bests || typeof bests !== 'object') return ''
+  const lines = []
+  for (const [key, value] of Object.entries(bests)) {
+    if (!Number.isFinite(value)) continue
+    const shown = key === 'activeTicks' ? Math.round(value / 2) / 10 : value
+    const keyName = 'party.result.best.' + key
+    const text = t(keyName, { value: shown }, '')
+    if (text) lines.push(text)
+  }
+  return lines.join(' · ')
+}
+
 function outcomeLabel(result) {
   return t('party.result.' + (result ?? 'defeat'), undefined, result ?? '')
 }
@@ -134,6 +186,11 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
   const stageStatus = $('campaignStageStatus')
   const stageObjective = $('campaignStageObjective')
   const stageObjectives = $('campaignStageObjectives')
+  const stageBriefing = $('campaignBriefing')
+  const stageBriefingGoal = $('campaignBriefingGoal')
+  const stageBriefingNovelty = $('campaignBriefingNovelty')
+  const stageBriefingDetails = $('campaignBriefingDetails')
+  const stageBriefingSteps = $('campaignBriefingSteps')
   const stageReadyCount = $('campaignStageReadyCount')
   const stageReason = $('campaignStageReason')
   const readyButton = $('campaignReady')
@@ -142,11 +199,21 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
   const restartButton = $('campaignRestart')
   const mapReturnButton = $('campaignMapReturn')
   const abandonStageButton = $('campaignAbandon')
+  const resultPanel = $('campaignResult')
+  const resultTeam = $('campaignResultTeam')
+  const resultHead = $('campaignResultHead')
+  const resultPlayers = $('campaignResultPlayers')
+  const resultRewards = $('campaignResultRewards')
   const controlsTitle = $('campaignControlsTitle')
   const controlsMeta = $('campaignControlsMeta')
   const controlsSuspend = $('campaignControlsSuspend')
   const controlsAbandon = $('campaignControlsAbandon')
   const controlsReason = $('campaignControlsReason')
+  const helpToggle = $('campaignHelpToggle')
+  const helpPanel = $('campaignHelpPanel')
+  const helpGoal = $('campaignHelpGoal')
+  const helpNovelty = $('campaignHelpNovelty')
+  const helpSteps = $('campaignHelpSteps')
   const detailsPanel = $('partyDestinationDetails')
   const detailsTitle = $('partyDestinationDetailsTitle')
   const detailsObjective = $('partyDestinationDetailsObjective')
@@ -175,6 +242,17 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
   let preferencesKey = ''
   let pendingConfirmation = null
   let inspectedDestination = null
+  let helpOpen = false
+  const briefedAttempts = new Set()
+  const recappedAttempts = new Set()
+
+  function showHelp(open) {
+    helpOpen = open
+    if (helpPanel) helpPanel.hidden = !open
+    helpToggle?.setAttribute('aria-expanded', String(open))
+    if (helpToggle) helpToggle.textContent = t(open ? 'party.briefing.closeHelp' : 'party.briefing.help')
+  }
+  helpToggle.onclick = () => showHelp(!helpOpen)
 
   function button(label, onclick, { disabled = false, className = '', title = '', id = '' } = {}) {
     const el = document.createElement('button')
@@ -395,9 +473,18 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
     detailsMechanic.textContent = destinationMechanic(entry)
     detailsStatus.textContent = entry.available
       ? t('party.available') : destinationLockText(entry)
-    detailsRecord.textContent = entry.record?.wins
-      ? t('party.destination.completed', { wins: entry.record.wins })
-      : ''
+    const recordLines = []
+    if (entry.record?.wins) {
+      recordLines.push(t('party.destination.completed', { wins: entry.record.wins }))
+      if (Array.isArray(entry.completedDifficulties) && entry.completedDifficulties.length)
+        recordLines.push(t('party.destination.difficulties', {
+          difficulties: entry.completedDifficulties.map(difficultyLabel).join(', '),
+        }))
+      const best = entry.record.bests?.activeTicks
+      if (Number.isFinite(best))
+        recordLines.push(t('party.destination.best', { seconds: Math.round(best / 2) / 10 }))
+    }
+    detailsRecord.textContent = recordLines.join(' · ')
     detailsAttempt.textContent = attemptStatusText(entry.attempt)
     detailsSuggestions.textContent = entry.suggestedBy?.length ? suggestionText(entry, members) : ''
     const selected = snapshot.selection
@@ -659,12 +746,112 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
     panel.hidden = false
   }
 
+  function renderResultSummary(encounter, roster) {
+    const team = encounter?.counters?.team ?? {}
+    const isMaul = encounter?.mode === 'maul'
+    resultTeam.replaceChildren()
+    resultHead.replaceChildren()
+    resultPlayers.replaceChildren()
+    resultRewards.replaceChildren()
+    if (!encounter) return
+    resultPanel.dataset.mode = encounter.mode ?? ''
+    resultPanel.dataset.outcome = encounter.outcome?.result ?? ''
+    const addTeam = (key, value) => {
+      const dt = document.createElement('dt')
+      dt.dataset.stat = key
+      dt.textContent = t('party.result.stat.' + key)
+      const dd = document.createElement('dd')
+      dd.textContent = value == null ? '0' : String(value)
+      resultTeam.append(dt, dd)
+    }
+    if (isMaul) {
+      addTeam('sends', team.sends ?? 0)
+      addTeam('income', team.income ?? 0)
+      addTeam('livesTaken', team.livesTaken ?? 0)
+      addTeam('defended', team.defended ?? 0)
+    } else {
+      const objective = (encounter.objectives ?? []).find(item => item?.kind === 'waves')
+      const waves = objective
+        ? `${objective.progress ?? 0}/${objective.target ?? 0}`
+        : encounter.counters?.wave ?? 0
+      addTeam('kills', team.kills ?? 0)
+      addTeam('waves', waves)
+      addTeam('lives', encounter.counters?.hearts ?? 0)
+      addTeam('towers', encounter.counters?.towers ?? 0)
+      addTeam('damage', team.damage ?? 0)
+    }
+    addTeam('active', Math.round((encounter.counters?.activeTicks ?? 0) / 2) / 10 + ' s')
+
+    const columns = isMaul
+      ? ['sends', 'income', 'livesTaken', 'defended']
+      : ['kills', 'damage', 'towers']
+    const headRow = document.createElement('tr')
+    const playerHead = document.createElement('th')
+    playerHead.scope = 'col'
+    playerHead.textContent = t('party.result.player')
+    headRow.append(playerHead)
+    for (const column of columns) {
+      const th = document.createElement('th')
+      th.scope = 'col'
+      th.dataset.column = column
+      th.textContent = t('party.result.stat.' + column)
+      headRow.append(th)
+    }
+    resultHead.append(headRow)
+    const bySeat = new Map((roster ?? []).map(member => [member.seat, member]))
+    const rows = Array.isArray(encounter.counters?.players) ? encounter.counters.players.slice() : []
+    const seen = new Set(rows.map(row => row.seat))
+    for (const member of roster ?? [])
+      if (!seen.has(member.seat)) rows.push({ seat: member.seat })
+    rows.sort((a, b) => a.seat - b.seat)
+    for (const row of rows) {
+      const tr = document.createElement('tr')
+      tr.dataset.seat = String(row.seat)
+      const name = document.createElement('th')
+      name.scope = 'row'
+      name.textContent = memberLabel(bySeat.get(row.seat), row.seat)
+      tr.append(name)
+      for (const column of columns) {
+        const td = document.createElement('td')
+        td.dataset.column = column
+        td.textContent = String(row[column] ?? 0)
+        tr.append(td)
+      }
+      resultPlayers.append(tr)
+    }
+    const rewards = encounter.rewards ?? null
+    const lines = []
+    if (rewards?.unlocked?.length) {
+      lines.push(t('party.result.unlocked', {
+        destinations: rewards.unlocked.map(id => destinationTitle({ id })).join(', '),
+      }))
+    }
+    if (rewards?.record) {
+      lines.push(t('party.result.record', {
+        wins: rewards.record.wins ?? 0,
+        difficulty: difficultyLabel(rewards.record.difficulty ?? encounter.difficulty),
+      }))
+      const bests = bestsText(rewards.record.bests)
+      if (bests) lines.push(bests)
+    }
+    if (!lines.length) lines.push(t('party.result.noRewards'))
+    const heading = document.createElement('strong')
+    heading.textContent = t('party.result.rewards')
+    resultRewards.append(heading)
+    for (const line of lines) {
+      const p = document.createElement('p')
+      p.textContent = line
+      resultRewards.append(p)
+    }
+  }
+
   function renderStage(snapshot, { online = app.online !== false } = {}) {
     latestStage = snapshot
     const members = Array.isArray(snapshot.run?.roster) ? snapshot.run.roster : []
     const encounter = snapshot.encounter ?? null
     const key = JSON.stringify([snapshot.stage, snapshot.revision, encounter, snapshot.allowed,
-      snapshot.reasons, snapshot.outcome, snapshot.ready, snapshot.run?.roster, app.seat, online])
+      snapshot.reasons, snapshot.outcome, snapshot.ready, snapshot.run?.roster, snapshot.briefing,
+      snapshot.briefingReplay, app.seat, online])
     if (key === lastStageKey) return
     lastStageKey = key
     const entry = { id: encounter?.destination, titleKey: 'party.destination.' + encounter?.destination }
@@ -679,18 +866,33 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
     stageStatus.textContent = online ? '' : t('party.reconnect')
     stageStatus.hidden = online
     stageObjective.textContent = encounter ? destinationObjective(entry) : ''
+    const briefing = snapshot.briefing ?? null
+    stageBriefing.hidden = snapshot.stage !== 'briefing' || !briefing
+    stageBriefing.dataset.replay = String(!!snapshot.briefingReplay)
+    if (!stageBriefing.hidden) {
+      fillBriefing(briefing, {
+        goal: stageBriefingGoal, novelty: stageBriefingNovelty, steps: stageBriefingSteps,
+      })
+      if (stageBriefingDetails) stageBriefingDetails.open = !snapshot.briefingReplay
+      const summary = stageBriefingDetails?.querySelector('summary')
+      if (summary) summary.textContent = snapshot.briefingReplay
+        ? t('party.briefing.replay') : t('party.briefing.showSteps')
+      if (encounter?.id) briefedAttempts.add(encounter.id)
+    }
     stageObjectives.replaceChildren()
     for (const objective of encounter?.objectives ?? []) {
       const item = document.createElement('li')
       item.textContent = objectiveText(objective)
       stageObjectives.append(item)
     }
+    resultPanel.hidden = snapshot.stage !== 'result' || !encounter
+    if (!resultPanel.hidden) renderResultSummary(encounter, members)
     const ready = Array.isArray(snapshot.ready) ? snapshot.ready : []
-    const humans = (snapshot.run?.roster ?? []).filter(member => !member.bot && member.online)
+    const participants = (snapshot.run?.roster ?? []).filter(member => member.bot || member.online)
     stageReadyCount.hidden = snapshot.stage !== 'briefing'
     if (snapshot.stage === 'briefing') {
       stageReadyCount.textContent = t('party.readyCount', {
-        ready: ready.length, total: Math.max(ready.length, humans.length),
+        ready: ready.length, total: Math.max(ready.length, participants.length),
       })
     }
     readyButton.hidden = snapshot.stage !== 'briefing'
@@ -732,7 +934,8 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
     if (controls.hidden) $('campaignMenu').open = false
     latestActive = snapshot
     const encounter = snapshot.encounter ?? null
-    const key = JSON.stringify([snapshot.revision, encounter?.objectives, snapshot.allowed, snapshot.reasons, online])
+    const key = JSON.stringify([snapshot.revision, encounter?.id, encounter?.objectives,
+      snapshot.allowed, snapshot.reasons, snapshot.briefing, online])
     if (key === lastActiveKey) return
     lastActiveKey = key
     const entry = { id: encounter?.destination, titleKey: 'party.destination.' + encounter?.destination }
@@ -751,6 +954,22 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
       : localizedReason(snapshot, 'suspend', online)
     controlsReason.textContent = reason
     controlsReason.hidden = !reason
+    const briefing = snapshot.briefing ?? null
+    helpToggle.hidden = !briefing
+    $('campaignHelpTitle').textContent = t('party.briefing.recap')
+    helpToggle.textContent = helpOpen ? t('party.briefing.closeHelp') : t('party.briefing.help')
+    fillBriefing(briefing, { goal: helpGoal, novelty: helpNovelty, steps: helpSteps })
+    const attemptId = encounter?.id ?? null
+    if (!briefing) {
+      showHelp(false)
+    } else if (attemptId && !briefedAttempts.has(attemptId) && !recappedAttempts.has(attemptId)) {
+      recappedAttempts.add(attemptId)
+      showHelp(true)
+    } else if (!attemptId || briefedAttempts.has(attemptId)) {
+      showHelp(helpOpen && !!briefing)
+    } else {
+      showHelp(helpOpen)
+    }
     controls.hidden = false
   }
 
@@ -790,6 +1009,7 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
   function close() {
     inspectedDestination = null
     showDetails(false)
+    showHelp(false)
     panel.hidden = true
     stage.hidden = true
     controls.hidden = true
@@ -808,6 +1028,8 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
   }
   function closeControls() {
     controls.hidden = true
+    showHelp(false)
+    helpToggle.hidden = true
     latestActive = null
     lastActiveKey = null
   }

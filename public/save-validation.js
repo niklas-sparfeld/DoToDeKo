@@ -21,6 +21,7 @@ import { SPRENGLPATZ_ID, TRENCHWORKS_ID, isSprengplatz, isTrenchworks } from './
 import { validateTrenchState } from './trench-ground.js'
 import { validRangeState } from './range.js'
 import { validMaulState } from './maul.js'
+import { validBattleStats } from './battle-stats.js'
 
 export const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 export const isTile = (value, max) => Number.isInteger(value) && value >= 0 && value < max
@@ -564,6 +565,7 @@ export function storedGame(state) {
       if (!Array.isArray(lane) || !lane.every(id => isTile(id, W * H))) return false
   }
   if (state.playerStats !== undefined && !isRecord(state.playerStats)) return false
+  if (state.battleStats !== undefined && !validBattleStats(state.battleStats)) return false
   if (state.seats !== undefined && !validSeats(state.seats)) return false
   if (state.worldScaling !== undefined && !validWorldScaling(state.worldScaling)) return false
   if (state.blueprint !== undefined && typeof state.blueprint !== 'boolean') return false

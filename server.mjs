@@ -17,9 +17,10 @@ import {
 } from './public/state.js'
 import { randomSeed } from './public/world.js'
 import {
-  CAMPAIGN_DESTINATIONS, attemptKey, attemptSummary, campaignLockReason, destinationUnlocked,
-  findCampaignDestination, normalizeAttempt,
+  CAMPAIGN_DESTINATIONS, attemptKey, attemptSummary, campaignBriefingFor, campaignHasVictory,
+  campaignLockReason, destinationUnlocked, findCampaignDestination, normalizeAttempt,
 } from './public/campaign.js'
+import { ensureBattlePlayers, ensureBattleStats } from './public/battle-stats.js'
 import {
   applyCampaignToBoard, campaignBoardFor, campaignOutcome, captureCampaignFromBoard,
   clearCampaignTransient, commitCampaignVictory, packAttemptSnapshot, prepareCampaignAttempt,
@@ -412,6 +413,10 @@ function campaignDestinationsWire(run) {
     const record = party.campaign.records[
       destination.id + ':' + destination.variant + ':' + party.difficulty
     ]
+    const completedDifficulties = [...new Set(Object.values(party.campaign.records ?? {})
+      .filter(entry => entry?.destination === destination.id && entry.variant === destination.variant &&
+        Number.isInteger(entry.wins) && entry.wins > 0 && typeof entry.difficulty === 'string')
+      .map(entry => entry.difficulty))].sort()
     const suggestedBy = Object.entries(suggestions)
       .filter(([seat, choice]) => optionalPartyMember(party, Number(seat)) &&
         choice.destination === destination.id && choice.variant === destination.variant)
@@ -424,12 +429,17 @@ function campaignDestinationsWire(run) {
       titleKey: destination.titleKey,
       objectiveKey: destination.objectiveKey,
       mechanicKey: destination.mechanicKey,
+      briefing: destination.briefing ? structuredClone(destination.briefing) : null,
+      completedDifficulties,
       available,
       lockedReason,
       attempt: parked ? campaignAttemptWire(parked) : null,
       record: record == null ? null : {
         wins: Number.isInteger(record.wins) ? record.wins : 0,
+        firstWinAt: Number.isFinite(record.firstWinAt) ? record.firstWinAt : null,
         lastWinAt: Number.isFinite(record.lastWinAt) ? record.lastWinAt : null,
+        ...(record.bests && typeof record.bests === 'object' && !Array.isArray(record.bests)
+          ? { bests: structuredClone(record.bests) } : {}),
       },
       suggestedBy,
       selected: selection?.seat === party.leader &&
@@ -536,8 +546,11 @@ function partyWire(run, viewerSeat, stage = run.stage) {
     destinations,
     attempts: parked,
     currentAttempt: current,
+    briefing: campaignBriefingFor(run.attempt?.destination),
+    briefingReplay: !!run.attempt && campaignHasVictory(party.campaign, run.attempt.destination),
     ready: stage === 'briefing'
-      ? members.filter(member => !member.bot && member.online && run.ready?.has(member.seat)).map(member => member.seat)
+      ? members.filter(member => member.bot ||
+        (member.online && run.ready?.has(member.seat))).map(member => member.seat)
       : [],
     outcome: currentOutcome,
   }
@@ -822,6 +835,7 @@ function campaignLifecycleCommand(run, seat, command) {
       committed: false,
     })
     run.game = game
+    updateAttemptProgress(run.attempt, game)
     run.stage = 'active'
     run.active = true
     run.started = true
@@ -878,6 +892,7 @@ function campaignLifecycleCommand(run, seat, command) {
       counters: targetAttempt.counters, committed: false,
     })
     run.game = game
+    updateAttemptProgress(run.attempt, game)
     run.stage = 'active'
     run.active = true
     run.started = true
@@ -988,13 +1003,16 @@ function checkCampaignTerminal(run) {
   if (!isCampaignRun(run) || run.stage !== 'active' || !run.attempt || !run.game) return false
   const outcome = campaignOutcome(run.attempt, run.game)
   if (!outcome) return false
+  ensureBattleStats(run.game)
+  ensureBattlePlayers(run.game, run.party.members.map(member => member.seat))
   captureCampaignFromBoard(run)
   run.attempt.status = 'result'
-  run.attempt.outcome = outcome
+  run.attempt.outcome = { ...outcome }
   updateAttemptProgress(run.attempt, run.game)
   const snapshot = snapshotState(run.game)
   run.attempt.checkpoint = snapshot.checkpoint ?? null
-  commitCampaignVictory(run, run.attempt, outcome)
+  commitCampaignVictory(run, run.attempt, outcome, Date.now(), { game: run.game })
+  if (!run.attempt.rewards) run.attempt.rewards = { unlocked: [], record: null }
   run.stage = 'result'
   run.active = false
   run.started = true
@@ -1003,6 +1021,7 @@ function checkCampaignTerminal(run) {
   run.swaps.clear()
   clearCampaignTransient(run.game)
   bumpCampaignTransition(run)
+  invalidateRun(run)
   run.lastPlayedAt = Date.now()
   return true
 }
@@ -1358,6 +1377,8 @@ function prepareCampaignRun(saved, label) {
       throw new Error(label + ' has no saved attempt')
     }
     game.difficulty = attempt.difficulty
+    ensureBattleStats(game)
+    ensureBattlePlayers(game, party.members.map(member => member.seat))
     attempt.checkpoint = snapshotState(game, { clone: false }).checkpoint ?? null
   }
   const now = Date.now()
@@ -1693,6 +1714,8 @@ function snapshotForWire(run, seat = null) {
     snapshot.reasons = wire.reasons
     snapshot.ready = wire.ready
     snapshot.outcome = wire.outcome
+    snapshot.briefing = wire.briefing
+    snapshot.briefingReplay = wire.briefingReplay
   }
   if (Array.isArray(snapshot.party)) snapshot.party = snapshot.party.map(wireFighter)
   if (snapshot.camp) snapshot.camp = { ...snapshot.camp, bots: (snapshot.camp.bots ?? []).map(wireBot) }
@@ -2510,9 +2533,11 @@ const route = async (req, res) => {
         old.res.end()
       } catch {}
     }
-    if (isCampaignRun(run) && run.game && isMaulMatch(run.game) &&
+    if (isCampaignRun(run) && run.game &&
         (run.stage === 'active' || run.stage === 'briefing')) {
-      const replacements = reconcileCampaignMaul(run.party, run.game)
+      const replacements = isMaulMatch(run.game)
+        ? reconcileCampaignMaul(run.party, run.game)
+        : reconcileCampaignBoard(run, run.game)
       applyCampaignReplacements(run, replacements)
       syncSeats(run)
       invalidateRun(run)
@@ -2520,6 +2545,13 @@ const route = async (req, res) => {
     if (isCampaignRun(run)) {
       noteCampaignConnect(run, seat)
       cancelIdle(run, seat)
+      if (run.stage === 'briefing' && run.attempt) {
+        const member = partyMember(run.party, seat)
+        if (member && !member.bot) {
+          run.ready.add(seat)
+          if (campaignBriefingComplete(run)) startCampaignBriefing(run)
+        }
+      }
       if (run.active && run.game && run.sessions.size === 1) {
         for (const h of run.game.party) if (h.player !== seat) scheduleIdle(run, h.player)
       }
