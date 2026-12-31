@@ -1,3 +1,4 @@
+import { isSprengplatz, isTrenchworks } from './world-policy.js'
 import { availableGold, personalGold, sharedGold } from './gold.js'
 import {
   rules, waves, currentWave, waveSize, waveComposition, heroStats, heroAttackDamage, heroArmor,
@@ -288,6 +289,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       const id = Object.keys(rules.exploration?.treasures ?? {}).find(key => rules.exploration.treasures[key] === entry)
       return id ? content('exploration', id, 'name', entry.name) : entry.name
     }).join(' · ')
+    // Campaign restarts belong to results. Only the two practice grounds
+    // support a local reset during play.
+    $('restartGroup').hidden = !!g.encounter && !isSprengplatz(g) && !isTrenchworks(g)
     $('restart').disabled = !online
     const isEnded = ended()
     const retry = isEnded && (g.mode === 'journey' || isForestBoard(g))

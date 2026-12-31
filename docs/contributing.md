@@ -46,14 +46,12 @@ and save contract are described below.
   results never advance the campaign or invent victories.
 - The connected Journey expansion, gate walking, garrison transition and
   nested parent snapshots are intentionally retained only for existing legacy
-  saves, the default release while the cutover remains behind
-  `BRAMBLEWATCH_PARTY_MAP=1`, tests and balance fixtures. The format 4 -> 5
+  saves, tests and balance fixtures. The format 4 -> 5
   converter flattens legacy runs and parked forests into campaign runs with a
   scoped `compatibility: "legacy"` reader; new board creation must not use
   those paths.
-- Legacy format 4 files keep loading directly while the development switch is
-  off. With the switch on, startup validates and converts every run and nested
-  checkpoint, writes an untouched `.v4.bak` and atomically replaces the file
+- New runs enter the map. On format 4 startup the server validates and converts
+  every run and nested checkpoint, writes an untouched `.v4.bak` and atomically replaces the file
   with format 5. Reject corrupt, partial, older than 4 or future envelopes;
   never reset or downgrade them.
 - Write new branches as design notes in `docs/design/` first. They become

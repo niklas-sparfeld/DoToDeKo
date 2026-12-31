@@ -276,6 +276,7 @@
         <p id="partyMapMeta"></p>
       </div>
       <ul id="partyStrip" aria-label="Gruppe" aria-live="polite"></ul>
+      <div id="partySavedAttempt" hidden></div>
       <button id="partyToggle" aria-controls="partyDetails" aria-expanded="false">Gruppe <kbd>Tab</kbd></button>
       <button id="partyMapLeave" type="button" class="plain">Zurück zu den Runs</button>
     </div>
@@ -503,7 +504,7 @@
         <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 7h4v10h-4M18 12h-8a4 4 0 0 0-4 4v1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span>Run verlassen / wechseln</span>
       </button>
-      <div class="menu-restart-group">
+      <div id="restartGroup" class="menu-restart-group">
         <button id="restart" type="button" class="menu-command menu-restart">
           <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span class="menu-command-copy">
@@ -688,45 +689,26 @@
   </dialog>
   <dialog id="createRun" aria-labelledby="createRunTitle">
     <div class="create-head">
-      <div><small>Neuer Run</small><h2 id="createRunTitle">Neuen Run erstellen</h2></div>
+      <div><small>Bramblewatch</small><h2 id="createRunTitle">Neue Kampagne</h2></div>
       <button id="closeCreateRun" type="button" class="plain icon-button" aria-label="Schließen">×</button>
     </div>
     <p id="createRunStatus" class="lobby-status" hidden></p>
     <form id="createRunForm" class="create-run">
       <div class="create-scroll">
+        <div class="campaign-start">
+          <div id="campaignStartArt" aria-hidden="true"></div>
+          <div><small>Erstes Ziel</small><strong id="campaignStartTitle"></strong>
+            <p>Wähle auf der Karte deine Rolle und starte mit deiner Gruppe in die erste Schlacht. Schaltet gemeinsam weitere Ziele frei.</p>
+          </div>
+        </div>
         <div class="create-fields">
           <label><span>Schwierigkeit</span><select id="newRunDifficulty"></select></label>
-          <label><span>Name (optional)</span><input id="newRunName" maxlength="48" autocomplete="off" placeholder="Leer lassen für einen automatisch vergebenen Namen"></label>
+          <label><span>Name (optional)</span><input id="newRunName" maxlength="48" autocomplete="off" placeholder="Automatisch vergeben"></label>
         </div>
-        <fieldset class="mode-picker">
-          <legend>Spielmodus</legend>
-          <div class="mode-choices">
-            <label class="mode-choice">
-              <input type="radio" name="newRunMode" value="journey" checked />
-              <span class="mode-icon" aria-hidden="true"></span>
-              <span class="mode-copy"><strong>Reise</strong><small>Starte in der Welt deiner Wahl. Schalte Türme, Upgrades und Helden frei. Bei einer Niederlage geht es am letzten Checkpoint weiter.</small></span>
-            </label>
-            <label class="mode-choice">
-              <input type="radio" name="newRunMode" value="endless" />
-              <span class="mode-icon" aria-hidden="true"></span>
-              <span class="mode-copy"><strong>Endlos</strong><small>Wie lange hältst du in einer Welt durch? Die Wellen werden immer härter. Türme, Herzen und Gold behältst du.</small></span>
-            </label>
-            <label class="mode-choice">
-              <input type="radio" name="newRunMode" value="maul" />
-              <span class="mode-icon" aria-hidden="true"></span>
-              <span class="mode-copy"><strong>Maul War</strong><small>Baue deine Maze gegen einen Kapitän und schicke Gruppen in die gegnerische. Einkommen, Türme und Leben entscheiden das Duell.</small></span>
-            </label>
-          </div>
-        </fieldset>
-        <fieldset class="world-picker">
-          <legend><span>Welt</span> <span id="newRunWorldSummary"></span></legend>
-          <div id="newRunWorlds" class="world-grid" role="radiogroup" aria-label="Welten"></div>
-        </fieldset>
-        <small id="newRunHint" class="run-hint"></small>
       </div>
       <footer class="create-foot">
         <button id="createRunCancel" type="button" class="plain">Abbrechen</button>
-        <button id="createRunButton" type="submit">Lobby erstellen</button>
+        <button id="createRunButton" type="submit">Zur Karte</button>
       </footer>
     </form>
   </dialog>

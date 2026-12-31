@@ -5,14 +5,14 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { START } from './public/game.js'
-import { startServer, stopServer, login, api, createRun, connect, action, beginRun, readState, readHistory, waitFor } from './tests/server.mjs'
+import { startLegacyServer, startServer, stopServer, login, api, createRun, connect, action, beginRun, readState, readHistory, waitFor } from './tests/server.mjs'
 
 test('server broadcasts pings to every player in the run', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server, tabA, tabB
   try {
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie, 'endless', 'Pings', 'forest')
     tabA = await connect(server.port, { cookie, run: run.id })
@@ -37,7 +37,7 @@ test('server streams compact patches and full snapshots for joining tabs', async
   const stateFile = join(dir, 'world.json')
   let server, tabA, tabB
   try {
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
     tabA = await connect(server.port, { cookie, run: run.id })
@@ -76,7 +76,7 @@ test('large forest snapshots continue as patches instead of resending every tick
   const stateFile = join(dir, 'world.json')
   let server, tab
   try {
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
     const run = (await api(server.port, cookie, '/runs', {
       method: 'POST', body: { mode: 'journey', world: 'greatwood', name: 'Forest patches' },
@@ -120,7 +120,7 @@ test('global history streams chat, run notices and validated skill info across r
     }
   }
   try {
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
     assert.equal((await api(server.port, '', '/messages')).status, 401)
     const lobby = await subscribe(cookie)
@@ -158,7 +158,7 @@ test('global history streams chat, run notices and validated skill info across r
     assert.match(cooldown.text, /ready in [1-4]s/)
     tab.close()
     await stopServer(server)
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const restored = await subscribe((await login(server.port)).cookie)
     assert.deepEqual(await restored(), [notice, message, info, cooldown])
   } finally {
@@ -201,7 +201,7 @@ test('global chat announces named readers joining and leaving once per nickname'
   }
   let cookie
   try {
-    server = await startServer(stateFile, {
+    server = await startLegacyServer(stateFile, {
       BRAMBLEWATCH_RETREAT_MS: '150', BRAMBLEWATCH_RELEASE_MS: String(awayMs - 150),
     })
     ;({ cookie } = await login(server.port))
@@ -280,7 +280,7 @@ test('idle chat and run streams keep alive with SSE comments', async () => {
   const stateFile = join(dir, 'world.json')
   let server, chatReq, gameReq, chatRes, gameRes
   try {
-    server = await startServer(stateFile, { BRAMBLEWATCH_HEARTBEAT_MS: '40' })
+    server = await startLegacyServer(stateFile, { BRAMBLEWATCH_HEARTBEAT_MS: '40' })
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
     const open = path => new Promise((resolve, reject) => {
@@ -312,10 +312,10 @@ test('campaign map streams compact party snapshots and patches without board dat
   const stateFile = join(dir, 'world.json')
   let server, a, b, c
   try {
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const run = (await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'campaign', dev: true, name: 'Map stream' },
+      method: 'POST', body: { mode: 'campaign', name: 'Map stream' },
     })).data
     a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
     assert.equal(a.frames[0].patch, false)
@@ -368,10 +368,10 @@ test('campaign board replacement sends a fresh full baseline to connected tabs',
   const stateFile = join(dir, 'world.json')
   let server, a
   try {
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const run = (await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'campaign', dev: true, difficulty: 'easy', name: 'Baseline', player: 'Alice' },
+      method: 'POST', body: { mode: 'campaign', difficulty: 'easy', name: 'Baseline', player: 'Alice' },
     })).data
     a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
     assert.equal(await action(server.port, a, { kind: 'launch', destination: 'ravine', seed: 5, revision: a.snapshot.revision }), 204)

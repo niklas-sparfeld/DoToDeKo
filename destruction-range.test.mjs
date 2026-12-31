@@ -16,7 +16,7 @@ import { structureHealth, encodeStructureEdits, decodeStructureEdits } from './p
 import { cell } from './public/world.js'
 import { content } from './public/i18n.js'
 import {
-  startServer, stopServer, login, api, createRun, connect, action, beginRun, savedRun, waitFor,
+  startLegacyServer, stopServer, login, api, createRun, connect, action, beginRun, savedRun, waitFor,
 } from './tests/server.mjs'
 
 const input = { yaw: Math.PI / 2, pitch: 0, forward: 0, right: 0, fire: false, reload: false, jump: false, crouch: false, slow: false }
@@ -464,7 +464,7 @@ test('Sprengplatz creates, fires, saves, reconnects and resets across the server
   const stateFile = join(dir, 'world.json')
   let server, a, b
   try {
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie, 'endless', undefined, 'sprengplatz')
     assert.equal(run.worldId, 'sprengplatz')
@@ -503,7 +503,7 @@ test('Sprengplatz creates, fires, saves, reconnects and resets across the server
     await stopServer(server)
     a.close(); b.close()
 
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1 })
     assert.deepEqual(a.snapshot.range.edits, saved.range.edits)
     assert.deepEqual(a.snapshot.range.terrain, saved.range.terrain)

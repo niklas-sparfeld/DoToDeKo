@@ -292,11 +292,11 @@ test('campaign geography fixtures survive reconnect, hide optional roads before 
     writeFileSync(stateFile, JSON.stringify(state))
   }
   try {
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const run = (await api(server.port, cookie, '/runs', {
       method: 'POST',
-      body: { mode: 'campaign', dev: true, difficulty: 'easy', name: 'Geography', player: 'Alice' },
+      body: { mode: 'campaign', difficulty: 'easy', name: 'Geography', player: 'Alice' },
     })).data
     a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
     await waitFor(() => a.snapshot.party.leader === 1)
@@ -317,7 +317,7 @@ test('campaign geography fixtures survive reconnect, hide optional roads before 
     a.close()
     await stopServer(server)
     edit(state => seedCampaignRoute(state, run.id, 'timberwatch', 'easy', { now: 2000 }))
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
     await waitFor(() => a.snapshot.stage === 'map')
     assert.equal(a.snapshot.reveal.source, 'timberwatch')
@@ -348,7 +348,7 @@ test('campaign geography fixtures survive reconnect, hide optional roads before 
     // Reload during/after reveal keeps the same reveal event and final geography.
     a.close()
     await stopServer(server)
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
     await waitFor(() => a.snapshot.stage === 'map')
     assert.equal(a.snapshot.reveal.at, revealAt)
@@ -364,7 +364,7 @@ test('campaign geography fixtures survive reconnect, hide optional roads before 
     a.close()
     await stopServer(server)
     edit(state => finishSavedMaul(state, run.id, 0, 'breach'))
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
     await waitFor(() => a.snapshot.stage === 'result')
     assert.equal(a.snapshot.outcome.result, 'victory')
@@ -388,7 +388,7 @@ test('campaign geography fixtures survive reconnect, hide optional roads before 
       const savedRun = state.runs.find(item => item.id === run.id)
       delete savedRun.party.campaign.reveals.timberwatch
     })
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
     await waitFor(() => a.snapshot.stage === 'map')
     assert.equal(a.snapshot.destinations.find(entry => entry.id === 'maul').visible, true)
@@ -424,4 +424,17 @@ test('roads follow tile axes between rounded bends and join at shared grid sites
     }
     assert.ok(straight, edge.id)
   }
+})
+
+test('map patches preserve the road caption until a new arrival', async () => {
+  const { updateRevealCaption } = await import('./public/party-map.js')
+  const title = { textContent: '' }
+  const panel = { querySelector: () => title }
+  updateRevealCaption(panel, true, ['maul'])
+  const caption = title.textContent
+  assert.ok(caption)
+  updateRevealCaption(panel, false, false)
+  assert.equal(title.textContent, caption)
+  updateRevealCaption(panel, true, undefined)
+  assert.equal(title.textContent, '')
 })

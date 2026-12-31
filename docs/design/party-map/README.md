@@ -1,6 +1,6 @@
 # Continuous party and campaign map
 
-Approved design, planning only. One saved campaign belongs to the group, independent of who is online. One run stays connected across an evening of different games. Every playable land gets its own destination, introduction and conclusion. The overview replaces mandatory Camp navigation. No walking, building, combat, economy or background simulation on the overview.
+Released through [phase 7](07-launch.md). Earlier opt-in instructions are historical. One saved campaign belongs to the group, independent of who is online. One run stays connected across an evening of different games. Every playable land gets its own destination, introduction and conclusion. The overview replaces mandatory Camp navigation. No walking, building, combat, economy or background simulation on the overview.
 
 ## Dispatch
 

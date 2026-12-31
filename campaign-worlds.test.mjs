@@ -440,18 +440,18 @@ test('campaign map enters later lands, observes results and returns with reveal 
     writeFileSync(stateFile, JSON.stringify(state))
   }
   try {
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const run = (await api(server.port, cookie, '/runs', {
       method: 'POST',
-      body: { mode: 'campaign', dev: true, difficulty: 'easy', name: 'Worlds', player: 'Alice' },
+      body: { mode: 'campaign', difficulty: 'easy', name: 'Worlds', player: 'Alice' },
     })).data
     a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
     await waitFor(() => a.snapshot.party.leader === 1)
     a.close()
     await stopServer(server)
     edit(state => seedCampaignRoute(state, run.id, 'sunken-road', 'easy', { now: 1000 }))
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
     await waitFor(() => a.snapshot.stage === 'map')
     assert.equal(a.snapshot.destinations.find(entry => entry.id === 'old-foundry').state, 'completed')
@@ -484,7 +484,7 @@ test('campaign map enters later lands, observes results and returns with reveal 
       })
       finishSavedSliceBoard(state, run.id, 'victory')
     })
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
     await waitFor(() => a.snapshot.stage === 'result')
     assert.deepEqual(a.snapshot.outcome, { result: 'victory', reason: 'tickets' })
@@ -513,7 +513,7 @@ test('campaign map enters later lands, observes results and returns with reveal 
     a.close()
     await stopServer(server)
     edit(state => finishSavedSliceBoard(state, run.id, 'defeat'))
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
     await waitFor(() => a.snapshot.stage === 'result')
     assert.equal(a.snapshot.outcome.result, 'defeat')
@@ -540,18 +540,18 @@ test('practice roads offer reset, suspend and neutral end session without campai
     writeFileSync(stateFile, JSON.stringify(state))
   }
   try {
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const run = (await api(server.port, cookie, '/runs', {
       method: 'POST',
-      body: { mode: 'campaign', dev: true, difficulty: 'easy', name: 'Practice', player: 'Alice' },
+      body: { mode: 'campaign', difficulty: 'easy', name: 'Practice', player: 'Alice' },
     })).data
     a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
     await waitFor(() => a.snapshot.party.leader === 1)
     a.close()
     await stopServer(server)
     edit(state => seedCampaignRoute(state, run.id, 'timberwatch', 'easy', { now: 1000 }))
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
     await waitFor(() => a.snapshot.stage === 'map')
     const endless = a.snapshot.destinations.find(entry => entry.id === 'endless')
@@ -584,7 +584,7 @@ test('practice roads offer reset, suspend and neutral end session without campai
       })
       saved.game.wave = 6
     })
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
     await waitFor(() => a.snapshot.stage === 'active' && a.snapshot.encounter.id === sessionId)
     assert.equal(await action(server.port, a, { kind: 'endSession' }), 204)
@@ -683,7 +683,7 @@ test('practice roads offer reset, suspend and neutral end session without campai
     a.close()
     await stopServer(server)
     edit(state => finishSavedPractice(state, run.id, 'defeat'))
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
     await waitFor(() => a.snapshot.stage === 'result')
     assert.equal(a.snapshot.outcome.result, 'defeat')
@@ -696,6 +696,39 @@ test('practice roads offer reset, suspend and neutral end session without campai
     assert.equal(a.snapshot.recommended.destination, 'rime-cut')
   } finally {
     a?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('Gathering Storm accepts round readiness after the campaign briefing', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-storm-'))
+  const path = join(dir, 'world.json')
+  let server, a, b
+  try {
+    server = await startServer(path)
+    const { cookie } = await login(server.port)
+    const run = (await api(server.port, cookie, '/runs', { method: 'POST', body: {} })).data
+    await stopServer(server)
+    const state = readState(path)
+    seedCampaignRoute(state, run.id, 'ironwood', 'normal', { now: 1000 })
+    writeFileSync(path, JSON.stringify(state))
+    server = await startServer(path)
+    a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
+    b = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
+    assert.equal(await action(server.port, a, { kind: 'launch', destination: 'gathering-storm', seed: 1 }), 204)
+    for (const tab of [a, b]) {
+      await waitFor(() => tab.snapshot.stage === 'briefing')
+      assert.equal(await action(server.port, tab, { kind: 'ready' }), 204)
+    }
+    await waitFor(() => a.snapshot.stage === 'active')
+    assert.equal(await action(server.port, a, { kind: 'ready', ready: true }), 204)
+    await waitFor(() => b.snapshot.gatheringStorm?.ready?.[a.seat])
+    assert.equal(await action(server.port, a, { kind: 'ready', ready: false }), 204)
+    await waitFor(() => !b.snapshot.gatheringStorm.ready[a.seat])
+  } finally {
+    a?.close()
+    b?.close()
     if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })
   }

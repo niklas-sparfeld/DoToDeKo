@@ -142,7 +142,7 @@ export function createStatusHud(app) {
       else if (g.units.some(u => u.type === 'guard')) threats.push(tr('hud.armoredVanguard'))
       else if (g.reviveAt > g.tick) threats.push(tr('hud.rookReturns', { seconds: Math.ceil((g.reviveAt - g.tick) / 20) }))
     } else if (g.area === 'ravine' && !playing && !ended()) {
-      threats.push(tr('hud.defendRavine'))
+      threats.push(g.standalone === 'old-foundry' ? tr('hud.defendFoundry') : tr('hud.defendRavine'))
     } else if (isThreeWatches(g) && !ended()) {
       if (g.threeWatches?.secured) threats.push(tr('hud.allWavesHeld', { count: waves(g).length }))
       else if (g.phase === 'plan') threats.push(tr('light.threeWatchesPlan', { seconds: Math.ceil((g.countdown ?? 0) / 20) }))

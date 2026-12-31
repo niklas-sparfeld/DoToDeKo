@@ -17,6 +17,13 @@ export function copyProject(dir) {
   cpSync(join(root, 'config'), join(dir, 'config'), { recursive: true })
 }
 
+// Preserve connected-board tests and performance workloads independently
+// of the default campaign server.
+export function startLegacyServer(stateFile, env = {}, options = ['--auth'], cwd = root) {
+  const args = Array.isArray(options) ? options : ['--auth']
+  return startServer(stateFile, env, [...args, '--fixture-legacy'], typeof options === 'string' ? options : cwd)
+}
+
 export function startServer(stateFile, env = {}, options = ['--auth'], cwd = root) {
   const args = Array.isArray(options) ? options : ['--auth']
   const workdir = typeof options === 'string' ? options : cwd

@@ -8,14 +8,14 @@ import { START, W } from './public/game.js'
 import { heroStats } from './public/config.js'
 import { x, y } from './public/world.js'
 import { content } from './public/i18n.js'
-import { startServer, stopServer, login, api, createRun, listRuns, connect, action, beginRun, readState, savedRun, waitFor } from './tests/server.mjs'
+import { startLegacyServer, startServer, stopServer, login, api, createRun, listRuns, connect, action, beginRun, readState, savedRun, waitFor } from './tests/server.mjs'
 
 test('server creates runs at the selected difficulty and rejects unknown levels', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server
   try {
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
     const list = await api(server.port, cookie, '/runs')
     assert.equal(list.status, 200)
@@ -55,7 +55,7 @@ test('server creates Endless runs on the chosen world and keeps legacy aliases w
   const stateFile = join(dir, 'world.json')
   let server, tab
   try {
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
     const list = await api(server.port, cookie, '/runs')
     assert.equal(list.status, 200)
@@ -134,7 +134,7 @@ test('server starts Journey on the chosen world and applies world-config bluepri
   const stateFile = join(dir, 'world.json')
   let server, tab
   try {
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
     const catalog = await api(server.port, cookie, '/catalog')
     assert.equal(catalog.status, 200)
@@ -195,7 +195,7 @@ test('server batches player commands even when simulation ticks are paused', asy
   const stateFile = join(dir, 'world.json')
   let server, a, b
   try {
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
     a = await connect(server.port, { cookie, run: run.id })
@@ -224,7 +224,7 @@ test('server ignores stale sequenced controls but keeps unsequenced commands wor
   const stateFile = join(dir, 'world.json')
   let server, tab, moveTab
   try {
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
     tab = await connect(server.port, { cookie, run: run.id })
@@ -262,7 +262,7 @@ test('server lists players with names, roles and presence in run rosters', async
   const stateFile = join(dir, 'world.json')
   let server, tabA, tabB
   try {
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie, 'endless', 'Roster', 'ruins')
     assert.equal(run.world, 1)
@@ -310,7 +310,7 @@ test('server lists players with names, roles and presence in run rosters', async
     assert.equal(away.role, 'Rowan')
     await stopServer(server)
     tabA.close()
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const restored = (await listRuns(server.port, cookie)).find(r => r.id === run.id)
     const alice = restored.roster.find(p => p.seat === 1)
     assert.equal(alice.name, 'Alice Smith')
@@ -329,7 +329,7 @@ test('server records who created a run and who last played it', async () => {
   const stateFile = join(dir, 'world.json')
   let server, tabAlice, tabBob
   try {
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
     const created = await api(server.port, cookie, '/runs', {
       method: 'POST',
@@ -355,7 +355,7 @@ test('server records who created a run and who last played it', async () => {
     await stopServer(server)
     tabAlice.close()
     tabBob.close()
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     info = (await listRuns(server.port, cookie)).find(r => r.id === run.id)
     assert.equal(info.createdBy, 'Alice Smith')
     assert.equal(info.lastPlayedBy, 'Alice Smith')
@@ -372,7 +372,7 @@ test('server keeps runs independent and supports listing, renaming and deleting'
   const stateFile = join(dir, 'world.json')
   let server, tabA, tabB
   try {
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
     const run1 = await createRun(server.port, cookie, 'journey')
     const run2 = await createRun(server.port, cookie, 'endless', undefined, 'forest')
@@ -444,7 +444,7 @@ test('server simulates a run only while at least one player is connected', async
   const env = { BRAMBLEWATCH_RETREAT_MS: '60000', BRAMBLEWATCH_RELEASE_MS: '60000' }
   let server, tab
   try {
-    server = await startServer(stateFile, env)
+    server = await startLegacyServer(stateFile, env)
     const { cookie } = await login(server.port)
     const active = await createRun(server.port, cookie, 'endless', 'Active', 'forest')
     const idle = await createRun(server.port, cookie, 'endless', 'Idle', 'forest')
@@ -485,7 +485,7 @@ test('waiting room gates starting on ready and exposes open AI slots', async () 
   const stateFile = join(dir, 'world.json')
   let server, a, b
   try {
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie, 'endless', 'Ready room', 'forest')
     assert.equal(run.active, false)
@@ -524,7 +524,7 @@ test('continue opens a room with waiting humans and lets AI fill their seats', a
   const stateFile = join(dir, 'world.json')
   let server, a, b
   try {
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie, 'endless', 'Continue room', 'forest')
     a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
@@ -573,7 +573,7 @@ test('a live run survives deployment and resumes ticking when its tab reconnects
   const stateFile = join(dir, 'world.json')
   let server, tab
   try {
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie, 'endless', 'Resume room', 'forest')
     assert.equal(run.started, false)
@@ -585,7 +585,7 @@ test('a live run survives deployment and resumes ticking when its tab reconnects
     tab.close()
     assert.equal(savedRun(stateFile, run.id).started, true)
     const saved = savedRun(stateFile, run.id)
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const stale = await fetch('http://127.0.0.1:' + server.port + '/events?v=old&run=' + run.id + '&seat=1', {
       headers: { Cookie: cookie }, signal: AbortSignal.timeout(2000),
     })
@@ -611,7 +611,7 @@ test('server keeps a seat and character across a page reload', async () => {
   const stateFile = join(dir, 'world.json')
   let server, tab
   try {
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
     tab = await connect(server.port, { cookie, run: run.id })
@@ -637,7 +637,7 @@ test('server retreats an idle character before freeing it after the grace period
   let server, tab, keeper
   const savedHero = (runId) => savedRun(stateFile, runId).game.party.find(p => p.player === 1)
   try {
-    server = await startServer(stateFile, { BRAMBLEWATCH_RETREAT_MS: '100', BRAMBLEWATCH_RELEASE_MS: '1000' })
+    server = await startLegacyServer(stateFile, { BRAMBLEWATCH_RETREAT_MS: '100', BRAMBLEWATCH_RELEASE_MS: '1000' })
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
     tab = await connect(server.port, { cookie, run: run.id })
@@ -674,7 +674,7 @@ test('server frees building slots after combat sales across disconnects and rest
   let server, tab, keeper
   const idleEnv = { BRAMBLEWATCH_RETREAT_MS: '50', BRAMBLEWATCH_RELEASE_MS: '100' }
   try {
-    server = await startServer(stateFile, idleEnv)
+    server = await startLegacyServer(stateFile, idleEnv)
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
     tab = await connect(server.port, { cookie, run: run.id })
@@ -689,7 +689,7 @@ test('server frees building slots after combat sales across disconnects and rest
     state.runs.find(item => item.id === run.id).game.phase = 'play'
     state.runs.find(item => item.id === run.id).game.countdown = 0
     writeFileSync(stateFile, JSON.stringify(state))
-    server = await startServer(stateFile, idleEnv)
+    server = await startLegacyServer(stateFile, idleEnv)
     tab = await connect(server.port, { cookie, run: run.id, seat: 1 })
     keeper = await connect(server.port, { cookie, run: run.id })
     await beginRun(server.port, tab)
@@ -701,7 +701,7 @@ test('server frees building slots after combat sales across disconnects and rest
     await waitFor(() => savedRun(stateFile, run.id).game.party.length === 0)
     await stopServer(server)
     keeper.close()
-    server = await startServer(stateFile, idleEnv)
+    server = await startLegacyServer(stateFile, idleEnv)
     tab = await connect(server.port, { cookie, run: run.id, seat: 1 })
     assert.equal(tab.seat, 1)
     assert.equal(tab.snapshot.party.length, 0)
@@ -727,7 +727,7 @@ test('server restores parked characters into the waiting room until someone star
   const env = { BRAMBLEWATCH_RETREAT_MS: '100', BRAMBLEWATCH_RELEASE_MS: '300' }
   let server, tab
   try {
-    server = await startServer(stateFile, env)
+    server = await startLegacyServer(stateFile, env)
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
     const savedParty = () => savedRun(stateFile, run.id).game.party.find(p => p.player === 1)
@@ -738,7 +738,7 @@ test('server restores parked characters into the waiting room until someone star
     await stopServer(server)
     assert.ok(savedParty()?.destination)
     tab.close()
-    server = await startServer(stateFile, env)
+    server = await startLegacyServer(stateFile, env)
     tab = await connect(server.port, { cookie, run: run.id })
     assert.equal(tab.seat, 2)
     assert.equal(tab.snapshot.run.active, false)
@@ -769,7 +769,7 @@ test('server mirrors connected humans and AI companions into world scaling', asy
   const tabs = []
   let server
   try {
-    server = await startServer(file)
+    server = await startLegacyServer(file)
     const { cookie } = await login(server.port)
     const run = (await createRun(server.port, cookie, 'endless', undefined, 'forest')).id
     for (let seat = 0; seat < 3; seat++) tabs.push(await connect(server.port, { cookie, run }))
@@ -795,7 +795,7 @@ test('companions fill gaps, swap by consent, persist and cannot be claimed by re
   const file = join(dir, 'world.json')
   let server, a, b
   try {
-    server = await startServer(file)
+    server = await startLegacyServer(file)
     const { cookie } = await login(server.port)
     const run = (await createRun(server.port, cookie, 'endless', undefined, 'ruins')).id
     a = await connect(server.port, { cookie, run })
@@ -845,7 +845,7 @@ test('companions fill gaps, swap by consent, persist and cannot be claimed by re
     await stopServer(server)
     a.close()
     b.close()
-    server = await startServer(file)
+    server = await startLegacyServer(file)
     a = await connect(server.port, { cookie, run, seat: 1 })
     b = await connect(server.port, { cookie, run, seat: 3 })
     assert.notEqual(b.seat, 3)
@@ -865,7 +865,7 @@ test('a returning browser reclaims its named seat without duplicating it', async
   const stateFile = join(dir, 'world.json')
   let server, tab, second
   try {
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
     tab = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
@@ -899,7 +899,7 @@ test('a reconnecting tab reclaims its remembered seat from a lingering stream', 
   const stateFile = join(dir, 'world.json')
   let server, oldTab, tab
   try {
-    server = await startServer(stateFile, { BRAMBLEWATCH_HEARTBEAT_MS: '0' })
+    server = await startLegacyServer(stateFile, { BRAMBLEWATCH_HEARTBEAT_MS: '0' })
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
     oldTab = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
@@ -925,7 +925,7 @@ test('server keeps the Gathering Storm schedule server-side and accepts active r
   const stateFile = join(dir, 'world.json')
   let server, tab, reconnect
   try {
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
     const created = await api(server.port, cookie, '/runs', {
       method: 'POST', body: { mode: 'endless', world: 'gathering-storm', name: 'Storm' },
@@ -965,7 +965,7 @@ test('server rejects returnCamp and keeps the active forest instead of teleporti
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   let server, tab
   try {
-    server = await startServer(join(dir, 'world.json'))
+    server = await startLegacyServer(join(dir, 'world.json'))
     const { port } = server
     const { cookie } = await login(port)
     const created = await api(port, cookie, '/runs', {
@@ -991,7 +991,7 @@ test('Maul War teammates share orders without taking over the captain on join or
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   let server, a, b, c
   try {
-    server = await startServer(join(dir, 'world.json'))
+    server = await startLegacyServer(join(dir, 'world.json'))
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie, 'maul')
     const joinRoom = seat => connect(server.port, { cookie, run: run.id, seat })
@@ -1026,7 +1026,7 @@ test('switching a two-player room to Maul War keeps both human seats', async () 
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   let server, a, b
   try {
-    server = await startServer(join(dir, 'world.json'))
+    server = await startLegacyServer(join(dir, 'world.json'))
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
     a = await connect(server.port, { cookie, run: run.id })
@@ -1046,26 +1046,12 @@ test('switching a two-player room to Maul War keeps both human seats', async () 
   }
 })
 
-test('a client development flag alone cannot create a campaign', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
-  const server = await startServer(join(dir, 'world.json'), { BRAMBLEWATCH_PARTY_MAP: '0' })
-  try {
-    const { cookie } = await login(server.port)
-    assert.equal((await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'campaign', dev: true },
-    })).status, 400)
-  } finally {
-    await stopServer(server)
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
-
 test('campaign map records party identity, leader, preferences and companions without a board', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server, a, b, carol
   try {
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const cutover = await api(server.port, cookie, '/runs', {
       method: 'POST', body: { mode: 'campaign', difficulty: 'easy' },
@@ -1074,10 +1060,10 @@ test('campaign map records party identity, leader, preferences and companions wi
     assert.equal(cutover.data.mode, 'campaign')
     assert.equal(cutover.data.stage, 'map')
     assert.equal((await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'campaign', dev: true, difficulty: 'constructor' },
+      method: 'POST', body: { mode: 'campaign', difficulty: 'constructor' },
     })).status, 400)
     const created = await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'campaign', dev: true, difficulty: 'easy', player: 'Alice' },
+      method: 'POST', body: { mode: 'campaign', difficulty: 'easy', player: 'Alice' },
     })
     assert.equal(created.status, 201, created.text)
     const run = created.data
@@ -1210,10 +1196,10 @@ test('campaign leadership survives reconnect grace, elects the longest connected
   const tabs = []
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
   try {
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1', BRAMBLEWATCH_RETREAT_MS: '120', BRAMBLEWATCH_RELEASE_MS: '120' })
+    server = await startServer(stateFile, { BRAMBLEWATCH_RETREAT_MS: '120', BRAMBLEWATCH_RELEASE_MS: '120' })
     const { cookie } = await login(server.port)
     const run = (await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'campaign', dev: true },
+      method: 'POST', body: { mode: 'campaign' },
     })).data
     a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
     b = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
@@ -1265,10 +1251,10 @@ test('campaign fixture boards swap twice without losing late joiners, companions
   const stateFile = join(dir, 'world.json')
   let server, a, b
   try {
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile, {}, ['--auth', '--fixture-boards'])
     const { cookie } = await login(server.port)
     const run = (await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'campaign', dev: true, name: 'Swap', player: 'Alice' },
+      method: 'POST', body: { mode: 'campaign', name: 'Swap', player: 'Alice' },
     })).data
     a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
     await waitFor(() => a.snapshot.party.leader === 1)
@@ -1345,10 +1331,10 @@ test('campaign lifecycle parks attempts, validates launches and resumes by desti
     writeFileSync(stateFile, JSON.stringify(state))
   }
   try {
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const run = (await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'campaign', dev: true, difficulty: 'easy', name: 'Lifecycle', player: 'Alice' },
+      method: 'POST', body: { mode: 'campaign', difficulty: 'easy', name: 'Lifecycle', player: 'Alice' },
     })).data
     a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
     assert.equal(await action(server.port, a, { kind: 'launch', destination: 'timberwatch' }), 409)
@@ -1400,7 +1386,7 @@ test('campaign lifecycle parks attempts, validates launches and resumes by desti
         firstWinAt: 1000, lastWinAt: 1000,
       }
     })
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
 
     assert.equal(await action(server.port, a, { kind: 'launch', destination: 'mosswood-pass', seed: 7, revision: a.snapshot.revision }), 204)
@@ -1448,10 +1434,10 @@ test('campaign defeat keeps a checkpoint retry and victory records once with fre
     writeFileSync(stateFile, JSON.stringify(state))
   }
   try {
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const run = (await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'campaign', dev: true, difficulty: 'easy', name: 'Results', player: 'Alice' },
+      method: 'POST', body: { mode: 'campaign', difficulty: 'easy', name: 'Results', player: 'Alice' },
     })).data
     a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
     assert.equal(await action(server.port, a, { kind: 'launch', destination: 'ravine', seed: 42, revision: a.snapshot.revision }), 204)
@@ -1467,7 +1453,7 @@ test('campaign defeat keeps a checkpoint retry and victory records once with fre
       game.phase = 'lost'
       game.hp = 0
     })
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
     await waitFor(() => a.snapshot.stage === 'result')
     assert.equal(a.snapshot.outcome.result, 'defeat')
@@ -1496,7 +1482,7 @@ test('campaign defeat keeps a checkpoint retry and victory records once with fre
       game.wave = 4
       game.cleared = true
     })
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
     await waitFor(() => a.snapshot.stage === 'result')
     assert.equal(a.snapshot.outcome.result, 'victory')

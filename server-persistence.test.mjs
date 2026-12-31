@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { START, fresh, act as simAct, restoreState, step, snapshotState } from './public/game.js'
-import { startServer, stopServer, login, api, createRun, listRuns, connect, action, beginRun, readState, savedRun, predecessorState, predecessorBackup, expectStartupRejected, readHistory, waitFor } from './tests/server.mjs'
+import { startLegacyServer, startServer, stopServer, login, api, createRun, listRuns, connect, action, beginRun, readState, savedRun, predecessorState, predecessorBackup, expectStartupRejected, readHistory, waitFor } from './tests/server.mjs'
 import { campDeparture } from './tests/forest.mjs'
 
 test('server persists a run and its tab seats across restarts', async () => {
@@ -12,7 +12,7 @@ test('server persists a run and its tab seats across restarts', async () => {
   const stateFile = join(dir, 'world.json')
   let server, tab1, tab2
   try {
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
     assert.equal(run.name, 'Reise')
@@ -37,7 +37,7 @@ test('server persists a run and its tab seats across restarts', async () => {
     assert.ok(Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff)
     assert.equal(saved.id, run.id)
     assert.ok(saved.createdAt > 0 && saved.lastPlayedAt > 0 && saved.playedMs >= 0)
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     tab1 = await connect(server.port, { cookie, run: run.id, seat: 1 })
     assert.equal(tab1.seat, 1)
     assert.equal(tab1.snapshot.mode, 'endless')
@@ -62,7 +62,7 @@ test('server persists multiple runs independently across restarts and migrates f
   const stateFile = join(dir, 'world.json')
   let server, tabA, tabB
   try {
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
     const alpha = await createRun(server.port, cookie, 'journey', 'Alpha')
     const beta = await createRun(server.port, cookie, 'endless', 'Beta', 'forest')
@@ -77,7 +77,7 @@ test('server persists multiple runs independently across restarts and migrates f
     tabA.close()
     tabB.close()
 
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const persisted = await listRuns(server.port, cookie)
     assert.deepEqual(persisted.map(run => run.name).sort(), ['Alpha', 'Beta'])
     tabA = await connect(server.port, { cookie, run: alpha.id })
@@ -99,7 +99,7 @@ test('server persists multiple runs independently across restarts and migrates f
     const raw = JSON.stringify(predecessor, null, 2) + '\n'
     const backupFile = predecessorBackup(stateFile)
     writeFileSync(stateFile, raw)
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     const migrated = await listRuns(server.port, cookie)
     assert.equal(migrated.length, 1)
     assert.equal(migrated[0].mode, 'campaign')
@@ -123,14 +123,14 @@ test('server persists multiple runs independently across restarts and migrates f
     // A second restart loads the current format directly without rewriting or reconverting it.
     const currentBytes = readFileSync(stateFile)
     const backupBytes = readFileSync(backupFile)
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     const again = await listRuns(server.port, cookie)
     assert.equal(again.length, 1)
     assert.equal(again[0].id, migrated[0].id)
     await stopServer(server)
     assert.equal(readFileSync(backupFile).equals(backupBytes), true, 'backup stays untouched')
     assert.equal(readFileSync(stateFile).equals(currentBytes), true, 'current file loads without rewriting')
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     tabA = await connect(server.port, { cookie, run: migrated[0].id, seat: 1 })
     assert.equal(tabA.snapshot.mode, 'endless')
     assert.equal(tabA.snapshot.area, 'forest')
@@ -148,7 +148,7 @@ test('server loads active and stopped current runs with bots, chat and Endless d
   const stateFile = join(dir, 'world.json')
   let server, activeTab, stoppedTab
   try {
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
     const active = await createRun(server.port, cookie, 'endless', 'Running', 'forest')
     const stopped = await createRun(server.port, cookie, 'journey', 'Waiting')
@@ -184,7 +184,7 @@ test('server loads active and stopped current runs with bots, chat and Endless d
     assert.equal(savedStopped.started, true)
     assert.ok(saved.messages.some(m => m.kind === 'chat' && m.player === 'Alice' && m.text === 'Hello after restart'))
 
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const listed = await listRuns(server.port, cookie)
     assert.equal(listed.length, 2)
     assert.equal(listed.find(run => run.id === active.id).active, true)
@@ -206,7 +206,7 @@ test('server loads active and stopped current runs with bots, chat and Endless d
     activeTab.close()
     stoppedTab.close()
 
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     activeTab = await connect(server.port, { cookie, run: active.id, seat: 1, name: 'Alice' })
     assert.equal(activeTab.snapshot.mode, 'endless')
     assert.ok(activeTab.snapshot.party.some(p => p.player === 1))
@@ -225,7 +225,7 @@ test('server migrates a format 4 checkpoint and retries after conversion', async
   const stateFile = join(dir, 'world.json')
   let server, tab
   try {
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie, 'journey', 'Retry')
     tab = await connect(server.port, { cookie, run: run.id })
@@ -238,7 +238,7 @@ test('server migrates a format 4 checkpoint and retries after conversion', async
     const raw = JSON.stringify(predecessor) + '\n'
     writeFileSync(stateFile, raw)
 
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     const migrated = await listRuns(server.port, cookie)
     assert.equal(migrated.length, 1)
     assert.equal(migrated[0].mode, 'campaign')
@@ -272,10 +272,10 @@ test('server rejects older, future and partially unconvertible state files witho
       version: 4, runs: [legacyEntry('branch', game, checkpoint)], messages: [],
     })
     const cases = [
-      ['missing battlefield', badBranch({ ...branch.game, greatwood: null }, branch.checkpoint), /invalid/, { BRAMBLEWATCH_PARTY_MAP: '1' }],
-      ['future branch', badBranch({ ...branch.game, branchVersion: 3 }, branch.checkpoint), /invalid/, { BRAMBLEWATCH_PARTY_MAP: '1' }],
-      ['future checkpoint', badBranch(branch.game, { ...branch.checkpoint, branchVersion: 3 }), /invalid/, { BRAMBLEWATCH_PARTY_MAP: '1' }],
-      ['wrong checkpoint', badBranch(branch.game, snapshotState(fresh()).game), /invalid/, { BRAMBLEWATCH_PARTY_MAP: '1' }],
+      ['missing battlefield', badBranch({ ...branch.game, greatwood: null }, branch.checkpoint), /invalid/, {}],
+      ['future branch', badBranch({ ...branch.game, branchVersion: 3 }, branch.checkpoint), /invalid/, {}],
+      ['future checkpoint', badBranch(branch.game, { ...branch.checkpoint, branchVersion: 3 }), /invalid/, {}],
+      ['wrong checkpoint', badBranch(branch.game, snapshotState(fresh()).game), /invalid/, {}],
       ['older version', JSON.stringify({ version: 2, catalog: 'old', serial: 0, game: {}, checkpoint: null }), /unsupported older format version 2/, {}],
       ['future version', JSON.stringify({ version: 6, runs: [], messages: [] }), /future format version 6/, {}],
       ['missing version', JSON.stringify({ runs: [], messages: [] }), /missing format version/, {}],
@@ -291,7 +291,7 @@ test('server rejects older, future and partially unconvertible state files witho
     rmSync(stateFile, { force: true })
     let source
     {
-      let server = await startServer(stateFile)
+      let server = await startLegacyServer(stateFile)
       const { cookie } = await login(server.port)
       const run = await createRun(server.port, cookie, 'journey')
       const tab = await connect(server.port, { cookie, run: run.id })
@@ -305,7 +305,7 @@ test('server rejects older, future and partially unconvertible state files witho
     badRun.runs.push({ ...JSON.parse(JSON.stringify(source)), id: 'good-run' })
     let raw = JSON.stringify(badRun, null, 2)
     writeFileSync(stateFile, raw)
-    await expectStartupRejected(stateFile, /Saved run 1 \(bad-run\).*invalid/)
+    await expectStartupRejected(stateFile, /Format 4 saved run 1 \(bad-run\).*invalid/)
     assert.equal(readFileSync(stateFile, 'utf8'), raw)
     assert.equal(existsSync(predecessorBackup(stateFile)), false)
 
@@ -314,9 +314,7 @@ test('server rejects older, future and partially unconvertible state files witho
     }))
     raw = JSON.stringify(badCheckpoint)
     writeFileSync(stateFile, raw)
-    await expectStartupRejected(stateFile, /Saved run 1 \(bad-checkpoint\).*invalid/, {
-      BRAMBLEWATCH_PARTY_MAP: '1',
-    })
+    await expectStartupRejected(stateFile, /Format 4 saved run 1 \(bad-checkpoint\).*invalid/)
     assert.equal(readFileSync(stateFile, 'utf8'), raw)
     assert.equal(existsSync(predecessorBackup(stateFile)), false)
 
@@ -354,7 +352,7 @@ test('server strips retired parked snapshots and old gate records from saved gam
     }
     const raw = JSON.stringify({ version: 4, runs: [run], messages: [] })
     writeFileSync(stateFile, raw)
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
     const listed = await listRuns(server.port, cookie)
     assert.equal(listed.length, 1)
@@ -374,7 +372,7 @@ test('server preserves state on failed writes and refuses to replace a rejected 
   const stateFile = join(dir, 'world.json')
   let server, tab
   try {
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie, 'journey', 'Safe')
     tab = await connect(server.port, { cookie, run: run.id })
@@ -385,7 +383,7 @@ test('server preserves state on failed writes and refuses to replace a rejected 
 
     chmodSync(dir, 0o555)
     try {
-      server = await startServer(stateFile)
+      server = await startLegacyServer(stateFile)
       const newTab = await connect(server.port, { cookie, run: run.id, seat: 1 })
       assert.equal(newTab.snapshot.run.name, 'Safe')
       await action(server.port, newTab, { kind: 'deploy', type: -1 })
@@ -404,9 +402,7 @@ test('server preserves state on failed writes and refuses to replace a rejected 
     writeFileSync(stateFile, raw)
     chmodSync(dir, 0o555)
     try {
-      await expectStartupRejected(stateFile, /EACCES|permission denied|Could not|backup/i, {
-        BRAMBLEWATCH_PARTY_MAP: '1',
-      })
+      await expectStartupRejected(stateFile, /EACCES|permission denied|Could not|backup/i)
       assert.equal(readFileSync(stateFile, 'utf8'), raw)
       assert.equal(existsSync(predecessorBackup(stateFile)), false)
       assert.equal(readdirSync(dir).some(name => name.endsWith('.tmp') || name.endsWith('.bak')), false)
@@ -425,7 +421,7 @@ test('server rejects structurally invalid saved runs without overwriting state',
   const stateFile = join(dir, 'world.json')
   let server, tab
   try {
-    server = await startServer(stateFile)
+    server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
     tab = await connect(server.port, { cookie, run: run.id })
@@ -438,7 +434,7 @@ test('server rejects structurally invalid saved runs without overwriting state',
     saved.game.towers = [null]
     const raw = JSON.stringify(state, null, 2)
     writeFileSync(stateFile, raw)
-    await expectStartupRejected(stateFile, /Saved run 1 .*invalid/)
+    await expectStartupRejected(stateFile, /Format 4 saved run 1 .*invalid/)
     assert.equal(readFileSync(stateFile, 'utf8'), raw)
     assert.equal(existsSync(predecessorBackup(stateFile)), false)
   } finally {
@@ -467,7 +463,7 @@ test('server keeps Timberwatch riflemen across restarts', async () => {
   const env = { BRAMBLEWATCH_RETREAT_MS: '10000', BRAMBLEWATCH_RELEASE_MS: '10000' }
   let server, tab
   try {
-    server = await startServer(stateFile, env)
+    server = await startLegacyServer(stateFile, env)
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
     tab = await connect(server.port, { cookie, run: run.id })
@@ -479,7 +475,7 @@ test('server keeps Timberwatch riflemen across restarts', async () => {
     }), 204)
     await stopServer(server)
     tab.close()
-    server = await startServer(stateFile, env)
+    server = await startLegacyServer(stateFile, env)
     tab = await connect(server.port, { cookie, run: run.id, seat: 1 })
     assert.equal(tab.seat, 1)
     assert.equal(tab.snapshot.mode, 'camp')
@@ -496,11 +492,11 @@ test('campaign map survives restart without a board, retains difficulty and part
   const stateFile = join(dir, 'world.json')
   let server, a, b
   try {
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const created = await api(server.port, cookie, '/runs', {
       method: 'POST',
-      body: { mode: 'campaign', dev: true, difficulty: 'easy', name: 'Evening map', player: 'Alice' },
+      body: { mode: 'campaign', difficulty: 'easy', name: 'Evening map', player: 'Alice' },
     })
     assert.equal(created.status, 201, created.text)
     const run = created.data
@@ -538,12 +534,7 @@ test('campaign map survives restart without a board, retains difficulty and part
     assert.equal(Object.hasOwn(saved.party.members[0], 'online'), false)
     const raw = readFileSync(stateFile)
 
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '0' })
-    assert.deepEqual(await listRuns(server.port, cookie), [])
-    assert.equal((await api(server.port, cookie, '/events?run=' + run.id)).status, 404)
-    await stopServer(server)
-
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     assert.equal(readFileSync(stateFile).equals(raw), true, 'campaign map loads without rewriting')
     const listed = (await listRuns(server.port, cookie)).find(item => item.id === run.id)
     assert.equal(listed.stage, 'map')
@@ -587,10 +578,10 @@ test('campaign suspends A, plays and wins B, survives restart and resumes A with
     writeFileSync(stateFile, JSON.stringify(state))
   }
   try {
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const run = (await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'campaign', dev: true, difficulty: 'easy', name: 'Parked', player: 'Alice' },
+      method: 'POST', body: { mode: 'campaign', difficulty: 'easy', name: 'Parked', player: 'Alice' },
     })).data
     a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
     assert.equal(await action(server.port, a, { kind: 'launch', destination: 'ravine', seed: 42, revision: a.snapshot.revision }), 204)
@@ -623,7 +614,7 @@ test('campaign suspends A, plays and wins B, survives restart and resumes A with
         firstWinAt: 1000, lastWinAt: 1000,
       }
     })
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
 
     assert.equal(await action(server.port, a, { kind: 'launch', destination: 'mosswood-pass', seed: 7, revision: a.snapshot.revision }), 204)
@@ -639,7 +630,7 @@ test('campaign suspends A, plays and wins B, survives restart and resumes A with
       saved.game.hp = 5
       saved.game.cleared = true
     })
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
     await waitFor(() => a.snapshot.stage === 'result')
     assert.equal(a.snapshot.outcome.result, 'victory')
@@ -653,7 +644,7 @@ test('campaign suspends A, plays and wins B, survives restart and resumes A with
 
     a.close()
     await stopServer(server)
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
     saved = savedRun(stateFile, run.id)
     assert.equal(saved.party.campaign.attempts['ravine:standard'].counters.ticks, parkedTicks)

@@ -1,46 +1,10 @@
 // Run lobby: list running and saved runs, create, rename, delete and join them.
-import { deepWood } from './deep-wood.js'
+import { portrait } from './party-map.js'
 import { renderPlayerList } from './roster.js'
-import { configure } from './config.js'
-import { svgWrap, modeIcons } from './icons.js'
-import { renderWorldPreviewFor } from './world-previews.js'
-import { t, tn, content, LANGUAGE } from './i18n.js'
+import { t, tn, LANGUAGE } from './i18n.js'
 import { reasonText } from './messages.js'
-import { areas } from './draft.js'
 
 const $ = (id) => document.getElementById(id)
-const modeLabels = { journey: 'Journey', endless: 'Endless', camp: 'Timberwatch', maul: 'Maul War', campaign: 'Kampagne' }
-const modeKey = mode => ({ journey: 'lobby.journey', endless: 'lobby.endless', camp: 'lobby.timberwatch', maul: 'lobby.maul', campaign: 'lobby.campaign' }[mode])
-const modeLabel = mode => t(modeKey(mode), undefined, modeLabels[mode] ?? mode)
-const worldLabels = {
-  ravine: 'The Ravine', 'mosswood-pass': 'Mosswood Pass', 'old-foundry': 'The Old Foundry',
-  'sunken-road': 'The Sunken Road', timberwatch: 'Timberwatch', 'rime-cut': 'Rime Cut',
-  halyards: 'The Halyards', 'ferry-bell': 'The Ferry Bell', 'lamp-house': 'The Lamp House',
-  'blind-end': 'Rook', greatwood: 'The Greatwood',
-}
-function worldName(id, fallback = '', list = []) {
-  if (!id) return fallback
-  const fromWorlds = list.find?.(world => world.id === id)?.name
-  return content('world', id, 'name', fallback || fromWorlds || worldLabels[id] || id)
-}
-const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']
-const actLabel = act => t('lobby.act', { act: ROMAN[act] ?? act })
-const worldLocation = world => world.id === 'sprengplatz'
-  ? t('lobby.testRange')
-  : t('lobby.location', {
-    act: ROMAN[world.act ?? 1] ?? world.act ?? 1,
-    world: world.world ?? world.depth ?? '?',
-  })
-const characterOrder = ['builder', 'ranger', 'heroes']
-const characterLabels = { builder: 'Builder', ranger: 'Rifleman', heroes: 'Heroes' }
-function characterLabel(token) {
-  return t('lobby.character.' + token, undefined, characterLabels[token] ?? token)
-}
-function worldCharacters(world) {
-  const listed = Array.isArray(world?.characters) ? world.characters : []
-  return characterOrder.filter(token => listed.includes(token))
-}
-
 function formatDate(ms) {
   try {
     return new Date(ms).toLocaleString(LANGUAGE, {
@@ -72,12 +36,8 @@ export function createLobby({ profile, onJoin }) {
   const openCreateButton = $('openCreateRun')
   const closeCreateButton = $('closeCreateRun')
   const cancelCreateButton = $('createRunCancel')
-  const worldHost = $('newRunWorlds')
-  const worldPicker = worldHost?.closest('.world-picker')
-  const worldSummary = $('newRunWorldSummary')
   const difficultySelect = $('newRunDifficulty')
   let difficulties = { normal: { health: 1 } }
-  const createHint = $('newRunHint')
   const nameInput = $('newRunName')
   const createButton = $('createRunButton')
   const logoutButton = $('logoutButton')
@@ -86,29 +46,7 @@ export function createLobby({ profile, onJoin }) {
   let poll = null
   let joining = null
   let creating = false
-  let worlds = []
-  let worldsKey = ''
-  let catalogReady = false
-  let catalogLoading = null
-  const worldCards = new Map()
-  let previewQueue = []
-  let previewTimer = null
-
-  for (const [value, icon] of [['journey', modeIcons.path], ['endless', modeIcons.compass], ['maul', modeIcons.axes ?? modeIcons.compass]]) {
-    const input = createForm.querySelector('input[name="newRunMode"][value="' + value + '"]')
-    const host = input?.closest('.mode-choice')?.querySelector('.mode-icon')
-    if (host) host.innerHTML = svgWrap(icon)
-  }
-  function selectedMode() {
-    return createForm.querySelector('input[name="newRunMode"]:checked')?.value ?? 'journey'
-  }
-  function selectedWorldId() {
-    return createForm.querySelector('input[name="newRunWorld"]:checked')?.value ?? null
-  }
-  function selectedWorld() {
-    const id = selectedWorldId()
-    return worlds.find(world => world.id === id) ?? null
-  }
+  $('campaignStartTitle').textContent = t('party.destination.ravine')
 
   function renderDifficulties() {
     const selected = difficultySelect.value || 'normal'
@@ -163,193 +101,26 @@ export function createLobby({ profile, onJoin }) {
     }
     return response
   }
-  async function ensureCatalog() {
-    if (catalogReady) return
-    if (!catalogLoading) {
-      catalogLoading = api('/catalog').then(async response => {
-        if (!response.ok) throw new Error(t('lobby.couldNotLoadWorldRules'))
-        configure(await response.json())
-        catalogReady = true
-      }).catch(error => {
-        catalogLoading = null
-        throw error
-      })
-    }
-    await catalogLoading
-  }
-
-  function cancelPreviews() {
-    previewQueue = []
-    if (previewTimer) {
-      clearTimeout(previewTimer)
-      previewTimer = null
-    }
-    for (const card of worldCards.values()) card.queued = false
-  }
-  function queuePreviews() {
-    if (!catalogReady || !createDialog.open) return
-    for (const card of worldCards.values()) {
-      if (card.done || card.queued) continue
-      card.queued = true
-      previewQueue.push(card)
-    }
-    if (previewQueue.length && !previewTimer) previewTimer = setTimeout(runPreview, 0)
-  }
-  function runPreview() {
-    previewTimer = null
-    const card = previewQueue.shift()
-    if (card && !card.done) {
-      card.queued = false
-      try {
-        renderWorldPreviewFor(card.canvas, card.world)
-        card.done = true
-        card.shot?.classList.add('ready')
-      } catch (error) {
-        console.warn('Could not render world preview', error)
-        card.done = true
-        card.loading.textContent = t('lobby.mapUnavailable')
-      }
-    }
-    if (previewQueue.length) previewTimer = setTimeout(runPreview, 0)
-  }
-
-  function renderWorlds(list) {
-    const clean = list.filter(world => world?.id)
-    const key = JSON.stringify(clean)
-    if (key === worldsKey) return
-    const previous = selectedWorldId()
-    worlds = clean
-    worldsKey = key
-    cancelPreviews()
-    worldCards.clear()
-    worldHost.replaceChildren()
-    if (!clean.length) {
-      const loading = document.createElement('p')
-      loading.className = 'run-empty'
-      loading.textContent = t('lobby.loadingWorlds')
-      worldHost.append(loading)
-      syncCreate()
-      return
-    }
-    const selected = clean.some(world => world.id === previous) ? previous
-      : clean.some(world => world.id === 'ravine') ? 'ravine' : clean[0].id
-    let currentAct = null
-    for (const world of clean) {
-      if (world.act !== currentAct) {
-        currentAct = world.act ?? 1
-        const heading = document.createElement('div')
-        heading.className = 'world-act-heading'
-        heading.textContent = t('lobby.forgottenWatch', { act: actLabel(currentAct) })
-        worldHost.append(heading)
-      }
-      const card = document.createElement('label')
-      card.className = 'world-choice'
-      const input = document.createElement('input')
-      input.type = 'radio'
-      input.name = 'newRunWorld'
-      input.value = world.id
-      input.checked = world.id === selected
-      input.addEventListener('change', syncCreate)
-      const shot = document.createElement('span')
-      shot.className = 'world-shot'
-      const canvas = document.createElement('canvas')
-      canvas.className = 'world-preview'
-      canvas.width = 640
-      canvas.height = 360
-      canvas.setAttribute('aria-hidden', 'true')
-      const loading = document.createElement('span')
-      loading.className = 'world-shot-loading'
-      loading.textContent = t('lobby.preparingMap')
-      const badge = document.createElement('span')
-      badge.className = 'world-shot-badge'
-      badge.textContent = worldLocation(world)
-      shot.append(canvas, loading, badge)
-      const body = document.createElement('span')
-      body.className = 'world-body'
-      const title = document.createElement('strong')
-      title.className = 'world-name'
-      title.textContent = worldName(world.id, world.name, clean)
-      const description = document.createElement('small')
-      description.className = 'world-desc'
-      description.textContent = content('world', world.id, 'description', world.description ?? '')
-      const tags = document.createElement('span')
-      tags.className = 'world-tags'
-      for (const token of worldCharacters(world)) {
-        const tag = document.createElement('em')
-        tag.className = 'world-tag ' + token
-        tag.textContent = characterLabel(token)
-        tags.append(tag)
-      }
-      body.append(title, description, tags)
-      card.append(input, shot, body)
-      worldHost.append(card)
-      worldCards.set(world.id, { canvas, world, shot, loading, done: false, queued: false })
-    }
-    syncCreate()
-    queuePreviews()
-  }
-
   function syncCreate() {
     const disabled = !!joining || !!creating
     for (const element of createForm.elements) element.disabled = disabled
-    const world = selectedWorld()
-    const mode = selectedMode()
-    if (worldPicker) worldPicker.hidden = mode === 'maul'
-    if (mode === 'maul') {
-      worldSummary.textContent = ''
-      createHint.textContent = t('lobby.maulHint')
-      createButton.disabled = disabled
-      for (const input of createForm.querySelectorAll('input[name="newRunWorld"]')) input.disabled = true
-      for (const input of createForm.querySelectorAll('input[name="newRunMode"]')) input.disabled = disabled
-      return
-    }
-    if (world) {
-      const worldLabel = worldName(world.id, world.name, worlds)
-      worldSummary.textContent = worldLocation(world)
-      const available = worldCharacters(world).map(characterLabel)
-      const note = available.length
-        ? t('lobby.availableCharacters', { list: available.join(', ') })
-        : t('lobby.noCharacters')
-      createHint.textContent = (mode === 'endless'
-        ? t('lobby.endlessHint', { world: worldLabel })
-        : t('lobby.journeyHint', { world: worldLabel, location: worldLocation(world) })) +
-        ' ' + note
-    } else {
-      worldSummary.textContent = ''
-      createHint.textContent = t(worlds.length ? 'lobby.chooseWorld' : 'lobby.loadingWorlds')
-    }
-    createButton.disabled = disabled || !world
-    for (const input of createForm.querySelectorAll('input[name="newRunWorld"]')) {
-      input.disabled = disabled
-    }
-    for (const input of createForm.querySelectorAll('input[name="newRunMode"]')) {
-      input.disabled = disabled
-    }
   }
-  createForm.addEventListener('change', event => {
-    if (event.target?.name === 'newRunMode' || event.target?.name === 'newRunWorld') syncCreate()
-  })
 
-  async function openCreate() {
+  function openCreate() {
+    const art = $('campaignStartArt')
+    if (!art.firstChild) art.append(portrait('ravine'))
     setCreateStatus('')
-    if (!createDialog.open) createDialog.showModal()
     syncCreate()
-    try {
-      await ensureCatalog()
-      queuePreviews()
-    } catch (error) {
-      setCreateStatus(error.message || t('lobby.couldNotLoadPreviews'))
-    }
+    if (!createDialog.open) createDialog.showModal()
   }
   function closeCreate() {
     if (!createDialog.open) return
     createDialog.close()
   }
   function onDialogClose() {
-    cancelPreviews()
     if (joining) setStatus('')
   }
-  openCreateButton.onclick = () => { openCreate().catch(() => {}) }
+  openCreateButton.onclick = openCreate
   closeCreateButton.onclick = closeCreate
   cancelCreateButton.onclick = closeCreate
   createDialog.addEventListener('cancel', event => {
@@ -357,7 +128,6 @@ export function createLobby({ profile, onJoin }) {
       event.preventDefault()
       return
     }
-    cancelPreviews()
   })
   createDialog.addEventListener('close', onDialogClose)
 
@@ -372,9 +142,6 @@ export function createLobby({ profile, onJoin }) {
       if (data.difficulties && typeof data.difficulties === 'object') {
         difficulties = data.difficulties
         renderDifficulties()
-      }
-      if (Array.isArray(data.worlds) && data.worlds.length) {
-        renderWorlds(data.worlds)
       }
       if (!quiet && !joining) setStatus('')
       render()
@@ -403,17 +170,11 @@ export function createLobby({ profile, onJoin }) {
 
     const mode = document.createElement('div')
     mode.className = 'run-mode'
-    const difficulty = run.difficulty && run.difficulty !== 'normal'
-      ? ' · ' + t('difficulty.name.' + run.difficulty, undefined, run.difficulty[0].toUpperCase() + run.difficulty.slice(1)) : ''
-    const worldLabel = run.worldId
-      ? worldName(run.worldId, run.worldName, worlds)
-      : run.worldName ? content('world', run.worldId ?? run.area, 'name', run.worldName)
-        : run.area ? areas[run.area] ?? worldName(run.area, '', worlds) : ''
-    const world = run.mode !== 'camp' && run.mode !== 'maul' && worldLabel ? ' · ' + worldLabel : ''
-    const forest = deepWood.some(({ id }) => id === run.worldId)
-    const number = forest ? worlds.find(w => w.id === run.worldId)?.world : run.frontier
-    mode.textContent = modeLabel(run.mode) + world + difficulty +
-      (run.mode === 'journey' && number ? t('lobby.frontier', { frontier: number }) : '')
+    const location = run.destination ? t('party.destination.' + run.destination) : t('party.stage')
+    const variant = run.destination === 'endless' && run.variant
+      ? t('party.destination.' + run.variant, undefined, '') : ''
+    mode.textContent = [location, variant, run.stage !== 'map' && t('party.stage.' + run.stage),
+      t('difficulty.name.' + run.difficulty)].filter(Boolean).join(' · ')
 
     const meta = document.createElement('div')
     meta.className = 'run-meta'
@@ -524,19 +285,13 @@ export function createLobby({ profile, onJoin }) {
   createForm.addEventListener('submit', async (event) => {
     event.preventDefault()
     if (creating || joining) return
-    const world = selectedWorld()
-    const mode = selectedMode()
-    if (mode !== 'maul' && !world) {
-      setCreateStatus(t('lobby.chooseWorldError'))
-      return
-    }
     creating = true
     setCreateStatus('')
     setStatus(t('lobby.creating'))
     render()
     try {
       const body = {
-        mode, ...(mode === 'maul' ? {} : { world: world.id }), difficulty: difficultySelect.value,
+        mode: 'campaign', difficulty: difficultySelect.value,
         name: nameInput.value.trim(), player: profile.nickname(),
       }
       const response = await api('/runs', {
@@ -580,7 +335,6 @@ export function createLobby({ profile, onJoin }) {
   }
   function close() {
     stopPolling()
-    cancelPreviews()
     if (createDialog.open) createDialog.close()
     joining = null
     creating = false

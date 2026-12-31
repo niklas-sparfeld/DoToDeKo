@@ -42,8 +42,8 @@ pacing aligned with [worlds.json](worlds.json) and the route.
 - Entries in route order supply the pacing rows, characters and modifiers for
   each land. The campaign map route and unlocks live in `public/campaign.js`;
   every playable land is an independent destination rather than a sector of
-  one continuous Journey board. Legacy connected Journeys retain their old
-  cycle and garrisons until the final launch cutover.
+  one continuous Journey board. Converted attempts keep their original
+  terrain and garrisons until that battle ends.
 - Keep `site`, `reward` and short `hint` text only where a discovery prompt or
   other consumer displays them. Validate only fields used by the game, and
   preserve the difference between absent and empty fields.

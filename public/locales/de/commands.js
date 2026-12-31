@@ -510,6 +510,7 @@ export default {
   "hud.cycleHint": "Untergruppe · {name} · Umschalt+Tab wechselt Turmtypen · Strg+Q/E/R oder Strg+Rechtsklick beschränkt darauf",
   "hud.deadChooseCharacter": "Besiegt · Charakter wählen",
   "hud.defendKeepPortal": "Verteidige die Festung · Das Portal öffnet nach Welle {count}",
+  "hud.defendFoundry": "Verteidige die Alte Gießerei · Baue auf den Kämmen",
   "hud.defendRavine": "Verteidige die Schlucht · Baue auf den Kämmen",
   "hud.deployRiflemanFlags": "H · Als Schütze einsetzen, um um die Flaggen zu kämpfen",
   "hud.economyShares": "Gold {gold} · Du {you}/{youCap} · Team {team}/{teamCap}",

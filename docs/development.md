@@ -365,20 +365,24 @@ reuse [hero fixtures](../tests/hero.mjs). The Ironwood adds recipe previews,
   `server.mjs` persists multiple runs with `saveSoon` and `saveNow`. Format 5
   is the unified campaign envelope; campaign runs keep `party`, current
   `attempt`, top-level `game`/`checkpoint` and parked attempts in
-  `party.campaign.attempts`. With `BRAMBLEWATCH_PARTY_MAP=1`, format 4 converts
+  `party.campaign.attempts`. New runs start on the map. Format 4 converts
   on load through `campaign-migrate.mjs`: every legacy run becomes a campaign
   run, route evidence infers earlier completions without inventing timestamps
   or optional wins, current boards become attempts, and nested parked forests
   flatten with their checkpoints and without parent snapshots. Every run and
   nested checkpoint is validated before `server.mjs` preserves the untouched
-  original as `.v4.bak` and atomically replaces the file. Format 4 still loads
-  directly while the cutover switch is off; format 3 and older, corrupt, future
+  original as `.v4.bak` and atomically replaces the file. Format 3 and older, corrupt, future
   or partially invalid files stop startup with a diagnostic and are never
   overwritten or replaced by a fresh run. Bump `CAMPAIGN_STATE_VERSION` only for
   a breaking envelope change; then replace the single predecessor converter
   and its fixture family. Converted live boards retain their original
   coordinates through a scoped `compatibility: "legacy"` reader and finish on
-  that board before returning to the map. Keep catalog reloads, route
+  that board before returning to the map. An exact saved attempt can resume
+  or retry before its road opens. Fresh launches and restarts still require
+  the normal prerequisites. Use `tests/server.mjs`'s `startServer` for the
+  default path. Only isolated loopback fixtures on ephemeral ports use
+  `startLegacyServer` for predecessor workloads or `--fixture-boards` for
+  forced swap tests. Keep catalog reloads, route
   identifiers and network versions independent. Check supported old payload
   shapes as well as a fresh run when adding fields or route versions.
 - **Catalog** — [Validation and reload](../config/README.md#validation-and-reload)

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import assert from 'node:assert/strict'
-import { startServer, stopServer } from '../tests/server.mjs'
+import { startLegacyServer, stopServer } from '../tests/server.mjs'
 import { stats } from './remote/scenario.mjs'
 import { scenarios, save, report, treeReport } from './client/scenarios.mjs'
 import { CLAY_PREFERENCE } from '../public/graphics-settings.js'
@@ -101,7 +101,7 @@ async function run(browser, name) {
     writeFileSync(state, JSON.stringify({ version: 4, runs: [
       { id: 'perf', active: true, serial: 2, ...save(name) },
     ] }))
-    server = await startServer(state, {}, [])
+    server = await startLegacyServer(state, {}, [])
     page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
     const errors = []
     page.on('pageerror', e => { errors.push(e.message); console.error(e.message) })

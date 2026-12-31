@@ -143,7 +143,7 @@ test('format 4 conversion unifies every supported save shape without inventing w
     const raw = writeFormat4(stateFile, runs)
     const backup = predecessorBackup(stateFile)
 
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     assert.equal(readFileSync(backup, 'utf8'), raw, 'untouched format 4 backup')
     const state = readState(stateFile)
     assert.equal(state.version, 5)
@@ -243,10 +243,27 @@ test('format 4 conversion unifies every supported save shape without inventing w
     await stopServer(server)
     server = null
 
+    server = await startServer(stateFile)
+    // A converted standalone may resume its exact attempt before the party
+    // earns optional roads, but it cannot launch a fresh variant.
+    tab = await connect(server.port, { cookie, run: 'endless-world', seat: 1, name: 'Hard' })
+    const attemptId = tab.snapshot.encounter.id
+    assert.equal(await action(server.port, tab, { kind: 'suspend', attemptId }), 204)
+    await waitFor(() => tab.snapshot.stage === 'map')
+    assert.equal(tab.snapshot.destinations.find(d => d.id === 'endless').hidden, true)
+    assert.equal(tab.snapshot.attempts[0].compatibility, 'legacy')
+    assert.equal(await action(server.port, tab, { kind: 'launch', destination: 'endless', variant: 'ravine' }), 409)
+    assert.equal(await action(server.port, tab, { kind: 'resume', attemptId }), 204)
+    await waitFor(() => tab.snapshot.stage === 'active')
+    assert.equal(tab.snapshot.encounter.id, attemptId)
+    tab.close()
+    await stopServer(server)
+    server = null
+
     // A second start neither reconverts nor duplicates inferred unlocks.
     const before = readFileSync(stateFile)
     const backupBefore = readFileSync(backup)
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     const again = await listRuns(server.port, cookie)
     assert.equal(again.length, runs.length)
     await stopServer(server)
@@ -281,7 +298,7 @@ test('parked forests flatten into attempts, keep sibling checkpoints and drop pa
       legacyRun('parked-root', { ...root, names: { 1: 'Alice' } }),
     ])
 
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     assert.equal(readFileSync(predecessorBackup(stateFile), 'utf8'), raw)
     const saved = savedRun(stateFile, 'parked-root')
     assert.equal(saved.attempt.destination, 'forked-path')
@@ -314,7 +331,7 @@ test('compatibility reader preserves a live connected board and lets it finish i
     const raw = writeFormat4(stateFile, [
       legacyRun('compat-run', { ...source, names: { 1: 'Alice' } }),
     ])
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     assert.equal(readFileSync(predecessorBackup(stateFile), 'utf8'), raw)
     const saved = savedRun(stateFile, 'compat-run')
     assert.deepEqual(saved.game.next, source.game.next)
@@ -362,7 +379,7 @@ test('compatibility reader preserves a live connected board and lets it finish i
     current.game.cleared = true
     current.game.wave = 4
     writeFileSync(stateFile, JSON.stringify(edit))
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     tab = await connect(server.port, { cookie, run: 'compat-run', seat: 1, name: 'Alice' })
     await waitFor(() => tab.snapshot.stage === 'result')
     assert.equal(tab.snapshot.outcome.result, 'victory')
@@ -382,12 +399,12 @@ test('compatibility reader preserves a live connected board and lets it finish i
   }
 })
 
-test('development cutover sends every new run to the map and blocks connected boards and lock bypasses', async () => {
+test('default creation sends every new run to the map and blocks connected boards and lock bypasses', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-cutover-'))
   const stateFile = join(dir, 'world.json')
   let server, tab
   try {
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const info = await api(server.port, cookie, '/runs')
     assert.equal(info.data.campaign, true)
@@ -421,6 +438,7 @@ test('development cutover sends every new run to the map and blocks connected bo
     tab = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
     assert.equal(tab.snapshot.stage, 'map')
     const gathering = tab.snapshot.destinations.find(entry => entry.id === 'gathering-storm')
+    assert.equal(await action(server.port, tab, { kind: 'devBoard', fixture: 'ravine' }), 409)
     assert.equal(gathering.available, false)
     assert.equal(gathering.lockedReason, 'ironwoodVictory')
     assert.equal(tab.snapshot.destinations.find(entry => entry.id === 'ravine').available, true)
@@ -455,7 +473,7 @@ test('converted ticket victory records once, reveals optional roads and returnin
       }),
     ])
 
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     const convertedTicket = savedRun(stateFile, 'ticket-win')
     assert.equal(convertedTicket.stage, 'result')
     assert.equal(convertedTicket.attempt.outcome.result, 'victory')
@@ -504,6 +522,11 @@ test('malformed format 4 runs and nested checkpoints fail with a diagnostic and 
       },
     }
     const cases = [
+      ['orphan map checkpoint', [{
+        id: 'bad-map', kind: 'campaign', stage: 'map', party: createPartyRecord(),
+        checkpoint: good.game,
+      }], /map stage with a saved checkpoint/],
+      ['invalid discarded Camp checkpoint', [legacyRun('bad-gates', { game: legalCamp({ seed: 16 }), checkpoint: badCheckpoint.game })], /invalid/],
       ['corrupt current board', [legacyRun('bad-board', badCheckpoint)], /invalid/],
       ['corrupt nested checkpoint', [legacyRun('bad-check', { ...good, checkpoint: { ...good.checkpoint, party: [null] } })], /invalid/],
       ['corrupt parked attempt', [legacyRun('bad-parked', snapshotState(badParked))], /corrupt parked attempt/],
@@ -514,7 +537,7 @@ test('malformed format 4 runs and nested checkpoints fail with a diagnostic and 
     ]
     for (const [, runs, pattern] of cases) {
       const raw = writeFormat4(stateFile, runs)
-      await expectStartupRejected(stateFile, pattern, { BRAMBLEWATCH_PARTY_MAP: '1' })
+      await expectStartupRejected(stateFile, pattern)
       assert.equal(readFileSync(stateFile, 'utf8'), raw)
       assert.equal(existsSync(predecessorBackup(stateFile)), false)
       assert.equal(readdirSync(dir).some(name => name.endsWith('.tmp')), false)
@@ -523,7 +546,7 @@ test('malformed format 4 runs and nested checkpoints fail with a diagnostic and 
       version: 5, runs: [legacyRun('legacy-in-v5', good)], messages: [],
     })
     writeFileSync(stateFile, legacyInV5)
-    await expectStartupRejected(stateFile, /not a campaign run/, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    await expectStartupRejected(stateFile, /not a campaign run/)
     assert.equal(readFileSync(stateFile, 'utf8'), legacyInV5)
     assert.equal(existsSync(predecessorBackup(stateFile)), false)
   } finally {

@@ -128,9 +128,9 @@ test('blueprint UI exposes the icon bar, tools and live controls without status 
   assert.doesNotMatch(css, /\.blueprint-tool\.(?:clipboard|upgrade|delete)\s*\{[^}]*linear-gradient/s)
   assert.doesNotMatch(css, /#(?:blueprintStatus|workerStatus)/)
   assert.doesNotMatch(html, /id="newRunBlueprint"/)
-  for (const id of ['createRun', 'createRunForm', 'newRunWorlds'])
+  for (const id of ['createRun', 'createRunForm', 'campaignStartArt', 'newRunDifficulty'])
     assert.match(html, new RegExp('id="' + id + '"'))
-  assert.match(html, /name="newRunMode"/)
+  assert.doesNotMatch(html, /name="newRunMode"|id="newRunWorlds"/)
 })
 
 test('blueprint quickbar always has six slots and reacts to the Watch trade choice', t => {

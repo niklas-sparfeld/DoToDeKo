@@ -46,8 +46,7 @@ in [docs/design](design/README.md) before making a branch playable. Start from
   to the campaign lifecycle in `server.mjs` and `campaign.mjs`.
 - The continuous Camp road helpers (`command-world.js`, `legalCamp`/
   `campDeparture`, `freshEncounter`, `onward`, `extendWest`, `departGate` and
-  parent snapshots) remain for existing legacy format 4 saves, the default
-  release while cutover stays behind `BRAMBLEWATCH_PARTY_MAP=1`, tests and
+  parent snapshots) remain for legacy conversion, tests and
   balance fixtures. Do not build new destinations on those paths. Use map
   fixtures and real campaign commands for new content.
 
@@ -80,8 +79,7 @@ in [docs/design](design/README.md) before making a branch playable. Start from
   lifecycle owner, `save-validation.js`, `save-normalize.js` and
   `campaign.mjs`; `state.js` remains the public facade. Format 5 is the unified
   campaign envelope; format 4 converts to it only through the single
-  predecessor converter in `campaign-migrate.mjs` under the development
-  cutover, preserving an untouched `.v4.bak`. Older, corrupt or future files
+  predecessor converter in `campaign-migrate.mjs` at startup, preserving an untouched `.v4.bak`. Older, corrupt or future files
   are rejected, never reset.
 - Put role and tower availability in [expedition.js](../public/expedition.js),
   trade restrictions and aura/coverage queries in

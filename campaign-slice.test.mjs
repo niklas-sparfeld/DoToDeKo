@@ -262,11 +262,11 @@ test('two-client campaign slice wins Ravine, suspends Mosswood, replays Ravine a
     writeFileSync(stateFile, JSON.stringify(state))
   }
   try {
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const run = (await api(server.port, cookie, '/runs', {
       method: 'POST',
-      body: { mode: 'campaign', dev: true, difficulty: 'easy', name: 'Slice', player: 'Alice' },
+      body: { mode: 'campaign', difficulty: 'easy', name: 'Slice', player: 'Alice' },
     })).data
     a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
     b = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
@@ -321,7 +321,7 @@ test('two-client campaign slice wins Ravine, suspends Mosswood, replays Ravine a
     b.close()
     await stopServer(server)
     edit(state => finishSavedSliceBoard(state, run.id, 'victory'))
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
     b = await connect(server.port, { cookie, run: run.id, seat: 2, name: 'Bob' })
     await waitFor(() => a.snapshot.stage === 'result')
@@ -408,11 +408,11 @@ test('seeded post-Timberwatch campaign unlocks Maul, keeps captain and resumptio
     writeFileSync(stateFile, JSON.stringify(state))
   }
   try {
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const run = (await api(server.port, cookie, '/runs', {
       method: 'POST',
-      body: { mode: 'campaign', dev: true, difficulty: 'hard', name: 'Maul slice', player: 'Alice' },
+      body: { mode: 'campaign', difficulty: 'hard', name: 'Maul slice', player: 'Alice' },
     })).data
     a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
     await waitFor(() => a.snapshot.party.leader === 1)
@@ -420,7 +420,7 @@ test('seeded post-Timberwatch campaign unlocks Maul, keeps captain and resumptio
     a.close()
     await stopServer(server)
     edit(state => seedTimberwatchVictory(state, run.id, 'hard'))
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
     b = await connect(server.port, { cookie, run: run.id, seat: 2, name: 'Bob' })
     await waitFor(() => a.snapshot.party.members.length === 2)
@@ -490,7 +490,7 @@ test('seeded post-Timberwatch campaign unlocks Maul, keeps captain and resumptio
     b.close()
     await stopServer(server)
     edit(state => finishSavedMaul(state, run.id, 0, 'breach'))
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
     b = await connect(server.port, { cookie, run: run.id, seat: 2, name: 'Bob' })
     await waitFor(() => a.snapshot.stage === 'result')

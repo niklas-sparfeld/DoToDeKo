@@ -2,7 +2,7 @@
 // confirmed, redraws the restart controls and sends the mode restart payload.
 // Client keeps menu stack, session and run state orchestration.
 import { isForestBoard } from './world.js'
-import { isSprengplatz } from './world-policy.js'
+import { isSprengplatz, isTrenchworks } from './world-policy.js'
 
 const $ = (id) => document.getElementById(id)
 
@@ -59,7 +59,7 @@ export function createRestartController({ app, net, ended, closeMenuStack, focus
     $('restartConfirm').hidden = true
     $('restart').hidden = false
     closeMenuStack()
-    if (isSprengplatz(app.g)) net.send('reset', null, payload)
+    if (isSprengplatz(app.g) || isTrenchworks(app.g)) net.send('reset', null, payload)
     else net.send('mode', null, payload)
   }
 

@@ -102,7 +102,7 @@ function modelLabel(model) {
 }
 
 // Isometric portraits from the same box emitters as the battlefield.
-function portrait(id, level) {
+export function portrait(id, level) {
   const canvas = document.createElement('canvas')
   canvas.width = 180
   canvas.height = 220
@@ -248,6 +248,12 @@ function objectiveText(entry) {
   return t('party.objective.' + (entry.id ?? 'none'), undefined, '')
 }
 
+// Roster patches during a road animation must leave its caption intact.
+export function updateRevealCaption(panel, arriving, unlocked) {
+  if (!arriving) return
+  panel.querySelector('strong').textContent = unlocked?.includes('maul') ? t('party.reveal.title') : ''
+}
+
 export function confirmationValid(target, snapshot) {
   if (!target || target.revision !== snapshot.revision || !snapshot.allowed?.[target.kind]) return false
   const attempt = snapshot.encounter ?? snapshot.attempts?.find(item => item.id === target.attemptId)
@@ -264,7 +270,7 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
   const revealPanel = $('partyMapReveal')
   let landscape
   let arriving = false
-  let revealAward = false
+  let revealAward = null
   const roadsList = $('partyMapRoads')
   const title = $('partyMapTitle')
   const meta = $('partyMapMeta')
@@ -714,7 +720,7 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
     const reveal = snapshot.reveal ?? null
     revealPanel.dataset.source = reveal?.source ?? ''
     revealPanel.dataset.derived = String(!!reveal?.derived)
-    revealPanel.querySelector('strong').textContent = revealAward?.includes('maul') ? t('party.reveal.title') : ''
+    updateRevealCaption(revealPanel, arriving, revealAward)
   }
 
   function renderDestinations(snapshot, online) {
@@ -744,10 +750,28 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
       inspectedDestination = inspected ? destinationKey(inspected) : null
     }
     destinationsList.replaceChildren()
+    // A standalone save can predate the road to its destination. Recover
+    // only that attempt without revealing the locked landmark or variants.
+    const saved = $('partySavedAttempt')
+    saved.replaceChildren()
+    for (const attempt of snapshot.attempts ?? []) {
+      if (attempt.compatibility !== 'legacy' || entries.some(e => e.id === attempt.destination)) continue
+      const kind = attempt.resumable ? 'resume' : attempt.retryable ? 'retry' : null
+      if (!kind) continue
+      const label = destinationTitle({ id: attempt.destination }) + ' · ' +
+        t(kind === 'resume' ? 'party.resumeDestination' : 'party.retry')
+      saved.append(button(label, () => send(kind, null, { attemptId: attempt.id }), {
+        id: 'partySaved-' + attempt.destination,
+        disabled: !online || !snapshot.allowed?.[kind],
+        title: localizedReason(snapshot, kind, online),
+      }))
+    }
+    saved.hidden = !saved.childElementCount
     renderRoads(snapshot, allEntries, milestones)
     landscape ??= createLandscape($('campaignLandscape'), destinationsList, revealPanel, drawLandscape)
     landscape.render(snapshot, entries, arriving, revealAward)
-    arriving = revealAward = false
+    arriving = false
+    revealAward = null
     const recovery = $('partyDestinationRecovery')
     recovery.replaceChildren()
     if (!entries.length) {
@@ -927,7 +951,7 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
     const members = Array.isArray(party.members) ? party.members : []
     const own = members.find(member => member.seat === app.seat) ?? null
     const key = JSON.stringify([party.members, party.difficulty, snapshot.run?.name, snapshot.allowed,
-      snapshot.transfers, snapshot.reasons, snapshot.destinations, snapshot.suggestions,
+      snapshot.transfers, snapshot.reasons, snapshot.attempts, snapshot.destinations, snapshot.suggestions,
       snapshot.selection, snapshot.records, snapshot.roads, snapshot.milestones,
       snapshot.reveal, snapshot.partyPosition, snapshot.recommended, app.seat, online])
     if (key === lastKey) return

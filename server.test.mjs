@@ -79,9 +79,8 @@ test('server runs locally without a password or login', async () => {
     const run = await created.json()
     tab = await connect(server.port, { cookie: '', run: run.id })
     assert.equal(tab.seat, 1)
-    assert.equal(tab.snapshot.mode, 'endless')
-    assert.equal(tab.snapshot.area, 'forest')
-    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
+    assert.equal(tab.snapshot.stage, 'map')
+    assert.equal(await action(server.port, tab, { kind: 'launch', destination: 'ravine' }), 204)
   } finally {
     tab?.close()
     if (server) await stopServer(server)

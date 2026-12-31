@@ -76,14 +76,16 @@ const RELEASE_DELAY_MS = envDelay('BRAMBLEWATCH_RELEASE_MS', 10000)
 const PRESENCE_AWAY_MS = RETREAT_DELAY_MS + RELEASE_DELAY_MS
 const HEARTBEAT_MS = envDelay('BRAMBLEWATCH_HEARTBEAT_MS', 15000)
 const TICK_SAVE_MS = envDelay('BRAMBLEWATCH_TICK_SAVE_MS', 2000)
-const campaignDev = !httpsRequested && !lanRequested && !!process.env.BRAMBLEWATCH_STATE &&
-  process.env.BRAMBLEWATCH_PARTY_MAP === '1'
-// Format 5 is the unified campaign envelope. Production keeps format 4 until
-// the development cutover switch is enabled; format 3 is no longer supported.
+// Only the isolated test harness can exercise predecessor creation and
+// arbitrary board swaps. Never expose either on a shared server.
+const fixtureServer = !httpsRequested && !lanRequested && process.env.PORT === '0' &&
+  !!process.env.BRAMBLEWATCH_STATE
+const legacyFixture = fixtureServer && args.includes('--fixture-legacy')
+const boardFixture = fixtureServer && args.includes('--fixture-boards')
 const CAMPAIGN_STATE_VERSION = 5
 const LEGACY_STATE_VERSION = 4
 const PREVIOUS_STATE_VERSION = 4
-let stateVersion = campaignDev ? CAMPAIGN_STATE_VERSION : LEGACY_STATE_VERSION
+let stateVersion = !legacyFixture ? CAMPAIGN_STATE_VERSION : LEGACY_STATE_VERSION
 const stateFile = process.env.BRAMBLEWATCH_STATE ||
   fileURLToPath(new URL('.bramblewatch-state.json', import.meta.url))
 // Catalog edits reconcile through restoreState instead of invalidating saved worlds.
@@ -328,7 +330,7 @@ function seatInfo(h) {
   }
 }
 const isCampaignRun = run => run?.kind === 'campaign'
-const visibleRun = run => !!run && (campaignDev || !isCampaignRun(run))
+const visibleRun = run => !!run && (!legacyFixture || !isCampaignRun(run))
 
 function campaignConnectedSeats(run) {
   return [...new Set([...run.sessions].map(session => session.seat))]
@@ -552,7 +554,7 @@ function partyWire(run, viewerSeat, stage = run.stage) {
     endSession: isLeader && canEndSession,
     abandon: isLeader && ((stage === 'map' && parked.length > 0) || canAbandonCurrent),
     retry: stage === 'map' || stage === 'result' ? hasRetry : false,
-    restart: isLeader && stage === 'result' && !!run.attempt,
+    restart: isLeader && stage === 'result' && destinationUnlocked(currentDestination, party.campaign),
     mapReturn: isLeader && currentCanMapReturn,
     ready: stage === 'briefing' && isMember,
     transferLeader: isLeader,
@@ -570,7 +572,7 @@ function partyWire(run, viewerSeat, stage = run.stage) {
     endSession: !isLeader ? 'leaderOnly' : canEndSession ? null : 'stage',
     abandon: !isLeader ? 'leaderOnly' : allowed.abandon ? null : 'noAttempt',
     retry: !isLeader ? 'leaderOnly' : hasRetry ? null : 'noAttempt',
-    restart: !isLeader ? 'leaderOnly' : stage === 'result' ? null : 'stage',
+    restart: !isLeader ? 'leaderOnly' : stage !== 'result' ? 'stage' : allowed.restart ? null : 'locked',
     mapReturn: !isLeader ? 'leaderOnly' : stage === 'result' ? null : 'stage',
     ready: stage === 'briefing' ? (isMember ? null : 'leaderOnly') : 'stage',
     transferLeader: !isLeader ? 'leaderOnly'
@@ -725,7 +727,7 @@ function campaignPartyCommand(run, seat, command) {
     return
   }
   if (kind === 'devBoard') {
-    if (!campaignDev || run.attempt) return 'Action unavailable'
+    if (!boardFixture || run.attempt) return 'Action unavailable'
     if (party.leader !== seat) return 'Leader only'
     if (command.fixture === null) {
       detachCampaignBoard(run)
@@ -912,7 +914,7 @@ function campaignLifecycleCommand(run, seat, command) {
     if (target.attempt.status !== 'suspended') return 'Attempt is not resumable'
     const destination = findCampaignDestination(target.attempt.destination, target.attempt.variant)
     if (!destination) return 'Unknown destination'
-    if (!destinationUnlocked(destination, party.campaign)) return 'Destination locked'
+    if (target.attempt.compatibility !== 'legacy' && !destinationUnlocked(destination, party.campaign)) return 'Destination locked'
     const compatibility = target.attempt.compatibility === 'legacy' ? 'legacy' : null
     if (!compatibility && target.attempt.mode !== destination.mode) return 'Attempt is not resumable'
     let game
@@ -969,7 +971,7 @@ function campaignLifecycleCommand(run, seat, command) {
     }
     const destination = findCampaignDestination(targetAttempt.destination, targetAttempt.variant)
     if (!destination) return 'Unknown destination'
-    if (!destinationUnlocked(destination, party.campaign)) return 'Destination locked'
+    if (targetAttempt.compatibility !== 'legacy' && !destinationUnlocked(destination, party.campaign)) return 'Destination locked'
     const checkpoint = run.stage === 'result'
       ? snapshotState(run.game).checkpoint ?? targetAttempt.checkpoint
       : targetAttempt.checkpoint
@@ -1369,7 +1371,7 @@ function writeState() {
   try {
     const catalog = catalogKey()
     const list = [...runs.values()]
-    const legacy = !campaignDev && list.some(run => !isCampaignRun(run))
+    const legacy = legacyFixture && list.some(run => !isCampaignRun(run))
     const version = legacy ? LEGACY_STATE_VERSION : stateVersion
     const saved = list.map(run => serializeRun(run, catalog))
     writeStateText(stateFile,
@@ -1410,6 +1412,8 @@ function prepareCampaignRun(saved, label) {
     throw new Error(label + ' has an unknown campaign stage')
   if (saved.stage === 'map' && saved.game != null)
     throw new Error(label + ' has a map stage with a saved board')
+  if (saved.stage === 'map' && saved.checkpoint != null)
+    throw new Error(label + ' has a map stage with a saved checkpoint')
   if (saved.stage === 'map' && saved.attempt != null)
     throw new Error(label + ' has a map stage with a saved attempt')
   if (saved.stage !== 'map' && !isPlainRecord(saved.game))
@@ -1715,7 +1719,7 @@ function loadState() {
   if (saved.version !== LEGACY_STATE_VERSION)
     throw new Error('Saved world ' + stateFile + ' uses unsupported format version ' + saved.version +
       '; this server supports format ' + CAMPAIGN_STATE_VERSION + ' and ' + LEGACY_STATE_VERSION + '.')
-  if (!campaignDev) {
+  if (legacyFixture) {
     stateVersion = LEGACY_STATE_VERSION
     const count = loadCurrentState(saved)
     if (count) console.log('Restored ' + count + ' run' + (count === 1 ? '' : 's') + ' from ' + stateFile)
@@ -2475,7 +2479,7 @@ const route = async (req, res) => {
       .sort((a, b) => b.lastPlayedAt - a.lastPlayedAt || b.createdAt - a.createdAt)
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
     res.end(JSON.stringify({
-      runs: list, auth: AUTH_ENABLED, campaign: campaignDev,
+      runs: list, auth: AUTH_ENABLED, campaign: !legacyFixture,
       difficulties: rules.wave.difficulties, modes, worlds: worldListForApi(),
     }))
     return
@@ -2490,9 +2494,8 @@ const route = async (req, res) => {
       return reply(403, 'Forbidden')
     try {
       const body = JSON.parse(await readBody(req, 8192))
-      // With the development cutover enabled every creation path enters the
-      // campaign map. Legacy mode and world aliases cannot bypass its locks.
-      if (campaignDev) {
+      // Legacy mode and world aliases also start at the campaign map.
+      if (!legacyFixture) {
         const requestedMode = body.mode ?? 'journey'
         if (requestedMode !== 'campaign' &&
             !resolveMode(requestedMode, body.area, body.world ?? body.map))
@@ -2813,7 +2816,8 @@ const route = async (req, res) => {
         const campaignLifecycle = [
           'launch', 'ready', 'suspend', 'endSession', 'resume', 'retry', 'restart', 'abandon', 'mapReturn',
         ]
-        if (campaignLifecycle.includes(kind)) {
+        const roundReady = kind === 'ready' && run.stage === 'active' && game?.gatheringStorm
+        if (!roundReady && campaignLifecycle.includes(kind)) {
           const error = campaignLifecycleCommand(run, session.seat, command)
           if (error) return replyActionError(409, error)
           syncCampaignMaps(run)

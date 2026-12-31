@@ -10,7 +10,7 @@ import {
 import {
   attemptKey, findCampaignDestination, normalizeAttempt, recordKey, unlockCampaignVictory,
 } from './public/campaign.js'
-import { campaignOutcome as boardOutcome, updateAttemptProgress } from './campaign.mjs'
+import { campaignOutcome as boardOutcome, restoreCompatibilitySnapshot, updateAttemptProgress } from './campaign.mjs'
 import { findWorld, legacyWorldForArea } from './public/modes.js'
 import { deepWood } from './public/deep-wood.js'
 import { normalizePlayerStats } from './public/stats.js'
@@ -254,7 +254,12 @@ function collectParkedAttempts(raw, rootGame, runId, difficulty) {
       const finished = parked.secured === true || saved.cleared === true ||
         (pathMeta(saved, key)?.secured === true)
       const keyName = attemptKey(destination.id, destination.variant)
-      if (!finished && !attempts[keyName]) {
+      if (finished || attempts[keyName]) {
+        restoreCompatibilitySnapshot({
+          game: cleanSnapshot(saved, destination),
+          checkpoint: checkpointInput && cleanSnapshot(checkpointInput, destination),
+        }, difficulty)
+      } else {
         const snapshot = cleanSnapshot(saved, destination)
         const checkpoint = checkpointInput ? cleanSnapshot(checkpointInput, destination) : null
         const effectiveCheckpoint = checkpoint ?? clone(snapshot)
@@ -299,6 +304,8 @@ function convertLegacyRun(raw, { now = Date.now() } = {}) {
 
   const difficulty = validDifficulty(source.difficulty) ? source.difficulty
     : validDifficulty(raw.difficulty) ? raw.difficulty : 'normal'
+  // Check the original before dropping the Camp board or a forest parent.
+  restoreCompatibilitySnapshot({ game: source, checkpoint: sourceCheckpoint }, difficulty)
   const snapshot = destination ? cleanSnapshot(source, destination) : null
   const checkpoint = destination
     ? (sourceCheckpoint ? cleanSnapshot(sourceCheckpoint, destination) : clone(snapshot))

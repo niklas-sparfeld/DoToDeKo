@@ -36,3 +36,34 @@ Pass persistence and malformed-save fixtures, network and roster tests, real cam
   3. Restart twice; verify no duplicate unlocks/records and no reconversion. Run `node tools/check.mjs journey-playthrough.test.mjs`, `voxel` and the normal publication suite on the cutover/default path after switching normal creation (Astra's final step).
 - **Checks:** focused `node tools/check.mjs campaign-launch.test.mjs campaign-map.test.mjs campaign-slice.test.mjs campaign-results.test.mjs campaign-worlds.test.mjs server-persistence.test.mjs server-runs.test.mjs server-streams.test.mjs journey-checkpoints.test.mjs forest-lifecycle.test.mjs maul.test.mjs endless.test.mjs roster.test.mjs i18n.test.mjs client-startup.test.mjs` passed; `node tools/check.mjs journey-playthrough.test.mjs` passed (2/2); `node catalog.mjs` passed; full `node tools/check.mjs` passed.
 - **Remaining placeholders / risks:** Astra still owns final journey rehearsal, desktop visual review, removing remaining temporary views/opt-in and switching the normal default. Until then `BRAMBLEWATCH_PARTY_MAP=1` is required for cutover and format 5. Compatibility attempts intentionally retain the old connected-board runtime until they finish; old standalone terminal optional results do not synthesize records. No browser/voxel verdict is recorded by this pass (no model/camera changes).
+
+## Astra launch receipt · astra-seven
+
+Reviewed 07601d9. The default server now creates map runs, converts format 4
+and loads format 5. The old opt-in is retired. Recovery requires the matching
+previous release and untouched .v4.bak and loses subsequent writes, as described
+in infra/README.md. No live state was used. Keep connected simulation for
+converted attempts, predecessor fixtures and balance workloads. Arbitrary board
+swaps and predecessor creation are confined to isolated test servers.
+
+- Repeat with a temporary loopback state and two Chrome clients at 1366×768.
+  Use #openCreateRun, #createRunButton, #partyDestinationInspect-ravine,
+  #partyDestinationDetailsLaunch and #campaignReady. The new dialog shows the
+  actual first landmark, difficulty and name. No mode or world picker remains.
+  Checked leadership transfers, reconnect on map, briefing, battle and result,
+  chat, AI, Tab, Alt-click, both capacity counts, shared gold, building from
+  both clients, selection, upgrade, sale, wave start and H/P. Three successive
+  suspensions released both gameplay and stage references on each client
+  and left the map responsive with a stable canvas count.
+- Use campaign-launch fixtures for converted Old Foundry loss, retry and
+  confirmed restart, and Rime Cut Endless suspension. #partySaved-endless
+  resumes the exact attempt without unlocking a road. Fixed discarded corrupt
+  checkpoints, locked legacy recovery, repeated reveal updates and the
+  Gathering Storm ready command after briefing. Verified round readiness
+  across both clients. Practice grounds keep local reset controls.
+- Use the seeded journey-playthrough saves at Timberwatch and Gathering Storm
+  before mapReturn for the optional Maul detour and final victory, map return
+  and Ravine replay. Desktop verdict passed. Browser checks sampled the route,
+  both full routes ran headlessly. No temporary views remain.
+- Checks cover campaign launch, persistence, route, streams, roster, modes,
+  German text, startup, voxel rendering and the regular publication suite.

@@ -259,11 +259,11 @@ test('readiness waits for connected humans, readies bots, joins briefing readine
   const stateFile = join(dir, 'world.json')
   let server, a, b, carol, dave
   try {
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const run = (await api(server.port, cookie, '/runs', {
       method: 'POST',
-      body: { mode: 'campaign', dev: true, difficulty: 'easy', name: 'Briefing', player: 'Alice' },
+      body: { mode: 'campaign', difficulty: 'easy', name: 'Briefing', player: 'Alice' },
     })).data
     a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
     b = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
@@ -332,10 +332,10 @@ test('readiness waits for connected humans, readies bots, joins briefing readine
     carol.close()
     dave.close()
     await stopServer(server)
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     const soloRun = (await api(server.port, cookie, '/runs', {
       method: 'POST',
-      body: { mode: 'campaign', dev: true, difficulty: 'easy', name: 'Human check', player: 'Eve' },
+      body: { mode: 'campaign', difficulty: 'easy', name: 'Human check', player: 'Eve' },
     })).data.id
     a = await connect(server.port, { cookie, run: soloRun, name: 'Eve' })
     await waitFor(() => a.snapshot.party.leader === 1 && a.snapshot.party.members.length === 1)
@@ -370,11 +370,11 @@ test('campaign results persist totals, rewards and bests, freeze once and reject
     writeFileSync(stateFile, JSON.stringify(state))
   }
   try {
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const run = (await api(server.port, cookie, '/runs', {
       method: 'POST',
-      body: { mode: 'campaign', dev: true, difficulty: 'easy', name: 'Results four', player: 'Alice' },
+      body: { mode: 'campaign', difficulty: 'easy', name: 'Results four', player: 'Alice' },
     })).data
     a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
     await waitFor(() => a.snapshot.party.leader === 1)
@@ -394,7 +394,7 @@ test('campaign results persist totals, rewards and bests, freeze once and reject
       saved.game.hp = 4
       finishSavedSliceBoard(state, run.id, 'victory')
     })
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
     b = await connect(server.port, { cookie, run: run.id, seat: 2, name: 'Bob' })
     await waitFor(() => a.snapshot.stage === 'result' && b.snapshot.stage === 'result')
@@ -453,7 +453,7 @@ test('campaign results persist totals, rewards and bests, freeze once and reject
       })
       finishSavedSliceBoard(state, run.id, 'victory')
     })
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
     await waitFor(() => a.snapshot.stage === 'result')
     assert.equal(savedRun(stateFile, run.id).party.campaign.records['ravine:standard:easy'].wins, 2)
@@ -483,18 +483,18 @@ test('Maul draw keeps the record isolated, offers checkpoint retry and resets co
     writeFileSync(stateFile, JSON.stringify(state))
   }
   try {
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const run = (await api(server.port, cookie, '/runs', {
       method: 'POST',
-      body: { mode: 'campaign', dev: true, difficulty: 'hard', name: 'Draw', player: 'Alice' },
+      body: { mode: 'campaign', difficulty: 'hard', name: 'Draw', player: 'Alice' },
     })).data
     a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
     await waitFor(() => a.snapshot.party.leader === 1)
     a.close()
     await stopServer(server)
     edit(state => seedTimberwatchVictory(state, run.id, 'hard'))
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
     assert.equal(await action(server.port, a, { kind: 'launch', destination: 'maul', seed: 11 }), 204)
     await waitFor(() => a.snapshot.stage === 'briefing')
@@ -513,7 +513,7 @@ test('Maul draw keeps the record isolated, offers checkpoint retry and resets co
       saved.game.maul.rival.hp = 3
       finishSavedMaul(state, run.id, null, 'cutoff')
     })
-    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
+    server = await startServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
     await waitFor(() => a.snapshot.stage === 'result')
     assert.equal(a.snapshot.outcome.result, 'draw')

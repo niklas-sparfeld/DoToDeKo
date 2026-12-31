@@ -109,13 +109,11 @@ To back up the authoritative state (the host `.bramblewatch-state.json` is now o
 limactl copy bramblewatch:/srv/bramblewatch/data/state.json .bramblewatch-state.json
 ```
 
-The server loads current format 5 directly. When the development campaign
-cutover (`BRAMBLEWATCH_PARTY_MAP=1`) loads a format 4 file, it validates the
+The server loads current format 5 directly. When loading format 4, it validates the
 whole file and every run and nested checkpoint, writes the untouched original
 beside it as `<stateFile>.v4.bak` (for example
 `/srv/bramblewatch/data/state.json.v4.bak`), then atomically replaces the state
-file. Production without the switch keeps format 4 directly until the final
-launch. Corrupt, older than 4, future or partially invalid files stop startup
+file. Corrupt, older than 4, future or partially invalid files stop startup
 with a diagnostic and are never overwritten or replaced by a fresh run.
 
 To recover, stop the service, check `journalctl -u bramblewatch`, and restore

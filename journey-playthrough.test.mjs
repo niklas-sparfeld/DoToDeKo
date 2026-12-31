@@ -62,12 +62,12 @@ test('complete Journey from the Ravine to Gathering Storm (Easy, seed 1)', () =>
 test('isolated campaign earns the entire main road through map commands and seeded play', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramble-route-'))
   const path = join(dir, 'state.json')
-  const start = () => startServer(path, { BRAMBLEWATCH_PARTY_MAP: '1' })
+  const start = () => startServer(path)
   let server = await start(), tab
   try {
     const { cookie } = await login(server.port)
     const run = (await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'campaign', dev: true, difficulty: 'easy', name: 'Route', player: 'Alice' },
+      method: 'POST', body: { mode: 'campaign', difficulty: 'easy', name: 'Route', player: 'Alice' },
     })).data
     const joinRun = () => connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
     tab = await joinRun()

@@ -83,27 +83,24 @@ Runs are persistent and independent. The server keeps each run's party,
 campaign records, unlocked destinations, suspended attempts and current
 encounter state in `.bramblewatch-state.json`. The lobby creates, continues,
 renames and deletes runs, shows connected players, AI companions and reserved
-seats, and opens a waiting room before play. A run simulates only while at least
-one player is in it and the room has started it; refreshing keeps the seat,
+seats, and opens the campaign map. Only the deployed encounter simulates while
+players are connected. Refreshing keeps the seat,
 and a restarted server waits for the first player to reconnect before resuming.
 
 The **campaign map** is the new continuous route: one saved campaign belongs to
 the group, every destination owns an isolated local board, briefing, result and
 record, and the map overview has no walking, construction or background
-simulation. The campaign cutover is staged behind the development-only
-`BRAMBLEWATCH_PARTY_MAP=1` switch with separate state until the final launch
-review; without it the server keeps the existing format 4 flow. The map route
+simulation. The map route
 is owned by [public/campaign.js](public/campaign.js); pacing and world data live
 in [config/progression.json](config/progression.json) and
 [config/worlds.json](config/worlds.json).
 
-The existing **Journey** connected route remains available for current legacy
-saves and the default release until launch: it follows the campaign route from
-the selected world, keeps standing towers behind as garrisons and persists
-discoveries, heroes, items and buffs. Format 4 saves convert through the single
-predecessor converter when the cutover loads them, preserving an untouched
-`.v4.bak`; new campaign destinations do not create or depend on connected
-boards.
+Every new run starts on the map with the Ravine available. Timberwatch opens
+the optional roads. On startup the server validates format 4 saves, keeps an
+untouched `.v4.bak` and converts to format 5. Existing connected battles finish
+on their original boards. Suspended standalone games can resume from the
+map even before the group unlocks the road for new attempts.
+
 - **Endless** starts any selectable world directly and repeats its defense or
   battle with carryover and escalating cycles.
 - **Maul War** is an optional duel: each side builds a maze, buys hostile groups
