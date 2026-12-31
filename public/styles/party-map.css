@@ -14,7 +14,7 @@ body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
   text-align: left;
   font: 14px system-ui;
 }
-.party-map-head, .party-map-panel, #partyMapSwap, #partyMapStatus {
+.party-map-head, .party-map-panel, #partyMapStatus {
   border: 1px solid #816943;
   border-radius: 6px;
   background: linear-gradient(160deg, #1d3136, #101e26 72%);
@@ -69,7 +69,7 @@ body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
 :is(#partyStrip, #campaignStageStrip) .offline { border-left-style: dashed; }
 :is(#partyStrip, #campaignStageStrip) .offline b { color: #aab9bc; }
 :is(#partyStrip, #campaignStageStrip) .offline small, #partyMapStatus { color: #ffba89; }
-#partyMapStatus, #partyMapSwap { margin: 12px auto; width: fit-content; padding: 10px 18px; }
+#partyMapStatus { margin: 12px auto; width: fit-content; padding: 10px 18px; }
 .party-map-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 310px;
@@ -95,7 +95,6 @@ body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
 .party-map-actions button { padding: 10px; width: 100%; font: bold 14px system-ui; }
 .party-map-reason { margin: 9px 0 0; color: #c9dcd4; font-size: 13px; }
 #partyMap .player-tag.leader, #campaignStage .player-tag.leader { color: var(--gold); font-weight: bold; }
-#partyMap .party-replacement, #campaignStage .party-replacement { flex: 1 1 100%; color: #ffb47a; font-size: 12px; }
 #partyMap .party-vacancy { padding: 6px 9px; }
 .party-map-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .party-map-list li { border: 1px solid #81694366; border-radius: 4px; padding: 9px 11px; background: #0a1820; }
@@ -255,7 +254,6 @@ body:has(#campaignStage:not([hidden])) :is(#map, #mapHover, #campOverlay) { visi
   font: bold 18px Georgia, serif;
 }
 #campaignModels canvas { height: 100px; filter: drop-shadow(0 5px 5px #0007); }
-#campaignBriefing summary { color: var(--gold); cursor: pointer; }
 .party-briefing-steps { margin: 0; padding: 0; list-style: none; color: #e2eee8; }
 .party-briefing-steps li {
   display: grid;
@@ -269,11 +267,6 @@ body:has(#campaignStage:not([hidden])) :is(#map, #mapHover, #campOverlay) { visi
 }
 .party-briefing-steps i { color: var(--gold); }
 .party-briefing-steps kbd { position: static; display: inline-block; margin: 2px; padding: 3px 5px; background: #07151b; border: 1px solid #759490; border-radius: 4px; color: #ffdf97; }
-#campaignHelpPanel { position: absolute; left: max(300px, calc(100% + 10px)); top: 0; width: 360px; max-height: 56vh; overflow: auto; padding: 14px; border: 1px solid #aa8851; border-radius: 6px; background: #10232bf7; font: 14px system-ui; }
-#campaignHelpPanel h3 { margin: 6px 0; font: bold 18px Georgia, serif; }
-#campaignHelpPanel p { margin: 6px 0; color: #bde0d6; }
-#campaignHelpPanel li { grid-template-columns: 24px 1fr; font-size: 13px; }
-#campaignHelpPanel li div { grid-column: 2; }
 .campaign-result-team { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .campaign-result-team div { padding: 9px; background: #071b228c; border-radius: 5px; }
 .campaign-result-team dt { color: #bfd9d0; font-size: 13px; }
@@ -473,3 +466,24 @@ body:has(#campaignStage:not([hidden])) :is(#map, #mapHover, #campOverlay) { visi
   border-radius: 6px;
   pointer-events: none;
 }
+
+#campaignModels figure { margin: 0; min-width: 90px; text-align: center; padding-bottom: 8px; }
+#campaignModels figcaption { font: 600 14px system-ui; }
+.campaign-model-operator { color: #bce3d6; font: bold 26px system-ui; }
+#campaignTradePicker { margin: 14px 0 0; padding: 8px 0 0; border: 0; }
+#campaignTradePicker legend { color: var(--gold); font-weight: bold; }
+#campaignTradeOptions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+#campaignTradeOptions button {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 5px;
+  min-height: 92px;
+  padding: 6px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+#campaignTradeOptions button[aria-pressed=true] { border-color: var(--gold); background: #394b38; }
+#campaignTradeOptions small { color: #c6dbd6; font-size: 11px; }
+.campaign-trade-icons { display: flex; gap: 5px; color: var(--gold); }
+.campaign-trade-icons canvas { width: 33px; height: 40px; }

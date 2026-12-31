@@ -76,6 +76,8 @@ test('isolated campaign earns the entire main road through map commands and seed
       assert.ok(tab.snapshot.destinations.find(d => d.id === id)?.available, id)
       assert.equal(await action(server.port, tab, { kind: 'launch', destination: id, seed: 1 }), 204)
       await waitFor(() => tab.snapshot.stage === 'briefing')
+      if (id === 'three-watches')
+        assert.equal(await action(server.port, tab, { kind: 'chooseTrade', trade: 'bowyer' }), 204)
       assert.equal(await action(server.port, tab, { kind: 'ready' }), 204)
       await waitFor(() => tab.snapshot.stage === 'active')
       tab.close()
@@ -88,7 +90,8 @@ test('isolated campaign earns the entire main road through map commands and seed
       if (id === 'greatwood') playGreatwood(g)
       else {
         const bot = g.branch ? createBot({ towerWeights: [1, 1, 1], diversity: 0.3 }, { role: -1 }) : createBot()
-        if (g.branch) assert.equal(act(g, { kind: 'trade', type: 'bowyer' }), undefined)
+        if (g.branch && id !== 'three-watches')
+          assert.equal(act(g, { kind: 'trade', type: 'bowyer' }), undefined)
         playUntil(g, id, 50000, () => !!campaignOutcome(saved.attempt, g), () => bot.act(g))
       }
       assert.equal(campaignOutcome(saved.attempt, g)?.result, 'victory', id)

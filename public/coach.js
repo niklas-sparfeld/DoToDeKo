@@ -44,11 +44,6 @@ export function coachContext(g, options = {}) {
   }
 }
 
-function discoveryTarget(ctx) {
-  if (ctx.frontier <= 3) return '#ruin'
-  return ctx.deployOpen ? '#deployUnlockHeroes' : '#ruin'
-}
-
 const towerBar = c => c.hero?.type === -2 ? '#blueprintQuickbar' : '#towers'
 
 export const coachSteps = [
@@ -59,15 +54,6 @@ export const coachSteps = [
     complete: c => c.journey && c.frontier === 1 && isBuilder(c.hero),
     target: c => c.deployOpen ? '.deploy-group.crew .deploy-card' : '#role',
     tip: 'Open the deployment screen and choose Builder or Blueprint to place towers.',
-  },
-  {
-    id: 'ravine-discovery',
-    frontier: 1,
-    applies: c => c.journey && c.frontier === 1 && c.discovered < 1 &&
-      c.phase !== 'lost' && !c.camp,
-    complete: c => c.journey && c.frontier === 1 && c.discovered >= 1,
-    target: discoveryTarget,
-    tip: 'Click the gold marker at the abandoned outpost to unlock Watchtower and Ember.',
   },
   {
     id: 'ravine-build',
@@ -90,15 +76,6 @@ export const coachSteps = [
     tip: 'Start the wave when you’re ready, or wait for the countdown. You can keep building during the wave.',
   },
   {
-    id: 'forest-discovery',
-    frontier: 2,
-    applies: c => c.journey && c.frontier === 2 && c.discovered < 2 &&
-      c.phase !== 'lost' && !c.camp,
-    complete: c => c.journey && c.frontier === 2 && c.discovered >= 2,
-    target: discoveryTarget,
-    tip: 'Open the fallen observatory to unlock Spires and level II upgrades.',
-  },
-  {
     id: 'forest-build',
     frontier: 2,
     applies: c => c.journey && c.frontier === 2 && c.discovered >= 2 &&
@@ -119,15 +96,6 @@ export const coachSteps = [
       : 'Select a tower in this land to upgrade it to level II.',
   },
   {
-    id: 'foundry-discovery',
-    frontier: 3,
-    applies: c => c.journey && c.frontier === 3 && c.discovered < 3 &&
-      c.phase !== 'lost' && !c.camp,
-    complete: c => c.journey && c.frontier === 3 && c.discovered >= 3,
-    target: discoveryTarget,
-    tip: 'Open the ivy-covered forge to unlock level III upgrades.',
-  },
-  {
     id: 'foundry-upgrade',
     frontier: 3,
     applies: c => c.journey && c.frontier === 3 && c.discovered >= 3 &&
@@ -137,15 +105,6 @@ export const coachSteps = [
     tip: c => !c.localTowers.length
       ? 'Place a tower near a bend. You can now upgrade it to level III.'
       : c.selectedLocal ? 'Use Upgrade to reach level III.' : 'Select a tower here to upgrade it to level III.',
-  },
-  {
-    id: 'road-meet',
-    frontier: 4,
-    applies: c => c.journey && c.frontier === 4 && c.discovered < 4 &&
-      c.phase !== 'lost' && !c.camp,
-    complete: c => c.journey && c.frontier === 4 && c.discovered >= 4,
-    target: discoveryTarget,
-    tip: 'Use Unlock heroes, then open deployment and choose a hero.',
   },
   {
     id: 'road-switch',
@@ -262,7 +221,7 @@ export function resolveCoachStep(def, ctx) {
   }
 }
 
-export function createCoach(app, { toast = () => {} } = {}) {
+export function createCoach(app) {
   const card = document.createElement('section')
   card.className = 'coach-card'
   card.hidden = true
@@ -457,17 +416,6 @@ export function createCoach(app, { toast = () => {} } = {}) {
     reset()
     update(true, performance.now())
   }
-
-  // Block starting the first wave while the ruin tip is still asking the player
-  // to look around. Dismissing or skipping the tip releases the button.
-  document.addEventListener('click', event => {
-    if (activeId !== 'ravine-discovery') return
-    const button = event.target instanceof Element ? event.target.closest('#startWave') : null
-    if (!button) return
-    event.preventDefault()
-    event.stopImmediatePropagation()
-    toast(t('coach.copyFirst'))
-  }, true)
 
   return { update, tick, reset, replay, refresh, skipAll }
 }

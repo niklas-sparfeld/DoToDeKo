@@ -3,7 +3,6 @@ import { rules, ranger, itemTint, INVENTORY_SIZE } from './config.js'
 import { svgWrap, uiIcons, itemIcons, itemIconKey } from './icons.js'
 import { BLUEPRINT, WORKER, isBuilderType } from './builders.js'
 import { t, content, tn } from './i18n.js'
-import { roleTypeForPreference } from './party.js'
 
 export function playerName(member) {
   return member.name || t('roster.playerSeat', { seat: member.seat })
@@ -303,25 +302,11 @@ export function renderPlayerDashboard(list, roster, { seat } = {}) {
     list.append(item)
   }
 }
-export function rolePreferenceText(preference) {
-  if (!preference) return t('party.preference.none')
-  const type = roleTypeForPreference(preference)
-  if (type == null) return t('party.preference.unknown')
-  return heroDisplayName(type, preference)
-}
-
 export function partyMemberState(member) {
   if (!member) return null
   if (member.bot) return [t('party.state.companion'), 'ready']
   if (member.online === false || member.waiting) return [t('party.state.offline'), 'away']
   return [t('party.state.connected'), 'ready']
-}
-
-export function replacementText(replacement) {
-  if (!replacement) return ''
-  const preferred = rolePreferenceText(replacement.preference)
-  const actual = rolePreferenceText(replacement.actual)
-  return t('party.replacement', { preferred, actual })
 }
 
 // Campaign management roster. Actions are
@@ -359,24 +344,8 @@ export function renderPartyRoster(list, party, { seat, onAction } = {}) {
       leader.textContent = t('party.leader')
       item.append(leader)
     }
-    const role = document.createElement('span')
-    role.className = 'player-role'
-    role.textContent = rolePreferenceText(member.rolePreference)
-    item.append(role)
     const badge = statusBadge(partyMemberState(member))
     if (badge) item.append(badge)
-    if (member.replacement) {
-      const note = document.createElement('small')
-      note.className = 'party-replacement'
-      note.textContent = replacementText(member.replacement)
-      item.append(note)
-    }
-    if (member.swapFrom) {
-      const swap = document.createElement('span')
-      swap.className = 'player-state ready'
-      swap.textContent = t('party.swapIncoming', { seat: member.swapFrom })
-      item.append(swap)
-    }
     const actions = typeof onAction === 'function' ? onAction(member, party) : null
     if (Array.isArray(actions) && actions.some(Boolean)) {
       const row = document.createElement('div')

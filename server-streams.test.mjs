@@ -334,7 +334,6 @@ test('campaign map streams compact party snapshots and patches without board dat
     assert.equal(b.snapshot.party.members.length, 2)
     await waitFor(() => a.snapshot.party.members.length === 2)
     const before = a.frames.length
-    assert.equal(await action(server.port, a, { kind: 'setPreference', preference: 'builder' }), 204)
     assert.equal(await action(server.port, a, { kind: 'transferLeader', target: 2 }), 204)
     await waitFor(() => a.snapshot.party.leader === 2)
     await waitFor(() => a.frames.slice(before).some(frame => frame.patch), 'Expected map party patch')

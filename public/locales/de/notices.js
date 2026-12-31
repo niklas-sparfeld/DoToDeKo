@@ -307,7 +307,7 @@ export default {
   "error.chooseAnotherPlayer": "Wähle einen anderen Spieler.",
   "error.targetConnected": "Dieser Spieler ist nicht verbunden.",
   "error.noDestination": "Kein Ziel verfügbar.",
-  "error.unknownPreference": "Unbekannte Wunschrolle.",
+  "error.chooseTradeFirst": "Wähle zuerst deinen Wachberuf.",
   "error.bothOnline": "Beide Spieler müssen online sein.",
   "error.unknownFixture": "Unbekanntes Testfeld.",
 }

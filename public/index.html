@@ -12,7 +12,6 @@
   <link rel="stylesheet" href="/styles/defeat.css" />
   <link rel="stylesheet" href="/styles/deploy.css" />
   <link rel="stylesheet" href="/styles/camp.css" />
-  <link rel="stylesheet" href="/styles/discovery.css" />
   <link rel="stylesheet" href="/styles/chat.css" />
   <link rel="stylesheet" href="/styles/lobby.css" />
   <link rel="stylesheet" href="/styles/party-map.css" />
@@ -29,7 +28,6 @@
     <svg viewBox="0 0 24 24" width="24" height="24"><path d="M3 2l17 8-7 2-3 8z" fill="#fff7d6" stroke="#071016" stroke-width="2.4" stroke-linejoin="round"/><circle cx="11" cy="11" r="1.6" fill="#ffb84d"/></svg>
     <i class="pan left">‹</i><i class="pan right">›</i><i class="pan up">⌃</i><i class="pan down">⌄</i>
   </div>
-  <button id="ruin" hidden></button>
   <header>
     <div class="panel resources" id="resourcePanel" aria-label="Ressourcen">
       <div class="purse">
@@ -279,7 +277,6 @@
       <button id="partyMapLeave" type="button" class="plain">Zurück zu den Runs</button>
     </div>
     <p id="partyMapStatus" role="status" class="lobby-status" hidden></p>
-    <div id="partyMapSwap" class="deploy-swap" hidden></div>
     <div class="party-map-columns">
       <section id="partyDetails" class="party-map-panel" aria-labelledby="partyMapRosterTitle" hidden>
         <button id="partyClose" aria-label="Gruppe schließen">×</button>
@@ -331,7 +328,6 @@
       </section>
       <section class="party-map-panel" aria-label="Vorbereitung">
         <label class="party-map-field"><span>Schwierigkeit</span><select id="partyMapDifficulty"></select></label>
-        <label class="party-map-field"><span>Wunschrolle</span><select id="partyMapPreference"></select></label>
         <p id="partyMapLaunchReason" class="party-map-reason" hidden></p>
       </section>
     </div>
@@ -355,10 +351,11 @@
           <p id="campaignStageObjective"><span id="campaignBriefingGoal"></span></p>
           <p id="campaignBriefingNovelty"></p>
           <div id="campaignModels"></div>
-          <details id="campaignBriefingDetails" open>
-            <summary>Anleitung / Schritte anzeigen</summary>
-            <ol id="campaignBriefingSteps" class="party-briefing-steps"></ol>
-          </details>
+          <ul id="campaignBriefingSteps" class="party-briefing-steps"></ul>
+          <fieldset id="campaignTradePicker" hidden>
+            <legend>Wähle deinen Wachberuf</legend>
+            <div id="campaignTradeOptions"></div>
+          </fieldset>
         </div>
         <p id="campaignStageReadyCount"></p>
       </section>
@@ -395,13 +392,6 @@
       </div>
       <p id="campaignControlsReason" class="party-map-reason" hidden></p>
     </details>
-    <button id="campaignHelpToggle" type="button" aria-expanded="false" aria-controls="campaignHelpPanel">Hilfe</button>
-    <section id="campaignHelpPanel" aria-live="polite" hidden>
-      <h3 id="campaignHelpTitle">Kurze Einweisung</h3>
-      <p id="campaignHelpGoal"></p>
-      <p id="campaignHelpNovelty"></p>
-      <ol id="campaignHelpSteps" class="party-briefing-steps"></ol>
-    </section>
   </aside>
   <dialog id="campaignConfirm" aria-labelledby="campaignConfirmTitle" aria-describedby="campaignConfirmText">
     <h2 id="campaignConfirmTitle">Versuch verwerfen?</h2>
@@ -437,11 +427,6 @@
     </div>
     <form method="dialog"><button>Verstanden</button></form>
   </dialog>
-  <dialog id="discovery" aria-labelledby="discoveryTitle">
-    <h2 id="discoveryTitle"></h2>
-    <p id="discoveryHint"></p>
-    <footer class="discovery-actions"><button id="discoveryGotIt" type="button">Verstanden</button></footer>
-  </dialog>
   <dialog id="deploy" aria-labelledby="zone">
     <div class="deploy-head">
       <div class="deploy-title">
@@ -469,7 +454,7 @@
       </section>
     </div>
     <p id="deployHint"></p>
-    <footer><button id="deployUnlockHeroes" type="button" hidden>Helden freischalten</button><button id="runs">Run verlassen / wechseln</button><button id="watch">Zuschauen</button></footer>
+    <footer><button id="runs">Run verlassen / wechseln</button><button id="watch">Zuschauen</button></footer>
   </dialog>
   <dialog id="menu" aria-label="Menü">
     <div class="menu-top">

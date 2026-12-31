@@ -48,7 +48,6 @@ test('campaign destinations supply concise German briefings with controls and mo
       assert.equal(hasTranslation(step.textKey), true, id + ' ' + step.textKey)
       assert.ok(towerIcons[step.icon] ?? uiIcons[step.icon] ?? statIcons[step.icon] ?? modeIcons[step.icon], id + ' icon ' + step.icon)
       assert.equal(hasTranslation('party.briefing.model.' + step.model), true, id + ' model ' + step.model)
-      assert.ok(step.controls.length > 0, id + ' controls')
       for (const token of step.controls)
         assert.equal(hasTranslation('party.control.' + token), true, id + ' control ' + token)
     }
@@ -62,12 +61,12 @@ test('campaign destinations supply concise German briefings with controls and mo
   const source = readFileSync('public/party-map.js', 'utf8')
   for (const id of ['campaignBriefing', 'campaignBriefingSteps', 'campaignResult',
     'campaignResultTeam', 'campaignResultPlayers', 'campaignResultRewards',
-    'campaignHelpToggle', 'campaignHelpPanel', 'campaignHelpSteps']) {
+    'campaignTradePicker', 'campaignTradeOptions']) {
     assert.match(html, new RegExp('id="' + id + '"'))
   }
   assert.match(source, /fillBriefing\(briefing/)
   assert.match(source, /renderResultSummary\(encounter, members\)/)
-  assert.match(source, /recappedAttempts/)
+  assert.doesNotMatch(html, /id="campaignHelp/)
   const client = readFileSync('public/client.js', 'utf8')
   const active = client.indexOf('partyMap?.updateActive(snapshot)')
   const rifle = client.indexOf('camp.update()', client.indexOf('function handleSnapshot'))
@@ -254,7 +253,7 @@ test('Maul counters attribute sends, income, defended kills, friendly losses and
   assert.equal(g.battleStats.activeTicks, pausedTicks)
 })
 
-test('readiness waits for connected humans, readies bots, joins briefing readiness and recaps late joiners', async () => {
+test('readiness waits for connected humans, readies bots, joins briefing readiness and lets players join active battles', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server, a, b, carol, dave
@@ -286,12 +285,16 @@ test('readiness waits for connected humans, readies bots, joins briefing readine
 
     carol = await connect(server.port, { cookie, run: run.id, name: 'Carol' })
     const carolSeat = carol.seat
+    assert.equal(carol.snapshot.stage, 'briefing')
+    assert.ok(!carol.snapshot.ready.includes(carolSeat), 'joining does not skip the briefing')
+    assert.equal(await action(server.port, carol, { kind: 'ready' }), 204)
     await waitFor(() => a.snapshot.ready.includes(carolSeat))
-    assert.equal(a.snapshot.stage, 'briefing', 'a briefing joiner joins the ready set')
     carol.close()
     await waitFor(() => !a.snapshot.ready.includes(carolSeat))
     assert.equal(a.snapshot.stage, 'briefing', 'a disconnect leaves the ready set')
     carol = await connect(server.port, { cookie, run: run.id, seat: carolSeat, name: 'Carol' })
+    assert.ok(!carol.snapshot.ready.includes(carolSeat), 'rejoining requires readiness again')
+    assert.equal(await action(server.port, carol, { kind: 'ready' }), 204)
     await waitFor(() => a.snapshot.ready.includes(carolSeat))
     b.close()
     await waitFor(() => a.snapshot.stage === 'active',
@@ -310,9 +313,9 @@ test('readiness waits for connected humans, readies bots, joins briefing readine
     await waitFor(() => a.snapshot.party.some(actor => actor.player === dave.seat))
     await waitFor(() => a.snapshot.encounter.counters.players.some(row => row.seat === dave.seat))
     assert.equal(a.snapshot.stage, 'active', 'late joiners do not stop the encounter')
-    assert.ok(a.snapshot.briefing, 'late joiners can read the recap')
+    assert.equal(a.snapshot.briefing, null)
     assert.equal(dave.snapshot.stage, 'active')
-    assert.equal(dave.snapshot.briefing.noveltyKey, 'party.briefing.ravine.novelty')
+    assert.equal(dave.snapshot.briefing, null)
 
     assert.equal(await action(server.port, a, { kind: 'suspend' }), 204)
     await waitFor(() => a.snapshot.stage === 'map')
@@ -349,7 +352,9 @@ test('readiness waits for connected humans, readies bots, joins briefing readine
     assert.equal(readState(stateFile).runs.find(item => item.id === soloRun).stage, 'briefing')
     assert.equal(savedRun(stateFile, soloRun).stage, 'briefing', 'no human means no automatic start')
     a = await connect(server.port, { cookie, run: soloRun, seat: 1, name: 'Eve' })
-    await waitFor(() => a.snapshot.stage === 'active', 'rejoining briefing readies the human')
+    assert.equal(a.snapshot.stage, 'briefing')
+    assert.equal(await action(server.port, a, { kind: 'ready' }), 204)
+    await waitFor(() => a.snapshot.stage === 'active')
   } finally {
     a?.close()
     b?.close()
@@ -433,7 +438,7 @@ test('campaign results persist totals, rewards and bests, freeze once and reject
 
     assert.equal(await action(server.port, a, { kind: 'launch', destination: 'ravine', seed: 99 }), 204)
     await waitFor(() => a.snapshot.stage === 'briefing')
-    assert.equal(a.snapshot.briefingReplay, true)
+    assert.equal(a.snapshot.briefing.goalKey, 'party.objective.ravine')
     assert.deepEqual(a.snapshot.ready, [])
     assert.notEqual(a.snapshot.encounter.id, attemptId)
     assert.equal(a.snapshot.encounter.counters.team.kills, 0)
@@ -463,7 +468,7 @@ test('campaign results persist totals, rewards and bests, freeze once and reject
     assert.deepEqual(a.snapshot.ready, [], 'readiness resets on a new launch')
     assert.equal(a.snapshot.encounter.counters.team.kills, 0, 'fresh replay resets counters')
     assert.equal(a.snapshot.encounter.counters.activeTicks, 0)
-    assert.equal(a.snapshot.briefingReplay, true)
+    assert.equal(a.snapshot.briefing.goalKey, 'party.objective.ravine')
     assert.equal(savedRun(stateFile, run.id).party.campaign.records['ravine:standard:easy'].wins, 2)
   } finally {
     a?.close()

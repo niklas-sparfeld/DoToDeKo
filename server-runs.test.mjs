@@ -1046,7 +1046,7 @@ test('switching a two-player room to Maul War keeps both human seats', async () 
   }
 })
 
-test('campaign map records party identity, leader, preferences and companions without a board', async () => {
+test('campaign map records party identity, leader and companions without a board', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server, a, b, carol
@@ -1131,18 +1131,11 @@ test('campaign map records party identity, leader, preferences and companions wi
     assert.deepEqual(b.snapshot.transfers, [])
     assert.equal(b.snapshot.allowed.transferLeader, false)
 
-    assert.equal(await action(server.port, b, { kind: 'setPreference', preference: 'hero:rowan' }), 204)
-    assert.equal(await action(server.port, a, { kind: 'setPreference', preference: 'builder' }), 204)
-    await waitFor(() => {
-      const bob = a.snapshot.party.members.find(member => member.seat === 2)
-      const alice = a.snapshot.party.members.find(member => member.seat === 1)
-      return bob?.rolePreference === 'hero:rowan' && alice?.rolePreference === 'builder'
-    })
     const rosterBob = a.snapshot.run.roster.find(member => member.seat === 2)
     assert.equal(rosterBob.name, 'Bob')
     assert.equal(rosterBob.online, true)
     assert.equal(rosterBob.leader, false)
-    assert.equal(rosterBob.rolePreference, 'hero:rowan')
+    assert.equal(Object.hasOwn(rosterBob, 'rolePreference'), false)
     assert.equal(a.snapshot.run.roster.find(member => member.seat === 1).leader, true)
 
     assert.equal(await action(server.port, b, { kind: 'transferLeader', target: 1 }), 409)
@@ -1162,14 +1155,6 @@ test('campaign map records party identity, leader, preferences and companions wi
     assert.equal(await action(server.port, b, { kind: 'addBot' }), 204)
     await waitFor(() => a.snapshot.party.members.some(member => member.seat === 3 && member.bot))
     assert.equal(await action(server.port, b, { kind: 'addBot', target: 1 }), 409)
-    assert.equal(await action(server.port, b, { kind: 'swapRole', target: 1 }), 204)
-    await waitFor(() => a.snapshot.party.members.find(member => member.seat === 1)?.swapFrom === 2)
-    assert.equal(await action(server.port, a, { kind: 'answerSwap', target: 2, accept: true }), 204)
-    await waitFor(() => {
-      const alice = a.snapshot.party.members.find(member => member.seat === 1)
-      const bob = a.snapshot.party.members.find(member => member.seat === 2)
-      return alice?.rolePreference === 'hero:rowan' && bob?.rolePreference === 'builder'
-    })
     assert.equal(await action(server.port, b, { kind: 'removeBot', target: 3 }), 204)
     await waitFor(() => a.snapshot.party.members.length === 2)
 
@@ -1258,7 +1243,6 @@ test('campaign fixture boards swap twice without losing late joiners, companions
     })).data
     a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
     await waitFor(() => a.snapshot.party.leader === 1)
-    assert.equal(await action(server.port, a, { kind: 'setPreference', preference: 'ranger' }), 204)
     assert.equal(await action(server.port, a, { kind: 'addBot' }), 204)
     await waitFor(() => a.snapshot.party.members.some(member => member.seat === 2 && member.bot))
 
@@ -1267,17 +1251,11 @@ test('campaign fixture boards swap twice without losing late joiners, companions
     assert.equal(a.snapshot.run.id, run.id)
     assert.deepEqual(a.snapshot.party.map(actor => actor.player), [1, 2])
     assert.deepEqual(a.snapshot.party.map(actor => actor.type), [-1, -1])
-    const aliceRavine = a.snapshot.run.roster.find(member => member.seat === 1)
-    assert.deepEqual(aliceRavine.replacement, {
-      preference: 'ranger', reason: 'unavailable', actual: 'builder',
-    })
     assert.equal(a.snapshot.run.roster.find(member => member.seat === 2).bot, true)
 
     b = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
     assert.equal(b.seat, 3)
     await waitFor(() => a.snapshot.run.roster.some(member => member.seat === 3 && member.name === 'Bob'))
-    assert.equal(await action(server.port, b, { kind: 'setPreference', preference: 'hero:rowan' }), 204)
-    await waitFor(() => a.snapshot.run.roster.find(member => member.seat === 3)?.rolePreference === 'hero:rowan')
 
     assert.equal(await action(server.port, a, { kind: 'devBoard', fixture: 'forest' }), 204)
     await waitFor(() => a.snapshot.stage === 'active' && a.snapshot.area === 'forest')
@@ -1286,21 +1264,19 @@ test('campaign fixture boards swap twice without losing late joiners, companions
     const bobForest = a.snapshot.run.roster.find(member => member.seat === 3)
     assert.equal(bobForest.name, 'Bob')
     assert.equal(bobForest.online, true)
-    assert.equal(bobForest.rolePreference, 'hero:rowan')
-    assert.equal(bobForest.replacement.reason, 'unavailable')
     assert.equal(a.snapshot.run.roster.find(member => member.seat === 2).bot, true)
 
     assert.equal(await action(server.port, a, { kind: 'devBoard', fixture: 'ruins' }), 204)
     await waitFor(() => a.snapshot.stage === 'active' && a.snapshot.area === 'ruins')
     assert.equal(a.snapshot.run.id, run.id)
     assert.deepEqual(a.snapshot.party.map(actor => actor.player), [1, 2, 3])
-    assert.equal(a.snapshot.party.find(actor => actor.player === 3)?.type, 0)
+    assert.equal(a.snapshot.party.find(actor => actor.player === 3)?.type, -1)
+    assert.equal(await action(server.port, b, { kind: 'deploy', type: 0 }), 204)
+    await waitFor(() => a.snapshot.party.find(actor => actor.player === 3)?.type === 0)
     const bobRuins = a.snapshot.run.roster.find(member => member.seat === 3)
     assert.equal(bobRuins.name, 'Bob')
     assert.equal(bobRuins.online, true)
-    assert.equal(bobRuins.replacement, null)
     assert.equal(a.snapshot.run.roster.find(member => member.seat === 2).bot, true)
-    assert.equal(a.snapshot.run.roster.find(member => member.seat === 1).rolePreference, 'ranger')
     await waitFor(() => savedRun(stateFile, run.id).party.campaign.heroProgress?.['0'])
 
     assert.equal(await action(server.port, a, { kind: 'devBoard', fixture: null }), 204)
@@ -1308,10 +1284,10 @@ test('campaign fixture boards swap twice without losing late joiners, companions
     assert.equal(a.snapshot.width, undefined)
     assert.ok(savedRun(stateFile, run.id).party.campaign.heroProgress['0'])
     assert.equal(a.snapshot.run.id, run.id)
-    assert.deepEqual(a.snapshot.party.members.map(member => [member.seat, member.name, member.bot, member.rolePreference]), [
-      [1, 'Alice', false, 'ranger'],
-      [2, 'AI 2', true, null],
-      [3, 'Bob', false, 'hero:rowan'],
+    assert.deepEqual(a.snapshot.party.members.map(member => [member.seat, member.name, member.bot]), [
+      [1, 'Alice', false],
+      [2, 'AI 2', true],
+      [3, 'Bob', false],
     ])
   } finally {
     a?.close()

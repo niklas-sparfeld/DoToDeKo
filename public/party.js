@@ -2,7 +2,6 @@
 // Everything persisted here survives battlefield replacement. Live connections,
 // connected timestamps and companion controllers stay on the runtime run.
 import { rules } from './config.js'
-import { BLUEPRINT, WORKER } from './builders.js'
 import { DEFAULT_SKIN, normalizeSkin } from './skins.js'
 import { attemptKey, normalizeAttempt } from './campaign.js'
 
@@ -64,81 +63,6 @@ export function removePartyMember(party, seat) {
   if (index < 0) return null
   const [member] = party.members.splice(index, 1)
   return member
-}
-
-export function rolePreferenceForType(type) {
-  if (type === WORKER) return 'builder'
-  if (type === BLUEPRINT) return 'blueprint'
-  if (type === 'ranger') return 'ranger'
-  if (Number.isInteger(type) && type >= 0 && rules?.loadouts?.heroes?.[type])
-    return 'hero:' + rules.loadouts.heroes[type].id
-  return null
-}
-
-export function roleTypeForPreference(preference) {
-  if (!preference) return null
-  if (preference === 'builder') return WORKER
-  if (preference === 'blueprint') return BLUEPRINT
-  if (preference === 'ranger') return 'ranger'
-  if (typeof preference === 'string' && preference.startsWith('hero:')) {
-    const id = preference.slice(5)
-    const index = rules?.loadouts?.heroes?.findIndex?.(hero => hero.id === id) ?? -1
-    return index >= 0 ? index : null
-  }
-  return null
-}
-
-// Returns undefined for an invalid command value, null for "no preference".
-export function normalizeRolePreference(value) {
-  if (value == null || value === '' || value === 'auto' || value === 'none') return null
-  if (typeof value !== 'string') return undefined
-  const key = value.trim().toLowerCase()
-  if (key === 'builder' || key === 'blueprint' || key === 'ranger') return key
-  if (key.startsWith('hero:')) {
-    const id = key.slice(5)
-    const hero = rules?.loadouts?.heroes?.find?.(entry => entry.id === id)
-    if (hero) return 'hero:' + id
-  }
-  return undefined
-}
-
-function storedRolePreference(value) {
-  if (value == null) return null
-  if (typeof value !== 'string') throw new Error('Invalid party member preference')
-  if (value === 'builder' || value === 'blueprint' || value === 'ranger') return value
-  if (/^hero:[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) && value.length <= 48) return value
-  throw new Error('Invalid party member preference')
-}
-
-// Pick one legal actor for a saved preference. Unavailable or already claimed
-// roles fall back to a legal role and report the replacement for the UI.
-export function legalRoleForPreference(preference, choices, usedHeroes = new Set()) {
-  const available = Array.isArray(choices) ? choices : []
-  const preferred = roleTypeForPreference(preference)
-  const heroTaken = type => Number.isInteger(type) && type >= 0 && usedHeroes.has(type)
-  if (preferred != null && available.includes(preferred) && !heroTaken(preferred))
-    return { type: preferred, replacement: null }
-  const reason = !preference ? null
-    : preferred == null ? 'unknown'
-      : heroTaken(preferred) ? 'duplicate' : 'unavailable'
-  let fallback = available.find(type => type === WORKER)
-  if (fallback === undefined)
-    fallback = available.find(type => !(Number.isInteger(type) && type >= 0))
-  if (fallback === undefined)
-    fallback = available.find(type => !usedHeroes.has(type))
-  if (fallback === undefined) fallback = available[0]
-  if (fallback === undefined) {
-    return {
-      type: null,
-      replacement: preference ? { preference, reason: reason ?? 'unavailable', actual: null } : null,
-    }
-  }
-  return {
-    type: fallback,
-    replacement: preference
-      ? { preference, reason: reason ?? 'unavailable', actual: rolePreferenceForType(fallback) }
-      : null,
-  }
 }
 
 function normalizeCampaign(raw) {
@@ -247,16 +171,6 @@ export function normalizePartyRecord(raw, { serial = 0 } = {}) {
     if (seat > maxSeat) maxSeat = seat
     const color = typeof entry.color === 'string' && /^#[0-9a-f]{6}$/i.test(entry.color)
       ? entry.color.toLowerCase() : seatColor(seat)
-    const preference = storedRolePreference(entry.rolePreference)
-    const replacement = entry.replacement == null ? null : (() => {
-      if (!isRecord(entry.replacement)) throw new Error('Invalid party replacement')
-      const preferred = storedRolePreference(entry.replacement.preference)
-      if (!preferred) throw new Error('Invalid party replacement preference')
-      const reason = ['unknown', 'unavailable', 'duplicate'].includes(entry.replacement.reason)
-        ? entry.replacement.reason : 'unavailable'
-      const actual = entry.replacement.actual == null ? null : storedRolePreference(entry.replacement.actual)
-      return { preference: preferred, reason, actual }
-    })()
     if (entry.inventory != null && !isRecord(entry.inventory))
       throw new Error('Invalid party member inventory')
     members.push({
@@ -265,9 +179,7 @@ export function normalizePartyRecord(raw, { serial = 0 } = {}) {
       name: entry.bot ? '' : cleanText(entry.name, 48),
       skin: entry.bot ? '' : normalizeSkin(entry.skin || DEFAULT_SKIN),
       color,
-      rolePreference: preference,
       inventory: entry.inventory == null ? null : clone(entry.inventory),
-      replacement,
     })
   }
   members.sort((a, b) => a.seat - b.seat)

@@ -6,7 +6,7 @@ import {
   rules, waves, currentWave, waveSize, waveComposition, laneGoldScale,
 } from './config.js'
 import { lightHud } from './light-ui.js'
-import { areaName, pending } from './expedition.js'
+import { areaName } from './expedition.js'
 import { statGrid } from './statView.js'
 import { isAct1 } from './act1.js'
 import { isForestBoard } from './world.js'
@@ -207,8 +207,7 @@ export function createStatusHud(app) {
     count.removeAttribute('title')
     if (lane) {
       const structures = towersLeft ? tr('progress.towersLeft', { count: towersLeft }) : tr('progress.nexusExposed')
-      const cue = pending(g) ? tr(g.hero.active ? (g.frontier <= 3 ? 'hud.openDiscovery' : 'discovery.unlockHeroes') : 'hud.openDeployment') : ''
-      count.textContent = (planning ? tr('hud.siegeStartsIn', { seconds: timer, cue: cue ? ' · ' + cue : '' }) + ' · ' : '') + structures
+      count.textContent = (planning ? tr('hud.siegeStartsIn', { seconds: timer }) + ' · ' : '') + structures
     } else if (range) {
       count.textContent = ''
     } else if (maul) {

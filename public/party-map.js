@@ -7,9 +7,8 @@ import { endlessWorlds } from './modes.js'
 import { tower } from './voxel-models.js'
 import { modeIcons, svgWrap, uiIcons, statIcons, towerIcons } from './icons.js'
 import { rules } from './config.js'
-import { t } from './i18n.js'
-import { heroDisplayName, playerColor, playerName, rolePreferenceText, renderPartyRoster } from './roster.js'
-import { rolePreferenceForType } from './party.js'
+import { content, t } from './i18n.js'
+import { playerColor, playerName, renderPartyRoster } from './roster.js'
 import { hasKeyboardFocus, isEditableTarget } from './keyboard.js'
 
 export function renderPartyStrip(strip, members, seat) {
@@ -23,7 +22,7 @@ export function renderPartyStrip(strip, members, seat) {
     const label = document.createElement('b')
     label.textContent = name
     const detail = document.createElement('small')
-    detail.textContent = offline ? t('party.state.offline') : rolePreferenceText(member.rolePreference)
+    detail.textContent = offline ? t('party.state.offline') : member.bot ? t('common.ai') : ''
     item.title = [name, member.seat === seat && t('common.you'), member.leader && t('party.leader'),
       detail.textContent].filter(Boolean).join(' · ')
     item.setAttribute('aria-label', item.title)
@@ -36,21 +35,6 @@ const $ = id => document.getElementById(id)
 
 function difficultyLabel(key) {
   return t('difficulty.name.' + key, undefined, key)
-}
-
-function preferenceOptions() {
-  const options = [{ value: '', label: t('party.preference.none') }]
-  const builder = rolePreferenceForType(-1)
-  const blueprint = rolePreferenceForType(-2)
-  const ranger = rolePreferenceForType('ranger')
-  if (builder) options.push({ value: builder, label: heroDisplayName(-1) })
-  if (blueprint) options.push({ value: blueprint, label: heroDisplayName(-2) })
-  if (ranger) options.push({ value: ranger, label: heroDisplayName('ranger') })
-  for (let type = 0; type < (rules?.loadouts?.heroes?.length ?? 0); type++) {
-    const key = rolePreferenceForType(type)
-    if (key) options.push({ value: key, label: heroDisplayName(type) })
-  }
-  return options
 }
 
 function localizedReason(snapshot, key, online) {
@@ -112,7 +96,7 @@ export function portrait(id, level) {
     boxes.push({ x, y, z, w, h, d, color, depth: x + z + y })
   }
   if (level != null) {
-    tower(box, rules.towers.find(t => t.id === 'watchtower'), level)
+    tower(box, rules.towers.find(t => t.id === id), level)
     ctx.translate(90, 155)
     ctx.scale(3.55, 3.55)
   } else {
@@ -143,6 +127,45 @@ export function portrait(id, level) {
     face('#fff2', left, front, right, point(-1, -1, 1))
   }
   return canvas
+}
+
+function renderBriefingPictures(models, encounter) {
+  models.replaceChildren()
+  const picture = (art, label) => {
+    const figure = document.createElement('figure')
+    const caption = document.createElement('figcaption')
+    caption.textContent = label
+    art.setAttribute('aria-hidden', 'true')
+    figure.append(art, caption)
+    models.append(figure)
+  }
+  const towerPicture = (id, level = 0, label = modelLabel(id)) => picture(portrait(id, level), label)
+  const join = text => {
+    const symbol = document.createElement('span')
+    symbol.className = 'campaign-model-operator'
+    symbol.textContent = text
+    models.append(symbol)
+  }
+  const id = encounter.destination
+  if (id === 'ravine') {
+    towerPicture('watchtower')
+    join('+')
+    towerPicture('ember')
+  } else if (id === 'mosswood-pass' || id === 'old-foundry') {
+    const level = id === 'mosswood-pass' ? 1 : 2
+    const name = modelLabel('watchtower')
+    const ranks = ['I', 'II', 'III']
+    towerPicture('watchtower', level - 1, name + ' ' + ranks[level - 1])
+    join('→')
+    towerPicture('watchtower', level, name + ' ' + ranks[level])
+    if (level === 1) {
+      join('+')
+      towerPicture('spire')
+    }
+  } else if (id !== 'three-watches') {
+    const preview = id === 'endless' ? encounter.variant : id
+    picture(portrait(preview), destinationTitle({ id: preview }))
+  }
 }
 
 function previewId(entry) {
@@ -275,8 +298,6 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
   const title = $('partyMapTitle')
   const status = $('partyMapStatus')
   const difficulty = $('partyMapDifficulty')
-  const preference = $('partyMapPreference')
-  const swap = $('partyMapSwap')
   const launchReason = $('partyMapLaunchReason')
   const stageTitle = $('campaignStageTitle')
   const stageKind = $('campaignStageKind')
@@ -286,11 +307,12 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
   const stageBriefing = $('campaignBriefing')
   const stageBriefingGoal = $('campaignBriefingGoal')
   const stageBriefingNovelty = $('campaignBriefingNovelty')
-  const stageBriefingDetails = $('campaignBriefingDetails')
   const stageBriefingSteps = $('campaignBriefingSteps')
   const stageReadyCount = $('campaignStageReadyCount')
   const stageReason = $('campaignStageReason')
   const readyButton = $('campaignReady')
+  const tradePicker = $('campaignTradePicker')
+  const tradeOptions = $('campaignTradeOptions')
   const suspendStageButton = $('campaignSuspend')
   const retryButton = $('campaignRetry')
   const restartButton = $('campaignRestart')
@@ -309,11 +331,6 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
   const variantField = $('partyDestinationVariantField')
   const variantSelect = $('partyDestinationVariant')
   const variantLabel = $('partyDestinationVariantLabel')
-  const helpToggle = $('campaignHelpToggle')
-  const helpPanel = $('campaignHelpPanel')
-  const helpGoal = $('campaignHelpGoal')
-  const helpNovelty = $('campaignHelpNovelty')
-  const helpSteps = $('campaignHelpSteps')
   const detailsPanel = $('partyDestinationDetails')
   const detailsTitle = $('partyDestinationDetailsTitle')
   const detailsObjective = $('partyDestinationDetailsObjective')
@@ -349,22 +366,9 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
   let lastStageKey = null
   let lastActiveKey = null
   let difficultiesKey = ''
-  let preferencesKey = ''
   let pendingConfirmation = null
   let inspectedDestination = null
   const chosenVariants = new Map()
-  let helpOpen = false
-  const briefedAttempts = new Set()
-  const recappedAttempts = new Set()
-
-  function showHelp(open) {
-    helpOpen = open
-    if (helpPanel) helpPanel.hidden = !open
-    helpToggle?.setAttribute('aria-expanded', String(open))
-    if (helpToggle) helpToggle.textContent = t(open ? 'party.briefing.closeHelp' : 'party.briefing.help')
-  }
-  helpToggle.onclick = () => showHelp(!helpOpen)
-
   function button(label, onclick, { disabled = false, className = '', title = '', id = '' } = {}) {
     const el = document.createElement('button')
     el.type = 'button'
@@ -440,11 +444,6 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
   difficulty.onchange = () => {
     if (!latest || !app.online) return
     send('difficulty', null, { difficulty: difficulty.value })
-  }
-  preference.onchange = () => {
-    if (!latest || !app.online) return
-    const value = preference.value || null
-    send('setPreference', null, { preference: value })
   }
   readyButton.onclick = event => {
     if (event.detail > 1) return
@@ -552,18 +551,6 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
         option.value = key
         option.textContent = difficultyLabel(key)
         difficulty.append(option)
-      }
-    }
-    const options = preferenceOptions()
-    const prefKey = JSON.stringify(options)
-    if (prefKey !== preferencesKey) {
-      preferencesKey = prefKey
-      preference.replaceChildren()
-      for (const entry of options) {
-        const option = document.createElement('option')
-        option.value = entry.value
-        option.textContent = entry.label
-        preference.append(option)
       }
     }
   }
@@ -903,7 +890,6 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
     latest = snapshot
     const party = snapshot.party ?? { members: [], leader: null, difficulty: 'normal' }
     const members = Array.isArray(party.members) ? party.members : []
-    const own = members.find(member => member.seat === app.seat) ?? null
     const key = JSON.stringify([party.members, party.difficulty, snapshot.run?.name, snapshot.allowed,
       snapshot.transfers, snapshot.reasons, snapshot.attempts, snapshot.destinations, snapshot.suggestions,
       snapshot.selection, snapshot.records, snapshot.roads, snapshot.milestones,
@@ -918,11 +904,6 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
     difficulty.disabled = !online || !snapshot.allowed?.difficulty
     difficulty.title = !online ? t('party.reconnect')
       : !snapshot.allowed?.difficulty ? t('party.reason.leaderOnly') : ''
-    preference.value = own?.rolePreference ?? ''
-    preference.disabled = !online || !own || own.bot || !snapshot.allowed?.preference
-    preference.title = !online ? t('party.reconnect')
-      : own?.bot ? t('party.state.companion')
-        : !snapshot.allowed?.preference ? t('party.reason.leaderOnly') : ''
     renderPartyStrip($('partyStrip'), members, app.seat)
     renderPartyRoster(list, party, {
       seat: app.seat,
@@ -941,13 +922,6 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
             label: t('party.removeBot'),
             disabled: busy || !snapshot.allowed?.companions,
             onclick: () => send('removeBot', null, { target: member.seat }),
-          })
-        }
-        if (member.seat !== app.seat && member.online) {
-          actions.push({
-            label: t('party.swap'),
-            disabled: busy || !snapshot.allowed?.swap,
-            onclick: () => send('swapRole', null, { target: member.seat }),
           })
         }
         if (Array.isArray(snapshot.transfers) && snapshot.transfers.includes(member.seat)) {
@@ -972,20 +946,6 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
     if (snapshot.allowed?.companions) list.append(vacancy)
     renderDestinations(snapshot, online)
 
-    const incoming = own?.swapFrom ? members.find(member => member.seat === own.swapFrom) : null
-    swap.replaceChildren()
-    swap.hidden = !incoming
-    if (incoming) {
-      const text = document.createElement('span')
-      text.textContent = t('party.swapOffer', { name: playerName(incoming) })
-      swap.append(
-        text,
-        button(t('party.accept'), () => send('answerSwap', null, { target: incoming.seat, accept: true }),
-          { disabled: !online }),
-        button(t('party.decline'), () => send('answerSwap', null, { target: incoming.seat, accept: false }),
-          { disabled: !online }),
-      )
-    }
     const destinations = Array.isArray(snapshot.destinations) ? snapshot.destinations : []
     const visibleDestinations = destinations.filter(entry => !entry.hidden && entry.state !== 'hidden')
     const available = visibleDestinations.filter(entry => entry.available)
@@ -1135,7 +1095,7 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
     const encounter = snapshot.encounter ?? null
     const key = JSON.stringify([snapshot.stage, snapshot.revision, encounter, snapshot.allowed,
       snapshot.reasons, snapshot.outcome, snapshot.ready, snapshot.run?.roster, snapshot.briefing,
-      snapshot.briefingReplay, app.seat, online])
+      snapshot.tradeChoices, snapshot.chosenTrade, app.seat, online])
     if (key === lastStageKey) return
     lastStageKey = key
     const entering = stage.hidden || stage.dataset.stage !== snapshot.stage
@@ -1161,29 +1121,39 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
 
     const briefing = snapshot.briefing ?? null
     stageBriefing.hidden = snapshot.stage !== 'briefing' || !briefing
-    stageBriefing.dataset.replay = String(!!snapshot.briefingReplay)
     if (!stageBriefing.hidden) {
       fillBriefing(briefing, {
         goal: stageBriefingGoal, novelty: stageBriefingNovelty, steps: stageBriefingSteps,
       })
       if (stage.hidden || stage.dataset.attempt !== encounter.id) {
         stage.dataset.attempt = encounter.id
-        stageBriefingDetails.open = !snapshot.briefingReplay
-        const models = $('campaignModels')
-        models.replaceChildren()
-        const id = encounter.destination === 'endless' ? encounter.variant : encounter.destination
-        const level = ['ravine', 'mosswood-pass', 'old-foundry'].indexOf(id)
-        if (level >= 0 && encounter.mode === 'journey') {
-          if (level) models.append(portrait(id, level - 1), level === 1 ? 'I →' : 'II →')
-          models.append(portrait(id, level), modelLabel('watchtower') + ' ' + ['I', 'II', 'III'][level])
-        } else {
-          models.append(portrait(id), destinationTitle({ id }))
-        }
+        renderBriefingPictures($('campaignModels'), encounter)
       }
-      const summary = stageBriefingDetails?.querySelector('summary')
-      if (summary) summary.textContent = snapshot.briefingReplay
-        ? t('party.briefing.replay') : t('party.briefing.showSteps')
-      if (encounter?.id) briefedAttempts.add(encounter.id)
+    }
+    tradePicker.hidden = snapshot.stage !== 'briefing' || !snapshot.tradeChoices?.length
+    if (!tradePicker.hidden) {
+      const focusedTrade = tradeOptions.contains(document.activeElement) ? document.activeElement.value : null
+      tradeOptions.replaceChildren()
+      for (const trade of snapshot.tradeChoices) {
+        const name = content('trade', trade.id, 'name', trade.name)
+        const choice = button(name, () => send('chooseTrade', null, { trade: trade.id }), { disabled: !online })
+        choice.value = trade.id
+        choice.setAttribute('aria-pressed', String(snapshot.chosenTrade === trade.id))
+        const summary = document.createElement('small')
+        summary.textContent = content('trade', trade.id, 'short', trade.shortLabel)
+        const images = document.createElement('span')
+        images.className = 'campaign-trade-icons'
+        images.setAttribute('aria-hidden', 'true')
+        for (const id of [trade.specialist, trade.aura]) {
+          const art = portrait(id, 0)
+          art.title = content('tower', id, 'name', id)
+          images.append(art)
+        }
+        choice.prepend(images)
+        choice.append(summary)
+        tradeOptions.append(choice)
+        if (online && focusedTrade === trade.id) choice.focus({ preventScroll: true })
+      }
     }
     resultPanel.hidden = snapshot.stage !== 'result' || !encounter
     if (!resultPanel.hidden) renderResultSummary(encounter, members)
@@ -1229,7 +1199,8 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
     stage.hidden = false
     if (entering && !document.querySelector('dialog[open]')) {
       const first = ['victory', 'ended'].includes(stage.dataset.outcome) ? mapReturnButton
-        : stage.querySelector('.party-map-actions button:not([hidden]):not(:disabled)')
+        : snapshot.reasons?.ready === 'chooseTrade' ? tradeOptions.querySelector('button:not(:disabled)')
+          : stage.querySelector('.party-map-actions button:not([hidden]):not(:disabled)')
       first?.focus({ preventScroll: true })
     }
   }
@@ -1239,7 +1210,7 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
     latestActive = snapshot
     const encounter = snapshot.encounter ?? null
     const key = JSON.stringify([snapshot.revision, encounter?.id, encounter?.objectives,
-      snapshot.allowed, snapshot.reasons, snapshot.briefing, online])
+      snapshot.allowed, snapshot.reasons, online])
     if (key === lastActiveKey) return
     lastActiveKey = key
     controlsTitle.textContent = encounter ? encounterTitle(encounter) : t('party.stage')
@@ -1262,23 +1233,6 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
       : localizedReason(snapshot, 'suspend', online)
     controlsReason.textContent = reason
     controlsReason.hidden = !reason
-    const briefing = snapshot.briefing ?? null
-    helpToggle.hidden = !briefing
-    $('campaignHelpTitle').textContent = t('party.briefing.recap')
-    helpToggle.textContent = helpOpen ? t('party.briefing.closeHelp') : t('party.briefing.help')
-    fillBriefing(briefing, { goal: helpGoal, novelty: helpNovelty, steps: helpSteps })
-    const attemptId = encounter?.id ?? null
-    if (!briefing) {
-      showHelp(false)
-    } else if (attemptId && !briefedAttempts.has(attemptId) && !recappedAttempts.has(attemptId)) {
-      recappedAttempts.add(attemptId)
-      showHelp(true)
-    } else if (!attemptId || briefedAttempts.has(attemptId)) {
-      showHelp(helpOpen && !!briefing)
-    } else {
-      showHelp(helpOpen)
-    }
-    controls.hidden = false
   }
 
   function update(snapshot) {
@@ -1332,7 +1286,6 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
   function close() {
     inspectedDestination = null
     showDetails(false)
-    showHelp(false)
     if (!panel.hidden) landscape?.release()
     panel.hidden = true
     hideCelebration()
@@ -1354,7 +1307,6 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
   }
   function closeControls() {
     controls.hidden = true
-    showHelp(false)
     helpToggle.hidden = true
     latestActive = null
     lastActiveKey = null

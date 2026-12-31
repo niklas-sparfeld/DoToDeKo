@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import {
   battleState, characterKind, characterTitle, controllerName, inventoryEntries, memberKind,
-  partyMemberState, playerState, renderPartyRoster, replacementText, rolePreferenceText, slotSummary,
+  partyMemberState, playerState, renderPartyRoster, slotSummary,
 } from './public/roster.js'
 
 test('roster status labels dead players with their respawn countdown or pending choice', () => {
@@ -193,18 +193,10 @@ test('gold panel counts the whole team in Journey and Endless, including reserva
   }
 })
 
-test('campaign party roster exposes leader, preferences, offline state and legal replacements', t => {
-  assert.equal(rolePreferenceText(null), 'Keine Präferenz')
-  assert.equal(rolePreferenceText('builder'), 'Baumeister')
-  assert.equal(rolePreferenceText('blueprint'), 'Bauplan')
-  assert.equal(rolePreferenceText('ranger'), 'Schütze')
-  assert.equal(rolePreferenceText('hero:rowan'), 'Rowan')
-  assert.equal(rolePreferenceText('hero:missing'), 'Unbekannte Rolle')
+test('campaign party roster exposes leadership, companions and offline state', t => {
   assert.deepEqual(partyMemberState({ bot: true }), ['KI-Begleiter', 'ready'])
   assert.deepEqual(partyMemberState({ online: false }), ['Nicht verbunden', 'away'])
   assert.deepEqual(partyMemberState({ online: true }), ['Verbunden', 'ready'])
-  assert.equal(replacementText({ preference: 'ranger', actual: 'builder', reason: 'unavailable' }),
-    'Schütze ist hier nicht verfügbar · Ersatz: Baumeister')
 
   fakeDom(t)
   const list = document.createElement('ul')
@@ -214,15 +206,12 @@ test('campaign party roster exposes leader, preferences, offline state and legal
     members: [
       {
         seat: 1, name: 'Alice', color: '#51f8d6', bot: false, online: true, leader: true,
-        rolePreference: 'builder', replacement: null,
       },
       {
         seat: 2, name: 'Bob', color: '#ffda83', bot: false, online: false, leader: false,
-        rolePreference: 'ranger', replacement: { preference: 'ranger', reason: 'unavailable', actual: 'builder' },
       },
       {
         seat: 3, name: 'AI 3', color: '#ff9c7a', bot: true, online: true, leader: false,
-        rolePreference: null, replacement: null, swapFrom: 1,
       },
     ],
   }, {
@@ -234,13 +223,10 @@ test('campaign party roster exposes leader, preferences, offline state and legal
   assert.equal(list.children.length, 3)
   const [alice, bob, bot] = list.children
   assert.ok(alice.children.some(child => child.textContent === 'Anführer'))
-  assert.ok(alice.children.some(child => child.textContent === 'Baumeister'))
+  assert.ok(!alice.children.some(child => child.className === 'player-role'))
   assert.ok(bob.children.some(child => child.textContent === 'Nicht verbunden'))
-  assert.ok(bob.children.some(child => child.textContent === 'Ranger') === false)
-  assert.ok(bob.children.some(child => child.textContent.includes('Schütze ist hier nicht verfügbar')))
   assert.ok(bob.children.some(child => child.className === 'room-actions'))
   assert.ok(bot.children.some(child => child.className === 'player-tag ai'))
-  assert.ok(bot.children.some(child => child.textContent === 'Tauschanfrage von Spieler 1'))
   const actionRow = bob.children.find(child => child.className === 'room-actions')
   actionRow.children[0].onclick()
   assert.deepEqual(clicks, [2])

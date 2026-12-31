@@ -1604,15 +1604,6 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     bars.sort((l, r) => r.distance - l.distance)
     return bars
   }
-  // A tall chimney can project several tiles beyond its base. Test the
-  // rendered surface on click, leaving ordinary ground picking unchanged.
-  render.hitRuin = (depth, view, px, py) => {
-    const mesh = terrainGroups.get(depth)?.ruin
-    if (!mesh || view.overviewMix() >= 0.5) return false
-    const ray = new T.Raycaster()
-    ray.setFromCamera({ x: 2 * px / view.w - 1, y: 1 - 2 * py / view.h }, top)
-    return ray.intersectObject(mesh, false).length > 0
-  }
   // A static view may still need a deferred sector or worker detail.
   render.terrainReadyToDraw = () => !!pending?.data || deferredSector
   render.info = () => ({

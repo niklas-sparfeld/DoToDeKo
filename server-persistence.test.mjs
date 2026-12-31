@@ -503,7 +503,6 @@ test('campaign map survives restart without a board, retains difficulty and part
     a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
     b = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
     await waitFor(() => a.snapshot.party.members.length === 2)
-    assert.equal(await action(server.port, b, { kind: 'setPreference', preference: 'hero:rowan' }), 204)
     assert.equal(await action(server.port, a, { kind: 'addBot' }), 204)
     await waitFor(() => a.snapshot.party.members.length === 3)
     assert.equal(await action(server.port, a, { kind: 'transferLeader', target: 2 }), 204)
@@ -522,10 +521,10 @@ test('campaign map survives restart without a board, retains difficulty and part
     assert.equal(saved.checkpoint, null)
     assert.equal(saved.party.difficulty, 'easy')
     assert.equal(saved.party.leader, 2)
-    assert.deepEqual(saved.party.members.map(member => [member.seat, member.bot, member.name, member.rolePreference]), [
-      [1, false, 'Alice', null],
-      [2, false, 'Bob', 'hero:rowan'],
-      [3, true, '', null],
+    assert.deepEqual(saved.party.members.map(member => [member.seat, member.bot, member.name]), [
+      [1, false, 'Alice'],
+      [2, false, 'Bob'],
+      [3, true, ''],
     ])
     for (const member of saved.party.members) assert.match(member.color, /^#[0-9a-f]{6}$/)
     assert.equal(Object.hasOwn(saved, 'sessions'), false)
@@ -544,10 +543,10 @@ test('campaign map survives restart without a board, retains difficulty and part
     assert.equal(a.snapshot.stage, 'map')
     assert.equal(a.snapshot.width, undefined)
     assert.equal(a.snapshot.party.difficulty, 'easy')
-    assert.deepEqual(a.snapshot.party.members.map(member => [member.seat, member.name, member.bot, member.rolePreference]), [
-      [1, 'Alice', false, null],
-      [2, 'Bob', false, 'hero:rowan'],
-      [3, 'AI 3', true, null],
+    assert.deepEqual(a.snapshot.party.members.map(member => [member.seat, member.name, member.bot]), [
+      [1, 'Alice', false],
+      [2, 'Bob', false],
+      [3, 'AI 3', true],
     ])
     const played = savedRun(stateFile, run.id).playedMs
     await new Promise(resolve => setTimeout(resolve, 180))

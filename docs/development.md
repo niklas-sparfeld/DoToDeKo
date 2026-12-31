@@ -10,7 +10,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Change | Start here | Related | Focused tests |
 |---|---|---|---|
 | Tower cost or stats | [towers.json](../config/towers.json), [towers guide](../config/README.md#towers) | config, content, `balance/` | content, game, balance |
-| World name, objective or hint | [worlds.json](../config/worlds.json), [progression.json](../config/progression.json), [progression guide](../config/README.md#progression) | German copy in [locales/de/content.js](../public/locales/de/content.js), discovery, expedition | content, discovery, i18n, journey |
+| World name, objective or hint | [worlds.json](../config/worlds.json), [progression.json](../config/progression.json), [progression guide](../config/README.md#progression) | German copy in [locales/de/content.js](../public/locales/de/content.js), campaign, expedition | content, discovery, i18n, journey |
 | [Forest rebalancing](design/forest-rebalance.md) | forest-layout, forest-tuning, watch-trades, invisible | world, continuation, save-validation, combat, light-ui, `balance/bot.mjs` | forest-rebalance, forest-lifecycle, journey-playthrough |
 | Forest waves and timing | [wave.json](../config/wave.json), [waves guide](../config/README.md#waves), greatwood, three-watches, forked-path | config, sim, `catalog.mjs` | content, game, balance, greatwood, greatwood-balance, three-watches, three-watches-balance, forked-path, forked-path-balance |
 | Content and balance | [JSON guide](../config/README.md), `catalog.mjs` | config, [simulation](balance-simulation.md) | content, game, balance |
@@ -24,7 +24,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Terrain and exploration | world, explore, [terrain.json](../config/terrain.json), [exploration.json](../config/exploration.json) | land, terrain | content, worldgen, explore |
 | Endless starts, repeats and retries | state, config | expedition, act1, scene | endless, voxel, roster |
 | Sprengplatz range and weapons | state, modes, range, range-impact, range-ground, range-terrain, range-structure, world-policy, range-models, range-foundation-mesh, range-mesh-worker, range-blast | rifle, rifle-skills, camp, voxel-world, camp-scene, scene, terrain | destruction-range, destruction-excavation, endless, rifle, rifle-skills, camp, server-runs, server-persistence |
-| Journey and discoveries | state, expedition | discovery, [progression](../config/README.md#progression) | journey, journey-playthrough, expedition |
+| Journey and legacy discoveries | state, expedition | command-hero, [progression](../config/README.md#progression) | journey, journey-playthrough, expedition |
 | [Deep Wood route](design/deep-wood.md) and Camp roads | deep-wood, forest-state, state, command-world | hud-status, client, server | journey-playthrough, forest-lifecycle, mapart, server-runs, server-persistence |
 | Greatwood forest | greatwood-map, greatwood-lifecycle, greatwood, greatwood-vision | state, world, explore, sim | greatwood, greatwood-map, greatwood-lifecycle, greatwood-balance, game, journey-checkpoints, forest-lifecycle |
 | Three Watches forest | three-watches-map, three-watches-lifecycle, three-watches, watch-trades | state, world, blueprint, explore | three-watches, three-watches-map, three-watches-lifecycle, three-watches-balance, game, journey-checkpoints, forest-lifecycle |
@@ -388,9 +388,12 @@ reuse [hero fixtures](../tests/hero.mjs). The Ironwood adds recipe previews,
 - **Catalog** — [Validation and reload](../config/README.md#validation-and-reload)
   spans runs. Validate disk input in `catalog.mjs` and inspect `config.js`
   for runtime indexing, scaling, inventory and progression.
-- **Discovery** — `public/discovery.js` owns the gold ruin marker, projection,
-  camera guidance and unlock prompts, driven by `rules.progression` and
-  localized copy under `content.progression`.
+- **Campaign briefing** — `campaign.js` defines destination briefings and
+  `party-map.js` renders them. Local tower upgrades and roles are available on
+  entry. `campaign.mjs` advances the old discovery counter on restored boards
+  and checkpoints. Players in Three Watches choose their own trade during the
+  briefing. The server requires a choice before readiness and saves picks to
+  the battle checkpoint when the party starts.
 - **Browser assets** — The server discovers non-hidden JS, CSS and HTML at startup, refreshes the
   set when the page or an unknown asset is requested, and versions linked stylesheets and the JS
   entry. New modules need no allowlist. Check the HTML replacements in `server.mjs` when changing

@@ -61,7 +61,7 @@ test('slice boards are independent Ravine and Mosswood sectors with real local o
   assert.equal(standRavine.standalone, 'ravine')
   assert.equal(standRavine.mode, 'journey')
   assert.equal(standRavine.area, 'ravine')
-  for (const key of ['depth', 'frontier', 'width', 'discovered', 'gold', 'hp', 'firstCamp',
+  for (const key of ['depth', 'frontier', 'width', 'gold', 'hp', 'firstCamp',
     'act1Economy', 'buildingShares', 'routeVersion', 'blueprint', 'countdown']) {
     assert.deepEqual(standRavine[key], realRavine[key], 'Ravine ' + key)
   }
@@ -70,11 +70,8 @@ test('slice boards are independent Ravine and Mosswood sectors with real local o
   localMapEquals(realRavine, standRavine, 1)
   assert.equal(ruinTile(standRavine, 1), ruinTile(realRavine, 1))
   assert.deepEqual(availableCharacters(standRavine), availableCharacters(realRavine))
-  assert.equal(towerLimit(standRavine), 0)
-  assert.equal(levelLimit(standRavine), 0)
   assert.equal(act(standRavine, { kind: 'deploy', type: -1 }), undefined)
   assert.equal(standRavine.party[0].i, sectorEnd(standRavine) - 2)
-  assert.equal(act(standRavine, { kind: 'discover', slot: 1, i: ruinTile(standRavine, 1) }), undefined)
   assert.equal(standRavine.discovered, 1)
   assert.equal(towerLimit(standRavine), 2)
   assert.equal(levelLimit(standRavine), 1)
@@ -88,7 +85,7 @@ test('slice boards are independent Ravine and Mosswood sectors with real local o
   assert.equal(standMosswood.width, W, 'Mosswood contains only its local sector')
   for (let row = 0; row < H; row++) for (let col = 0; col < W; col++)
     assert.equal(sectorOf(standMosswood, row * W + col), 2)
-  for (const key of ['mode', 'area', 'depth', 'frontier', 'discovered', 'gold', 'hp', 'firstCamp',
+  for (const key of ['mode', 'area', 'depth', 'frontier', 'gold', 'hp', 'firstCamp',
     'act1Economy', 'buildingShares', 'routeVersion', 'blueprint', 'countdown']) {
     assert.deepEqual(standMosswood[key], realJourney[key], 'Mosswood ' + key)
   }
@@ -98,12 +95,17 @@ test('slice boards are independent Ravine and Mosswood sectors with real local o
   assert.equal(act(standMosswood, { kind: 'deploy', type: -1 }), undefined)
   assert.equal(standMosswood.party[0].i, sectorEnd(standMosswood) - 2)
   assert.equal(standMosswood.party[0].i, localTile(realJourney, sectorEnd(realJourney) - 2))
-  assert.equal(towerLimit(standMosswood), 2)
-  assert.equal(levelLimit(standMosswood), 1)
-  assert.equal(act(standMosswood, { kind: 'discover', slot: 2, i: ruinTile(standMosswood, 2) }), undefined)
   assert.equal(standMosswood.discovered, 2)
   assert.equal(towerLimit(standMosswood), 3)
   assert.equal(levelLimit(standMosswood), 2)
+
+  const oldSnapshot = { seed: standMosswood.seed, ...snapshotState(standMosswood) }
+  oldSnapshot.game.discovered = 1
+  oldSnapshot.checkpoint.discovered = 1
+  const resumed = restoreCampaignSnapshot(mosswood, oldSnapshot, 'easy')
+  assert.equal(levelLimit(resumed), 2)
+  assert.equal(resumed.gold, standMosswood.gold)
+  assert.equal(snapshotState(resumed).checkpoint.discovered, 2)
 })
 
 test('slice victory completes in place while defeat does not advance the campaign', () => {
@@ -191,11 +193,11 @@ test('campaign Maul uses the real duel, shared side, reserved captain and isolat
   const party = createPartyRecord({ difficulty: 'hard' })
   addPartyMember(party, {
     seat: 1, bot: false, name: 'Alice', skin: '', color: '#51f8d6',
-    rolePreference: 'ranger', inventory: null, replacement: null,
+    inventory: null,
   })
   addPartyMember(party, {
     seat: 2, bot: false, name: 'Bob', skin: '', color: '#ffda83',
-    rolePreference: 'builder', inventory: null, replacement: null,
+    inventory: null,
   })
   const run = { party }
   const prepared = prepareCampaignAttempt(run, maul, { seed: 11, difficulty: 'hard', id: 'maul-1' })
@@ -210,8 +212,6 @@ test('campaign Maul uses the real duel, shared side, reserved captain and isolat
   assert.deepEqual(g.party.map(h => h.player), [1, 2])
   assert.deepEqual(g.maul.sides[0].seats, [1, 2])
   assert.deepEqual(g.maul.rival.party.map(h => h.player), [captainSeat])
-  assert.equal(prepared.replacements.get(1).preference, 'ranger')
-  assert.equal(prepared.replacements.get(1).actual, 'builder')
   assert.equal(g.gold, 45)
   const opening = g.gold
   assert.equal(act(g, { kind: 'send', orderId: 'patrol' }, 2), undefined)
@@ -308,10 +308,10 @@ test('two-client campaign slice wins Ravine, suspends Mosswood, replays Ravine a
     assert.equal(a.snapshot.frontier, 1)
     assert.equal(a.snapshot.width, W)
     assert.equal(a.snapshot.standalone, 'ravine')
-    assert.equal(a.snapshot.discovered, 0)
+    assert.equal(a.snapshot.discovered, 1)
     assert.equal(a.snapshot.gold, 40)
     assert.equal(a.snapshot.hp, 5)
-    assert.equal(towerLimit(a.snapshot), 0)
+    assert.equal(towerLimit(a.snapshot), 2)
     assert.equal(await action(server.port, a, { kind: 'start' }), 204)
     await waitFor(() => a.snapshot.tick > 1)
     assert.equal(await action(server.port, a, { kind: 'pause', paused: true }), 204)
@@ -346,16 +346,11 @@ test('two-client campaign slice wins Ravine, suspends Mosswood, replays Ravine a
     assert.equal(a.snapshot.frontier, 2)
     assert.equal(a.snapshot.width, W)
     assert.equal(a.snapshot.standalone, 'mosswood-pass')
-    assert.equal(a.snapshot.discovered, 1)
+    assert.equal(a.snapshot.discovered, 2)
     assert.equal(a.snapshot.gold, 65)
-    assert.equal(towerLimit(a.snapshot), 2)
-    assert.equal(levelLimit(a.snapshot), 1)
-    assert.equal(await action(server.port, a, {
-      kind: 'discover', slot: 2, i: ruinTile(a.snapshot, 2),
-    }), 204)
-    await waitFor(() => a.snapshot.discovered === 2)
     assert.equal(towerLimit(a.snapshot), 3)
     assert.equal(levelLimit(a.snapshot), 2)
+    assert.equal(await action(server.port, a, { kind: 'discover', slot: 2, i: ruinTile(a.snapshot, 2) }), 409)
     const mosswoodRevision = a.snapshot.revision
     assert.equal(await action(server.port, a, { kind: 'suspend', revision: mosswoodRevision }), 204)
     await waitFor(() => a.snapshot.stage === 'map')
@@ -371,9 +366,9 @@ test('two-client campaign slice wins Ravine, suspends Mosswood, replays Ravine a
     assert.equal(a.snapshot.standalone, 'ravine')
     assert.equal(a.snapshot.frontier, 1)
     assert.equal(a.snapshot.width, W)
-    assert.equal(a.snapshot.discovered, 0)
+    assert.equal(a.snapshot.discovered, 1)
     assert.equal(a.snapshot.gold, 40)
-    assert.equal(towerLimit(a.snapshot), 0)
+    assert.equal(towerLimit(a.snapshot), 2)
     assert.equal(savedRun(stateFile, run.id).party.campaign.records['ravine:standard:easy'].wins, 1)
     assert.equal(await action(server.port, a, { kind: 'suspend' }), 204)
     await waitFor(() => a.snapshot.stage === 'map')

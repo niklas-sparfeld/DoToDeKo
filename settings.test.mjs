@@ -80,7 +80,7 @@ test('menu and lobby route directly to How to Play and keep guided tips replay t
   assert.match(help, /id="helpTitle"/)
   assert.match(html, /id="lobbyHelp"[\s\S]*?<span>So wird gespielt<\/span>/)
   assert.match(html, /id="help"[^>]*aria-label="So wird gespielt"[^>]*>\?<\/button>/)
-  assert.match(html, /id="deployUnlockHeroes"[^>]*hidden/)
+  assert.doesNotMatch(html, /id="deployUnlockHeroes"/)
 
   const client = read('public/client.js')
   assert.match(client, /\$\('lobbyHelp'\)\.onclick = \(\) => openLobbySubview\('lobbyHelp', \(\) => openHowTo\(\{ view: 'lobby', focus: 'lobbyHelp' \}\)\)/)
@@ -201,19 +201,18 @@ test('settings and menu copy is German with shared dynamic strings in the dictio
     'Änderungen gelten sofort und werden in diesem Browser gespeichert.',
     'Gilt nur für die Draufsicht. Das Zielen in der Ego-Perspektive bleibt unverändert.',
     'Schaltet den Spielton stumm.', 'Tutorial-Tipps wiederholen',
-    'Setzt die frühen Hinweise und Markierungen zurück.', 'Verstanden', 'Helden freischalten',
+    'Setzt die frühen Hinweise und Markierungen zurück.', 'Verstanden',
   ]) {
     assert.ok(html.includes(text), 'static German copy missing: ' + text)
   }
   for (const key of [
     'menu.pause', 'menu.resume', 'menu.restart', 'menu.restartHint',
-    'menu.retryReveal', 'discovery.unlockHeroes', 'settings.title',
+    'menu.retryReveal', 'settings.title',
   ]) {
     assert.equal(typeof de[key], 'string', 'German dynamic key missing ' + key)
   }
   assert.equal(de['menu.pause'], 'Für alle pausieren')
   assert.equal(de['menu.resume'], 'Für alle fortsetzen')
-  assert.equal(de['discovery.unlockHeroes'], 'Helden freischalten')
   assert.match(de['menu.restartHint'], /Run/)
   assert.doesNotMatch(de['ambienceVolumeHint'] ?? '', /Geschichte/i)
 })

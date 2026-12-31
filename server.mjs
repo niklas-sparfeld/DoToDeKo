@@ -19,7 +19,7 @@ import { randomSeed } from './public/world.js'
 import {
   CAMPAIGN_DESTINATIONS, CAMPAIGN_GEOGRAPHY_VERSION, attemptKey, attemptSummary,
   campaignBriefingFor, campaignDestinationCompleted, campaignDestinationState,
-  campaignHasVictory, campaignLockReason, campaignMilestonesWire, campaignPartyPosition,
+  campaignLockReason, campaignMilestonesWire, campaignPartyPosition,
   campaignRecommendation, campaignRevealSummary, campaignRoadsWire, destinationUnlocked,
   findCampaignDestination, normalizeAttempt,
 } from './public/campaign.js'
@@ -28,7 +28,7 @@ import {
   applyCampaignToBoard, campaignBoardFor, campaignOutcome, captureCampaignFromBoard,
   clearCampaignTransient, commitCampaignPractice, commitCampaignVictory, packAttemptSnapshot,
   prepareCampaignAttempt, reconcileCampaignBoard, reconcileCampaignMaul, restoreCampaignSnapshot,
-  restoreCompatibilitySnapshot, updateAttemptProgress, validateParkedAttempt,
+  restoreCompatibilitySnapshot, unlockCampaignBoard, updateAttemptProgress, validateParkedAttempt,
 } from './campaign.mjs'
 import { convertSavedRun } from './campaign-migrate.mjs'
 import { worldNumber, killStatsFor } from './public/stats.js'
@@ -36,16 +36,17 @@ import { serverErrorPayload } from './public/messages.js'
 import { isAct1, act1Battlefield, act1TeamUsage } from './public/act1.js'
 import { cancelPlayerHold } from './public/rifle-skills.js'
 import { usesBuildingShares, buildingSlotUsage } from './public/building-slots.js'
-import { WORKER, builderColor, builderName, isBuilderType } from './public/builders.js'
+import { builderColor, builderName, isBuilderType } from './public/builders.js'
 import { DEFAULT_SKIN, normalizeSkin } from './public/skins.js'
 import { content, t } from './public/i18n.js'
 import { isMaulMatch, maulSeatSide } from './public/maul.js'
 import { isSprengplatz } from './public/world-policy.js'
+import { checkpoints } from './public/checkpoints.js'
+import { chooseWatchTrade, tradeFor, watchTradeState, watchTrades } from './public/watch-trades.js'
 import { invisibleRoundNumbers } from './public/invisible.js'
 import {
   addPartyMember, createPartyRecord, normalizePartyRecord,
-  normalizeRolePreference, partyMember, partyRecordSerial,
-  roleTypeForPreference, seatColor,
+  partyMember, partyRecordSerial, seatColor,
 } from './public/party.js'
 const envDelay = (name, fallback) => {
   const value = Number(process.env[name])
@@ -340,14 +341,6 @@ function campaignConnectedSeats(run) {
 function seatOnline(run, seat) {
   return [...run.sessions].some(session => session.seat === seat)
 }
-function campaignRoleName(preference) {
-  const type = roleTypeForPreference(preference)
-  if (type === WORKER || type === -2) return type === -2 ? 'Blueprint' : 'Builder'
-  if (type === 'ranger') return ranger.name
-  if (Number.isInteger(type) && type >= 0)
-    return rules.loadouts.heroes[type]?.name ?? 'Hero'
-  return 'Watching'
-}
 function syncCampaignMaps(run) {
   const names = new Map()
   const skins = new Map()
@@ -375,7 +368,7 @@ function campaignRosterFor(run) {
     const bot = !!member.bot || !!run.bots?.has(member.seat)
     const online = bot ? true : connected.has(member.seat)
     const info = h ? seatInfo(h)
-      : { role: campaignRoleName(member.rolePreference), color: member.color, kind: null, level: null, team: null, deployed: false }
+      : { role: 'Watching', color: member.color, kind: null, level: null, team: null, deployed: false }
     return {
       seat: member.seat,
       name: bot ? 'AI ' + member.seat : run.names?.get(member.seat) ?? member.name ?? '',
@@ -386,8 +379,6 @@ function campaignRosterFor(run) {
       online,
       ...info,
       color: member.color || seatColor(member.seat),
-      rolePreference: member.rolePreference ?? null,
-      replacement: member.replacement ?? null,
       leader: !bot && party.leader === member.seat,
       dead: !!h && (h.respawn !== 0 || !(h.hp > 0)),
       respawn: h && h.respawn > 0 ? Math.ceil(h.respawn / 20) : 0,
@@ -412,7 +403,7 @@ function campaignAttemptWire(attempt, { current = false } = {}) {
 }
 
 const optionalPartyMember = (party, seat) => partyMember(party, seat) ?? null
-function campaignDestinationWire(run, destination, { includeBriefing = true } = {}) {
+function campaignDestinationWire(run, destination) {
   const party = run.party
   const suggestions = party.campaign.suggestions ?? {}
   const selection = party.campaign.selection ?? null
@@ -483,7 +474,6 @@ function campaignDestinationWire(run, destination, { includeBriefing = true } = 
     wire.worldId = worldId
     wire.variantTitle = content('world', worldId, 'name', worldId)
   }
-  if (includeBriefing && destination.briefing) wire.briefing = structuredClone(destination.briefing)
   if (completedDifficulties.length) wire.completedDifficulties = completedDifficulties
   return wire
 }
@@ -493,7 +483,7 @@ function campaignDestinationsWire(run) {
     const wire = campaignDestinationWire(run, destination)
     if (Array.isArray(destination.variants) && wire.state !== 'hidden' && !wire.hidden) {
       wire.variants = destination.variants.map(variant =>
-        campaignDestinationWire(run, findCampaignDestination(destination.id, variant), { includeBriefing: false }))
+        campaignDestinationWire(run, findCampaignDestination(destination.id, variant)))
     }
     return wire
   })
@@ -517,9 +507,6 @@ function partyWire(run, viewerSeat, stage = run.stage) {
     bot: !!member.bot,
     online: member.bot ? true : connected.has(member.seat),
     leader: !member.bot && party.leader === member.seat,
-    rolePreference: member.rolePreference ?? null,
-    replacement: member.replacement ?? null,
-    swapFrom: requestFor(run, member.seat) ?? null,
   }))
   const isLeader = Number.isInteger(viewerSeat) && party.leader === viewerSeat && connected.has(viewerSeat)
   const isMember = connected.has(viewerSeat) &&
@@ -544,6 +531,8 @@ function partyWire(run, viewerSeat, stage = run.stage) {
   const currentOutcome = run.attempt?.outcome ? { ...run.attempt.outcome } : null
   const currentDestination = run.attempt
     ? findCampaignDestination(run.attempt.destination, run.attempt.variant) : null
+  const tradeRequired = campaignTradeBriefing(run)
+  const needsTrade = tradeRequired && !tradeFor(run.game, viewerSeat)
   const currentCanMapReturn = stage === 'result' && isLeader
   const canAbandonCurrent = ['briefing', 'active', 'result'].includes(stage) && !!run.attempt
   const canEndSession = !!currentDestination?.practice && stage === 'active' && !!run.game
@@ -556,14 +545,12 @@ function partyWire(run, viewerSeat, stage = run.stage) {
     retry: stage === 'map' || stage === 'result' ? hasRetry : false,
     restart: isLeader && stage === 'result' && destinationUnlocked(currentDestination, party.campaign),
     mapReturn: isLeader && currentCanMapReturn,
-    ready: stage === 'briefing' && isMember,
+    ready: stage === 'briefing' && isMember && !needsTrade,
     transferLeader: isLeader,
     difficulty: isLeader && stage === 'map',
     suggest: stage === 'map' && isMember,
     select: isLeader && stage === 'map',
-    preference: isMember,
     companions: isMember,
-    swap: isMember,
   }
   const reasons = {
     launch: !isLeader ? 'leaderOnly' : availableDestinations.length ? null : 'noDestination',
@@ -574,7 +561,7 @@ function partyWire(run, viewerSeat, stage = run.stage) {
     retry: !isLeader ? 'leaderOnly' : hasRetry ? null : 'noAttempt',
     restart: !isLeader ? 'leaderOnly' : stage !== 'result' ? 'stage' : allowed.restart ? null : 'locked',
     mapReturn: !isLeader ? 'leaderOnly' : stage === 'result' ? null : 'stage',
-    ready: stage === 'briefing' ? (isMember ? null : 'leaderOnly') : 'stage',
+    ready: stage === 'briefing' ? (!isMember ? 'leaderOnly' : needsTrade ? 'chooseTrade' : null) : 'stage',
     transferLeader: !isLeader ? 'leaderOnly'
       : members.some(member => !member.bot && member.online && member.seat !== viewerSeat) ? null : 'noTarget',
     difficulty: !isLeader ? 'leaderOnly' : stage === 'map' ? null : 'stage',
@@ -614,8 +601,9 @@ function partyWire(run, viewerSeat, stage = run.stage) {
     destinations,
     attempts: parked,
     currentAttempt: current,
-    briefing: campaignBriefingFor(run.attempt?.destination),
-    briefingReplay: !!run.attempt && campaignHasVictory(party.campaign, run.attempt.destination),
+    briefing: stage === 'briefing' ? campaignBriefingFor(run.attempt?.destination) : null,
+    tradeChoices: tradeRequired ? watchTrades(run.game) : null,
+    chosenTrade: tradeRequired ? tradeFor(run.game, viewerSeat) : null,
     ready: stage === 'briefing'
       ? members.filter(member => member.bot ||
         (member.online && run.ready?.has(member.seat))).map(member => member.seat)
@@ -703,15 +691,6 @@ function campaignPartyCommand(run, seat, command) {
     party.difficulty = difficulty
     return
   }
-  if (kind === 'setPreference') {
-    const member = partyMember(party, seat)
-    if (!member || member.bot) return 'Choose another player'
-    const preference = normalizeRolePreference(command.preference)
-    if (preference === undefined) return 'Unknown preference'
-    member.rolePreference = preference
-    member.replacement = null
-    return
-  }
   if (kind === 'suggest' || kind === 'select') {
     if (run.stage !== 'map') return 'Action unavailable'
     const member = partyMember(party, seat)
@@ -775,17 +754,26 @@ function campaignCurrentMatches(attempt, command) {
   return true
 }
 
-function applyCampaignReplacements(run, replacements) {
-  for (const member of run.party.members)
-    member.replacement = replacements.get(member.seat) ?? null
+function campaignTradeBriefing(run) {
+  return run.stage === 'briefing' && run.attempt?.destination === 'three-watches' && !!watchTradeState(run.game)
 }
 
 function campaignBriefingComplete(run) {
   const humans = campaignConnectedSeats(run)
-  return humans.length > 0 && humans.every(seat => run.ready.has(seat))
+  return humans.length > 0 && humans.every(seat => run.ready.has(seat) &&
+    (!campaignTradeBriefing(run) || tradeFor(run.game, seat)))
 }
 
 function startCampaignBriefing(run) {
+  if (campaignTradeBriefing(run)) {
+    const state = watchTradeState(run.game)
+    for (const seat of Object.keys(state.trades)) state.lockedTrades[seat] = true
+    const checkpoint = watchTradeState(checkpoints.get(run.game))
+    if (checkpoint) {
+      checkpoint.trades = { ...state.trades }
+      checkpoint.lockedTrades = { ...state.lockedTrades }
+    }
+  }
   run.stage = 'active'
   run.active = true
   run.started = true
@@ -821,7 +809,6 @@ function campaignLifecycleCommand(run, seat, command) {
     } catch {
       return 'Could not prepare destination'
     }
-    applyCampaignReplacements(run, prepared.replacements)
     run.attempt = prepared.attempt
     run.game = prepared.game
     run.stage = 'briefing'
@@ -835,11 +822,21 @@ function campaignLifecycleCommand(run, seat, command) {
     bumpCampaignTransition(run)
     return
   }
+  if (kind === 'chooseTrade') {
+    if (!campaignTradeBriefing(run)) return 'Action unavailable'
+    const member = partyMember(party, seat)
+    if (!member || member.bot) return 'Invalid action'
+    const error = chooseWatchTrade(run.game, seat, command.trade)
+    if (error) return error
+    run.ready.delete(seat)
+    return
+  }
   if (kind === 'ready') {
     if (run.stage !== 'briefing' || !run.attempt) return 'Action unavailable'
     const member = partyMember(party, seat)
     if (!member || member.bot) return 'Invalid action'
     const ready = command.ready !== false
+    if (ready && campaignTradeBriefing(run) && !tradeFor(run.game, seat)) return 'Choose a trade first'
     if (ready) run.ready.add(seat)
     else run.ready.delete(seat)
     if (campaignBriefingComplete(run)) startCampaignBriefing(run)
@@ -902,7 +899,6 @@ function campaignLifecycleCommand(run, seat, command) {
     run.ready.clear()
     run.swaps.clear()
     cancelAllIdle(run)
-    for (const member of party.members) member.replacement = null
     bumpCampaignTransition(run)
     return
   }
@@ -925,10 +921,9 @@ function campaignLifecycleCommand(run, seat, command) {
     }
     applyCampaignToBoard(run, game)
     clearCampaignTransient(game)
-    const replacements = reconcileCampaignBoard(run, game)
+    reconcileCampaignBoard(run, game)
     if (campaignOutcome(target.attempt, game)) return 'Attempt is not resumable'
     delete party.campaign.attempts[target.key]
-    applyCampaignReplacements(run, replacements)
     run.attempt = normalizeAttempt({
       version: 1, id: target.attempt.id,
       destination: target.attempt.destination, variant: target.attempt.variant,
@@ -987,9 +982,8 @@ function campaignLifecycleCommand(run, seat, command) {
     }
     applyCampaignToBoard(run, game)
     clearCampaignTransient(game)
-    const replacements = reconcileCampaignBoard(run, game, { clearAllOrders: true })
+    reconcileCampaignBoard(run, game, { clearAllOrders: true })
     if (run.stage === 'map') delete party.campaign.attempts[targetKey]
-    applyCampaignReplacements(run, replacements)
     run.attempt = normalizeAttempt({
       version: 1, id: targetAttempt.id,
       destination: targetAttempt.destination, variant: targetAttempt.variant,
@@ -1032,7 +1026,6 @@ function campaignLifecycleCommand(run, seat, command) {
     } catch {
       return 'Could not prepare destination'
     }
-    applyCampaignReplacements(run, prepared.replacements)
     run.attempt = prepared.attempt
     run.game = prepared.game
     run.stage = 'briefing'
@@ -1068,7 +1061,6 @@ function campaignLifecycleCommand(run, seat, command) {
     run.ready.clear()
     cancelAllIdle(run)
     run.swaps.clear()
-    for (const member of party.members) member.replacement = null
     bumpCampaignTransition(run)
     return
   }
@@ -1099,7 +1091,6 @@ function campaignLifecycleCommand(run, seat, command) {
     run.ready.clear()
     cancelAllIdle(run)
     run.swaps.clear()
-    for (const member of party.members) member.replacement = null
     bumpCampaignTransition(run)
     return
   }
@@ -1268,8 +1259,7 @@ function attachCampaignBoard(run, fixture) {
   run.swaps.clear()
   const game = fresh('endless', 1, undefined, run.party.difficulty, fixture)
   applyCampaignToBoard(run, game)
-  const replacements = reconcileCampaignBoard(run, game)
-  applyCampaignReplacements(run, replacements)
+  reconcileCampaignBoard(run, game)
   for (const seat of run.bots.keys()) run.bots.set(seat, null)
   run.game = game
   run.attempt = null
@@ -1293,7 +1283,6 @@ function detachCampaignBoard(run) {
   run.ready.clear()
   cancelAllIdle(run)
   run.swaps.clear()
-  for (const member of run.party.members) member.replacement = null
   bumpCampaignTransition(run)
   invalidateRun(run)
 }
@@ -1503,6 +1492,7 @@ function prepareCampaignRun(saved, label) {
       throw new Error(label + ' has no saved attempt')
     }
     game.difficulty = attempt.difficulty
+    unlockCampaignBoard(game)
     ensureBattleStats(game)
     ensureBattlePlayers(game, party.members.map(member => member.seat))
     attempt.checkpoint = snapshotState(game, { clone: false }).checkpoint ?? null
@@ -1847,7 +1837,8 @@ function snapshotForWire(run, seat = null) {
     snapshot.ready = wire.ready
     snapshot.outcome = wire.outcome
     snapshot.briefing = wire.briefing
-    snapshot.briefingReplay = wire.briefingReplay
+    snapshot.tradeChoices = wire.tradeChoices
+    snapshot.chosenTrade = wire.chosenTrade
     snapshot.geographyVersion = wire.geographyVersion
     snapshot.roads = wire.roads
     snapshot.milestones = wire.milestones
@@ -2650,7 +2641,7 @@ const route = async (req, res) => {
         member = addPartyMember(run.party, {
           seat, bot: false, name: nickname,
           skin: normalizeSkin(requestedSkin || DEFAULT_SKIN),
-          color: seatColor(seat), rolePreference: null, inventory: null, replacement: null,
+          color: seatColor(seat), inventory: null,
         })
       } else {
         if (nickname) member.name = nickname
@@ -2681,23 +2672,13 @@ const route = async (req, res) => {
     }
     if (isCampaignRun(run) && run.game &&
         (run.stage === 'active' || run.stage === 'briefing')) {
-      const replacements = isMaulMatch(run.game)
-        ? reconcileCampaignMaul(run.party, run.game)
-        : reconcileCampaignBoard(run, run.game)
-      applyCampaignReplacements(run, replacements)
+      reconcileCampaignBoard(run, run.game)
       syncSeats(run)
       invalidateRun(run)
     }
     if (isCampaignRun(run)) {
       noteCampaignConnect(run, seat)
       cancelIdle(run, seat)
-      if (run.stage === 'briefing' && run.attempt) {
-        const member = partyMember(run.party, seat)
-        if (member && !member.bot) {
-          run.ready.add(seat)
-          if (campaignBriefingComplete(run)) startCampaignBriefing(run)
-        }
-      }
       if (run.active && run.game && run.sessions.size === 1) {
         for (const h of run.game.party) if (h.player !== seat) scheduleIdle(run, h.player)
       }
@@ -2813,11 +2794,13 @@ const route = async (req, res) => {
         return reply(204, '')
       }
       if (isCampaignRun(run)) {
+        if (kind === 'discover') return replyActionError(409, 'Action unavailable')
         const campaignLifecycle = [
           'launch', 'ready', 'suspend', 'endSession', 'resume', 'retry', 'restart', 'abandon', 'mapReturn',
         ]
         const roundReady = kind === 'ready' && run.stage === 'active' && game?.gatheringStorm
-        if (!roundReady && campaignLifecycle.includes(kind)) {
+        if (!roundReady && (campaignLifecycle.includes(kind) ||
+            (kind === 'chooseTrade' && run.stage === 'briefing'))) {
           const error = campaignLifecycleCommand(run, session.seat, command)
           if (error) return replyActionError(409, error)
           syncCampaignMaps(run)
@@ -2829,7 +2812,7 @@ const route = async (req, res) => {
           saveNow()
           return reply(204, '')
         }
-        const campaignKinds = ['transferLeader', 'difficulty', 'setPreference', 'suggest', 'select', 'devBoard']
+        const campaignKinds = ['transferLeader', 'difficulty', 'suggest', 'select', 'devBoard']
         if (campaignKinds.includes(kind)) {
           const error = campaignPartyCommand(run, session.seat, command)
           if (error) return replyActionError(409, error)
@@ -2842,9 +2825,8 @@ const route = async (req, res) => {
           saveNow()
           return reply(204, '')
         }
-        const management = ['addBot', 'removeBot', 'swapRole', 'answerSwap'].includes(kind)
         if (run.stage !== 'active') {
-          if (run.stage !== 'map' || !management)
+          if (run.stage !== 'map' || (kind !== 'addBot' && kind !== 'removeBot'))
             return replyActionError(409, 'Action unavailable')
           const error = partyAction(run, session.seat, command)
           if (error) return replyActionError(409, error)
@@ -2899,8 +2881,7 @@ const route = async (req, res) => {
         if (!run.party.leader) electCampaignLeader(run)
         if (run.game && isMaulMatch(run.game) &&
             (run.stage === 'active' || run.stage === 'briefing')) {
-          const replacements = reconcileCampaignMaul(run.party, run.game)
-          applyCampaignReplacements(run, replacements)
+          reconcileCampaignMaul(run.party, run.game)
           syncSeats(run)
         }
         syncCampaignMaps(run)

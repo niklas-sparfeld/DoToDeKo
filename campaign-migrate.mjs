@@ -5,7 +5,7 @@
 // readable through the scoped legacy compatibility flag.
 import { normalizeHeroProgress, rules } from './public/config.js'
 import {
-  emptyCampaignRecord, normalizePartyRecord, partyRecordSerial, rolePreferenceForType, seatColor,
+  emptyCampaignRecord, normalizePartyRecord, partyRecordSerial, seatColor,
 } from './public/party.js'
 import {
   attemptKey, findCampaignDestination, normalizeAttempt, recordKey, unlockCampaignVictory,
@@ -176,7 +176,6 @@ function collectMemberSeats(raw, game) {
   const members = []
   for (const seat of [...seats].filter(seat => Number.isInteger(seat) && seat > 0).sort((a, b) => a - b)) {
     const bot = bots.has(seat)
-    const actor = actors.get(seat) ?? null
     const store = game?.camp ?? game?.range ?? game?.trench ??
       game?.light ?? game?.greatwood?.rifle ?? null
     const saved = isRecord(store?.saved) && isRecord(store.saved[String(seat)])
@@ -189,9 +188,7 @@ function collectMemberSeats(raw, game) {
       name: bot ? '' : typeof rawName === 'string' ? rawName.slice(0, 48) : '',
       skin: bot ? '' : normalizeSkin(rawSkin || DEFAULT_SKIN),
       color: seatColor(seat),
-      rolePreference: actor ? rolePreferenceForType(actor.type) : null,
       inventory: saved,
-      replacement: null,
     })
   }
   return members

@@ -5,10 +5,10 @@ import { act, fresh, restoreState, snapshotState, resolveMode } from './public/g
 import { freshCampaignBoard } from './public/fresh.js'
 import { freshGreatwood, freshThreeWatches, freshForkedPath, freshIronwood, freshGatheringStorm } from './public/state.js'
 import { freshMaul, isMaulMatch } from './public/maul.js'
-import { saveCheckpoint } from './public/checkpoints.js'
-import { availableCharacters, isHeroChoice } from './public/expedition.js'
+import { checkpoints, saveCheckpoint } from './public/checkpoints.js'
+import { availableCharacters, heroesAvailable, isHeroChoice, pending, BUILDER } from './public/expedition.js'
 import {
-  defaultHeroProgress, normalizeHeroProgress, normalizeInventory, rules, waves,
+  defaultHeroProgress, meetHeroes, normalizeHeroProgress, normalizeInventory, rules, waves,
 } from './public/config.js'
 import { loadHeroProgress, saveHeroProgress } from './public/config.js'
 import { normalizePlayerStats } from './public/stats.js'
@@ -16,9 +16,6 @@ import { savePlayerInventory } from './public/rifle-skills.js'
 import { depart } from './public/state.js'
 import { ticketStart } from './public/camp-map.js'
 import { clearOrders } from './public/units.js'
-import {
-  legalRoleForPreference, rolePreferenceForType, roleTypeForPreference,
-} from './public/party.js'
 import {
   attemptKey, campaignHasVictory, findCampaignDestination, normalizeAttempt,
   recordCampaignReveal, recordKey, unlockCampaignVictory,
@@ -135,10 +132,10 @@ export function campaignBoardFor(destination, seed, difficulty, { legacy = false
     game = freshMaul(seed, difficulty, { captain: true, captainSide: 1 })
   else if (destination.id === 'ravine')
     game = legacy ? fresh('endless', 1, seed, difficulty, 'ravine')
-      : freshCampaignBoard(destination.local ?? { id: 'ravine', area: 'ravine', depth: 1, frontier: 1, discovered: 0 }, seed, difficulty)
+      : freshCampaignBoard(destination.local ?? { id: 'ravine', area: 'ravine', depth: 1, frontier: 1, discovered: 1 }, seed, difficulty)
   else if (destination.id === 'mosswood-pass')
     game = legacy ? fresh('endless', 1, seed, difficulty, 'forest')
-      : freshCampaignBoard(destination.local ?? { id: 'mosswood-pass', area: 'forest', depth: 2, frontier: 2, discovered: 1 }, seed, difficulty)
+      : freshCampaignBoard(destination.local ?? { id: 'mosswood-pass', area: 'forest', depth: 2, frontier: 2, discovered: 2 }, seed, difficulty)
   else if (destination.board === 'sector' || destination.board === 'camp')
     game = freshCampaignBoard(destination.local, seed, difficulty)
   else if (destination.board === 'forest') {
@@ -181,7 +178,7 @@ export function campaignBoardFor(destination, seed, difficulty, { legacy = false
 // Campaign Maul keeps every party seat on the home side while the captain owns
 // the opposing side from a reserved seat outside the party.
 export function reconcileCampaignMaul(party, game, { clearAllOrders = false } = {}) {
-  if (!isMaulMatch(game)) return new Map()
+  if (!isMaulMatch(game)) return
   if (game.battleStats) ensureBattlePlayers(game, party.members.map(member => member.seat))
   const m = game.maul
   const members = party.members.slice().sort((a, b) => a.seat - b.seat)
@@ -214,15 +211,10 @@ export function reconcileCampaignMaul(party, game, { clearAllOrders = false } = 
   m.rival.party = (m.rival.party ?? []).filter(h => h.player === captainSeat)
   const choices = availableCharacters(game)
   const builder = choices[0] ?? -1
-  const replacements = new Map()
   for (const member of members) {
-    let actor = game.party.find(h => h.player === member.seat)
-    if (!actor || actor.type !== builder) {
+    const actor = game.party.find(h => h.player === member.seat)
+    if (actor?.type !== builder)
       act(game, { kind: 'deploy', type: builder }, undefined, member.seat)
-      actor = game.party.find(h => h.player === member.seat)
-    }
-    const result = legalRoleForPreference(member.rolePreference, choices, new Set())
-    replacements.set(member.seat, result.replacement)
   }
   if (clearAllOrders) {
     for (const h of game.party) clearOrders(h)
@@ -234,53 +226,14 @@ export function reconcileCampaignMaul(party, game, { clearAllOrders = false } = 
       state.requestIds = []
     }
   }
-  return replacements
-}
-
-function deployCampaignParty(party, game) {
-  if (isMaulMatch(game)) return reconcileCampaignMaul(party, game)
-  const choices = availableCharacters(game)
-  const usedHeroes = new Set()
-  const replacements = new Map()
-  for (const member of party.members.slice().sort((a, b) => a.seat - b.seat)) {
-    const result = legalRoleForPreference(member.rolePreference, choices, usedHeroes)
-    let type = result.type
-    let replacement = result.replacement
-    if (type == null) {
-      replacements.set(member.seat, replacement)
-      continue
-    }
-    let error = act(game, { kind: 'deploy', type }, undefined, member.seat)
-    if (error) {
-      const fallback = legalRoleForPreference(null, choices, usedHeroes)
-      if (fallback.type == null || fallback.type === type) {
-        replacements.set(member.seat, replacement)
-        continue
-      }
-      type = fallback.type
-      replacement = member.rolePreference
-        ? { preference: member.rolePreference, reason: 'unavailable', actual: rolePreferenceForType(type) }
-        : null
-      error = act(game, { kind: 'deploy', type }, undefined, member.seat)
-    }
-    replacements.set(member.seat, replacement)
-    if (!error && isHeroChoice(type)) usedHeroes.add(type)
-  }
-  return replacements
-}
-
-function preparationParty(run) {
-  return { ...run.party, members: structuredClone(run.party.members) }
 }
 
 export function prepareCampaignAttempt(run, destination, { seed, difficulty, id }) {
   const game = campaignBoardFor(destination, seed, difficulty)
   ensureBattleStats(game)
   ensureBattlePlayers(game, run.party.members.map(member => member.seat))
-  const party = preparationParty(run)
-  const tempRun = { ...run, party, game }
-  applyCampaignToBoard(tempRun, game)
-  const replacements = deployCampaignParty(party, game)
+  applyCampaignToBoard(run, game)
+  reconcileCampaignBoard(run, game)
   saveCheckpoint(game)
   const snapshot = snapshotState(game)
   // Prove the prepared board restores before touching the live run.
@@ -292,20 +245,7 @@ export function prepareCampaignAttempt(run, destination, { seed, difficulty, id 
     seed, difficulty, status: 'briefing', outcome: null, objectives: [], counters: {}, committed: false,
   })
   updateAttemptProgress(attempt, game)
-  return { attempt, game, replacements }
-}
-
-function computeReplacement(member, actor, choices) {
-  const preference = member.rolePreference ?? null
-  if (!preference) return null
-  const preferred = roleTypeForPreference(preference)
-  if (preferred != null && preferred === actor.type) return null
-  const result = legalRoleForPreference(preference, choices, new Set())
-  return {
-    preference,
-    reason: result.replacement?.reason ?? 'unavailable',
-    actual: rolePreferenceForType(actor.type),
-  }
+  return { attempt, game }
 }
 
 // Restore the live seats onto a saved board. New members and bots are
@@ -324,7 +264,6 @@ export function reconcileCampaignBoard(run, game, { clearAllOrders = false } = {
   if (game.towerMove && !live.has(game.towerMove.player)) game.towerMove = null
   const choices = availableCharacters(game)
   const usedHeroes = new Set()
-  const replacements = new Map()
   for (const member of run.party.members.slice().sort((a, b) => a.seat - b.seat)) {
     let actor = game.party.find(h => h.player === member.seat)
     const legal = !!actor && choices.includes(actor.type) &&
@@ -333,26 +272,10 @@ export function reconcileCampaignBoard(run, game, { clearAllOrders = false } = {
       if (actor) {
         if (!actor.respawn) act(game, { kind: 'redeploy' }, undefined, member.seat)
         else depart(game, member.seat)
-        actor = game.party.find(h => h.player === member.seat)
       }
-      const result = legalRoleForPreference(member.rolePreference, choices, usedHeroes)
-      let type = result.type
-      let replacement = result.replacement
-      let error = type == null ? 'Unavailable' : act(game, { kind: 'deploy', type }, undefined, member.seat)
-      if (error) {
-        const fallback = legalRoleForPreference(null, choices, usedHeroes)
-        if (fallback.type != null && fallback.type !== type) {
-          type = fallback.type
-          replacement = member.rolePreference
-            ? { preference: member.rolePreference, reason: 'unavailable', actual: rolePreferenceForType(type) }
-            : null
-          error = act(game, { kind: 'deploy', type }, undefined, member.seat)
-        }
-      }
-      actor = game.party.find(h => h.player === member.seat)
-      replacements.set(member.seat, error ? replacement : replacement)
-    } else {
-      replacements.set(member.seat, computeReplacement(member, actor, choices))
+      const type = choices.includes(BUILDER) ? BUILDER
+        : choices.find(choice => !usedHeroes.has(choice))
+      if (type !== undefined) act(game, { kind: 'deploy', type }, undefined, member.seat)
     }
     actor = game.party.find(h => h.player === member.seat)
     if (actor && isHeroChoice(actor.type)) usedHeroes.add(actor.type)
@@ -362,7 +285,6 @@ export function reconcileCampaignBoard(run, game, { clearAllOrders = false } = {
     if (Array.isArray(game.blueprintJobs)) game.blueprintJobs = []
     game.towerMove = null
   }
-  return replacements
 }
 
 export function clearCampaignTransient(game) {
@@ -398,14 +320,29 @@ export function restoreCompatibilitySnapshot(snapshot, difficulty) {
   return game
 }
 
+// Older saves can still be parked before the former ruin click. Keep their
+// board, treasury and checkpoint, and advance only the availability counter.
+export function unlockCampaignBoard(game) {
+  for (const board of [game, checkpoints.get(game)]) {
+    if (!board || !pending(board)) continue
+    board.discovered = Math.min(board.frontier, 4)
+    if (heroesAvailable(board)) meetHeroes(board)
+  }
+}
+
 export function restoreCampaignSnapshot(destination, snapshot, difficulty, { compatibility = null } = {}) {
-  if (compatibility === 'legacy') return restoreCompatibilitySnapshot(snapshot, difficulty)
+  if (compatibility === 'legacy') {
+    const game = restoreCompatibilitySnapshot(snapshot, difficulty)
+    unlockCampaignBoard(game)
+    return game
+  }
   const legacy = snapshot?.game?.mode === 'endless' &&
     (destination.id === 'ravine' || destination.id === 'mosswood-pass')
   const game = campaignBoardFor(destination, snapshot.seed, difficulty, { legacy })
   if (!restoreState(game, { game: snapshot.game, checkpoint: snapshot.checkpoint ?? null }))
     throw new Error('Could not restore attempt')
   game.difficulty = difficulty
+  unlockCampaignBoard(game)
   ensureBattleStats(game)
   return game
 }

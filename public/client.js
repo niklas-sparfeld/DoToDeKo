@@ -8,7 +8,6 @@ import { isIronwood } from './ironwood-map.js'
 import { isGatheringStorm } from './gathering-storm-map.js'
 import { bells } from './light-ui.js'
 import { planningFocus } from './camera-focus.js'
-import { createDiscovery } from './discovery.js'
 import { areaName } from './expedition.js'
 import { configure, rules } from './config.js'
 import { inspectTip } from './choices.js'
@@ -148,7 +147,6 @@ const motion = createMotion()
 let lobby = null
 let room = null
 let partyMap = null
-let discovery = null
 let overview = null
 let defeat = null
 let notices = null
@@ -267,7 +265,6 @@ function resetBattleHud() {
   soundTracker.reset()
   soundEffects.resetPlayback()
   soundEffects.setAmbience(null)
-  discovery?.reset()
   coach?.reset()
 }
 function clearRunState() {
@@ -296,7 +293,7 @@ function clearRunState() {
   app.tool = null
   app.selection = noneSelection()
   resetBattleHud()
-  for (const id of ['deploy', 'discovery', 'menu', 'settings']) {
+  for (const id of ['deploy', 'menu', 'settings']) {
     const dialog = $(id)
     if (dialog?.open) dialog.close()
   }
@@ -774,7 +771,6 @@ function render(now) {
           (relocatePreviewState ? { kind: 'relocate', relocate: relocatePreviewState } : null),
         app.armyGroupId,
       )
-      discovery?.position()
       if (mini.width !== 480 || mini.height !== 240) {
         mini.width = 480
         mini.height = 240
@@ -832,7 +828,6 @@ function handleSession() {
   soundTracker.reset()
   soundEffects.resetPlayback()
   maulUi?.reset()
-  discovery?.reset()
   app.hero = centerOnJoin = false
   app.tool = null
   app.selection = noneSelection()
@@ -1156,7 +1151,6 @@ function handleSnapshot(rawSnapshot) {
   hud.update()
   maulUi?.update()
   overview?.update()
-  discovery?.update(previous)
   defeat?.update()
   coach?.update(true)
   restoreCamera(restored)
@@ -1214,8 +1208,7 @@ overview = createOverview(app, toast)
 notices = createNoticeFeed(app)
 room = createRoom(app, { send: net.send, onLeave: openRuns })
 partyMap = createPartyMap(app, { drawLandscape: renderWorld.landscape, send: net.send, onLeave: openRuns, releaseGameplayInput })
-discovery = createDiscovery(app, view, net.send, toast, { onOpen: releaseGameplayInput })
-coach = createCoach(app, { toast })
+coach = createCoach(app)
 const camp = createCamp(app, net.send, { toast })
 const { draft, drafting, openDraft } = createDraft(app, {
   send: net.send,
@@ -1227,7 +1220,6 @@ const maulUi = createMaulUi({ app, send: net.send, toast })
 defeat = createDefeat(app, { send: net.send, openMenu })
 cursor = createInput(app, {
   view,
-  hitRuin: renderWorld.hitRuin,
   send: net.send,
   update: hud.update,
   deselect: hud.deselect,

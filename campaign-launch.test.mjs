@@ -184,7 +184,8 @@ test('format 4 conversion unifies every supported save shape without inventing w
 
     const campRun = byId('camp-standalone')
     assert.equal(campRun.attempt.destination, 'timberwatch')
-    assert.equal(campRun.party.members[0].rolePreference, 'ranger')
+    assert.equal(campRun.game.party[0].type, 'ranger')
+    assert.equal(Object.hasOwn(campRun.party.members[0], 'rolePreference'), false)
     assert.ok(campRun.party.members[0].inventory)
 
     const maulRun = byId('maul-active')

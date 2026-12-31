@@ -34,7 +34,7 @@ function advanceTo(g, depth) {
   return g
 }
 
-test('the first land teaches deployment, ruins, building and starting the wave', () => {
+test('the first land teaches deployment, building and starting the wave', () => {
   const g = fresh('journey', 1, 7)
   let next = current(g, { deployOpen: true })
   assert.equal(next.def.id, 'ravine-deploy')
@@ -42,12 +42,6 @@ test('the first land teaches deployment, ruins, building and starting the wave',
   assert.equal(current(g, { deployOpen: false }).view.target, '#role')
 
   assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
-  next = current(g)
-  assert.equal(next.def.id, 'ravine-discovery')
-  assert.equal(next.view.target, '#ruin')
-  assert.match(next.view.tip, /Außenposten.*Wachturm.*Glut/i)
-  assert.equal(current(g, { deployOpen: true }).view.target, '#ruin')
-
   discover(g)
   next = current(g)
   assert.equal(next.def.id, 'ravine-build')
@@ -70,14 +64,8 @@ test('Mosswood Pass and the Old Foundry teach local gold and level II and III up
   assert.equal(g.frontier, 2)
   assert.equal(g.discovered, 1)
 
-  let next = current(g)
-  assert.equal(next.def.id, 'forest-discovery')
-  assert.equal(next.view.target, '#ruin')
-  assert.match(next.view.tip, /Observatorium/i)
-  assert.equal(current(g, { deployOpen: true }).view.target, '#ruin')
-
   discover(g)
-  next = current(g)
+  let next = current(g)
   assert.equal(next.def.id, 'forest-build')
   assert.equal(next.view.target, '#towers')
 
@@ -94,9 +82,6 @@ test('Mosswood Pass and the Old Foundry teach local gold and level II and III up
   onward(g)
   assert.equal(g.frontier, 3)
   assert.equal(g.discovered, 2)
-  next = current(g)
-  assert.equal(next.def.id, 'foundry-discovery')
-  assert.equal(next.view.target, '#ruin')
   discover(g)
   next = current(g)
   assert.equal(next.def.id, 'foundry-upgrade')
@@ -120,18 +105,9 @@ test('the Sunken Road makes switching to a Warden explicit and teaches hero cont
   assert.equal(g.frontier, 4)
   assert.equal(g.discovered, 3)
 
-  let next = current(g, { deployOpen: false })
-  assert.equal(next.def.id, 'road-meet')
-  assert.equal(next.view.target, '#ruin')
-  assert.match(next.view.tip, /Helden freischalten/i)
-  assert.match(next.view.tip, /Charakterauswahl.*Helden/i)
-  next = current(g, { deployOpen: true })
-  assert.equal(next.def.id, 'road-meet')
-  assert.equal(next.view.target, '#deployUnlockHeroes')
-
   discover(g)
   assert.equal(g.discovered, 4)
-  next = current(g, { deployOpen: false })
+  let next = current(g, { deployOpen: false })
   assert.equal(next.def.id, 'road-switch')
   assert.equal(next.view.target, '#role')
   assert.match(next.view.tip, /Charakterauswahl/i)
@@ -204,7 +180,7 @@ test('coach progress is stored per browser, filters unknown ids and respects ski
   const skipped = coachStepFor(ctx, { done: [], skipped: true })
   assert.equal(skipped.step, null)
   const dismissed = coachStepFor(ctx, { done: ['ravine-deploy'], skipped: false })
-  assert.equal(dismissed.step?.id, 'ravine-discovery')
+  assert.equal(dismissed.step, null)
 })
 
 test('guided tips are wired into the page, menu, client and stylesheet', () => {

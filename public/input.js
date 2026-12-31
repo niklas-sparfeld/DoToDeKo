@@ -1,6 +1,5 @@
 import { browserStorage } from './browser-storage.js'
-import { ruinFootprint } from './expedition.js'
-import { maulBarracks, globalTile, worldCell, position, x, y, boardHeight, mapAt, forestX } from './world.js'
+import { maulBarracks, worldCell, position, x, y, boardHeight, mapAt, forestX } from './world.js'
 import { isThreeWatches, THREE_WATCHES_ROADS } from './three-watches-map.js'
 import { isForkedPath, FORKED_PATH_ROADS } from './forked-path-map.js'
 import { isIronwood, IRONWOOD_ROADS } from './ironwood-map.js'
@@ -53,7 +52,7 @@ export function createInput(app, api) {
     mini = $('mini'),
     draft = $('deploy')
   const DIALOG_IDS = [
-    'howToPlay', 'discovery', 'deploy', 'menu',
+    'howToPlay', 'deploy', 'menu',
     'settings', 'defeat', 'room', 'lobby', 'createRun', 'profile', 'campaignConfirm',
   ]
   const anyDialogOpen = () => DIALOG_IDS.some(id => !!($(id)?.open))
@@ -858,10 +857,6 @@ export function createInput(app, api) {
       const [, base] = screenPoint(view, x(tile, g.width), y(tile, g.width))
       if (i === tile || (Math.abs(e.clientX - cx) <= 53 && e.clientY >= cy - 16 && e.clientY <= base))
         return applySelection(createSelection(SELECTION.BARRACKS))
-    }
-    if (app.site != null) {
-      const onSite = ruinFootprint(g, g.frontier).some(t => globalTile(g, t, g.frontier) === i)
-      if (onSite || api.hitRuin(g.frontier, view, e.clientX, e.clientY)) return $('ruin').click()
     }
     if (isGatheringStorm(g)) {
       const group = pickGatheringStormGroup(g, point)

@@ -59,14 +59,6 @@ export function cancelSwaps(run, seat) {
 export function requestFor(run, seat) {
   const request = run.swaps.get(seat)
   if (!request) return
-  if (run.kind === 'campaign') {
-    const from = partyMember(run.party, request.from)
-    const to = partyMember(run.party, seat)
-    if (request.expires > Date.now() && from && to && from.bot === false && to.bot === false &&
-        from.rolePreference === request.first && to.rolePreference === request.second) return request.from
-    run.swaps.delete(seat)
-    return
-  }
   const { from, a, b, expires, first, second } = request
   if (expires > Date.now() && character(run, from) === a && character(run, seat) === b &&
       a.type === first && b.type === second && run.game.phase !== 'lost') return from
@@ -129,7 +121,7 @@ function campaignPartyAction(run, seat, command) {
       while (next === reserved) next = ++run.serial
       addPartyMember(party, {
         seat: next, bot: true, name: '', skin: '', color: seatColor(next),
-        rolePreference: null, inventory: null, replacement: null,
+        inventory: null,
       })
       run.bots.set(next, null)
       return
@@ -148,7 +140,7 @@ function campaignPartyAction(run, seat, command) {
     removePartyMember(party, target)
     addPartyMember(party, {
       seat: target, bot: true, name: '', skin: '', color: member.color ?? seatColor(target),
-      rolePreference: null, inventory: null, replacement: null,
+      inventory: null,
     })
     run.bots.set(target, null)
     run.names?.delete(target)
@@ -165,51 +157,14 @@ function campaignPartyAction(run, seat, command) {
     if (run.game) depart(run.game, target)
     return
   }
-  if (kind === 'answerSwap') {
-    if (!Number.isInteger(target) || requestFor(run, seat) !== target) return 'Request expired'
-    const request = run.swaps.get(seat)
-    run.swaps.delete(seat)
-    if (command.accept === true) {
-      const from = partyMember(party, target)
-      const to = partyMember(party, seat)
-      if (from && to) {
-        const first = from.rolePreference ?? null
-        from.rolePreference = to.rolePreference ?? null
-        to.rolePreference = first
-        from.replacement = null
-        to.replacement = null
-      }
-    }
-    return
-  }
-  if (kind === 'swapRole') {
-    const other = partyMember(party, target)
-    if (!other || target === seat) return 'Choose another player'
-    if (run.bots.has(target)) {
-      const first = actor.rolePreference ?? null
-      actor.rolePreference = other.rolePreference ?? null
-      other.rolePreference = first
-      actor.replacement = null
-      other.replacement = null
-      cancelSwaps(run, seat)
-      cancelSwaps(run, target)
-      return
-    }
-    if (!connected(run, target)) return 'Both players must be online'
-    if (requestFor(run, target)) return 'Swap already pending'
-    cancelSwaps(run, seat)
-    run.swaps.set(target, {
-      from: seat, first: actor.rolePreference ?? null, second: other.rolePreference ?? null,
-      expires: Date.now() + 30000,
-    })
-    return
-  }
   return 'Action unavailable'
 }
 
 export function partyAction(run, seat, command) {
   const { kind, target } = command
-  if (run.kind === 'campaign') return campaignPartyAction(run, seat, command)
+  if (run.kind === 'campaign' && (kind === 'addBot' || kind === 'removeBot'))
+    return campaignPartyAction(run, seat, command)
+  if (!run.game) return 'Action unavailable'
   const g = run.game
   if (kind === 'addBot') {
     if (isSprengplatz(g)) return 'No bots on the range'

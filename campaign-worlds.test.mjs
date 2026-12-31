@@ -16,7 +16,7 @@ import {
   destinationUnlocked, findCampaignDestination,
 } from './public/campaign.js'
 import { addPartyMember, createPartyRecord } from './public/party.js'
-import { availableCharacters, ruinTile } from './public/expedition.js'
+import { availableCharacters, levelLimit } from './public/expedition.js'
 import { buildingSlotUsage } from './public/building-slots.js'
 import { worldPolicy, shovelAllowed } from './public/world-policy.js'
 import { W, H, mapAt, localTile, sectorOf } from './public/world.js'
@@ -77,7 +77,7 @@ function sectorParity(real, stand, depth) {
 test('later main-route boards match their legal Journey sectors without old sectors', () => {
   const cases = [
     ['old-foundry', 3, { gold: 100, chars: [-1, -2] }],
-    ['sunken-road', 4, { gold: 60, chars: [-1, -2] }],
+    ['sunken-road', 4, { gold: 60, chars: [-1, -2, 0, 1, 2] }],
     ['timberwatch', 5, { gold: 0, chars: ['ranger'] }],
     ['rime-cut', 6, { gold: 400, light: 'rime' }],
     ['halyards', 7, { gold: 380, light: 'yard' }],
@@ -121,15 +121,13 @@ test('later main-route boards match their legal Journey sectors without old sect
     assert.equal(copy.standalone, id)
   }
 
-  // Old Foundry and Sunken Road keep their local discovery teaching.
+  // Old Foundry and Sunken Road start with their local upgrades and heroes.
   const foundry = campaignBoardFor(findCampaignDestination('old-foundry'), 42, 'easy')
   assert.equal(act(foundry, { kind: 'deploy', type: -1 }), undefined)
-  assert.equal(act(foundry, { kind: 'discover', slot: 3, i: ruinTile(foundry, 3) }), undefined)
   assert.equal(foundry.discovered, 3)
+  assert.equal(levelLimit(foundry), 3)
   const road = campaignBoardFor(findCampaignDestination('sunken-road'), 42, 'easy')
   assert.equal(act(road, { kind: 'deploy', type: -1 }), undefined)
-  assert.deepEqual(availableCharacters(road).some(type => Number.isInteger(type) && type >= 0), false)
-  assert.equal(act(road, { kind: 'discover', slot: 4, i: null }), undefined)
   assert.equal(road.discovered, 4)
   assert.deepEqual(availableCharacters(road).filter(type => Number.isInteger(type) && type >= 0), [0, 1, 2])
 })
@@ -464,6 +462,7 @@ test('campaign map enters later lands, observes results and returns with reveal 
     assert.equal(await action(server.port, a, { kind: 'launch', destination: 'timberwatch', seed: 42 }), 204)
     await waitFor(() => a.snapshot.stage === 'briefing')
     b = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
+    assert.equal(await action(server.port, b, { kind: 'ready' }), 204)
     await waitFor(() => a.snapshot.run.roster.length === 2 && a.snapshot.ready.includes(b.seat))
     assert.equal(await action(server.port, a, { kind: 'ready' }), 204)
     await waitFor(() => a.snapshot.stage === 'active')
@@ -651,8 +650,9 @@ test('practice roads offer reset, suspend and neutral end session without campai
     assert.equal(a.snapshot.area, 'range')
     assert.equal(a.snapshot.world, 'sprengplatz')
     assert.equal(a.snapshot.party[0]?.type, 'ranger')
+    const rangeGeneration = a.snapshot.range.generation
     assert.equal(await action(server.port, a, { kind: 'reset' }), 204)
-    await waitFor(() => a.snapshot.tick === 0)
+    await waitFor(() => a.snapshot.range.generation > rangeGeneration)
     assert.equal(a.snapshot.stage, 'active', 'reset stays in the world')
     assert.equal(a.snapshot.encounter.id, rangeAttempt)
     assert.equal(await action(server.port, a, { kind: 'mode', mode: 'endless', world: 'ravine' }), 409)
@@ -726,6 +726,68 @@ test('Gathering Storm accepts round readiness after the campaign briefing', asyn
     await waitFor(() => b.snapshot.gatheringStorm?.ready?.[a.seat])
     assert.equal(await action(server.port, a, { kind: 'ready', ready: false }), 204)
     await waitFor(() => !b.snapshot.gatheringStorm.ready[a.seat])
+  } finally {
+    a?.close()
+    b?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('Three Watches needs each connected builder’s trade and saves the choices for retries', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-trades-'))
+  const path = join(dir, 'world.json')
+  let server, a, b
+  try {
+    server = await startServer(path)
+    const { cookie } = await login(server.port)
+    const { data: run } = await api(server.port, cookie, '/runs', { method: 'POST', body: {} })
+    await stopServer(server)
+    const state = readState(path)
+    seedCampaignRoute(state, run.id, 'greatwood', 'normal')
+    writeFileSync(path, JSON.stringify(state))
+
+    server = await startServer(path)
+    a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
+    assert.equal(await action(server.port, a, { kind: 'launch', destination: 'three-watches', seed: 1 }), 204)
+    await waitFor(() => a.snapshot.stage === 'briefing')
+    b = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
+    assert.equal(b.snapshot.stage, 'briefing')
+    assert.deepEqual(b.snapshot.ready, [])
+    assert.deepEqual(b.snapshot.tradeChoices.map(trade => trade.id), ['rigger', 'bowyer', 'bellfounder'])
+    assert.equal(b.snapshot.allowed.ready, false)
+    assert.equal(await action(server.port, b, { kind: 'ready' }), 409)
+    assert.equal(await action(server.port, b, { kind: 'chooseTrade', trade: 'unknown' }), 409)
+
+    assert.equal(await action(server.port, a, { kind: 'chooseTrade', trade: 'rigger' }), 204)
+    await waitFor(() => a.snapshot.chosenTrade === 'rigger')
+    assert.equal(b.snapshot.chosenTrade, null)
+    assert.equal(await action(server.port, a, { kind: 'ready' }), 204)
+    await waitFor(() => b.snapshot.ready.includes(a.seat))
+    assert.equal(await action(server.port, a, { kind: 'chooseTrade', trade: 'bowyer' }), 204)
+    await waitFor(() => a.snapshot.chosenTrade === 'bowyer' && !a.snapshot.ready.includes(a.seat))
+
+    const seats = [a.seat, b.seat]
+    a.close()
+    b.close()
+    await stopServer(server)
+    server = await startServer(path)
+    a = await connect(server.port, { cookie, run: run.id, seat: seats[0], name: 'Alice' })
+    b = await connect(server.port, { cookie, run: run.id, seat: seats[1], name: 'Bob' })
+    assert.equal(a.snapshot.chosenTrade, 'bowyer')
+    assert.equal(b.snapshot.chosenTrade, null)
+    assert.equal(await action(server.port, b, { kind: 'chooseTrade', trade: 'bellfounder' }), 204)
+    assert.equal(await action(server.port, b, { kind: 'ready' }), 204)
+    await waitFor(() => a.snapshot.ready.includes(b.seat))
+    assert.equal(a.snapshot.stage, 'briefing')
+    assert.equal(await action(server.port, a, { kind: 'ready' }), 204)
+    await waitFor(() => a.snapshot.stage === 'active')
+    assert.equal(await action(server.port, a, { kind: 'chooseTrade', trade: 'rigger' }), 409)
+    const saved = savedRun(path, run.id)
+    const picks = { [a.seat]: 'bowyer', [b.seat]: 'bellfounder' }
+    assert.deepEqual(saved.game.threeWatches.trades, picks)
+    assert.deepEqual(saved.checkpoint.threeWatches.trades, picks)
+    assert.deepEqual(saved.checkpoint.threeWatches.lockedTrades, { [a.seat]: true, [b.seat]: true })
   } finally {
     a?.close()
     b?.close()
