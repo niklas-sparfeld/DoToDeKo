@@ -54,7 +54,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Party map (phase 3) | [slice design](design/party-map/03-slice.md), campaign, fresh, party-map, party, maul | campaign.mjs, state, sim, command-world, `server.mjs`, locales/de | campaign-slice, server-runs, server-persistence, server-streams, journey, journey-orders, journey-playthrough, maul, roster |
 | Party map (phase 4) | [results design](design/party-map/04-results.md), battle-stats, campaign, party-map, save-validation | campaign.mjs, combat, rewards, sim, maul, checkpoints, `server.mjs`, locales/de | campaign-results, campaign-slice, server-runs, server-persistence, server-streams, journey-checkpoints, maul, i18n, client-startup |
 | Party map (phase 5) | [map design](design/party-map/05-map.md), campaign, campaign-landscape, campaign-miniatures, scene, party-map, party, styles/party-map.css | campaign.mjs, server.mjs, locales/de | campaign-map, campaign-slice, campaign-results, server-runs, server-persistence, server-streams, journey-playthrough, i18n, client-startup |
-| Party map (phase 6) | [worlds design](design/party-map/06-worlds.md), campaign, campaign.mjs, fresh, party-map | forest lifecycles, state, sim, command-world, save-validation, server.mjs, locales/de, styles/party-map.css | campaign-worlds, campaign-map, campaign-slice, campaign-results, server-runs, server-persistence, server-streams, journey-playthrough, forest-lifecycle, greatwood-lifecycle, three-watches-lifecycle, forked-path-lifecycle, ironwood-lifecycle, gathering-storm-lifecycle, endless, maul, i18n, client-startup |
+| Party map (phase 6) | [worlds design](design/party-map/06-worlds.md), campaign, campaign.mjs, fresh, party-map, campaign-landscape, campaign-miniatures, client, hud-status | forest lifecycles, state, sim, command-world, save-validation, server.mjs, locales/de, styles/party-map.css | campaign-worlds, campaign-map, campaign-slice, campaign-results, server-runs, server-persistence, server-streams, journey-playthrough, forest-lifecycle, greatwood-lifecycle, three-watches-lifecycle, forked-path-lifecycle, ironwood-lifecycle, gathering-storm-lifecycle, endless, maul, i18n, client-startup, roster, voxel |
 | Navigation and focused checks | `tools/context.mjs`, `tools/check.mjs`, `tools/lib.mjs` | `docs/development.md` | agent-tools |
 | HTTPS and DNS | `cert.mjs`, `internetbs.mjs` | [VM operations](../infra/README.md) | tls |
 | Notices, kills, callouts | notices, stats, ping | notice-feed, chat | notices, stats, ping |
@@ -104,7 +104,9 @@ node --test --test-name-pattern='edited catalog' server-catalog.test.mjs
 For changes to Journey progression, run `node --test journey-playthrough.test.mjs`.
 It plays all 15 worlds in one headless run on Easy with seed 1. It checks westward
 reveals, the north road from Timberwatch, both walking triggers and the later
-next-forest transitions. The player uses normal commands and simulation ticks. Keep
+next-forest transitions. A second run uses the isolated map commands and
+plays each deployed board at simulation speed between server restarts. It
+requires no optional victories. The player uses normal commands and simulation ticks. Keep
 the expected route independent of the live unlock list when adding a world.
 If a balance change breaks the winning strategy, check the failing objective
 before adjusting the player commands.

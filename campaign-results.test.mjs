@@ -13,9 +13,10 @@ import {
   campaignBoardFor, campaignOutcome, commitCampaignVictory, prepareCampaignAttempt,
 } from './campaign.mjs'
 import {
-  campaignBriefingFor, campaignHasVictory, findCampaignDestination,
+  CAMPAIGN_DESTINATIONS, campaignBriefingFor, campaignHasVictory, findCampaignDestination,
 } from './public/campaign.js'
 import { battleStatsSnapshot, emptyBattleStats } from './public/battle-stats.js'
+import { modeIcons, statIcons, towerIcons, uiIcons } from './public/icons.js'
 import { hasTranslation } from './public/i18n.js'
 import { addPartyMember, createPartyRecord } from './public/party.js'
 import { sectorEnd } from './public/world.js'
@@ -37,7 +38,7 @@ function makeUnit(g, id, i, hp = 1, extra = {}) {
 }
 
 test('campaign destinations supply concise German briefings with controls and model references', () => {
-  for (const id of ['ravine', 'mosswood-pass', 'maul']) {
+  for (const { id } of CAMPAIGN_DESTINATIONS) {
     const briefing = campaignBriefingFor(id)
     assert.ok(briefing, id + ' briefing')
     assert.equal(hasTranslation(briefing.goalKey), true, id + ' goal')
@@ -45,7 +46,7 @@ test('campaign destinations supply concise German briefings with controls and mo
     assert.ok(briefing.steps.length >= 1 && briefing.steps.length <= 3, id + ' instructions')
     for (const step of briefing.steps) {
       assert.equal(hasTranslation(step.textKey), true, id + ' ' + step.textKey)
-      assert.ok(step.model && step.icon, id + ' model/icon reference')
+      assert.ok(towerIcons[step.icon] ?? uiIcons[step.icon] ?? statIcons[step.icon] ?? modeIcons[step.icon], id + ' icon ' + step.icon)
       assert.equal(hasTranslation('party.briefing.model.' + step.model), true, id + ' model ' + step.model)
       assert.ok(step.controls.length > 0, id + ' controls')
       for (const token of step.controls)
@@ -67,6 +68,10 @@ test('campaign destinations supply concise German briefings with controls and mo
   assert.match(source, /fillBriefing\(briefing/)
   assert.match(source, /renderResultSummary\(encounter, members\)/)
   assert.match(source, /recappedAttempts/)
+  const client = readFileSync('public/client.js', 'utf8')
+  const active = client.indexOf('partyMap?.updateActive(snapshot)')
+  const rifle = client.indexOf('camp.update()', client.indexOf('function handleSnapshot'))
+  assert.ok(active >= 0 && active < rifle, 'campaign controls must run before the Rifleman HUD returns')
 })
 
 test('battle counters resolve simultaneous kills once, separate events and restore with checkpoints', () => {

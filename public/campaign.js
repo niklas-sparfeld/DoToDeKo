@@ -99,7 +99,7 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
     briefing: frozenBriefing('party.objective.old-foundry', 'party.briefing.old-foundry.novelty', [
       { textKey: 'party.briefing.old-foundry.steps.ruin', controls: ['lmb'], model: 'ruin', icon: 'gold' },
       { textKey: 'content.progression.old-foundry.hint', controls: ['lmb'], model: 'watchtower', icon: 'deck' },
-      { textKey: 'party.briefing.old-foundry.steps.upgrade', controls: ['1'], model: 'foundry', icon: 'solid' },
+      { textKey: 'party.briefing.old-foundry.steps.upgrade', controls: ['lmb'], model: 'foundry', icon: 'solid' },
     ]),
   }),
   destination({
@@ -164,7 +164,7 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
     unlocks: ['lamp-house'], unavailable: null,
     briefing: frozenBriefing('party.objective.ferry-bell', 'party.briefing.ferry-bell.novelty', [
       { textKey: 'content.progression.ferry-bell.hint', controls: ['lmb'], model: 'ferry', icon: 'shield' },
-      { textKey: 'party.briefing.ferry-bell.steps.flag', controls: ['lmb'], model: 'flag', icon: 'flag' },
+      { textKey: 'party.briefing.ferry-bell.steps.flag', controls: ['lmb'], model: 'flag', icon: 'shield' },
       { textKey: 'party.briefing.ferry-bell.steps.nexus', controls: ['lmb'], model: 'nexus', icon: 'attack' },
     ]),
   }),
@@ -214,7 +214,7 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
     unlocks: ['forked-path'], unavailable: null,
     briefing: frozenBriefing('party.objective.three-watches', 'party.briefing.three-watches.novelty', [
       { textKey: 'content.progression.three-watches.hint', controls: ['lmb'], model: 'trade', icon: 'rune' },
-      { textKey: 'party.briefing.three-watches.steps.trade', controls: ['1'], model: 'watchtower', icon: 'deck' },
+      { textKey: 'party.briefing.three-watches.steps.trade', controls: ['lmb'], model: 'watchtower', icon: 'deck' },
       { textKey: 'party.briefing.three-watches.steps.grants', controls: ['tab'], model: 'gold', icon: 'gold' },
     ]),
   }),
@@ -226,8 +226,8 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
     unlocks: ['ironwood'], unavailable: null,
     briefing: frozenBriefing('party.objective.forked-path', 'party.briefing.forked-path.novelty', [
       { textKey: 'content.progression.forked-path.hint', controls: ['lmb'], model: 'watchtower', icon: 'solid' },
-      { textKey: 'party.briefing.forked-path.steps.branch', controls: ['1'], model: 'spire', icon: 'boost' },
-      { textKey: 'party.briefing.forked-path.steps.priority', controls: ['q'], model: 'eye', icon: 'range' },
+      { textKey: 'party.briefing.forked-path.steps.branch', controls: ['lmb'], model: 'spire', icon: 'boost' },
+      { textKey: 'party.briefing.forked-path.steps.priority', controls: ['lmb'], model: 'eye', icon: 'range' },
     ]),
   }),
   destination({
@@ -250,7 +250,7 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
     unlocks: [], unavailable: null,
     briefing: frozenBriefing('party.objective.gathering-storm', 'party.briefing.gathering-storm.novelty', [
       { textKey: 'content.progression.gathering-storm.hint', controls: ['lmb'], model: 'storm', icon: 'attack' },
-      { textKey: 'party.briefing.gathering-storm.steps.ready', controls: ['r'], model: 'party', icon: 'crew' },
+      { textKey: 'party.briefing.gathering-storm.steps.ready', controls: ['lmb'], model: 'party', icon: 'crew' },
       { textKey: 'party.briefing.gathering-storm.steps.giant', controls: ['tab'], model: 'storm', icon: 'shield' },
     ]),
   }),
@@ -289,8 +289,8 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
     practice: true,
     briefing: frozenBriefing('party.objective.sprengplatz', 'party.briefing.sprengplatz.novelty', [
       { textKey: 'party.briefing.sprengplatz.steps.weapons', controls: ['lmb'], model: 'rocket', icon: 'attack' },
-      { textKey: 'party.briefing.sprengplatz.steps.reset', controls: ['r'], model: 'rocket', icon: 'boost' },
-      { textKey: 'party.briefing.sprengplatz.steps.leave', controls: ['tab'], model: 'party', icon: 'crew' },
+      { textKey: 'party.briefing.sprengplatz.steps.reset', controls: ['lmb'], model: 'rocket', icon: 'boost' },
+      { textKey: 'party.briefing.sprengplatz.steps.leave', controls: ['lmb'], model: 'party', icon: 'crew' },
     ]),
   }),
   destination({
@@ -302,8 +302,8 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
     practice: true, survival: true,
     briefing: frozenBriefing('party.objective.feldstellung', 'party.briefing.feldstellung.novelty', [
       { textKey: 'party.briefing.feldstellung.steps.shovel', controls: ['lmb'], model: 'shovel', icon: 'attack' },
-      { textKey: 'party.briefing.feldstellung.steps.trench', controls: ['1'], model: 'trench', icon: 'shield' },
-      { textKey: 'party.briefing.feldstellung.steps.session', controls: ['tab'], model: 'party', icon: 'crew' },
+      { textKey: 'party.briefing.feldstellung.steps.trench', controls: ['lmb'], model: 'trench', icon: 'shield' },
+      { textKey: 'party.briefing.feldstellung.steps.session', controls: ['lmb'], model: 'party', icon: 'crew' },
     ]),
   }),
 ])

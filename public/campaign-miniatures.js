@@ -39,6 +39,12 @@ export function miniature(b, id, completed) {
           b(sign * 32, 17 + h, i * 26, 31, 7, 27, ice ? '#f6ffff' : '#ffb064')
           b(sign * 32, h, i * 26, 30, 5, 27, ice ? '#93d6ee' : '#de7941')
         }
+      if (ice) {
+        for (const sign of sides) b(sign * 17, 17, 26, 6, 43, 6, timber)
+        b(0, 57, 26, 50, 9, 9, iron)
+        b(0, 52, 26, 25, 20, 20, brass)
+        break
+      }
       for (let i = -3; i <= 3; i++) b(i * 7, 62 + i * i, 1, 6, 6, 19, '#ffce80')
       break
     }
@@ -59,14 +65,23 @@ export function miniature(b, id, completed) {
       for (let i = -4; i <= 4; i++) b(i * 10, 24, 0, 9, 6, 40, '#db9252')
       for (const x of sides) for (const z of sides) b(x * 31, 17, z * 23, 8, 26, 8, timber)
       if (id === 'sunken-road') break
-    // The ferry carries the same hoist as the mountain station.
+      // A brass bell hangs off the ferry's bow.
+      b(-22, 43, 22, 6, 39, 6, timber)
+      b(-9, 79, 22, 32, 5, 6, timber)
+      b(0, 56, 22, 16, 23, 16, brass)
+      b(0, 50, 22, 25, 6, 25, '#e4872a')
+      b(0, 17, 0, 12, 72, 10, timber)
+      b(15, 65, 0, 31, 24, 6, '#ffefab')
+      b(29, 65, 0, 5, 24, 7, '#c94e27')
+      break
     case 'halyards':
       for (const s of sides) b(s * 31, 17, -15, 9, 79, 10, timber)
       b(0, 96, -15, 84, 9, 12, timber)
-      b(0, 69, -15, 5, 28, 5, iron)
-      b(0, 48, -15, 24, 26, 24, brass)
-      b(0, 43, -15, 36, 7, 36, '#df8533')
-      b(0, 36, -15, 9, 7, 9, iron)
+      for (const sign of sides) {
+        b(sign * 20, 52, -15, 4, 45, 4, brass)
+        b(sign * 14, 53 + sign * 12, -9, 25, 19, 5, sign < 0 ? '#de492c' : '#35cfba')
+      }
+      b(0, 17, 16, 64, 18, 12, iron)
       break
     case 'lamp-house':
       lampTower(at(0, 0, 1))

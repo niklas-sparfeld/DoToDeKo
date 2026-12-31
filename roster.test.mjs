@@ -94,6 +94,7 @@ test('team building counter stays visible in every shared building mode', t => {
   const worlds = [
     fresh('journey', 1, 7),
     fresh('endless', 1, 7, 'normal', 'forest'),
+    fresh('endless', 1, 7, 'normal', undefined, 'trenchworks'),
     fresh('journey', 1, 7, 'normal', undefined, 'greatwood'),
     fresh('endless', 1, 7, 'normal', undefined, 'greatwood'),
     fresh('journey', 1, 7, 'normal', undefined, 'three-watches'),
@@ -113,6 +114,10 @@ test('team building counter stays visible in every shared building mode', t => {
     assert.equal(Number(elements.get('ownGold').textContent), 3.5)
     assert.equal(Number(elements.get('teamGold').textContent), g.gold - 8.5)
     assert.equal(elements.get('resourcePanel').hidden, false)
+    if (g.world === 'trenchworks') {
+      assert.equal(elements.get('phase').textContent, 'Feldstellung')
+      assert.equal(elements.get('buildsYou').hidden, false)
+    }
     assert.equal(elements.get('buildsTeam').hidden, false, `${g.mode} ${g.branch ?? g.area}`)
   }
 })

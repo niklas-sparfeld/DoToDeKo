@@ -425,6 +425,8 @@ export function campaignOutcome(attempt, game) {
   const destination = attempt ? findCampaignDestination(attempt.destination, attempt.variant) : null
   if (destination?.practice) {
     if (game.phase === 'lost') return { result: 'defeat', reason: 'keep' }
+    // Finite practice boards (Rook and forest finales) stop ticking on clear.
+    if (game.cleared) return { result: 'ended', reason: 'session' }
     if (game.camp && game.camp.winner != null) {
       return game.camp.winner === 0
         ? { result: 'ended', reason: 'session' }

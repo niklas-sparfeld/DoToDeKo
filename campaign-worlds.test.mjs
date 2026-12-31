@@ -338,6 +338,20 @@ test('optional roads resolve special IDs, keep variant records separate and neve
   assert.equal(findCampaignDestination('trenchworks').id, 'feldstellung')
   assert.equal(findCampaignDestination('trench').id, 'feldstellung')
 
+  for (const variant of campaignDestinationVariants(findCampaignDestination('endless'))) {
+    const destination = findCampaignDestination('endless', variant)
+    const party = createPartyRecord({ difficulty: 'easy' })
+    addPartyMember(party, { seat: 1, name: 'Alice' })
+    const { game, attempt } = prepareCampaignAttempt({ party }, destination,
+      { id: 'practice', seed: 1, difficulty: 'easy' })
+    assert.equal(game.world, variant)
+    assert.ok(availableCharacters(game).includes(game.party[0].type))
+    if (variant === 'greatwood') {
+      secureGreatwood(game)
+      assert.deepEqual(campaignOutcome(attempt, game), { result: 'ended', reason: 'session' })
+    }
+  }
+
   // Endless variants use the existing Endless world boards and building shares.
   for (const variant of ['ravine', 'greatwood']) {
     const destination = findCampaignDestination('endless', variant)

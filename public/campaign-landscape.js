@@ -288,8 +288,9 @@ export function createLandscape(view, list, reveal, draw) {
       key = signature
     }
     if (award && snapshot.reveal && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      scale = clamp(Math.min(view.clientWidth / 810, view.clientHeight / 735), 0.74, 1.1)
-      frame(sites.timberwatch, sites.endless)
+      // Include the continuing main road and the southernmost optional junction.
+      scale = clamp(Math.min(view.clientWidth / 1020, view.clientHeight / 1080), 0.5, 1.1)
+      frame(sites['rime-cut'], sites.endless)
       const mist = document.createElement('canvas')
       mist.className = 'mist'
       paintLandscape(
@@ -304,7 +305,7 @@ export function createLandscape(view, list, reveal, draw) {
         [0, 850].map((r) => ({
           clipPath: `circle(${r}px at ${center})`,
         })),
-        { duration: 2700, easing: 'ease-in-out' },
+        { duration: 3400, easing: 'ease-in-out' },
       )
       animation.onfinish = finish
     }

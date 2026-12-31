@@ -84,24 +84,28 @@ export function checkNorthRoad(g, count) {
   assert.ok(act(g, { kind: 'start' }), 'cannot skip the approach')
 }
 
-function playGreatwood(g) {
-  assert.equal(g.branch, 'greatwood')
-  assert.ok(g.savedCamp.rook.defeated)
-  checkNorthRoad(g, 1)
-  assert.equal(g.party[0].i, (g.continuation.yOffset + 10) * g.width + gate)
+export function playGreatwood(g) {
+  if (!g.standalone) {
+    assert.equal(g.branch, 'greatwood')
+    assert.ok(g.savedCamp.rook.defeated)
+    checkNorthRoad(g, 1)
+    assert.equal(g.party[0].i, (g.continuation.yOffset + 10) * g.width + gate)
+  }
   const firstTower = g.towers.length
   const builder = () => createBot({ greatwoodStrategy: 'home' }, { role: -1 })
   const opening = builder()
-  deploy(g, -1)
+  if (!g.standalone) deploy(g, -1)
   assert.equal(act(g, { kind: 'move', i: sectorEnd(g) - 2 * g.width }), undefined)
   // Fortify the keep before entering the clearing.
   playUntil(g, 'build home defence', 1500, () => !g.party[0].destination && (g.gold < 20 || g.towers.slice(firstTower).length >= 12),
     n => { if (n % 5 === 0) opening.act(g) })
-  assert.ok(g.continuation.approach)
+  if (!g.standalone) assert.ok(g.continuation.approach)
   deploy(g, 0)
+  if (g.standalone) playUntil(g, 'deploy archer', 500, () => !g.party[0].respawn, () => {})
   const mid = greatwoodEntryTile(g, GREATWOOD_MIDPOINT)
   walkTo(g, mid)
-  assert.ok(!g.continuation.approach)
+  if (g.phase === 'plan' && g.standalone) assert.equal(act(g, { kind: 'start' }), undefined)
+  assert.ok(!g.continuation?.approach)
   assert.equal(g.phase, 'play')
   const archer = createBot({}, { role: 0 })
   playUntil(g, 'hold the clearing', 6000, () => g.greatwood.phase === 'reveal', n => {

@@ -163,13 +163,10 @@ body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
-.party-destination-details[data-destination=ravine] { --art: url(../destinations.svg#ravine); }
-.party-destination-details[data-destination=mosswood-pass] { --art: url(../destinations.svg#mosswood-pass); }
-.party-destination-details[data-destination=maul] { --art: url(../destinations.svg#maul); }
-.party-destination-details[data-destination=old-foundry] { --art: url(../destinations.svg#old-foundry); }
 .destination-preview {
-  background: linear-gradient(90deg, #081a22 0%, #091c26bd 28%, transparent 64%), var(--art) center / cover;
-  aspect-ratio: 540 / 156;
+  position: relative;
+  min-height: 108px;
+  background: radial-gradient(ellipse at 82% 65%, #588974, transparent 47%), linear-gradient(115deg, #081a22, #24434a);
   display: flex;
   flex-direction: column;
   justify-content: end;
@@ -185,7 +182,7 @@ body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
 [data-available=false] .destination-meta { color: #ffbe88; }
 .party-destination-details p { margin: 6px 0; }
 #partyDestinationDetailsObjective { color: #fff0cd; font: bold 18px/1.35 Georgia, serif; }
-#partyDestinationDetailsRoles { margin-bottom: 12px; color: #acc9c9; }
+#partyDestinationDetailsRoles { margin-bottom: 12px; font-size: 13px; color: #acd9d0; }
 #partyDestinationDetailsAttempt { color: #aff1d2; }
 #partyDestinationDetailsSelection { color: var(--gold); }
 #partyDestinationDetailsSelection:not(:empty)::before { content: '♛ '; }
@@ -238,7 +235,7 @@ body:has(#campaignStage:not([hidden])) :is(#map, #mapHover, #campOverlay) { visi
 #campaignStage button { width: auto; }
 #campaignStage .party-map-actions button { flex: auto; }
 #campaignStage[data-outcome=victory] #campaignMapReturn,
-#campaignStage[data-stage=result]:has(#campaignRetry[hidden]):not([data-outcome=victory]) #campaignRestart {
+#campaignStage[data-stage=result]:has(#campaignRetry[hidden])[data-outcome=defeat] #campaignRestart {
   order: -1;
   background: #256246;
   border-color: #87c99d;
@@ -336,7 +333,24 @@ body:has(#campaignStage:not([hidden])) :is(#map, #mapHover, #campOverlay) { visi
   border-radius: 6px;
   background: linear-gradient(160deg,#20393a,#0f2028);
 }
-.destination-preview { padding: 12px; background-color: #13282a; }
+.destination-preview { padding: 12px 110px 12px 12px; }
+#partyDestinationArt {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 110px;
+}
+#partyDestinationArt canvas { height: 108px; filter: drop-shadow(0 6px 5px #03171f99); }
+#partyDestinationVariantField {
+  padding: 8px 10px;
+  background: #0b2129;
+  border-left: 3px solid var(--gold);
+}
+#partyDestinationVariant { width: 100%; color: #ffe3a5; font-weight: bold; }
+#campaignStage[data-outcome=ended] #campaignStageKind { color: #9de0df; }
+#campaignStage[data-outcome=ended] #campaignMapReturn { order: -1; background: #215556; }
+#campaignResult[data-mode=camp] .campaign-result-team { grid-template-columns: repeat(2, 1fr); }
 .destination-preview h4 { font-size: 25px; }
 .destination-meta { flex-wrap: wrap; }
 #campaignLandscape {
@@ -435,7 +449,8 @@ body:has(#campaignStage:not([hidden])) :is(#map, #mapHover, #campOverlay) { visi
   [data-badge=recommended] { animation: beckon 1.6s ease-in-out alternate infinite; }
 }
 @keyframes beckon { to { translate: 0 4px; box-shadow: 0 0 10px #ffeeb1; } }
-.campaign-plane:has(.mist) [data-optional] { visibility: hidden; }
+.campaign-plane:has(.mist) [data-optional] { animation: reveal-road 1.8s step-end; }
+@keyframes reveal-road { from { visibility: hidden; } to { visibility: visible; } }
 .map-camera, #partyMapReveal {
   position: absolute;
   bottom: 14px;

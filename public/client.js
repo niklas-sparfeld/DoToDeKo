@@ -888,6 +888,18 @@ function frameStage(snapshot) {
   frame.focus((snapshot.width - 1) / 2, (rows - 1) / 2)
   const panel = Math.min(innerWidth * 0.46, 580)
   frame.z = frame.fitScale() * (snapshot.maul ? 0.9 : 1.12)
+  // Frame the visible opening instead of fitting the unexplored forest.
+  if (isForestBoard(snapshot)) {
+    const rings = snapshot.greatwood?.phase === 'opening' && snapshot.greatwood.rings
+    if (rings?.length) {
+      const mean = axis => rings.reduce((sum, ring) => sum + ring[axis], 0) / rings.length
+      frame.focus(mean('a'), mean('b'))
+    } else {
+      const keep = sectorEnd(snapshot)
+      frame.focus(keep % snapshot.width, Math.floor(keep / snapshot.width))
+    }
+    frame.z = Math.min(1.6, (innerWidth - panel) / 650)
+  }
   frame.a += panel / (2 * frame.z)
   const hero = snapshot.party.find(p => p.player === app.seat) ?? { active: false, type: 0 }
   renderWorld(battlefieldView({ ...snapshot, hero }), frame, snapshot.tick / 20, null, false)
@@ -993,6 +1005,9 @@ function handleSnapshot(rawSnapshot) {
   const ambience = snapshot.phase === 'play' ? null
     : (snapshot.area === 'camp' || snapshot.camp || snapshot.mode === 'camp' || isSprengplatz(snapshot)) ? 'camp' : 'wind'
   soundEffects.setAmbience(ambience)
+  // The Rifleman HUD returns early, but still needs suspend and session controls.
+  if (snapshot.stage === 'active' && snapshot.encounter) partyMap?.updateActive(snapshot)
+  else partyMap?.closeControls()
   if (snapshot.camp || previous?.camp || mine?.type === 'ranger' || previous?.hero.type === 'ranger') {
     if (!!previous?.camp !== !!snapshot.camp) resetView()
     app.g = snapshot
@@ -1144,8 +1159,6 @@ function handleSnapshot(rawSnapshot) {
   discovery?.update(previous)
   defeat?.update()
   coach?.update(true)
-  if (snapshot.stage === 'active' && snapshot.encounter) partyMap?.updateActive(snapshot)
-  else partyMap?.closeControls()
   restoreCamera(restored)
 }
 function handleError() {

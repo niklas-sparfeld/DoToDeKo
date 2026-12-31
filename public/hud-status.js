@@ -21,7 +21,7 @@ import { ironwoodNextGrant, ironwoodRemaining } from './ironwood.js'
 import { gatheringStormRoundInfo, gatheringStormIsBossRound } from './gathering-storm.js'
 import { rookHudState } from './rook-ui.js'
 import { t as tr, content } from './i18n.js'
-import { isSprengplatz } from './world-policy.js'
+import { isSprengplatz, isTrenchworks } from './world-policy.js'
 
 const $ = (id) => document.getElementById(id)
 
@@ -125,7 +125,7 @@ export function createStatusHud(app) {
     const wave = maul ? null : currentWave(g)
     $('phase').textContent = maul ? 'Runde ' + (1 + g.maul.sides[0].payouts)
       : ended() ? tr('defeat.title')
-      : range ? areaName(g)
+      : range || isTrenchworks(g) ? areaName(g)
       : isForestBoard(g) ? areaName(g)
       : lane ? (g.light ? areaName(g) ?? tr('hud.sunkenRoad') : tr('hud.sunkenRoad'))
         : g.area === 'ravine' && g.wave === 0 ? areaName(g) ?? tr('hud.theRavine')
