@@ -116,7 +116,7 @@ test('slice victory completes in place while defeat does not advance the campaig
   assert.equal(destinationUnlocked(mosswood, campaign), false)
   assert.equal(campaignLockReason(mosswood, campaign), 'ravineVictory')
   assert.equal(destinationUnlocked(foundry, campaign), false)
-  assert.equal(campaignLockReason(foundry, campaign), 'sliceEnd')
+  assert.equal(campaignLockReason(foundry, campaign), 'mosswoodPassVictory')
   assert.equal(destinationUnlocked(maul, campaign), false)
   assert.equal(campaignLockReason(maul, campaign), 'timberwatchVictory')
 
@@ -160,6 +160,7 @@ test('slice victory completes in place while defeat does not advance the campaig
   }
   assert.equal(commitCampaignVictory(run, mossAttempt, { result: 'victory' }, 3000), true)
   assert.equal(destinationUnlocked(foundry, campaign), false)
+  assert.equal(campaignLockReason(foundry, campaign), 'unconverted')
   assert.equal(destinationUnlocked(maul, campaign), false, 'Mosswood cannot grant Timberwatch victory')
 
   const maulAttempt = {
@@ -170,7 +171,7 @@ test('slice victory completes in place while defeat does not advance the campaig
   assert.equal(destinationUnlocked(mosswood, campaign), true)
   assert.equal(destinationUnlocked(foundry, campaign), false)
   const unlocksBefore = campaign.unlocked.slice()
-  assert.deepEqual(unlocksBefore, ['mosswood-pass'])
+  assert.deepEqual(unlocksBefore, ['mosswood-pass', 'old-foundry'])
   assert.equal(commitCampaignVictory(run, maulAttempt, { result: 'victory' }, 5000), false)
 
   const seededUnlock = createPartyRecord({ difficulty: 'easy' }).campaign

@@ -1092,9 +1092,30 @@ test('campaign map records party identity, leader, preferences and companions wi
     assert.deepEqual(a.snapshot.destinations.map(entry => [entry.id, entry.available, entry.lockedReason]), [
       ['ravine', true, null],
       ['mosswood-pass', false, 'ravineVictory'],
-      ['old-foundry', false, 'sliceEnd'],
+      ['old-foundry', false, 'mosswoodPassVictory'],
+      ['sunken-road', false, 'oldFoundryVictory'],
+      ['timberwatch', false, 'sunkenRoadVictory'],
+      ['rime-cut', false, 'timberwatchVictory'],
+      ['halyards', false, 'rimeCutVictory'],
+      ['ferry-bell', false, 'halyardsVictory'],
+      ['lamp-house', false, 'ferryBellVictory'],
+      ['blind-end', false, 'lampHouseVictory'],
+      ['greatwood', false, 'blindEndVictory'],
+      ['three-watches', false, 'greatwoodVictory'],
+      ['forked-path', false, 'threeWatchesVictory'],
+      ['ironwood', false, 'forkedPathVictory'],
+      ['gathering-storm', false, 'ironwoodVictory'],
       ['maul', false, 'timberwatchVictory'],
+      ['endless', false, 'timberwatchVictory'],
+      ['sprengplatz', false, 'timberwatchVictory'],
+      ['feldstellung', false, 'timberwatchVictory'],
     ])
+    assert.equal(a.snapshot.destinations.find(entry => entry.id === 'maul').hidden, true)
+    assert.equal(a.snapshot.destinations.find(entry => entry.id === 'maul').titleKey, null)
+    assert.equal(a.snapshot.reveal, null)
+    assert.equal(a.snapshot.recommended.destination, 'ravine')
+    assert.equal(a.snapshot.partyPosition.destination, 'ravine')
+    assert.equal(a.snapshot.roads.some(edge => edge.to === 'maul'), false)
     const ravine = a.snapshot.destinations.find(entry => entry.id === 'ravine')
     assert.equal(ravine.mode, 'journey')
     assert.equal(ravine.titleKey, 'party.destination.ravine')

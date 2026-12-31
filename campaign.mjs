@@ -18,7 +18,8 @@ import {
   legalRoleForPreference, rolePreferenceForType, roleTypeForPreference,
 } from './public/party.js'
 import {
-  attemptKey, findCampaignDestination, normalizeAttempt, recordKey, unlockCampaignVictory,
+  attemptKey, campaignHasVictory, findCampaignDestination, normalizeAttempt,
+  recordCampaignReveal, recordKey, unlockCampaignVictory,
 } from './public/campaign.js'
 import {
   battleStatsSnapshot, ensureBattlePlayers, ensureBattleStats,
@@ -519,7 +520,9 @@ export function commitCampaignVictory(run, attempt, outcome, now = Date.now(), {
   const campaign = run.party.campaign
   const key = recordKey(attempt.destination, attempt.variant, attempt.difficulty)
   const existing = isPlainRecord(campaign.records[key]) ? campaign.records[key] : null
-  const wins = (Number.isInteger(existing?.wins) && existing.wins >= 0 ? existing.wins : 0) + 1
+  const firstDestinationWin = !campaignHasVictory(campaign, attempt.destination)
+  const previousWins = Number.isInteger(existing?.wins) && existing.wins >= 0 ? existing.wins : 0
+  const wins = previousWins + 1
   const bests = mergeBests(existing?.bests, currentBests(attempt, game))
   const updated = {
     ...(existing ?? {}),
@@ -532,7 +535,12 @@ export function commitCampaignVictory(run, attempt, outcome, now = Date.now(), {
   }
   if (bests && Object.keys(bests).length) updated.bests = bests
   campaign.records[key] = updated
-  const unlocked = unlockCampaignVictory(campaign, attempt.destination)
+  const firstWin = firstDestinationWin
+  const ticketVictory = attempt.destination === 'timberwatch' &&
+    (outcome.reason == null || outcome.reason === 'tickets')
+  const awardEligible = attempt.destination !== 'timberwatch' || ticketVictory
+  const unlocked = firstWin && awardEligible ? unlockCampaignVictory(campaign, attempt.destination) : []
+  const reveal = recordCampaignReveal(campaign, ticketVictory ? attempt.destination : null, now, { first: firstWin })
   attempt.rewards = {
     unlocked,
     record: {
@@ -540,6 +548,7 @@ export function commitCampaignVictory(run, attempt, outcome, now = Date.now(), {
       difficulty: attempt.difficulty, wins,
       ...(updated.bests ? { bests: { ...updated.bests } } : {}),
     },
+    ...(reveal ? { reveal } : {}),
   }
   return true
 }

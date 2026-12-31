@@ -328,3 +328,15 @@ body:has(#campaignStage:not([hidden])) :is(#map, #mapHover, #campOverlay) { visi
 }
 #campaignCelebrate strong { display: block; font: bold 64px Georgia, serif; color: var(--gold); text-shadow: 0 0 36px #ffc055ae; animation: victory 550ms ease-out; }
 @keyframes victory { from { opacity: .65; transform: translateY(12px) scale(.8); } }
+/* Phase 5 plain route list, roads and reveal summary. */
+.campaign-reveal { margin: 10px 0; padding: 10px 12px; border: 1px solid #aa8851; border-radius: 6px; background: #10232bcc; }
+.campaign-reveal strong { display: block; color: var(--gold); }
+.campaign-reveal p { margin: 4px 0 0; color: #cfe4dc; }
+.party-map-subtitle { margin: 12px 0 4px; color: #a5c8bd; font: 13px system-ui; text-transform: uppercase; letter-spacing: 1px; }
+.party-map-roads { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 3px; font-size: 12px; color: #bdd6ce; }
+.party-map-roads li { padding: 3px 6px; border-left: 2px solid #5a7e78; }
+.party-map-roads li[data-kind=optional] { border-left-color: #b28ad8; }
+.party-map-roads li[data-state=locked] { opacity: .72; }
+.campaign-route-group { padding: 8px 4px 2px; color: var(--gold); font: bold 12px system-ui; letter-spacing: 1px; text-transform: uppercase; list-style: none; }
+.campaign-destination .destination-badge { align-self: center; margin: 0 4px; padding: 2px 6px; border: 1px solid #ffffff33; border-radius: 99px; font-size: 11px; color: #b7f4df; white-space: nowrap; }
+.campaign-destination .destination-badge[data-badge=recommended] { color: var(--gold); }

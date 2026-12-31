@@ -32,6 +32,7 @@ export function emptyCampaignRecord() {
     unlocked: [],
     records: {},
     attempts: {},
+    reveals: {},
     suggestions: {},
     selection: null,
   }
@@ -156,6 +157,28 @@ function normalizeCampaign(raw) {
     throw new Error('Invalid campaign records')
   if (campaign.attempts !== undefined && !isRecord(campaign.attempts))
     throw new Error('Invalid campaign attempts')
+  if (campaign.reveals !== undefined && !isRecord(campaign.reveals))
+    throw new Error('Invalid campaign reveals')
+  const reveals = {}
+  for (const [key, rawReveal] of Object.entries(campaign.reveals ?? {})) {
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(key) || key.length > 64)
+      throw new Error('Invalid campaign reveal key')
+    if (!isRecord(rawReveal) || rawReveal.source !== key ||
+        !Number.isFinite(rawReveal.at) || rawReveal.at < 0 ||
+        typeof rawReveal.main !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(rawReveal.main) ||
+        !Array.isArray(rawReveal.roads) ||
+        !rawReveal.roads.every(id => typeof id === 'string' &&
+          /^[a-z0-9][a-z0-9-]*$/.test(id) && id.length <= 64) ||
+        new Set(rawReveal.roads).size !== rawReveal.roads.length)
+      throw new Error('Invalid campaign reveal')
+    reveals[key] = {
+      version: Number.isInteger(rawReveal.version) ? rawReveal.version : 1,
+      source: key,
+      at: rawReveal.at,
+      main: rawReveal.main,
+      roads: rawReveal.roads.slice(),
+    }
+  }
   const attempts = {}
   for (const [key, rawAttempt] of Object.entries(campaign.attempts ?? {})) {
     const attempt = normalizeAttempt(rawAttempt, { key, requireSnapshot: true })
@@ -200,6 +223,7 @@ function normalizeCampaign(raw) {
     unlocked: [...new Set(campaign.unlocked ?? [])],
     records: clone(campaign.records ?? {}),
     attempts,
+    reveals,
     suggestions,
     selection,
   }

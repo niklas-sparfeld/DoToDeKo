@@ -73,10 +73,20 @@ function destinationMode(entry) {
 }
 
 function destinationLockText(entry) {
-  if (!entry || entry.available !== false) return ''
-  const reason = entry.lockedReason ?? 'locked'
+  if (!entry || entry.state === 'hidden' || entry.hidden) return ''
+  if (entry.available !== false && entry.state !== 'locked') return ''
+  const reason = entry.lockedReason ?? entry.unlockReason ?? 'locked'
   return t('party.lock.' + reason, undefined,
     reason === 'locked' ? t('party.destination.locked') : t('party.reason.locked'))
+}
+
+function destinationStateText(entry) {
+  if (!entry) return ''
+  if (entry.state === 'hidden') return t('party.state.hidden')
+  if (entry.state === 'completed')
+    return t('party.state.completed', { wins: entry.record?.wins ?? 1 })
+  if (entry.state === 'locked') return destinationLockText(entry) || t('party.state.locked')
+  return t('party.state.available')
 }
 
 function controlLabel(token) {
@@ -204,6 +214,8 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
   const controls = $('campaignControls')
   const list = $('partyMapRoster')
   const destinationsList = $('partyMapDestinations')
+  const revealPanel = $('partyMapReveal')
+  const roadsList = $('partyMapRoads')
   const title = $('partyMapTitle')
   const meta = $('partyMapMeta')
   const status = $('partyMapStatus')
@@ -507,14 +519,21 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
     detailsPanel.dataset.variant = entry.variant
     detailsPanel.dataset.mode = entry.mode
     detailsPanel.dataset.available = String(entry.available)
-    $('partyDestinationDetailsRoles').textContent = entry.lockedReason === 'sliceEnd'
+    detailsPanel.dataset.state = entry.state ?? (entry.available ? 'available' : 'locked')
+    detailsPanel.dataset.recommended = String(!!entry.recommended)
+    detailsPanel.dataset.resumable = String(!!entry.resumable)
+    $('partyDestinationDetailsRoles').textContent = entry.lockedReason === 'unconverted' ||
+      entry.lockedReason === 'sliceEnd'
       ? '' : t('party.roles.' + entry.mode, undefined, '')
     detailsTitle.textContent = destinationTitle(entry)
     detailsObjective.textContent = destinationObjective(entry)
     detailsMode.textContent = destinationMode(entry)
     detailsMechanic.textContent = destinationMechanic(entry)
-    detailsStatus.textContent = entry.available
-      ? t('party.available') : destinationLockText(entry)
+    detailsStatus.textContent = [
+      destinationStateText(entry),
+      entry.recommended ? t('party.state.recommended') : '',
+      entry.resumable ? t('party.state.resumable') : '',
+    ].filter(Boolean).join(' · ')
     const recordLines = []
     if (entry.record?.wins) {
       recordLines.push(t('party.destination.completed', { wins: entry.record.wins }))
@@ -554,19 +573,75 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
     detailsLaunch.title = launchReason
   }
 
+  function roadTitle(id, entries, milestones) {
+    const entry = entries.find(item => item.id === id)
+    if (entry) return destinationTitle(entry)
+    const milestone = milestones.find(item => item.id === id)
+    return milestone ? t(milestone.titleKey, undefined, milestone.id) : id
+  }
+
+  function renderRoads(snapshot, entries, milestones, online) {
+    if (!roadsList) return
+    roadsList.replaceChildren()
+    const roads = (Array.isArray(snapshot.roads) ? snapshot.roads : [])
+      .filter(edge => edge.visible !== false && edge.state !== 'hidden')
+    for (const edge of roads) {
+      const item = document.createElement('li')
+      item.className = 'campaign-road'
+      item.dataset.roadId = edge.id
+      item.dataset.from = edge.from
+      item.dataset.to = edge.to
+      item.dataset.kind = edge.kind ?? (edge.optional ? 'optional' : 'main')
+      item.dataset.state = edge.state ?? 'locked'
+      const names = roadTitle(edge.from, entries, milestones) + ' → ' +
+        roadTitle(edge.to, entries, milestones)
+      const kind = t('party.road.' + (edge.kind ?? 'main'))
+      const state = edge.state === 'completed' ? t('party.state.completed', { wins: 1 })
+        : edge.state === 'available' ? t('party.state.available')
+          : t('party.state.locked')
+      item.textContent = [names, kind, state].filter(Boolean).join(' · ')
+      roadsList.append(item)
+    }
+    const reveal = snapshot.reveal ?? null
+    if (!revealPanel) return
+    revealPanel.replaceChildren()
+    revealPanel.hidden = !reveal
+    delete revealPanel.dataset.source
+    delete revealPanel.dataset.derived
+    if (!reveal) return
+    revealPanel.dataset.source = reveal.source ?? 'timberwatch'
+    revealPanel.dataset.derived = String(!!reveal.derived)
+    const heading = document.createElement('strong')
+    heading.textContent = t('party.reveal.title')
+    const summary = document.createElement('p')
+    const roadNames = (Array.isArray(reveal.roads) ? reveal.roads : [])
+      .map(id => roadTitle(id, entries, milestones)).join(', ')
+    const mainName = reveal.main ? roadTitle(reveal.main, entries, milestones) : ''
+    summary.textContent = t('party.reveal.summary', {
+      roads: roadNames,
+      main: mainName,
+    })
+    revealPanel.append(heading, summary)
+  }
+
   function renderDestinations(snapshot, online) {
     const activeElement = document.activeElement
     const focus = destinationsList.contains(activeElement) || detailsPanel?.contains?.(activeElement)
       ? activeElement.id : null
     const members = Array.isArray(snapshot.party?.members) ? snapshot.party.members : []
-    const entries = Array.isArray(snapshot.destinations) ? snapshot.destinations : []
+    const allEntries = Array.isArray(snapshot.destinations) ? snapshot.destinations : []
+    const entries = allEntries.filter(entry => !entry.hidden && entry.visible !== false &&
+      entry.state !== 'hidden')
+    const milestones = Array.isArray(snapshot.milestones) ? snapshot.milestones : []
     let inspected = entries.find(entry => inspectedDestination === destinationKey(entry)) ?? null
     if (!inspected) {
-      inspected = entries.find(entry => entry.selected) ??
+      inspected = entries.find(entry => entry.recommended) ??
+        entries.find(entry => entry.selected) ??
         entries.find(entry => entry.available) ?? entries[0] ?? null
       inspectedDestination = inspected ? destinationKey(inspected) : null
     }
     destinationsList.replaceChildren()
+    renderRoads(snapshot, allEntries, milestones, online)
     const recovery = $('partyDestinationRecovery')
     recovery.replaceChildren()
     if (!entries.length) {
@@ -577,17 +652,37 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
       renderDestinationDetails(null, snapshot, online, members)
       return
     }
+    let renderedGroup = null
     for (const entry of entries) {
+      const group = entry.optional ? 'optional' : 'main'
+      if (group !== renderedGroup) {
+        renderedGroup = group
+        const heading = document.createElement('li')
+        heading.className = 'campaign-route-group'
+        heading.dataset.group = group
+        heading.setAttribute('role', 'presentation')
+        heading.textContent = t('party.group.' + group)
+        destinationsList.append(heading)
+      }
       const item = document.createElement('li')
       item.className = 'campaign-destination'
       item.dataset.destination = entry.id
       item.dataset.variant = entry.variant
       item.dataset.available = String(entry.available !== false)
+      item.dataset.state = entry.state ?? (entry.available ? 'available' : 'locked')
       item.dataset.mode = entry.mode ?? ''
+      item.dataset.group = group
+      if (entry.optional) item.dataset.optional = 'true'
+      if (entry.completed) item.dataset.completed = 'true'
+      if (entry.recommended) item.dataset.recommended = 'true'
+      if (entry.resumable) item.dataset.resumable = 'true'
       if (entry.attempt) item.dataset.attemptStatus = entry.attempt.status
       if (entry.selected) item.dataset.selected = 'true'
       if (Array.isArray(entry.suggestedBy) && entry.suggestedBy.length)
         item.dataset.suggestedBy = entry.suggestedBy.join(',')
+      const incomingRoad = (Array.isArray(snapshot.roads) ? snapshot.roads : [])
+        .find(edge => edge.to === entry.id && edge.visible !== false && edge.state !== 'hidden')
+      if (incomingRoad) item.dataset.roadFrom = incomingRoad.from
       const active = destinationKey(entry) === destinationKey(inspected)
       const inspect = button('', () => {
         inspectedDestination = destinationKey(entry)
@@ -599,14 +694,33 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
       name.textContent = destinationTitle(entry)
       const note = document.createElement('small')
       const lines = [active ? t('party.inspecting') : t('party.inspect')]
-      if (!entry.available) lines.push(t('party.destination.locked'))
-      if (entry.record?.wins) lines.push('✓ ' + entry.record.wins)
-      if (entry.attempt) lines.push(t('party.stage.' + entry.attempt.status))
+      if (entry.state === 'completed')
+        lines.push(t('party.state.completed', { wins: entry.record?.wins ?? 1 }))
+      else if (entry.state === 'locked' || !entry.available)
+        lines.push(destinationLockText(entry) || t('party.state.locked'))
+      else lines.push(t('party.state.available'))
+      if (entry.recommended) lines.push('★ ' + t('party.state.recommended'))
       if (entry.suggestedBy?.length) lines.push('⚑ ' + t('party.proposals') + ' (' + entry.suggestedBy.length + ')')
       if (entry.selected) lines.push('♛ ' + t('party.leaderSelection'))
       note.textContent = lines.join(' · ')
       inspect.append(name, note)
       item.append(inspect)
+      if (entry.resumable) {
+        const badge = document.createElement('span')
+        badge.className = 'destination-badge'
+        badge.id = 'partyDestinationResumableBadge-' + entry.id
+        badge.dataset.badge = 'resumable'
+        badge.textContent = '⏸ ' + t('party.state.resumable')
+        item.append(badge)
+      }
+      if (entry.recommended) {
+        const badge = document.createElement('span')
+        badge.className = 'destination-badge'
+        badge.id = 'partyDestinationRecommendedBadge-' + entry.id
+        badge.dataset.badge = 'recommended'
+        badge.textContent = '★ ' + t('party.state.recommended')
+        item.append(badge)
+      }
       const actions = document.createElement('div')
       actions.className = 'party-map-list-actions'
       const suggestReason = !online ? t('party.reconnect')
@@ -690,7 +804,8 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
     const own = members.find(member => member.seat === app.seat) ?? null
     const key = JSON.stringify([party.members, party.difficulty, snapshot.run?.name, snapshot.allowed,
       snapshot.transfers, snapshot.reasons, snapshot.destinations, snapshot.suggestions,
-      snapshot.selection, snapshot.records, app.seat, online])
+      snapshot.selection, snapshot.records, snapshot.roads, snapshot.milestones,
+      snapshot.reveal, snapshot.partyPosition, snapshot.recommended, app.seat, online])
     if (key === lastKey) return
     lastKey = key
     syncOptions()
@@ -775,10 +890,11 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
       )
     }
     const destinations = Array.isArray(snapshot.destinations) ? snapshot.destinations : []
-    const available = destinations.filter(entry => entry.available)
+    const visibleDestinations = destinations.filter(entry => !entry.hidden && entry.state !== 'hidden')
+    const available = visibleDestinations.filter(entry => entry.available)
     const reason = localizedReason(snapshot, 'launch', online) ||
       (available.length ? '' : t('party.reason.noDestination'))
-    launch.hidden = destinations.length > 0
+    launch.hidden = visibleDestinations.length > 0
     launch.textContent = t('party.launch')
     launch.disabled = true
     launch.title = reason
@@ -877,6 +993,11 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
       }))
       const bests = bestsText(rewards.record.bests)
       if (bests) lines.push(bests)
+    }
+    if (rewards?.reveal?.roads?.length) {
+      lines.push(t('party.reveal.result', {
+        roads: rewards.reveal.roads.map(id => destinationTitle({ id })).join(', '),
+      }))
     }
     resultRewards.hidden = !lines.length
     if (!lines.length) return

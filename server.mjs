@@ -17,8 +17,11 @@ import {
 } from './public/state.js'
 import { randomSeed } from './public/world.js'
 import {
-  CAMPAIGN_DESTINATIONS, attemptKey, attemptSummary, campaignBriefingFor, campaignHasVictory,
-  campaignLockReason, destinationUnlocked, findCampaignDestination, normalizeAttempt,
+  CAMPAIGN_DESTINATIONS, CAMPAIGN_GEOGRAPHY_VERSION, attemptKey, attemptSummary,
+  campaignBriefingFor, campaignDestinationCompleted, campaignDestinationState,
+  campaignHasVictory, campaignLockReason, campaignMilestonesWire, campaignPartyPosition,
+  campaignRecommendation, campaignRevealSummary, campaignRoadsWire, destinationUnlocked,
+  findCampaignDestination, normalizeAttempt,
 } from './public/campaign.js'
 import { ensureBattlePlayers, ensureBattleStats } from './public/battle-stats.js'
 import {
@@ -405,11 +408,23 @@ function campaignDestinationsWire(run) {
   const party = run.party
   const suggestions = party.campaign.suggestions ?? {}
   const selection = party.campaign.selection ?? null
+  const recommended = campaignRecommendation(party.campaign)
   return CAMPAIGN_DESTINATIONS.map(destination => {
     const key = attemptKey(destination.id, destination.variant)
     const parked = party.campaign.attempts[key] ?? null
     const lockedReason = campaignLockReason(destination, party.campaign)
-    const available = lockedReason == null
+    const available = destinationUnlocked(destination, party.campaign)
+    const state = campaignDestinationState(destination, party.campaign)
+    const hidden = state === 'hidden'
+    const completed = campaignDestinationCompleted(destination, party.campaign)
+    const selected = selection?.seat === party.leader &&
+      selection.destination === destination.id && selection.variant === destination.variant
+    if (hidden) {
+      return {
+        id: destination.id, state: 'hidden', hidden: true, visible: false,
+        available: false, titleKey: null, lockedReason,
+      }
+    }
     const record = party.campaign.records[
       destination.id + ':' + destination.variant + ':' + party.difficulty
     ]
@@ -422,29 +437,44 @@ function campaignDestinationsWire(run) {
         choice.destination === destination.id && choice.variant === destination.variant)
       .map(([seat]) => Number(seat))
       .sort((a, b) => a - b)
-    return {
+    const attemptWire = parked ? campaignAttemptWire(parked) : null
+    const wire = {
       id: destination.id,
       variant: destination.variant,
       mode: destination.mode,
+      group: destination.optional ? 'optional' : 'main',
+      visible: true,
+      state,
       titleKey: destination.titleKey,
-      objectiveKey: destination.objectiveKey,
-      mechanicKey: destination.mechanicKey,
-      briefing: destination.briefing ? structuredClone(destination.briefing) : null,
-      completedDifficulties,
       available,
+      completed,
       lockedReason,
-      attempt: parked ? campaignAttemptWire(parked) : null,
-      record: record == null ? null : {
-        wins: Number.isInteger(record.wins) ? record.wins : 0,
-        firstWinAt: Number.isFinite(record.firstWinAt) ? record.firstWinAt : null,
-        lastWinAt: Number.isFinite(record.lastWinAt) ? record.lastWinAt : null,
-        ...(record.bests && typeof record.bests === 'object' && !Array.isArray(record.bests)
-          ? { bests: structuredClone(record.bests) } : {}),
-      },
+      unlock: destination.unlock ?? null,
+      recommended: recommended?.destination === destination.id &&
+        recommended?.variant === destination.variant,
+      attempt: attemptWire ?? null,
+      resumable: attemptWire?.resumable === true,
       suggestedBy,
-      selected: selection?.seat === party.leader &&
-        selection.destination === destination.id && selection.variant === destination.variant,
+      selected,
     }
+    // Names, objective and mechanic keys fall back to the convention
+    // party.<kind>.<id> on the client for unconverted route landmarks.
+    if (destination.fixture) {
+      wire.objectiveKey = destination.objectiveKey
+      wire.mechanicKey = destination.mechanicKey
+    }
+    if (record != null) wire.record = {
+      wins: Number.isInteger(record.wins) ? record.wins : 0,
+      firstWinAt: Number.isFinite(record.firstWinAt) ? record.firstWinAt : null,
+      lastWinAt: Number.isFinite(record.lastWinAt) ? record.lastWinAt : null,
+      ...(record.bests && typeof record.bests === 'object' && !Array.isArray(record.bests)
+        ? { bests: structuredClone(record.bests) } : {}),
+    }
+    if (destination.optional) wire.optional = true
+    if (destination.worldId) wire.worldId = destination.worldId
+    if (destination.briefing) wire.briefing = structuredClone(destination.briefing)
+    if (completedDifficulties.length) wire.completedDifficulties = completedDifficulties
+    return wire
   })
 }
 
@@ -477,6 +507,11 @@ function partyWire(run, viewerSeat, stage = run.stage) {
   const parked = campaignVisibleAttempts(run)
   const destinations = campaignDestinationsWire(run)
   const availableDestinations = destinations.filter(entry => entry.available)
+  const roads = campaignRoadsWire(party.campaign)
+  const milestones = campaignMilestonesWire(party.campaign)
+  const reveal = campaignRevealSummary(party.campaign)
+  const partyPosition = campaignPartyPosition(party.campaign)
+  const recommended = campaignRecommendation(party.campaign)
   const suggestions = Object.entries(party.campaign.suggestions ?? {})
     .filter(([seat]) => !!optionalPartyMember(party, Number(seat)))
     .map(([seat, choice]) => ({ seat: Number(seat), ...choice }))
@@ -532,10 +567,17 @@ function partyWire(run, viewerSeat, stage = run.stage) {
         records: structuredClone(party.campaign.records),
         attempts: Object.fromEntries(Object.entries(party.campaign.attempts)
           .map(([key, attempt]) => [key, campaignAttemptWire(attempt)])),
+        reveals: structuredClone(party.campaign.reveals ?? {}),
         suggestions: structuredClone(party.campaign.suggestions ?? {}),
         selection: party.campaign.selection ? { ...party.campaign.selection } : null,
       },
     },
+    geographyVersion: CAMPAIGN_GEOGRAPHY_VERSION,
+    roads,
+    milestones,
+    reveal,
+    partyPosition,
+    recommended,
     suggestions,
     selection,
     allowed,
@@ -1692,6 +1734,12 @@ function snapshotForWire(run, seat = null) {
       reasons: wire.reasons,
       destinations: wire.destinations,
       attempts: wire.attempts,
+      geographyVersion: wire.geographyVersion,
+      roads: wire.roads,
+      milestones: wire.milestones,
+      reveal: wire.reveal,
+      partyPosition: wire.partyPosition,
+      recommended: wire.recommended,
       suggestions: wire.suggestions,
       selection: wire.selection,
       encounter: null,
@@ -1717,6 +1765,12 @@ function snapshotForWire(run, seat = null) {
     snapshot.outcome = wire.outcome
     snapshot.briefing = wire.briefing
     snapshot.briefingReplay = wire.briefingReplay
+    snapshot.geographyVersion = wire.geographyVersion
+    snapshot.roads = wire.roads
+    snapshot.milestones = wire.milestones
+    snapshot.reveal = wire.reveal
+    snapshot.partyPosition = wire.partyPosition
+    snapshot.recommended = wire.recommended
   }
   if (Array.isArray(snapshot.party)) snapshot.party = snapshot.party.map(wireFighter)
   if (snapshot.camp) snapshot.camp = { ...snapshot.camp, bots: (snapshot.camp.bots ?? []).map(wireBot) }
