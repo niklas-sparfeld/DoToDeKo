@@ -593,7 +593,10 @@ test('practice roads offer reset, suspend and neutral end session without campai
     assert.equal(a.snapshot.outcome.reason, 'session')
     assert.equal(a.snapshot.encounter.rewards.record.wins, 0)
     assert.equal(a.snapshot.encounter.rewards.record.bests.highestWave, 6)
-    assert.equal(a.snapshot.encounter.rewards.record.bests.survivalTicks, 400)
+    // The restarted server can tick between reconnect and endSession.
+    const elapsed = a.snapshot.encounter.counters.activeTicks
+    assert.ok(elapsed >= 400)
+    assert.equal(a.snapshot.encounter.rewards.record.bests.survivalTicks, elapsed)
     assert.equal(a.snapshot.encounter.counters.practice, true)
     assert.equal(await action(server.port, a, { kind: 'mapReturn' }), 204)
     await waitFor(() => a.snapshot.stage === 'map')
@@ -605,6 +608,7 @@ test('practice roads offer reset, suspend and neutral end session without campai
     const endlessWire = a.snapshot.destinations.find(entry => entry.id === 'endless')
     const greatwoodVariant = endlessWire.variants.find(entry => entry.variant === 'greatwood')
     assert.equal(greatwoodVariant.record.bests.highestWave, 6)
+    assert.equal(greatwoodVariant.record.bests.survivalTicks, elapsed)
     assert.equal(afterEndless.unlocked.includes('halyards'), false)
 
     // Suspend preserves a selected variant attempt; resume continues the same one.
