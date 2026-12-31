@@ -1620,6 +1620,33 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     terrainBytes: [...details.values()].reduce((total, group) => total + group.bytes, 0),
     models: models.size + clayModels.size,
   })
+  // The party map replaces the battlefield while visible. Borrow its context
+  // for one frame and copy before the browser discards the drawing buffer.
+  let landscapeClay
+  render.landscape = (target, relief, camera, geometry) => {
+    const { width, height } = canvas
+    landscapeClay ??= clayMaterial(lit, {
+      world: true, canopy: true, simple: software, origin: { value: 0 }, mistColor,
+    })
+    const mesh = new T.Mesh(geometry, clayFailed ? lit : landscapeClay)
+    mesh.castShadow = mesh.receiveShadow = true
+    relief.add(mesh)
+    try {
+      renderer.setSize(target.width, target.height, false)
+      renderer.shadowMap.needsUpdate = true
+      renderer.clear()
+      renderer.render(relief, camera)
+      if (clayFailed && mesh.material !== lit) {
+        mesh.material = lit
+        renderer.clear()
+        renderer.render(relief, camera)
+      }
+      target.getContext('2d').drawImage(canvas, 0, 0)
+    } finally {
+      renderer.setSize(width, height, false)
+      renderer.shadowMap.needsUpdate = true
+    }
+  }
   return render
 
   function syncStyle(g) {

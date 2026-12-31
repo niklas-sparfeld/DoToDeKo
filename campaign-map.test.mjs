@@ -192,6 +192,22 @@ test('every road and destination has a landscape anchor and inspection hooks', a
   assert.match(source, /item\.dataset\.state = entry\.state/)
 })
 
+test('campaign relief builds finite clay geometry before and after the Timberwatch reveal', async () => {
+  const { relief } = await import('./public/campaign-landscape.js')
+  for (const ids of [[], ['timberwatch']]) {
+    const roads = campaignRoadsWire(campaignThrough(ids))
+    const entries = [...new Set(roads.flatMap(edge => [edge.from, edge.to]))]
+      .filter(id => id !== 'timberwatch-roads')
+      .map(id => ({ id, completed: ids.includes(id), optional: CAMPAIGN_OPTIONAL_DESTINATIONS.includes(id) }))
+    const geometry = relief(roads, entries)
+    assert.equal(geometry.userData.rounded, true)
+    assert.ok(geometry.attributes.position.count > 0)
+    for (const name of ['position', 'color', 'normal'])
+      assert.ok(geometry.attributes[name].array.every(Number.isFinite), name)
+    geometry.dispose()
+  }
+})
+
 test('Timberwatch reveal is granted once, persists separately from unlocks and ignores practice or replay', () => {
   const attempt = id => ({
     version: 1, id, destination: 'timberwatch', variant: 'standard', mode: 'camp',

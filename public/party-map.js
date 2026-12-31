@@ -209,7 +209,7 @@ export function confirmationValid(target, snapshot) {
     attempt.variant === target.variant
 }
 
-export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
+export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGameplayInput }) {
   const panel = $('partyMap')
   const stage = $('campaignStage')
   const controls = $('campaignControls')
@@ -631,7 +631,7 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
     }
     destinationsList.replaceChildren()
     renderRoads(snapshot, allEntries, milestones)
-    landscape ??= createLandscape($('campaignLandscape'), destinationsList, revealPanel)
+    landscape ??= createLandscape($('campaignLandscape'), destinationsList, revealPanel, drawLandscape)
     landscape.render(snapshot, entries, arriving, revealAward)
     arriving = revealAward = false
     const recovery = $('partyDestinationRecovery')
