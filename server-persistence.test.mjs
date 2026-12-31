@@ -57,7 +57,7 @@ test('server persists a run and its tab seats across restarts', async () => {
   }
 })
 
-test('server persists multiple runs independently across restarts and migrates format 3 with a backup', async () => {
+test('server persists multiple runs independently across restarts and migrates format 4 with a backup', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server, tabA, tabB
@@ -94,23 +94,25 @@ test('server persists multiple runs independently across restarts and migrates f
     tabB.close()
     await stopServer(server)
 
-    // Convert the file to the predecessor single-run format and verify migration.
+    // Convert the file to the predecessor format 4 and verify the cutover migration.
     const predecessor = predecessorState(savedRun(stateFile, alpha.id))
     const raw = JSON.stringify(predecessor, null, 2) + '\n'
     const backupFile = predecessorBackup(stateFile)
     writeFileSync(stateFile, raw)
-    server = await startServer(stateFile)
+    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
     const migrated = await listRuns(server.port, cookie)
     assert.equal(migrated.length, 1)
-    assert.equal(migrated[0].mode, 'endless')
-    assert.equal(migrated[0].area, 'forest')
-    assert.equal(migrated[0].name, 'Endlos · Mosswood-Pass')
+    assert.equal(migrated[0].mode, 'campaign')
+    assert.equal(migrated[0].stage, 'active')
+    assert.equal(migrated[0].destination, 'endless')
+    assert.equal(migrated[0].variant, 'mosswood-pass')
+    assert.equal(migrated[0].name, 'Alpha')
     assert.equal(readFileSync(backupFile, 'utf8'), raw, 'migration preserves the original bytes')
     const converted = readState(stateFile)
-    assert.equal(converted.version, 4)
+    assert.equal(converted.version, 5)
     assert.equal(converted.runs.length, 1)
     assert.deepEqual(converted.messages, [])
-    assert.deepEqual(readdirSync(dir).filter(name => name.endsWith('.bak')), ['world.json.v3.bak'])
+    assert.deepEqual(readdirSync(dir).filter(name => name.endsWith('.bak')), ['world.json.v4.bak'])
     tabA = await connect(server.port, { cookie, run: migrated[0].id })
     assert.equal(tabA.snapshot.mode, 'endless')
     assert.equal(tabA.snapshot.area, 'forest')
@@ -121,12 +123,14 @@ test('server persists multiple runs independently across restarts and migrates f
     // A second restart loads the current format directly without rewriting or reconverting it.
     const currentBytes = readFileSync(stateFile)
     const backupBytes = readFileSync(backupFile)
-    server = await startServer(stateFile)
+    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
     const again = await listRuns(server.port, cookie)
     assert.equal(again.length, 1)
     assert.equal(again[0].id, migrated[0].id)
+    await stopServer(server)
     assert.equal(readFileSync(backupFile).equals(backupBytes), true, 'backup stays untouched')
     assert.equal(readFileSync(stateFile).equals(currentBytes), true, 'current file loads without rewriting')
+    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
     tabA = await connect(server.port, { cookie, run: migrated[0].id, seat: 1 })
     assert.equal(tabA.snapshot.mode, 'endless')
     assert.equal(tabA.snapshot.area, 'forest')
@@ -216,7 +220,7 @@ test('server loads active and stopped current runs with bots, chat and Endless d
   }
 })
 
-test('server migrates a format 3 checkpoint and retries after conversion', async () => {
+test('server migrates a format 4 checkpoint and retries after conversion', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server, tab
@@ -234,15 +238,18 @@ test('server migrates a format 3 checkpoint and retries after conversion', async
     const raw = JSON.stringify(predecessor) + '\n'
     writeFileSync(stateFile, raw)
 
-    server = await startServer(stateFile)
+    server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
     const migrated = await listRuns(server.port, cookie)
     assert.equal(migrated.length, 1)
-    assert.equal(migrated[0].mode, 'journey')
+    assert.equal(migrated[0].mode, 'campaign')
+    assert.equal(migrated[0].stage, 'result')
     assert.equal(migrated[0].phase, 'lost')
     assert.equal(readFileSync(predecessorBackup(stateFile), 'utf8'), raw)
     tab = await connect(server.port, { cookie, run: migrated[0].id, seat: 1 })
-    assert.equal(await action(server.port, tab, { kind: 'reset' }), 204)
-    await waitFor(() => tab.snapshot.phase !== 'lost')
+    assert.equal(tab.snapshot.stage, 'result')
+    assert.equal(tab.snapshot.outcome.result, 'defeat')
+    assert.equal(await action(server.port, tab, { kind: 'retry' }), 204)
+    await waitFor(() => tab.snapshot.stage === 'active' && tab.snapshot.phase !== 'lost')
     assert.ok(tab.snapshot.party.some(p => p.player === 1))
   } finally {
     tab?.close()
@@ -256,20 +263,27 @@ test('server rejects older, future and partially unconvertible state files witho
   const stateFile = join(dir, 'world.json')
   try {
     const branch = snapshotState(fresh('journey', 1, 42, 'normal', undefined, 'greatwood'))
-    const badBranch = (game, checkpoint) => JSON.stringify({ version: 3, game, checkpoint })
+    const legacyEntry = (id, game, checkpoint) => ({
+      id, name: id, createdAt: 1, lastPlayedAt: 1, playedMs: 0,
+      createdBy: '', lastPlayedBy: '', catalog: 'old', serial: 1,
+      active: false, started: true, bots: [], names: {}, skins: {}, game, checkpoint,
+    })
+    const badBranch = (game, checkpoint) => JSON.stringify({
+      version: 4, runs: [legacyEntry('branch', game, checkpoint)], messages: [],
+    })
     const cases = [
-      ['missing battlefield', badBranch({ ...branch.game, greatwood: null }), /invalid/],
-      ['future branch', badBranch({ ...branch.game, branchVersion: 3 }), /invalid/],
-      ['future checkpoint', badBranch(branch.game, { ...branch.checkpoint, branchVersion: 3 }), /invalid/],
-      ['wrong checkpoint', badBranch(branch.game, snapshotState(fresh()).game), /invalid/],
-      ['older version', JSON.stringify({ version: 2, catalog: 'old', serial: 0, game: {}, checkpoint: null }), /unsupported older format version 2/],
-      ['future version', JSON.stringify({ version: 5, runs: [], messages: [] }), /future format version 5/],
-      ['missing version', JSON.stringify({ runs: [], messages: [] }), /missing format version/],
-      ['missing runs', JSON.stringify({ version: 4, messages: [] }), /no runs list/],
+      ['missing battlefield', badBranch({ ...branch.game, greatwood: null }, branch.checkpoint), /invalid/, { BRAMBLEWATCH_PARTY_MAP: '1' }],
+      ['future branch', badBranch({ ...branch.game, branchVersion: 3 }, branch.checkpoint), /invalid/, { BRAMBLEWATCH_PARTY_MAP: '1' }],
+      ['future checkpoint', badBranch(branch.game, { ...branch.checkpoint, branchVersion: 3 }), /invalid/, { BRAMBLEWATCH_PARTY_MAP: '1' }],
+      ['wrong checkpoint', badBranch(branch.game, snapshotState(fresh()).game), /invalid/, { BRAMBLEWATCH_PARTY_MAP: '1' }],
+      ['older version', JSON.stringify({ version: 2, catalog: 'old', serial: 0, game: {}, checkpoint: null }), /unsupported older format version 2/, {}],
+      ['future version', JSON.stringify({ version: 6, runs: [], messages: [] }), /future format version 6/, {}],
+      ['missing version', JSON.stringify({ runs: [], messages: [] }), /missing format version/, {}],
+      ['missing runs', JSON.stringify({ version: 4, messages: [] }), /no runs list/, {}],
     ]
-    for (const [, raw, pattern] of cases) {
+    for (const [, raw, pattern, env] of cases) {
       writeFileSync(stateFile, raw)
-      await expectStartupRejected(stateFile, pattern)
+      await expectStartupRejected(stateFile, pattern, env)
       assert.equal(readFileSync(stateFile, 'utf8'), raw)
       assert.equal(existsSync(predecessorBackup(stateFile)), false)
     }
@@ -296,12 +310,13 @@ test('server rejects older, future and partially unconvertible state files witho
     assert.equal(existsSync(predecessorBackup(stateFile)), false)
 
     const badCheckpoint = JSON.parse(JSON.stringify({
-      version: 3, catalog: source.catalog, serial: source.serial,
-      game: source.game, checkpoint: { ...source.game, party: [null] },
+      version: 4, runs: [{ ...source, id: 'bad-checkpoint', checkpoint: { ...source.game, party: [null] } }], messages: [],
     }))
     raw = JSON.stringify(badCheckpoint)
     writeFileSync(stateFile, raw)
-    await expectStartupRejected(stateFile, /Format 3 saved world is invalid/)
+    await expectStartupRejected(stateFile, /Saved run 1 \(bad-checkpoint\).*invalid/, {
+      BRAMBLEWATCH_PARTY_MAP: '1',
+    })
     assert.equal(readFileSync(stateFile, 'utf8'), raw)
     assert.equal(existsSync(predecessorBackup(stateFile)), false)
 
@@ -389,7 +404,9 @@ test('server preserves state on failed writes and refuses to replace a rejected 
     writeFileSync(stateFile, raw)
     chmodSync(dir, 0o555)
     try {
-      await expectStartupRejected(stateFile, /EACCES|permission denied|Could not|backup/i)
+      await expectStartupRejected(stateFile, /EACCES|permission denied|Could not|backup/i, {
+        BRAMBLEWATCH_PARTY_MAP: '1',
+      })
       assert.equal(readFileSync(stateFile, 'utf8'), raw)
       assert.equal(existsSync(predecessorBackup(stateFile)), false)
       assert.equal(readdirSync(dir).some(name => name.endsWith('.tmp') || name.endsWith('.bak')), false)

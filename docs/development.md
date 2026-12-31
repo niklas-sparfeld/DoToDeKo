@@ -55,6 +55,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Party map (phase 4) | [results design](design/party-map/04-results.md), battle-stats, campaign, party-map, save-validation | campaign.mjs, combat, rewards, sim, maul, checkpoints, `server.mjs`, locales/de | campaign-results, campaign-slice, server-runs, server-persistence, server-streams, journey-checkpoints, maul, i18n, client-startup |
 | Party map (phase 5) | [map design](design/party-map/05-map.md), campaign, campaign-landscape, campaign-miniatures, scene, party-map, party, styles/party-map.css | campaign.mjs, server.mjs, locales/de | campaign-map, campaign-slice, campaign-results, server-runs, server-persistence, server-streams, journey-playthrough, i18n, client-startup |
 | Party map (phase 6) | [worlds design](design/party-map/06-worlds.md), campaign, campaign.mjs, fresh, party-map, campaign-landscape, campaign-miniatures, client, hud-status | forest lifecycles, state, sim, command-world, save-validation, server.mjs, locales/de, styles/party-map.css | campaign-worlds, campaign-map, campaign-slice, campaign-results, server-runs, server-persistence, server-streams, journey-playthrough, forest-lifecycle, greatwood-lifecycle, three-watches-lifecycle, forked-path-lifecycle, ironwood-lifecycle, gathering-storm-lifecycle, endless, maul, i18n, client-startup, roster, voxel |
+| Party map (phase 7) | [launch design](design/party-map/07-launch.md), campaign-migrate, campaign, campaign.mjs, save-validation, save-normalize, forest-state, `server.mjs`, `tests/server.mjs` | party, checkpoints, state, fresh, command-world, lobby, `balance/`, `tools/` | campaign-launch, campaign-map, campaign-slice, campaign-results, campaign-worlds, server-persistence, server-runs, server-streams, journey-checkpoints, forest-lifecycle, maul, endless, roster, i18n, client-startup, journey-playthrough |
 | Navigation and focused checks | `tools/context.mjs`, `tools/check.mjs`, `tools/lib.mjs` | `docs/development.md` | agent-tools |
 | HTTPS and DNS | `cert.mjs`, `internetbs.mjs` | [VM operations](../infra/README.md) | tls |
 | Notices, kills, callouts | notices, stats, ping | notice-feed, chat | notices, stats, ping |
@@ -279,7 +280,11 @@ seed the route and finish saved slice, forest, Maul or practice boards for
 restart tests; use real commands for unlock and result assertions where the
 test covers the transition itself. [Journey fixtures](../tests/journey.mjs)
 include `forestSave` for pre-Ravine saves and `reach(depth, seed)` for isolated
-late encounters. `reach` skips unlocks and Camp victories; exercise real
+late encounters. Conversion fixtures in `campaign-launch.test.mjs` build
+synthetic format 4 envelopes for active and defeated Journeys, ticket battles,
+post-Rook gates, parked forests, Maul, Endless and both playgrounds; use
+`campaign.mjs` route seeding and `predecessorState` from `tests/server.mjs` for
+new migration cases. `reach` skips unlocks and Camp victories; exercise real
 progression or the [forest fixtures](../tests/forest.mjs) when testing those
 gates. The forest module separates direct `freshEncounter` setups from
 `legalCamp` / `campDeparture` and records Greatwood victories through the real
@@ -357,15 +362,25 @@ reuse [hero fixtures](../tests/hero.mjs). The Ironwood adds recipe previews,
   `explore.js` owns shared forest visibility: explored ground stays revealed
   permanently. New worlds follow
   [add-world.md](add-world.md).
-  `server.mjs` persists multiple runs with `saveSoon` and `saveNow`. Format 4
-  loads directly; only predecessor format 3 converts on load, after validating
-  every run and checkpoint, preserving an untouched `.v3.bak` first and
-  atomically replacing the file. Corrupt, older, future or partially invalid
-  files stop startup with a diagnostic and are never overwritten or replaced by
-  a fresh run. Bump `STATE_VERSION` only for a breaking envelope change; then
-  replace the single predecessor converter and its fixture family. Keep catalog
-  reloads, route identifiers and network versions independent. Check supported
-  old payload shapes as well as a fresh run when adding fields or route versions.
+  `server.mjs` persists multiple runs with `saveSoon` and `saveNow`. Format 5
+  is the unified campaign envelope; campaign runs keep `party`, current
+  `attempt`, top-level `game`/`checkpoint` and parked attempts in
+  `party.campaign.attempts`. With `BRAMBLEWATCH_PARTY_MAP=1`, format 4 converts
+  on load through `campaign-migrate.mjs`: every legacy run becomes a campaign
+  run, route evidence infers earlier completions without inventing timestamps
+  or optional wins, current boards become attempts, and nested parked forests
+  flatten with their checkpoints and without parent snapshots. Every run and
+  nested checkpoint is validated before `server.mjs` preserves the untouched
+  original as `.v4.bak` and atomically replaces the file. Format 4 still loads
+  directly while the cutover switch is off; format 3 and older, corrupt, future
+  or partially invalid files stop startup with a diagnostic and are never
+  overwritten or replaced by a fresh run. Bump `CAMPAIGN_STATE_VERSION` only for
+  a breaking envelope change; then replace the single predecessor converter
+  and its fixture family. Converted live boards retain their original
+  coordinates through a scoped `compatibility: "legacy"` reader and finish on
+  that board before returning to the map. Keep catalog reloads, route
+  identifiers and network versions independent. Check supported old payload
+  shapes as well as a fresh run when adding fields or route versions.
 - **Catalog** — [Validation and reload](../config/README.md#validation-and-reload)
   spans runs. Validate disk input in `catalog.mjs` and inspect `config.js`
   for runtime indexing, scaling, inventory and progression.

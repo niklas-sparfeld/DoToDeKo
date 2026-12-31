@@ -1067,9 +1067,12 @@ test('campaign map records party identity, leader, preferences and companions wi
   try {
     server = await startServer(stateFile, { BRAMBLEWATCH_PARTY_MAP: '1' })
     const { cookie } = await login(server.port)
-    assert.equal((await api(server.port, cookie, '/runs', {
+    const cutover = await api(server.port, cookie, '/runs', {
       method: 'POST', body: { mode: 'campaign', difficulty: 'easy' },
-    })).status, 400)
+    })
+    assert.equal(cutover.status, 201, cutover.text)
+    assert.equal(cutover.data.mode, 'campaign')
+    assert.equal(cutover.data.stage, 'map')
     assert.equal((await api(server.port, cookie, '/runs', {
       method: 'POST', body: { mode: 'campaign', dev: true, difficulty: 'constructor' },
     })).status, 400)

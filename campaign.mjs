@@ -1,7 +1,7 @@
 // Server-side campaign encounter lifecycle: board creation, checkpoint
 // restore, party reconciliation, monotonic campaign rewards and terminal
 // result detection. Wire snapshots and commands stay in server.mjs.
-import { act, fresh, restoreState, snapshotState } from './public/game.js'
+import { act, fresh, restoreState, snapshotState, resolveMode } from './public/game.js'
 import { freshCampaignBoard } from './public/fresh.js'
 import { freshGreatwood, freshThreeWatches, freshForkedPath, freshIronwood, freshGatheringStorm } from './public/state.js'
 import { freshMaul, isMaulMatch } from './public/maul.js'
@@ -380,7 +380,26 @@ export function clearCampaignTransient(game) {
   if (Array.isArray(game.pings)) game.pings = []
 }
 
-export function restoreCampaignSnapshot(destination, snapshot, difficulty) {
+// Converted connected boards keep their original coordinates, routes, orders
+// and checkpoint. Only the lightweight carrier differs from an isolated board.
+export function restoreCompatibilitySnapshot(snapshot, difficulty) {
+  const saved = snapshot?.game
+  if (!isPlainRecord(saved)) throw new Error('Legacy attempt has no board')
+  const resolved = resolveMode(saved.mode, saved.area, saved.world)
+  if (!resolved) throw new Error('Unknown legacy mode')
+  const game = fresh(resolved.mode, 1, undefined, difficulty, resolved.area, resolved.world,
+    saved.blueprint === true ? { blueprint: true } : {})
+  if (!restoreState(game, { game: saved, checkpoint: snapshot.checkpoint ?? null }))
+    throw new Error('Could not restore attempt')
+  game.difficulty = difficulty
+  ensureBattleStats(game)
+  const seats = (game.party ?? []).map(h => h.player).filter(seat => Number.isInteger(seat) && seat > 0)
+  ensureBattlePlayers(game, seats)
+  return game
+}
+
+export function restoreCampaignSnapshot(destination, snapshot, difficulty, { compatibility = null } = {}) {
+  if (compatibility === 'legacy') return restoreCompatibilitySnapshot(snapshot, difficulty)
   const legacy = snapshot?.game?.mode === 'endless' &&
     (destination.id === 'ravine' || destination.id === 'mosswood-pass')
   const game = campaignBoardFor(destination, snapshot.seed, difficulty, { legacy })
@@ -396,7 +415,8 @@ export function validateParkedAttempt(attempt) {
   if (!destination) throw new Error('Unknown destination in parked attempt')
   const legacy = attempt.game?.mode === 'endless' &&
     (destination.id === 'ravine' || destination.id === 'mosswood-pass')
-  if (destination.mode !== attempt.mode && !legacy)
+  const compatibility = attempt.compatibility === 'legacy' ? 'legacy' : null
+  if (!compatibility && destination.mode !== attempt.mode && !legacy)
     throw new Error('Parked attempt mode does not match destination')
   const snap = attempt.game
   const saved = snap && isPlainRecord(snap) ? snap : null
@@ -406,7 +426,7 @@ export function validateParkedAttempt(attempt) {
     seed: attempt.seed,
     game: saved,
     checkpoint,
-  }, attempt.difficulty)
+  }, attempt.difficulty, { compatibility })
   return destination
 }
 

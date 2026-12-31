@@ -772,6 +772,8 @@ export function normalizeAttempt(raw, { key = null, requireSnapshot = false } = 
   }
   if (raw.committed !== undefined && typeof raw.committed !== 'boolean')
     throw new Error('Invalid campaign attempt commit flag')
+  if (raw.compatibility != null && raw.compatibility !== 'legacy')
+    throw new Error('Invalid campaign attempt compatibility')
   const game = raw.game == null ? null : (() => {
     if (!isRecord(raw.game)) throw new Error('Invalid campaign attempt board')
     return clone(raw.game)
@@ -791,6 +793,7 @@ export function normalizeAttempt(raw, { key = null, requireSnapshot = false } = 
     difficulty: raw.difficulty,
     status: raw.status,
     ...(raw.pendingBriefing === true ? { pendingBriefing: true } : {}),
+    ...(raw.compatibility === 'legacy' ? { compatibility: 'legacy' } : {}),
     outcome,
     objectives,
     counters,
@@ -813,6 +816,7 @@ export function attemptSummary(raw) {
     seed: raw.seed,
     difficulty: raw.difficulty,
     status: raw.status,
+    ...(raw.compatibility === 'legacy' ? { compatibility: 'legacy' } : {}),
     outcome: raw.outcome == null ? null : { ...raw.outcome },
     objectives: clone(raw.objectives ?? []),
     counters: clone(raw.counters ?? {}),

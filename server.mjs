@@ -28,8 +28,9 @@ import {
   applyCampaignToBoard, campaignBoardFor, campaignOutcome, captureCampaignFromBoard,
   clearCampaignTransient, commitCampaignPractice, commitCampaignVictory, packAttemptSnapshot,
   prepareCampaignAttempt, reconcileCampaignBoard, reconcileCampaignMaul, restoreCampaignSnapshot,
-  updateAttemptProgress, validateParkedAttempt,
+  restoreCompatibilitySnapshot, updateAttemptProgress, validateParkedAttempt,
 } from './campaign.mjs'
+import { convertSavedRun } from './campaign-migrate.mjs'
 import { worldNumber, killStatsFor } from './public/stats.js'
 import { serverErrorPayload } from './public/messages.js'
 import { isAct1, act1Battlefield, act1TeamUsage } from './public/act1.js'
@@ -77,8 +78,12 @@ const HEARTBEAT_MS = envDelay('BRAMBLEWATCH_HEARTBEAT_MS', 15000)
 const TICK_SAVE_MS = envDelay('BRAMBLEWATCH_TICK_SAVE_MS', 2000)
 const campaignDev = !httpsRequested && !lanRequested && !!process.env.BRAMBLEWATCH_STATE &&
   process.env.BRAMBLEWATCH_PARTY_MAP === '1'
-const STATE_VERSION = 4
-const PREVIOUS_STATE_VERSION = 3
+// Format 5 is the unified campaign envelope. Production keeps format 4 until
+// the development cutover switch is enabled; format 3 is no longer supported.
+const CAMPAIGN_STATE_VERSION = 5
+const LEGACY_STATE_VERSION = 4
+const PREVIOUS_STATE_VERSION = 4
+let stateVersion = campaignDev ? CAMPAIGN_STATE_VERSION : LEGACY_STATE_VERSION
 const stateFile = process.env.BRAMBLEWATCH_STATE ||
   fileURLToPath(new URL('.bramblewatch-state.json', import.meta.url))
 // Catalog edits reconcile through restoreState instead of invalidating saved worlds.
@@ -908,10 +913,11 @@ function campaignLifecycleCommand(run, seat, command) {
     const destination = findCampaignDestination(target.attempt.destination, target.attempt.variant)
     if (!destination) return 'Unknown destination'
     if (!destinationUnlocked(destination, party.campaign)) return 'Destination locked'
-    if (target.attempt.mode !== destination.mode) return 'Attempt is not resumable'
+    const compatibility = target.attempt.compatibility === 'legacy' ? 'legacy' : null
+    if (!compatibility && target.attempt.mode !== destination.mode) return 'Attempt is not resumable'
     let game
     try {
-      game = restoreCampaignSnapshot(destination, target.attempt, target.attempt.difficulty)
+      game = restoreCampaignSnapshot(destination, target.attempt, target.attempt.difficulty, { compatibility })
     } catch {
       return 'Could not restore attempt'
     }
@@ -925,6 +931,7 @@ function campaignLifecycleCommand(run, seat, command) {
       version: 1, id: target.attempt.id,
       destination: target.attempt.destination, variant: target.attempt.variant,
       mode: target.attempt.mode, seed: target.attempt.seed, difficulty: target.attempt.difficulty,
+      ...(compatibility ? { compatibility } : {}),
       status: target.attempt.pendingBriefing ? 'briefing' : 'active', outcome: null,
       objectives: target.attempt.objectives, counters: target.attempt.counters,
       committed: false,
@@ -967,11 +974,12 @@ function campaignLifecycleCommand(run, seat, command) {
       ? snapshotState(run.game).checkpoint ?? targetAttempt.checkpoint
       : targetAttempt.checkpoint
     if (!checkpoint || !isPlainRecord(checkpoint)) return 'No checkpoint'
+    const compatibility = targetAttempt.compatibility === 'legacy' ? 'legacy' : null
     let game
     try {
       game = restoreCampaignSnapshot(destination, {
         seed: targetAttempt.seed, game: checkpoint, checkpoint,
-      }, targetAttempt.difficulty)
+      }, targetAttempt.difficulty, { compatibility })
     } catch {
       return 'Could not restore attempt'
     }
@@ -984,6 +992,7 @@ function campaignLifecycleCommand(run, seat, command) {
       version: 1, id: targetAttempt.id,
       destination: targetAttempt.destination, variant: targetAttempt.variant,
       mode: targetAttempt.mode, seed: targetAttempt.seed, difficulty: targetAttempt.difficulty,
+      ...(compatibility ? { compatibility } : {}),
       status: 'active', outcome: null, objectives: targetAttempt.objectives,
       counters: targetAttempt.counters, committed: false,
     })
@@ -1359,10 +1368,12 @@ function writeStateText(file, data) {
 function writeState() {
   try {
     const catalog = catalogKey()
-    const saved = []
-    for (const run of runs.values()) saved.push(serializeRun(run, catalog))
+    const list = [...runs.values()]
+    const legacy = !campaignDev && list.some(run => !isCampaignRun(run))
+    const version = legacy ? LEGACY_STATE_VERSION : stateVersion
+    const saved = list.map(run => serializeRun(run, catalog))
     writeStateText(stateFile,
-      '{"version":' + STATE_VERSION + ',"runs":[' + saved.join(',') + '],"messages":' + JSON.stringify(messages) + '}')
+      '{"version":' + version + ',"runs":[' + saved.join(',') + '],"messages":' + JSON.stringify(messages) + '}')
   } catch (error) {
     console.warn('Could not save world state: ' + error.message)
   }
@@ -1434,24 +1445,37 @@ function prepareCampaignRun(saved, label) {
       }
     }
     const destination = attempt ? findCampaignDestination(attempt.destination, attempt.variant) : null
-    try {
-      if (destination) {
-        const legacy = savedGame.mode === 'endless' &&
-          (destination.id === 'ravine' || destination.id === 'mosswood-pass')
-        game = campaignBoardFor(destination, savedGame.seed ?? attempt.seed, attempt.difficulty, { legacy })
-      } else {
-        const resolved = resolveMode(savedGame.mode, savedGame.area, savedGame.world)
-        if (!resolved) throw new Error(label + ' has an unknown mode or world')
-        game = fresh(resolved.mode, 1, undefined, 'normal', resolved.area, resolved.world)
-      }
-    } catch (error) {
-      throw new Error(label + ' could not be instantiated: ' + error.message)
-    }
+    if (attempt?.compatibility === 'legacy' && !destination)
+      throw new Error(label + ' has an unknown destination for its legacy attempt')
     let restored = false
-    try {
-      restored = restoreState(game, { game: savedGame, checkpoint: saved.checkpoint ?? null })
-    } catch (error) {
-      throw new Error(label + ' could not be restored: ' + error.message)
+    if (attempt?.compatibility === 'legacy') {
+      try {
+        game = restoreCompatibilitySnapshot({
+          game: savedGame, checkpoint: saved.checkpoint ?? null,
+        }, attempt.difficulty)
+        restored = true
+      } catch (error) {
+        throw new Error(label + ' is invalid: could not be restored: ' + error.message)
+      }
+    } else {
+      try {
+        if (destination) {
+          const legacy = savedGame.mode === 'endless' &&
+            (destination.id === 'ravine' || destination.id === 'mosswood-pass')
+          game = campaignBoardFor(destination, savedGame.seed ?? attempt.seed, attempt.difficulty, { legacy })
+        } else {
+          const resolved = resolveMode(savedGame.mode, savedGame.area, savedGame.world)
+          if (!resolved) throw new Error(label + ' has an unknown mode or world')
+          game = fresh(resolved.mode, 1, undefined, 'normal', resolved.area, resolved.world)
+        }
+      } catch (error) {
+        throw new Error(label + ' could not be instantiated: ' + error.message)
+      }
+      try {
+        restored = restoreState(game, { game: savedGame, checkpoint: saved.checkpoint ?? null })
+      } catch (error) {
+        throw new Error(label + ' could not be restored: ' + error.message)
+      }
     }
     if (!restored) throw new Error(label + ' is invalid or has an invalid checkpoint')
     if (saved.attempt != null) {
@@ -1582,47 +1606,25 @@ function prepareRun(saved, label = 'Saved run') {
   return run
 }
 
-function migrateV3State(saved) {
-  if (!isPlainRecord(saved) || !isPlainRecord(saved.game))
-    throw new Error('Format 3 saved world has no game')
-  if (saved.checkpoint != null && !isPlainRecord(saved.checkpoint))
-    throw new Error('Format 3 saved world has an invalid checkpoint')
-  const resolved = resolveMode(saved.game.mode, saved.game.area, saved.game.world)
-  if (!resolved) throw new Error('Format 3 saved world has an unknown mode or world')
-  const { mode, area, world } = resolved
-  let base
-  try {
-    base = fresh(mode, 1, undefined, 'normal', area, world)
-  } catch (error) {
-    throw new Error('Format 3 saved world could not be instantiated: ' + error.message)
-  }
-  let restored = false
-  try {
-    restored = restoreState(base, { game: saved.game, checkpoint: saved.checkpoint ?? null })
-  } catch (error) {
-    throw new Error('Format 3 saved world could not be restored: ' + error.message)
-  }
-  if (!restored) throw new Error('Format 3 saved world is invalid or has an invalid checkpoint')
-  const { game, checkpoint } = snapshotState(base)
+function migrateV4State(saved) {
+  if (!Array.isArray(saved.runs))
+    throw new Error('Format 4 saved world has no runs list')
+  if (saved.messages !== undefined && !Array.isArray(saved.messages))
+    throw new Error('Format 4 saved world has an invalid messages list')
   const now = Date.now()
-  const playedMs = Math.max(0, (saved.game.tick ?? 0) * 50)
+  const converted = saved.runs.map((entry, index) => {
+    const label = 'Format 4 saved run ' + (index + 1) +
+      (isPlainRecord(entry) && typeof entry.id === 'string' && entry.id ? ' (' + entry.id + ')' : '')
+    try {
+      return convertSavedRun(entry, { now })
+    } catch (error) {
+      throw new Error(label + ' is invalid: ' + error.message)
+    }
+  })
   return {
-    id: randomUUID(),
-    name: defaultName(mode, area, world),
-    createdAt: now,
-    lastPlayedAt: now,
-    playedMs,
-    createdBy: '',
-    lastPlayedBy: '',
-    catalog: catalogKey(),
-    serial: serialFor(game, saved.serial),
-    active: false,
-    started: playedMs > 0 || game.tick > 0 || game.wave > 0,
-    bots: [],
-    names: {},
-    skins: {},
-    game,
-    checkpoint,
+    version: CAMPAIGN_STATE_VERSION,
+    runs: converted,
+    messages: saved.messages ?? [],
   }
 }
 
@@ -1643,7 +1645,7 @@ function preserveMigrationBackup(raw) {
   return backupFile
 }
 
-function loadCurrentState(saved) {
+function prepareLoadedState(saved, { requireCampaign = false } = {}) {
   if (!Array.isArray(saved.runs)) throw new Error('Saved world has no runs list')
   if (saved.messages !== undefined && !Array.isArray(saved.messages))
     throw new Error('Saved world has an invalid messages list')
@@ -1652,6 +1654,8 @@ function loadCurrentState(saved) {
   for (const [index, entry] of saved.runs.entries()) {
     const label = 'Saved run ' + (index + 1) +
       (isPlainRecord(entry) && typeof entry.id === 'string' && entry.id ? ' (' + entry.id + ')' : '')
+    if (requireCampaign && (!isPlainRecord(entry) || entry.kind !== 'campaign'))
+      throw new Error(label + ' is not a campaign run')
     const run = prepareRun(entry, label)
     if (ids.has(run.id)) throw new Error(label + ' duplicates another run id')
     ids.add(run.id)
@@ -1664,9 +1668,17 @@ function loadCurrentState(saved) {
           typeof m.text === 'string' && typeof m.player === 'string') restoredMessages.push(m)
     }
   }
+  return { prepared, restoredMessages }
+}
+
+function applyLoadedState({ prepared, restoredMessages }) {
   for (const run of prepared) runs.set(run.id, run)
   for (const m of restoredMessages) messages.push(m)
   return prepared.length
+}
+
+function loadCurrentState(saved, options) {
+  return applyLoadedState(prepareLoadedState(saved, options))
 }
 
 function loadState() {
@@ -1687,29 +1699,41 @@ function loadState() {
     throw new Error('Saved world ' + stateFile + ' is corrupt: expected a JSON object')
   if (!Number.isInteger(saved.version))
     throw new Error('Saved world ' + stateFile + ' is corrupt: missing format version')
-  if (saved.version > STATE_VERSION)
+  if (saved.version > CAMPAIGN_STATE_VERSION)
     throw new Error('Saved world ' + stateFile + ' uses future format version ' + saved.version +
-      '; this server supports format ' + STATE_VERSION + '. Move or restore the file before restarting.')
+      '; this server supports format ' + CAMPAIGN_STATE_VERSION + '. Move or restore the file before restarting.')
   if (saved.version < PREVIOUS_STATE_VERSION)
     throw new Error('Saved world ' + stateFile + ' uses unsupported older format version ' + saved.version +
-      '; only format ' + PREVIOUS_STATE_VERSION + ' can be migrated to ' + STATE_VERSION +
+      '; only format ' + PREVIOUS_STATE_VERSION + ' can be migrated to ' + CAMPAIGN_STATE_VERSION +
       '. Move or restore the file before restarting.')
-  if (saved.version === STATE_VERSION) {
+  if (saved.version === CAMPAIGN_STATE_VERSION) {
+    stateVersion = CAMPAIGN_STATE_VERSION
+    const count = loadCurrentState(saved, { requireCampaign: true })
+    if (count) console.log('Restored ' + count + ' run' + (count === 1 ? '' : 's') + ' from ' + stateFile)
+    return
+  }
+  if (saved.version !== LEGACY_STATE_VERSION)
+    throw new Error('Saved world ' + stateFile + ' uses unsupported format version ' + saved.version +
+      '; this server supports format ' + CAMPAIGN_STATE_VERSION + ' and ' + LEGACY_STATE_VERSION + '.')
+  if (!campaignDev) {
+    stateVersion = LEGACY_STATE_VERSION
     const count = loadCurrentState(saved)
     if (count) console.log('Restored ' + count + ' run' + (count === 1 ? '' : 's') + ' from ' + stateFile)
     return
   }
-  if (saved.version !== PREVIOUS_STATE_VERSION)
-    throw new Error('Saved world ' + stateFile + ' uses unsupported format version ' + saved.version +
-      '; this server supports format ' + STATE_VERSION + ' and ' + PREVIOUS_STATE_VERSION + '.')
-  const converted = migrateV3State(saved)
-  const run = prepareRun(converted, 'Migrated run')
-  const body = JSON.stringify({ version: STATE_VERSION, runs: [converted], messages: [] })
+  const converted = migrateV4State(saved)
+  const loaded = prepareLoadedState(converted, { requireCampaign: true })
+  const catalog = catalogKey()
+  const serialized = loaded.prepared.map(run => serializeRun(run, catalog))
+  const body = '{"version":' + CAMPAIGN_STATE_VERSION + ',"runs":[' + serialized.join(',') +
+    '],"messages":' + JSON.stringify(loaded.restoredMessages) + '}'
   const backupFile = preserveMigrationBackup(raw)
   writeStateText(stateFile, body)
-  runs.set(run.id, run)
-  console.log('Restored 1 run from ' + stateFile + ' (migrated format ' + PREVIOUS_STATE_VERSION +
-    ' to ' + STATE_VERSION + ', backup at ' + backupFile + ')')
+  stateVersion = CAMPAIGN_STATE_VERSION
+  const count = applyLoadedState(loaded)
+  console.log('Restored ' + count + ' run' + (count === 1 ? '' : 's') + ' from ' + stateFile +
+    ' (migrated format ' + LEGACY_STATE_VERSION + ' to ' + CAMPAIGN_STATE_VERSION +
+    ', backup at ' + backupFile + ')')
 }
 
 try {
@@ -2163,6 +2187,9 @@ setInterval(() => {
 }, 50)
 for (const signal of ['SIGINT', 'SIGTERM'])
   process.on(signal, () => {
+    // Sessions are runtime-only: serialize the stopped state so a restart
+    // loads the same seats the next connected clients will derive.
+    for (const run of runs.values()) run.sessions.clear()
     saveNow()
     process.exit(0)
   })
@@ -2448,8 +2475,8 @@ const route = async (req, res) => {
       .sort((a, b) => b.lastPlayedAt - a.lastPlayedAt || b.createdAt - a.createdAt)
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
     res.end(JSON.stringify({
-      runs: list, auth: AUTH_ENABLED, difficulties: rules.wave.difficulties,
-      modes, worlds: worldListForApi(),
+      runs: list, auth: AUTH_ENABLED, campaign: campaignDev,
+      difficulties: rules.wave.difficulties, modes, worlds: worldListForApi(),
     }))
     return
   }
@@ -2463,7 +2490,13 @@ const route = async (req, res) => {
       return reply(403, 'Forbidden')
     try {
       const body = JSON.parse(await readBody(req, 8192))
-      if (campaignDev && body.mode === 'campaign' && body.dev === true) {
+      // With the development cutover enabled every creation path enters the
+      // campaign map. Legacy mode and world aliases cannot bypass its locks.
+      if (campaignDev) {
+        const requestedMode = body.mode ?? 'journey'
+        if (requestedMode !== 'campaign' &&
+            !resolveMode(requestedMode, body.area, body.world ?? body.map))
+          return reply(400, requestedMode === 'endless' ? 'Unknown world' : 'Unknown mode')
         const difficulty = body.difficulty ?? 'normal'
         if (typeof difficulty !== 'string' || !Object.hasOwn(rules.wave.difficulties, difficulty)) return reply(400, 'Unknown difficulty')
         const now = Date.now()

@@ -37,13 +37,19 @@ in [docs/design](design/README.md) before making a branch playable. Start from
 - Keep world identity, aliases and progress in `modes.js` (`findWorld`,
   `worldDefFor`, `worldProgressionIndex`). Read `rules.worlds` and
   `rules.progression` live on each call so catalog reloads stay current.
-- Branches are entered continuously from the Camp road or the preceding
-  victory through `command-world.js`; there is no return-to-Camp teleport.
-  `enter*`/`fresh*` live in the branch lifecycle owner; `forest-state.js` shares
-  only parent snapshot handling. An outing must not clear prior branch progress,
-  its checkpoint or Camp fields. Use `legalCamp`/`campDeparture` from
-  `tests/forest.mjs` when testing the real route; `freshEncounter` is only a
-  direct encounter fixture.
+- New content is a campaign destination in `public/campaign.js`, unlocked by
+  its predecessor and launched from the map with an independent local board.
+  `campaignBoardFor` and the lifecycle owner create it with `standalone:
+  <destination>`; no predecessor sectors, nested `savedCamp` parent or
+  connected Camp travel are stored. Keep gameplay inside the current land and
+  intra-world movement. Map, suspend, resume, retry, result and replay belong
+  to the campaign lifecycle in `server.mjs` and `campaign.mjs`.
+- The continuous Camp road helpers (`command-world.js`, `legalCamp`/
+  `campDeparture`, `freshEncounter`, `onward`, `extendWest`, `departGate` and
+  parent snapshots) remain for existing legacy format 4 saves, the default
+  release while cutover stays behind `BRAMBLEWATCH_PARTY_MAP=1`, tests and
+  balance fixtures. Do not build new destinations on those paths. Use map
+  fixtures and real campaign commands for new content.
 
 ## Geometry, terrain and visibility
 
@@ -68,12 +74,15 @@ in [docs/design](design/README.md) before making a branch playable. Start from
 
 ## Checkpoints, saves and rules
 
-- Branch checkpoints hold only the battlefield wave start. Save and restore
-  through `checkpoints.js`, `greatwood-lifecycle.js`/`three-watches-lifecycle.js`,
-  `save-validation.js` and `save-normalize.js`; `state.js` remains the public
-  facade. Keep old payloads normalizable, preserve the save envelope and bump
-  `STATE_VERSION` only for a breaking envelope change with its single predecessor
-  converter.
+- Destination checkpoints hold only the encounter wave start and stay with its
+  suspended or defeated attempt; victory records and unlocks live in the party
+  campaign record. Save and restore through `checkpoints.js`, the destination
+  lifecycle owner, `save-validation.js`, `save-normalize.js` and
+  `campaign.mjs`; `state.js` remains the public facade. Format 5 is the unified
+  campaign envelope; format 4 converts to it only through the single
+  predecessor converter in `campaign-migrate.mjs` under the development
+  cutover, preserving an untouched `.v4.bak`. Older, corrupt or future files
+  are rejected, never reset.
 - Put role and tower availability in [expedition.js](../public/expedition.js),
   trade restrictions and aura/coverage queries in
   [watch-trades.js](../public/watch-trades.js), slot scope and totals in
@@ -101,9 +110,10 @@ in [docs/design](design/README.md) before making a branch playable. Start from
 
 ## Sibling road example
 
-Using the existing mechanics for another Camp road should mainly add its
-configuration, design note, map/rule module if new, lifecycle owner, German
-keys, index row and tests. Reuse `world.js` geometry, `explore.js` visibility,
-`building-slots.js`, `expedition.js`, `watch-trades.js`, `forest-state.js` and
-the forest fixtures; keep unavoidable shared edits small and listed in the
-batch result rather than hiding dependencies behind a registry.
+Using the existing mechanics for another destination should mainly add its
+configuration, design note, map/rule module if new, lifecycle owner, campaign
+catalog entry, German keys, index row and tests. Reuse `world.js` geometry,
+`explore.js` visibility, `building-slots.js`, `expedition.js`,
+`watch-trades.js`, `freshCampaignBoard` and the campaign fixtures; keep
+unavoidable shared edits small and listed in the batch result rather than
+hiding dependencies behind a registry.

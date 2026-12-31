@@ -76,6 +76,17 @@ and [deployment](infra/README.md#deploying-changes) for VM access.
   constraint changes. Let tests and configuration describe ordinary behavior
   and numeric tuning; do not copy live values into prose. Keep developer prose
   in English.
+
+- Campaign map and saves — New gameplay belongs to a campaign destination with
+  an isolated local board (`freshCampaignBoard`/`campaignBoardFor`) and no
+  connected predecessor sectors, gate walking, garrison carryover or nested
+  parent snapshots. Format 5 is the unified campaign envelope; with
+  `BRAMBLEWATCH_PARTY_MAP=1` format 4 converts through the single predecessor
+  converter (`campaign-migrate.mjs`) with an untouched `.v4.bak`. Keep the
+  default release switch off until the final launch review, and never reset
+  corrupt, partial, older or future state. See
+  [contributing](docs/contributing.md#routes-one-campaign-map) and
+  [development](docs/development.md#contracts).
 - Require a second concrete example before generalizing a system.
 
 Archive: annotated tag `archive/story-before-removal` (commit 55c553586c623729584989a40cfa9d694bd550103c2202594ada6cbc1ec07076). Access it ONLY on explicit user request via `git show <ref>:<path>` or a detached worktree; never restore the whole old tree.

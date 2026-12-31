@@ -7,7 +7,9 @@ later land, a new branch from Camp, or a design note in `docs/design/`.
 
 Workflow, platform scope, checks and publishing live in
 [AGENTS.md](../AGENTS.md); the task index is in
-[development.md](development.md).
+[development.md](development.md). The continuous campaign map design and its
+receipts live in [design/party-map](design/party-map/README.md); the map route
+and save contract are described below.
 
 ## Progression: teach one thing at a time
 
@@ -27,27 +29,36 @@ Workflow, platform scope, checks and publishing live in
   better than before. Rebalances need a reason and updated tests and balance
   baselines.
 
-## Routes: one trunk, many branches
+## Routes: one campaign map
 
-- Camp and Timberwatch are the branching point. New routes leave from a door or
-  road at Camp, with their own save version and progress. Existing routes stay
-  playable unchanged. Keep Camp as the point of departure even when a road leads
-  beyond the forest.
-- Add a branch instead of rewriting someone else's. Share the keep, heroes,
-  tower plans, exploration finds and gold rules; do not overwrite another
-  branch's lands, rewards or ending.
-- Branches are independent: no branch requires another branch's reward.
-  Crossovers happen later by agreement once both sides exist. A gate may hint
-  at the other road but must not depend on it. A shared discovery may guide a
-  road but must never supply a required tool that another branch cannot obtain.
-- Sequence outings continuously; there is no return-to-Camp teleport. Remember
-  progress and each road's treasury and tower rules separately. Give each road
-  a stable identity, version and separate checkpoint so entering, failing or
-  finishing one preserves progress on its siblings.
-- Give sibling Acts names on the map rather than labels implying a compulsory
-  order.
+- One saved campaign belongs to the whole group across an evening. The map
+  route in `public/campaign.js` owns stable destination IDs, prerequisites,
+  roads, recommendations and the one-time Timberwatch optional-road reveal.
+  Every playable land is a destination with its own local board, introduction,
+  result and record; the overview is boardless and never ticks.
+- Gameplay stays inside the current destination, including Timberwatch and
+  intra-world movement. Do not generate hidden predecessor sectors, carry
+  towers between destinations or add connected Camp travel to new content.
+  Launching, failing, suspending, resuming, retrying and replaying happen
+  through campaign commands and stored attempts.
+- Optional roads (Maul War, Endless, Sprengplatz, Feldstellung) share the
+  Timberwatch unlock but never gate main progress. Practice and survival
+  results never advance the campaign or invent victories.
+- The connected Journey expansion, gate walking, garrison transition and
+  nested parent snapshots are intentionally retained only for existing legacy
+  saves, the default release while the cutover remains behind
+  `BRAMBLEWATCH_PARTY_MAP=1`, tests and balance fixtures. The format 4 -> 5
+  converter flattens legacy runs and parked forests into campaign runs with a
+  scoped `compatibility: "legacy"` reader; new board creation must not use
+  those paths.
+- Legacy format 4 files keep loading directly while the development switch is
+  off. With the switch on, startup validates and converts every run and nested
+  checkpoint, writes an untouched `.v4.bak` and atomically replaces the file
+  with format 5. Reject corrupt, partial, older than 4 or future envelopes;
+  never reset or downgrade them.
 - Write new branches as design notes in `docs/design/` first. They become
-  playable only when they enter the route and progression data.
+  playable only when they enter the campaign destination catalog and
+  progression data.
 
 ## Instructions and text
 
@@ -62,10 +73,11 @@ Workflow, platform scope, checks and publishing live in
   before generalizing a system.
 - Check how a change plays with the unlocks available at that land. Do not make
   earlier lands harder or new lands trivial by leaning on late-game tools.
-- Preserve old saves: version new routes and keep older routes, endless
-  Journeys and standalone modes working. Keep the current save envelope and one
-  predecessor converter; normalize older game shapes on load instead of adding
-  per-version readers.
+- Preserve old saves: keep campaign facts, seats, difficulty, character
+  progress, unlocks and unfinished attempts when adding destinations or fields.
+  Keep the current save envelope and its one predecessor converter; normalize
+  older copied game shapes on load instead of adding per-version readers.
+  Records are earned only from route evidence or a real encounter outcome.
 - Validate content with `node catalog.mjs`, run the focused tests and regular publication
   checks with `node tools/check.mjs`, and follow
   [balance simulation](balance-simulation.md) for pacing or balance changes.

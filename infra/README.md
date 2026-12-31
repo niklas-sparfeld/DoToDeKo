@@ -109,7 +109,22 @@ To back up the authoritative state (the host `.bramblewatch-state.json` is now o
 limactl copy bramblewatch:/srv/bramblewatch/data/state.json .bramblewatch-state.json
 ```
 
-The server loads current state directly and migrates only the immediately preceding format. Before a format migration it writes the untouched original beside the state file as `<stateFile>.v3.bak` (for example `/srv/bramblewatch/data/state.json.v3.bak`), then atomically replaces the state file. Corrupt, older, future or partially invalid files stop startup with a diagnostic and are never overwritten or replaced by a fresh run. Check `journalctl -u bramblewatch`, then move the rejected file aside or restore its backup before restarting the service.
+The server loads current format 5 directly. When the development campaign
+cutover (`BRAMBLEWATCH_PARTY_MAP=1`) loads a format 4 file, it validates the
+whole file and every run and nested checkpoint, writes the untouched original
+beside it as `<stateFile>.v4.bak` (for example
+`/srv/bramblewatch/data/state.json.v4.bak`), then atomically replaces the state
+file. Production without the switch keeps format 4 directly until the final
+launch. Corrupt, older than 4, future or partially invalid files stop startup
+with a diagnostic and are never overwritten or replaced by a fresh run.
+
+To recover, stop the service, check `journalctl -u bramblewatch`, and restore
+the matching previous release together with the untouched `.v4.bak` backup.
+Restoring that backup discards every write made after the conversion, including
+chat and later campaign progress; keep a copy of the newer rejected or
+migrated state before replacing it. Check the backup matches the release's
+format before starting, then start the service and verify runs load without
+rewriting the file.
 
 To rebuild, remove the instance (`limactl delete --force bramblewatch`), recreate it, and rerun `infra/setup-vm.sh`.
 

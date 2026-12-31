@@ -39,8 +39,11 @@ pacing aligned with [worlds.json](worlds.json) and the route.
   and `heroes` (the loadouts roster). Practice uses the matching world's choices.
 - `towers`, `levels` and `scale` set available tower types, maximum level and
   enemy HP and attack multiplier for builder-only entries.
-- Entries in route order unlock characters, worlds and modifiers; new Journeys
-  return to Timberwatch after the Act I route. Unversioned saves keep their cycle.
+- Entries in route order supply the pacing rows, characters and modifiers for
+  each land. The campaign map route and unlocks live in `public/campaign.js`;
+  every playable land is an independent destination rather than a sector of
+  one continuous Journey board. Legacy connected Journeys retain their old
+  cycle and garrisons until the final launch cutover.
 - Keep `site`, `reward` and short `hint` text only where a discovery prompt or
   other consumer displays them. Validate only fields used by the game, and
   preserve the difference between absent and empty fields.
@@ -50,13 +53,14 @@ pacing aligned with [worlds.json](worlds.json) and the route.
 [worlds.json](worlds.json) lists every playable world in run-dialog order with its
 `id`, `name` (matching its progression row), `act`, `world` number, `area`, `depth`,
 `progressionIndex`, short `description`, `aliases` and `blueprint` flag. Keep all
-worlds present for both Journey and Endless. `progressionIndex` is the zero-based
-index into `progression.json`; never substitute the UI world number. `blueprint`
-enables the Blueprint builder variant in that world's deployment; Rifleman-only
-worlds disable it. World-selected Endless uses the same isolated world setup,
-roster, unlocks, local budget, building shares, AI and objectives as Journey
-entering that world; mode differences remain at entry and completion. Legacy
-area aliases and older saves keep their previous cumulative rules.
+worlds present for both the campaign map and Endless. `progressionIndex` is the
+zero-based index into `progression.json`; never substitute the UI world number.
+`blueprint` enables the Blueprint builder variant in that world's deployment;
+Rifleman-only worlds disable it. Campaign destinations, map previews and
+practice variants use the same isolated world setup, roster, unlocks, local
+budget, building shares, AI and objectives as their catalog entry; mode
+differences remain at entry and completion. Legacy area aliases and older saves
+keep their previous cumulative rules.
 
 ## Towers
 
@@ -142,14 +146,15 @@ In [wave.json](wave.json) for Journey and world-selected Endless:
   among deployed player seats in ascending seat order with the remainder to the
   first seats (`buildingShares: 1`). Each seat can only place within its own
   share, and both the seat share and world total must have room. Greatwood
-  splits `greatwood.slots` the same way across its three roads. Leaving a land
-  cancels pending orders and turns paid, unfinished towers into completed
-  garrisons; old towers still block movement and sight but stop firing and do
-  not count against the next land's slots. Queued local build orders, waiting
-  ghosts and blueprint jobs reserve a slot until canceled, skipped or started;
-  completion replaces the reservation once, and sale or destruction releases it.
-  Old towers, fixed devices, lane structures, upgrades and repairs do not use
-  slots. Ticket-battle worlds use zero gold and slots.
+  splits `greatwood.slots` the same way across its three roads. Campaign
+  encounters are isolated local boards: finishing one freezes its result and
+  the map returns without carrying towers into the next destination. Legacy
+  connected Journeys keep their garrison transition until final launch.
+  Queued local build orders, waiting ghosts and blueprint jobs reserve a slot
+  until canceled, skipped or started; completion replaces the reservation
+  once, and sale or destruction releases it. Old towers, fixed devices, lane
+  structures, upgrades and repairs do not use slots. Ticket-battle worlds use
+  zero gold and slots.
 - `buildTicks` sets construction delay. `buildRange` sets distance for construction,
   repairs, sales and upgrades by characters.
 - `refund` is the fraction of total investment returned in combat, rounded down.
