@@ -234,6 +234,15 @@ test('Maul counters attribute sends, income, defended kills, friendly losses and
   assert.equal(g.hp, hp - 1)
   assert.equal(stats.team.kills, 1)
 
+  g.maul.rival.hp = 1
+  g.maul.rival.units = [{
+    ...makeUnit(g, 105, rivalEnd, 10, { side: 0, reachedKeep: true, leak: 3 }),
+    launchId: launch.id, groupIndex: 0,
+  }]
+  step(g)
+  assert.equal(g.maul.rival.hp, 0)
+  assert.equal(g.battleStats.team.livesTaken, 3, 'only remaining lives count on a lethal breach')
+  assert.equal(g.battleStats.players[2].livesTaken, 3)
   const pausedTicks = g.battleStats.activeTicks
   g.paused = true
   step(g)
@@ -259,6 +268,11 @@ test('readiness waits for connected humans, readies bots, joins briefing readine
     const botSeat = a.snapshot.party.members.find(member => member.bot).seat
     assert.equal(await action(server.port, a, { kind: 'launch', destination: 'ravine', seed: 42 }), 204)
     await waitFor(() => a.snapshot.stage === 'briefing')
+    assert.equal(await action(server.port, a, { kind: 'suspend' }), 204)
+    await waitFor(() => a.snapshot.stage === 'map')
+    assert.equal(await action(server.port, a, { kind: 'resume', destination: 'ravine' }), 204)
+    await waitFor(() => a.snapshot.stage !== 'map')
+    assert.equal(a.snapshot.stage, 'briefing', 'parking before readiness cannot skip the briefing')
     assert.ok(a.snapshot.briefing.steps.length > 0)
     assert.deepEqual(a.snapshot.ready, [botSeat], 'bots are ready automatically')
     assert.equal(await action(server.port, a, { kind: 'ready' }), 204)

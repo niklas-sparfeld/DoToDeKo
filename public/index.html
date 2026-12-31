@@ -331,23 +331,24 @@
         <small id="campaignStageKind">Kampagne</small>
         <h2 id="campaignStageTitle">Ziel</h2>
         <p id="campaignStageMeta"></p>
+        <p id="campaignStageObjectives" hidden></p>
       </div>
       <ul id="campaignStageStrip" aria-label="Gruppe" aria-live="polite"></ul>
     </div>
+    <button id="campaignCelebrate" type="button" hidden><strong>✦ Sieg ✦</strong>Zum Ergebnis</button>
     <p id="campaignStageStatus" role="status" class="lobby-status" hidden></p>
     <div class="party-map-columns">
       <section class="party-map-panel" aria-labelledby="campaignStageInfoTitle">
         <h3 id="campaignStageInfoTitle">Ziel</h3>
-        <p id="campaignStageObjective"></p>
         <div id="campaignBriefing" class="party-briefing" hidden>
-          <p><strong>Ziel</strong> <span id="campaignBriefingGoal"></span></p>
-          <p><strong>Neuheit</strong> <span id="campaignBriefingNovelty"></span></p>
+          <p id="campaignStageObjective"><span id="campaignBriefingGoal"></span></p>
+          <p id="campaignBriefingNovelty"></p>
+          <div id="campaignModels"></div>
           <details id="campaignBriefingDetails" open>
             <summary>Anleitung / Schritte anzeigen</summary>
             <ol id="campaignBriefingSteps" class="party-briefing-steps"></ol>
           </details>
         </div>
-        <ul id="campaignStageObjectives" class="party-map-list"></ul>
         <p id="campaignStageReadyCount"></p>
       </section>
       <section class="party-map-panel" aria-labelledby="campaignStageActionsTitle">
@@ -355,7 +356,7 @@
         <div class="party-map-actions">
           <button id="campaignReady" type="button">Bereit</button>
           <button id="campaignSuspend" type="button">Speichern und zur Karte</button>
-          <button id="campaignRetry" type="button">Ab Checkpoint weiterspielen</button>
+          <button id="campaignRetry" type="button">Ab Checkpoint</button>
           <button id="campaignRestart" type="button">Neu starten</button>
           <button id="campaignMapReturn" type="button">Zurück zur Karte</button>
           <button id="campaignAbandon" type="button" class="danger">Versuch verwerfen</button>
@@ -363,7 +364,7 @@
         <p id="campaignStageReason" class="party-map-reason" hidden></p>
       </section>
       <section id="campaignResult" class="party-map-panel" aria-labelledby="campaignResultTitle" hidden>
-        <h3 id="campaignResultTitle">Ergebnis</h3>
+        <h3 id="campaignResultTitle">Team</h3>
         <dl id="campaignResultTeam" class="campaign-result-team"></dl>
         <table class="campaign-result-table">
           <thead id="campaignResultHead"></thead>

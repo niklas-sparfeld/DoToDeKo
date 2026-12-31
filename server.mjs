@@ -792,6 +792,7 @@ function campaignLifecycleCommand(run, seat, command) {
     } catch {
       return 'Could not prepare destination'
     }
+    if (run.stage === 'briefing') packed.pendingBriefing = true
     party.campaign.attempts[key] = packed
     run.game = null
     run.attempt = null
@@ -830,14 +831,14 @@ function campaignLifecycleCommand(run, seat, command) {
       version: 1, id: target.attempt.id,
       destination: target.attempt.destination, variant: target.attempt.variant,
       mode: target.attempt.mode, seed: target.attempt.seed, difficulty: target.attempt.difficulty,
-      status: 'active', outcome: null,
+      status: target.attempt.pendingBriefing ? 'briefing' : 'active', outcome: null,
       objectives: target.attempt.objectives, counters: target.attempt.counters,
       committed: false,
     })
     run.game = game
     updateAttemptProgress(run.attempt, game)
-    run.stage = 'active'
-    run.active = true
+    run.stage = run.attempt.status
+    run.active = run.stage === 'active'
     run.started = true
     run.ready.clear()
     cancelAllIdle(run)

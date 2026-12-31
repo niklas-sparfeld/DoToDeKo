@@ -38,8 +38,8 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
     aliases: Object.freeze([]), unlock: null, unlocks: Object.freeze(['mosswood-pass']),
     unavailable: null,
     briefing: frozenBriefing('party.objective.ravine', 'party.briefing.ravine.novelty', [
-      { textKey: 'content.progression.ravine.hint', controls: ['1', '2', 'lmb'], model: 'watchtower', icon: 'deck' },
-      { textKey: 'party.briefing.ravine.steps.upgrade', controls: ['q', 'r', 'x'], model: 'ember', icon: 'rune' },
+      { textKey: 'party.briefing.ravine.steps.ruin', controls: ['lmb'], model: 'ruin', icon: 'gold' },
+      { textKey: 'content.progression.ravine.hint', controls: ['lmb'], model: 'watchtower', icon: 'deck' },
       { textKey: 'party.briefing.ravine.steps.team', controls: ['tab', 'g'], model: 'party', icon: 'crew' },
     ]),
   }),
@@ -50,9 +50,9 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
     aliases: Object.freeze(['forest', 'mosswood']), unlock: 'ravine', unlocks: Object.freeze([]),
     unavailable: null,
     briefing: frozenBriefing('party.objective.mosswood-pass', 'party.briefing.mosswood-pass.novelty', [
-      { textKey: 'content.progression.mosswood-pass.hint', controls: ['lmb', 'q'], model: 'spire', icon: 'solid' },
       { textKey: 'party.briefing.mosswood-pass.steps.ruin', controls: ['lmb'], model: 'ruin', icon: 'gold' },
-      { textKey: 'party.briefing.mosswood-pass.steps.defend', controls: ['1', '2', 'lmb'], model: 'ember', icon: 'rune' },
+      { textKey: 'content.progression.mosswood-pass.hint', controls: ['lmb'], model: 'spire', icon: 'solid' },
+      { textKey: 'party.briefing.mosswood-pass.steps.defend', controls: ['lmb'], model: 'ember', icon: 'rune' },
     ]),
   }),
   Object.freeze({
@@ -69,7 +69,7 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
     aliases: Object.freeze(['maul-war']), unlock: 'timberwatch', unlocks: Object.freeze([]),
     unavailable: null,
     briefing: frozenBriefing('party.objective.maul', 'party.briefing.maul.novelty', [
-      { textKey: 'party.briefing.maul.steps.economy', controls: ['lmb', '1'], model: 'gold', icon: 'gold' },
+      { textKey: 'party.briefing.maul.steps.economy', controls: ['lmb'], model: 'gold', icon: 'gold' },
       { textKey: 'lobby.maulHint', controls: ['lmb'], model: 'orders', icon: 'crew' },
       { textKey: 'party.briefing.maul.steps.captain', controls: ['lmb'], model: 'keep', icon: 'shield' },
     ]),
@@ -211,6 +211,7 @@ export function normalizeAttempt(raw, { key = null, requireSnapshot = false } = 
     seed: raw.seed,
     difficulty: raw.difficulty,
     status: raw.status,
+    ...(raw.pendingBriefing === true ? { pendingBriefing: true } : {}),
     outcome,
     objectives,
     counters,

@@ -1,6 +1,8 @@
 // Party strip, campaign map and encounter controls for the isolated campaign
 // flow. The server owns party, leader, destinations, attempts, revision and
 // authoritative allowed actions; this module only renders and sends commands.
+import { tower } from './voxel-models.js'
+import { svgWrap, uiIcons, statIcons, towerIcons } from './icons.js'
 import { rules } from './config.js'
 import { t, tn } from './i18n.js'
 import { heroDisplayName, playerColor, playerName, rolePreferenceText, renderPartyRoster } from './roster.js'
@@ -85,6 +87,40 @@ function modelLabel(model) {
   return t('party.briefing.model.' + model, undefined, model)
 }
 
+// Isometric portraits from the same box emitters as the battlefield.
+function towerPortrait(level) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 180
+  canvas.height = 220
+  const ctx = canvas.getContext('2d')
+  ctx.translate(90, 155)
+  ctx.scale(3.55, 3.55)
+  const boxes = []
+  tower((x, y, z, w, h, d, color) => {
+    boxes.push({ x, y, z, w, h, d, color, depth: x + z + y })
+  }, rules.towers.find(t => t.id === 'watchtower'), level)
+  for (const { x, y, z, w, h, d, color } of boxes.sort((a, b) => a.depth - b.depth)) {
+    const point = (i, j, k) => {
+      const u = x + i * w / 2, v = z + j * d / 2
+      return [(u - v) * .8, (u + v) * .32 - y - k * h]
+    }
+    function face(shade, ...points) {
+      ctx.beginPath()
+      for (const p of points) ctx.lineTo(...p)
+      ctx.closePath()
+      ctx.fillStyle = color
+      ctx.fill()
+      ctx.fillStyle = shade
+      ctx.fill()
+    }
+    const front = point(1, 1, 1), left = point(-1, 1, 1), right = point(1, -1, 1)
+    face('#0001', left, front, point(1, 1, 0), point(-1, 1, 0))
+    face('#0005', right, front, point(1, 1, 0), point(1, -1, 0))
+    face('#fff2', left, front, right, point(-1, -1, 1))
+  }
+  return canvas
+}
+
 function fillBriefing(briefing, { goal, novelty, steps }) {
   if (goal) goal.textContent = briefing ? t(briefing.goalKey, undefined, '') : ''
   if (novelty) novelty.textContent = briefing ? t(briefing.noveltyKey, undefined, '') : ''
@@ -98,20 +134,17 @@ function fillBriefing(briefing, { goal, novelty, steps }) {
     const text = document.createElement('span')
     text.textContent = t(step.textKey, undefined, '')
     item.append(text)
-    if (step.model) {
-      const model = document.createElement('small')
-      model.className = 'briefing-model'
-      model.textContent = t('party.briefing.model', { model: modelLabel(step.model) })
-      item.append(model)
+    const icon = document.createElement('i')
+    icon.innerHTML = svgWrap(towerIcons[step.icon] ?? uiIcons[step.icon] ?? statIcons[step.icon])
+    icon.title = modelLabel(step.model)
+    item.prepend(icon)
+    const keys = document.createElement('div')
+    for (const token of step.controls) {
+      const key = document.createElement('kbd')
+      key.textContent = controlLabel(token)
+      keys.append(key)
     }
-    if (Array.isArray(step.controls) && step.controls.length) {
-      const controls = document.createElement('small')
-      controls.className = 'briefing-controls'
-      controls.textContent = t('party.briefing.controls', {
-        controls: step.controls.map(controlLabel).join(', '),
-      })
-      item.append(controls)
-    }
+    item.append(keys)
     steps.append(item)
   }
 }
@@ -121,7 +154,7 @@ function bestsText(bests) {
   const lines = []
   for (const [key, value] of Object.entries(bests)) {
     if (!Number.isFinite(value)) continue
-    const shown = key === 'activeTicks' ? Math.round(value / 2) / 10 : value
+    const shown = key === 'activeTicks' ? (value / 20).toLocaleString('de-DE') : value
     const keyName = 'party.result.best.' + key
     const text = t(keyName, { value: shown }, '')
     if (text) lines.push(text)
@@ -184,7 +217,6 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
   const stageKind = $('campaignStageKind')
   const stageMeta = $('campaignStageMeta')
   const stageStatus = $('campaignStageStatus')
-  const stageObjective = $('campaignStageObjective')
   const stageObjectives = $('campaignStageObjectives')
   const stageBriefing = $('campaignBriefing')
   const stageBriefingGoal = $('campaignBriefingGoal')
@@ -236,6 +268,16 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
   let latestStage = null
   let latestActive = null
   let lastKey = null
+  const celebration = $('campaignCelebrate')
+  let celebrationTimer
+  function hideCelebration() {
+    clearTimeout(celebrationTimer)
+    celebration.hidden = true
+  }
+  celebration.onclick = () => {
+    hideCelebration()
+    if (!stage.hidden && !mapReturnButton.disabled) mapReturnButton.focus({ preventScroll: true })
+  }
   let lastStageKey = null
   let lastActiveKey = null
   let difficultiesKey = ''
@@ -482,7 +524,7 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
         }))
       const best = entry.record.bests?.activeTicks
       if (Number.isFinite(best))
-        recordLines.push(t('party.destination.best', { seconds: Math.round(best / 2) / 10 }))
+        recordLines.push(t('party.destination.best', { seconds: (best / 20).toLocaleString('de-DE') }))
     }
     detailsRecord.textContent = recordLines.join(' · ')
     detailsAttempt.textContent = attemptStatusText(entry.attempt)
@@ -759,10 +801,16 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
     const addTeam = (key, value) => {
       const dt = document.createElement('dt')
       dt.dataset.stat = key
-      dt.textContent = t('party.result.stat.' + key)
+      const icon = document.createElement('i')
+      icon.innerHTML = svgWrap(({ kills: statIcons.attack, lives: statIcons.hp, waves: statIcons.walk,
+        towers: towerIcons.deck, sends: uiIcons.crew, income: statIcons.gold,
+        livesTaken: statIcons.hp, defended: statIcons.shield, damage: statIcons.boost })[key])
+      dt.append(icon, t('party.result.stat.' + key))
       const dd = document.createElement('dd')
       dd.textContent = value == null ? '0' : String(value)
-      resultTeam.append(dt, dd)
+      const pair = document.createElement('div')
+      pair.append(dt, dd)
+      resultTeam.append(pair)
     }
     if (isMaul) {
       addTeam('sends', team.sends ?? 0)
@@ -780,11 +828,11 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
       addTeam('towers', encounter.counters?.towers ?? 0)
       addTeam('damage', team.damage ?? 0)
     }
-    addTeam('active', Math.round((encounter.counters?.activeTicks ?? 0) / 2) / 10 + ' s')
-
-    const columns = isMaul
+    const rows = encounter.counters?.players?.slice() ?? []
+    const columns = (isMaul
       ? ['sends', 'income', 'livesTaken', 'defended']
-      : ['kills', 'damage', 'towers']
+      : ['kills', 'damage', 'towers']).filter(key => rows.some(row => row[key] > 0))
+    resultPlayers.closest('table').hidden = !columns.length
     const headRow = document.createElement('tr')
     const playerHead = document.createElement('th')
     playerHead.scope = 'col'
@@ -799,10 +847,6 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
     }
     resultHead.append(headRow)
     const bySeat = new Map((roster ?? []).map(member => [member.seat, member]))
-    const rows = Array.isArray(encounter.counters?.players) ? encounter.counters.players.slice() : []
-    const seen = new Set(rows.map(row => row.seat))
-    for (const member of roster ?? [])
-      if (!seen.has(member.seat)) rows.push({ seat: member.seat })
     rows.sort((a, b) => a.seat - b.seat)
     for (const row of rows) {
       const tr = document.createElement('tr')
@@ -834,7 +878,8 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
       const bests = bestsText(rewards.record.bests)
       if (bests) lines.push(bests)
     }
-    if (!lines.length) lines.push(t('party.result.noRewards'))
+    resultRewards.hidden = !lines.length
+    if (!lines.length) return
     const heading = document.createElement('strong')
     heading.textContent = t('party.result.rewards')
     resultRewards.append(heading)
@@ -855,6 +900,7 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
     if (key === lastStageKey) return
     lastStageKey = key
     const entry = { id: encounter?.destination, titleKey: 'party.destination.' + encounter?.destination }
+    const entering = stage.hidden || stage.dataset.stage !== snapshot.stage
     stage.dataset.stage = snapshot.stage
     stage.dataset.outcome = snapshot.outcome?.result ?? ''
     stageKind.textContent = snapshot.outcome ? outcomeLabel(snapshot.outcome.result) : t('party.stage.' + snapshot.stage)
@@ -863,9 +909,18 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
       ? [t('party.mode.' + encounter.mode, undefined, encounter.mode ?? ''),
           difficultyLabel(encounter.difficulty)].filter(Boolean).join(' · ')
       : ''
+    const result = snapshot.stage === 'result'
+    const ticks = encounter?.counters?.activeTicks
+    if (result && Number.isFinite(ticks)) {
+      const seconds = Math.round(ticks / 20)
+      stageMeta.textContent += ' · ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
+    }
+    const distance = result && encounter?.outcome?.result !== 'victory' && encounter?.objectives?.[0]
+    stageObjectives.hidden = !distance
+    stageObjectives.textContent = distance ? objectiveText(distance) : ''
     stageStatus.textContent = online ? '' : t('party.reconnect')
     stageStatus.hidden = online
-    stageObjective.textContent = encounter ? destinationObjective(entry) : ''
+
     const briefing = snapshot.briefing ?? null
     stageBriefing.hidden = snapshot.stage !== 'briefing' || !briefing
     stageBriefing.dataset.replay = String(!!snapshot.briefingReplay)
@@ -873,17 +928,20 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
       fillBriefing(briefing, {
         goal: stageBriefingGoal, novelty: stageBriefingNovelty, steps: stageBriefingSteps,
       })
-      if (stageBriefingDetails) stageBriefingDetails.open = !snapshot.briefingReplay
+      if (stage.hidden || stage.dataset.attempt !== encounter.id) {
+        stage.dataset.attempt = encounter.id
+        stageBriefingDetails.open = !snapshot.briefingReplay
+        const models = $('campaignModels')
+        models.replaceChildren()
+        if (encounter.destination !== 'maul') {
+          models.append(towerPortrait(0), modelLabel('watchtower') + ' I')
+          if (encounter.destination === 'mosswood-pass') models.append(' → ', towerPortrait(1), 'II')
+        }
+      }
       const summary = stageBriefingDetails?.querySelector('summary')
       if (summary) summary.textContent = snapshot.briefingReplay
         ? t('party.briefing.replay') : t('party.briefing.showSteps')
       if (encounter?.id) briefedAttempts.add(encounter.id)
-    }
-    stageObjectives.replaceChildren()
-    for (const objective of encounter?.objectives ?? []) {
-      const item = document.createElement('li')
-      item.textContent = objectiveText(objective)
-      stageObjectives.append(item)
     }
     resultPanel.hidden = snapshot.stage !== 'result' || !encounter
     if (!resultPanel.hidden) renderResultSummary(encounter, members)
@@ -921,11 +979,16 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
     stageReason.textContent = primaryReason
     stageReason.hidden = !primaryReason
     renderPartyStrip($('campaignStageStrip'), members, app.seat)
-    const entering = stage.hidden || stage.dataset.revision !== String(snapshot.revision)
+    if (snapshot.stage === 'briefing') {
+      for (const [i, item] of [...$('campaignStageStrip').children].entries()) {
+        if (ready.includes(members[i].seat)) item.querySelector('small').textContent = '✓ ' + t('party.ready')
+      }
+    }
     stage.dataset.revision = snapshot.revision
     stage.hidden = false
     if (entering && !document.querySelector('dialog[open]')) {
-      const first = stage.querySelector('button:not([hidden]):not(:disabled)')
+      const first = stage.dataset.outcome === 'victory' ? mapReturnButton
+        : stage.querySelector('.party-map-actions button:not([hidden]):not(:disabled)')
       first?.focus({ preventScroll: true })
     }
   }
@@ -976,6 +1039,7 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
   function update(snapshot) {
     checkConfirmation(snapshot)
     lastStageKey = null
+    hideCelebration()
     stage.hidden = true
     controls.hidden = true
     const entering = panel.hidden
@@ -984,17 +1048,22 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
     if (entering && !isEditableTarget(document.activeElement))
       panel.focus({ preventScroll: true })
   }
-  function updateStage(snapshot) {
+  function updateStage(snapshot, celebrate) {
     checkConfirmation(snapshot)
     panel.hidden = true
     controls.hidden = true
     lastKey = null
     renderStage(snapshot)
+    if (celebrate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      celebration.hidden = false
+      celebration.focus({ preventScroll: true })
+      celebrationTimer = setTimeout(() => celebration.click(), 1600)
+    }
   }
   function updateActive(snapshot) {
     checkConfirmation(snapshot)
+    if (!stage.hidden) closeStage()
     panel.hidden = true
-    stage.hidden = true
     renderActive(snapshot)
   }
   function offline() {
@@ -1011,6 +1080,7 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
     showDetails(false)
     showHelp(false)
     panel.hidden = true
+    hideCelebration()
     stage.hidden = true
     controls.hidden = true
     latest = null
@@ -1022,6 +1092,7 @@ export function createPartyMap(app, { send, onLeave, releaseGameplayInput }) {
     cancelConfirmation()
   }
   function closeStage() {
+    hideCelebration()
     stage.hidden = true
     latestStage = null
     lastStageKey = null

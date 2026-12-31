@@ -249,7 +249,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
   const terrainCache = new Map()
   const details = new Map()
   const budget = detailBudget ?? (software ? 160 : 192) * 1024 ** 2
-  let worker, pending, failed = false
+  let worker, pending, failed = false, deferredSector = false
   function requestDetail(group, request, lod, key) {
     if (pending || failed) return
     const job = { group, lod, key }
@@ -840,6 +840,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     if (ready) pending = null
     const deadline = performance.now() + 5
     let built = false
+    deferredSector = false
     for (const depth of depths) {
       const area = sectorArea(g, depth)
       const mapDepth = sectorMapDepth(g, depth)
@@ -855,7 +856,10 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
         group = null
       }
       if (!group) {
-        if (built && performance.now() >= deadline) continue
+        if (built && performance.now() >= deadline) {
+          deferredSector = true
+          continue
+        }
         built = true
         group = new T.Group()
         terrainCache.set(depth, group)
@@ -1609,6 +1613,8 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     ray.setFromCamera({ x: 2 * px / view.w - 1, y: 1 - 2 * py / view.h }, top)
     return ray.intersectObject(mesh, false).length > 0
   }
+  // A static view may still need a deferred sector or worker detail.
+  render.terrainReadyToDraw = () => !!pending?.data || deferredSector
   render.info = () => ({
     clay, ...renderer.info.render, ...renderer.info.memory,
     terrainBytes: [...details.values()].reduce((total, group) => total + group.bytes, 0),

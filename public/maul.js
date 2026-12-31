@@ -523,8 +523,9 @@ function resolveMaulLeaks(g, board, side, tick) {
   for (const u of board.units) {
     if (u.hp > 0 && u.reachedKeep) {
       const loss = Math.max(1, Number.isFinite(u.leak) ? u.leak : (enemy(u).leak ?? 1))
-      board.hp = Math.max(0, board.hp - loss)
-      if (u.side === 0) recordBattleLivesTaken(g, maulGroupIssuer(g, u), loss)
+      const taken = Math.min(board.hp, loss)
+      board.hp -= taken
+      if (u.side === 0) recordBattleLivesTaken(g, maulGroupIssuer(g, u), taken)
       else recordBattleLeak(g)
       recordGroupResult(g, board, u, 'leaked')
       u.leaked = true

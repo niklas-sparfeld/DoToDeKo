@@ -610,6 +610,7 @@ function builderCommandFocusSelection(selection) {
 function render(now) {
   const dt = Math.max(0, Math.min(50, now - previous))
   previous = now
+  if (app.stageSnapshot && renderWorld.terrainReadyToDraw()) frameStage(app.stageSnapshot)
   view.advanceGuide(now, reducedMotion.matches)
   persistCamera(now)
   coach?.tick(now)
@@ -877,6 +878,23 @@ function leaveCampaignOverlay() {
   app.selection = noneSelection()
   app.enemyId = null
 }
+// Render the stage with its own camera. Keep the board out of gameplay
+// input, motion interpolation and persisted player camera settings.
+function frameStage(snapshot) {
+  const frame = camera(innerWidth, innerHeight)
+  const rows = boardHeight(snapshot)
+  frame.setFrontier(snapshot.width / W, fieldMargin(snapshot), rows)
+  frame.rotate(-0.15, 0.84)
+  frame.focus((snapshot.width - 1) / 2, (rows - 1) / 2)
+  const panel = Math.min(innerWidth * 0.46, 580)
+  frame.z = frame.fitScale() * (snapshot.maul ? 0.9 : 1.12)
+  frame.a += panel / (2 * frame.z)
+  const hero = snapshot.party.find(p => p.player === app.seat) ?? { active: false, type: 0 }
+  renderWorld(battlefieldView({ ...snapshot, hero }), frame, snapshot.tick / 20, null, false)
+}
+window.addEventListener('resize', () => {
+  if (app.stageSnapshot) frameStage(app.stageSnapshot)
+})
 function enterCampaignStage(snapshot) {
   motion.reset()
   cancelRestartIfChanged(snapshot)
@@ -887,11 +905,14 @@ function enterCampaignStage(snapshot) {
     pendingCatalog = null
     applyCatalog(data)
   }
+  const celebrate = snapshot.outcome?.result === 'victory' && app.g?.encounter?.id === snapshot.encounter?.id
+  const redraw = app.stageSnapshot?.encounter?.id !== snapshot.encounter?.id || app.stageSnapshot?.stage !== snapshot.stage
   leaveCampaignOverlay()
+  if (redraw) frameStage(snapshot)
   app.mapSnapshot = undefined
   app.stageSnapshot = snapshot
   document.body.classList.add('party-map-open')
-  partyMap?.updateStage(snapshot)
+  partyMap?.updateStage(snapshot, celebrate)
   overview?.update()
 }
 function enterPartyMap(snapshot) {
