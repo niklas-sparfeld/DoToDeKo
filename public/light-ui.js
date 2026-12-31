@@ -137,7 +137,7 @@ export function lightHud(g, start, phase, count, threats) {
       : tr(l.notice === 'Bypass open' ? 'progress.rimeOpened' : 'progress.rimeStopped')
   } else if (g.depth === 7) {
     if (plan) count.textContent = tr('light.yardPlan.' + w)
-    const target = plan ? yardTarget(l)?.name : l.target
+    const target = siteName(plan ? yardTarget(l) : { name: l.target })
     const held = poweredSignals(g)
     const signals = held ? tr('light.barricadesUp', { count: held })
       : tr('light.raiseFlagHint')
@@ -162,7 +162,7 @@ export function lightHud(g, start, phase, count, threats) {
 
 function forestPacketLabel(g, packet, namespace, showEnemy = true) {
   const name = tr(namespace + packet.road, undefined, packet.road)
-  const enemyName = showEnemy ? ' ' + content('enemy', packet.type, 'name', packet.type) : ''
+  const enemyName = showEnemy ? '× ' + content('enemy', packet.type, 'name', packet.type) : ''
   const immune = packet.immune ? ' ' + (packet.immune === 'ice' ? '❄' : '🌿') : ''
   const shield = packet.protection ? ' ⛨' : ''
   const detector = supportTowerIndices(g).some(type => rules.towers[type].detect) ? 'eye' : 'resonator'
@@ -421,7 +421,7 @@ function drawGreatwoodRings(c, g, view, ring, z) {
       c.translate(u, v)
       const scale = Math.min(2, 1 / z)
       c.scale(scale, scale)
-      chip(c, 0, -4, site.name, color)
+      chip(c, 0, -4, siteName(site), color)
       c.restore()
     }
   }

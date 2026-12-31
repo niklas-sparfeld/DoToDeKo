@@ -148,7 +148,7 @@ test('notice formatting names players and color-codes teams and weapon types', (
     { seat: 2, name: 'Bob', team: 1 },
   ]
   const hero = noticeView({ kind: 'kill', source: 'hero', player: 1, actor: 'Rowan', victim: 'Guard', count: 2 }, { roster, seat: 2 })
-  assert.equal(hero.text, 'Alices Rowan hat Wächter getötet ×2')
+  assert.equal(hero.text, 'Alices Archer hat Rüstungs-Creep getötet ×2')
   assert.equal(hero.color, '#ffda83')
   const rifle = noticeView({ kind: 'kill', source: 'rifle', player: 2, actor: 'Rifleman', victim: 'Teal Rifleman', zone: 'head' }, { roster, seat: 2 })
   assert.equal(rifle.text, 'Dein Schütze hat Türkis Schütze getötet · Kopftreffer')
@@ -162,4 +162,11 @@ test('notice formatting names players and color-codes teams and weapon types', (
   const breach = noticeView({ kind: 'breach', text: 'Barricades sealed the road' }, { roster, seat: 1 })
   assert.equal(breach.text, 'Barricades sealed the road')
   assert.equal(breach.color, '#ff8475')
+})
+
+test('combat notices use gameplay labels for combined towers and creeps', () => {
+  const built = noticeView({ kind: 'bonus', code: 'weaponFormed', params: { name: 'Earthshaker' } })
+  assert.equal(built.text, 'Stun-Turm fertig')
+  const kill = noticeView({ kind: 'kill', actor: 'Vela', victim: 'Shield Bearer' })
+  assert.equal(kill.text, 'Mage hat Schild-Creep getötet')
 })

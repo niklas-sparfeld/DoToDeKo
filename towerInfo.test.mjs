@@ -9,7 +9,7 @@ const watch = { type: 0, level: 0, rangeBonus: 0.6 }
 
 test('selection and upgrade preview use effective range and seconds', () => {
   const [info] = towerInfo({}, [watch])
-  assert.equal(info.name, 'Wachturm')
+  assert.equal(info.name, 'Basis-Turm')
   assert.equal(info.level, 1)
   assert.equal(info.cost, 8)
   assert.deepEqual(info.stats, [

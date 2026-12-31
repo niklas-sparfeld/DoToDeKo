@@ -29,6 +29,21 @@ test('the German dictionary keeps well-formed entries and plural forms', () => {
   }
 })
 
+test('campaign, lobby and combat use the same gameplay names', () => {
+  for (const [key, name] of Object.entries(de)) {
+    if (!key.startsWith('lobby.world.')) continue
+    const id = key.slice('lobby.world.'.length)
+    assert.equal(content('world', id, 'name'), name, id)
+    assert.equal(de['party.destination.' + id], name, id)
+  }
+  for (const id of ['rigger', 'bowyer', 'bellfounder']) {
+    assert.equal(t('commands.tradeMark.' + id), content('trade', id, 'name'))
+  }
+  assert.equal(content('hero', 'vela', 'name'), 'Mage')
+  assert.equal(content('hero', 'bram', 'name'), 'Tank')
+  assert.equal(content('recipe', 'earthshaker', 'name'), 'Stun-Turm')
+})
+
 test('German text formats numbers, plurals and substitutions', () => {
   assert.equal(tn('common.players', 0), '0 Spieler')
   assert.equal(tn('common.players', 1), '1 Spieler')
@@ -36,8 +51,8 @@ test('German text formats numbers, plurals and substitutions', () => {
   assert.equal(t('settings.percent', { value: 1.5 }), '1,5 %')
   assert.equal(t('settings.title'), 'Einstellungen')
   assert.equal(formatNumberFor(1234.5), '1.234,5')
-  assert.equal(content('world', 'ravine', 'name', 'The Ravine'), 'Die Schlucht')
-  assert.equal(content('tower', 'watchtower', 'name'), 'Wachturm')
+  assert.equal(content('world', 'ravine', 'name', 'The Ravine'), 'Schlucht-TD')
+  assert.equal(content('tower', 'watchtower', 'name'), 'Basis-Turm')
   assert.equal(collectPlaceholders(de['settings.percent']).has('value'), true)
 })
 
@@ -137,6 +152,10 @@ test('the German dictionary covers every authored catalog field', () => {
   for (const style of wave.styles) {
     expected.push(`content.style.${style.id}.name`)
     if (style.hint !== undefined) expected.push(`content.style.${style.id}.hint`)
+  }
+  for (const forest of Object.values(wave.forestRebalance)) {
+    for (const entry of forest.waves ?? []) expected.push(`content.wave.${entry.id}.name`)
+    for (const entry of forest.rounds ?? []) expected.push(`content.round.${entry.id}.name`)
   }
   for (const entry of wave.forest) expected.push(`content.wave.${entry.id}.name`)
   for (const entry of wave.greatwood.waves) expected.push(`content.wave.${entry.id}.name`)

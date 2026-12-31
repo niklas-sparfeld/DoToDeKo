@@ -156,7 +156,7 @@ test('blueprint quickbar always has six slots and reacts to the Watch trade choi
   assert.equal(buttons.length, 6)
   assert.equal(buttons[4].className, 'choose-trade')
   assert.equal(buttons[4].dataset.chooseTrade, 'true')
-  assert.match(buttons[4].textContent, /Wachberuf wählen/i)
+  assert.match(buttons[4].textContent, /Element wählen/i)
   buttons[4].onclick()
   assert.equal(opened, 1)
   assert.ok(buttons[5].disabled && buttons[5].className === 'empty')
@@ -167,8 +167,8 @@ test('blueprint quickbar always has six slots and reacts to the Watch trade choi
   buttons = elements.get('blueprintQuickbar').children
   assert.equal(buttons.length, 6)
   assert.deepEqual(buttons.slice(4).map(button => button.dataset.index), ['4', '5'])
-  assert.match(buttons[4].dataset.description, /Dornenranke[\s\S]*\(5\)/)
-  assert.match(buttons[5].dataset.description, /Knotenpfosten[\s\S]*\(6\)/)
+  assert.match(buttons[4].dataset.description, /Root-Turm[\s\S]*\(5\)/)
+  assert.match(buttons[5].dataset.description, /Reichweiten-Aura[\s\S]*\(6\)/)
   assert.deepEqual(buttons.slice(4).map(button => /<kbd>(\d+)<\/kbd>/.exec(button.innerHTML)?.[1]),
     ['5', '6'])
 })

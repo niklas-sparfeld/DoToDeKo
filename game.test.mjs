@@ -141,7 +141,7 @@ test('Journey can start at any selected world and Greatwood runs in both modes',
   assert.equal(foundry.difficulty, 'hard')
   assert.equal(foundry.discovered, 4)
   assert.equal(foundry.blueprint, true)
-  assert.equal(areaName(foundry), 'Die Alte Gießerei')
+  assert.equal(areaName(foundry), 'Hügel-TD')
   const timberwatch = fresh('journey', 1, 7, 'normal', undefined, 'timberwatch')
   assert.equal(timberwatch.frontier, 5)
   assert.ok(timberwatch.camp)
@@ -149,7 +149,7 @@ test('Journey can start at any selected world and Greatwood runs in both modes',
   const greatwood = fresh('journey', 1, 7, 'normal', undefined, 'greatwood')
   assert.equal(greatwood.branch, 'greatwood')
   assert.equal(greatwood.mode, 'journey')
-  assert.equal(areaName(greatwood), 'Die Greatwood')
+  assert.equal(areaName(greatwood), '3-Lane-TD')
 
   const endless = fresh('endless', 1, 7, 'normal', undefined, 'greatwood')
   assert.equal(endless.branch, 'greatwood')

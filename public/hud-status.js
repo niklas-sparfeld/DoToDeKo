@@ -84,7 +84,7 @@ export function createStatusHud(app) {
       const chip = document.createElement('span')
       chip.className = 'wave-enemy'
       chip.tabIndex = 0
-      chip.textContent = count + ' ' + content('enemy', type, 'name', name)
+      chip.textContent = count + '× ' + content('enemy', type, 'name', name)
       row.append(chip)
       if (!enemy) continue
       const tip = document.createElement('span')

@@ -6,7 +6,7 @@ import { pingColor } from './ping.js'
 import { itemIcons, itemIconKey, svgWrap, uiIcons } from './icons.js'
 import { BLUEPRINT, WORKER, builderColor } from './builders.js'
 import { isGreatwood } from './greatwood-map.js'
-import { watchTrades, tradeFor, tradeLocked, isWatchWorld, watchTradeState } from './watch-trades.js'
+import { isResonatorDetector, watchTrades, tradeFor, tradeLocked, isWatchWorld, watchTradeState } from './watch-trades.js'
 import { deathProgressTotal, greatwoodSpawnOptions } from './greatwood.js'
 import { t, content, tn } from './i18n.js'
 import { isSprengplatz, isTrenchworks } from './world-policy.js'
@@ -445,8 +445,9 @@ export function createDraft(app, { send, onDeploy }) {
           const name = content('trade', trade.id, 'name', trade.name)
           const specialistDesc = specialist
             ? content('tower', specialist.id, 'description', specialist.description ?? '') : ''
-          const auraDesc = aura
-            ? content('tower', aura.id, 'description', aura.description ?? '') : ''
+          const auraDesc = isResonatorDetector(g, rules.towers.indexOf(aura))
+            ? t('commands.resonatorDetection')
+            : aura ? content('tower', aura.id, 'description', aura.description ?? '') : ''
           const detail = specialistDesc || auraDesc
             ? content('trade', trade.id, 'short', trade.shortLabel) + ' · ' +
               specialistName + ': ' + specialistDesc + ' · ' +

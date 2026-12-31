@@ -115,7 +115,7 @@ test('team building counter stays visible in every shared building mode', t => {
     assert.equal(Number(elements.get('teamGold').textContent), g.gold - 8.5)
     assert.equal(elements.get('resourcePanel').hidden, false)
     if (g.world === 'trenchworks') {
-      assert.equal(elements.get('phase').textContent, 'Feldstellung')
+      assert.equal(elements.get('phase').textContent, 'Graben-TD')
       assert.equal(elements.get('buildsYou').hidden, false)
     }
     assert.equal(elements.get('buildsTeam').hidden, false, `${g.mode} ${g.branch ?? g.area}`)
@@ -169,7 +169,7 @@ test('personal crew and shared Wardens get distinct kinds and titles', () => {
   assert.equal(characterKind(undefined), null)
   assert.equal(characterTitle(-1), 'Baumeister')
   assert.equal(characterTitle('ranger'), 'Schütze')
-  assert.equal(characterTitle(0), 'Rowan')
+  assert.equal(characterTitle(0), 'Archer')
 })
 
 test('roster member kind uses server metadata and falls back to the role name', () => {

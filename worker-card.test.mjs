@@ -114,7 +114,7 @@ test('The Three Watches trade row blinks Choose trade until a trade is picked, t
   assert.equal(trade.length, 1)
   assert.equal(trade[0].className, 'choose-trade')
   assert.equal(trade[0].dataset.chooseTrade, 'true')
-  assert.match(trade[0].textContent, /Wachberuf wählen/i)
+  assert.match(trade[0].textContent, /Element wählen/i)
   trade[0].onclick()
   assert.equal(opened, 1)
 
@@ -124,8 +124,8 @@ test('The Three Watches trade row blinks Choose trade until a trade is picked, t
   assert.equal(trade.length, 4)
   assert.deepEqual(trade.slice(0, 2).map(button => button.dataset.index), ['4', '5'])
   assert.deepEqual(trade.slice(0, 2).map(button => button.dataset.tradeSlot), ['0', '1'])
-  assert.match(trade[0].dataset.description, /Dornenranke[\s\S]*\(A\)/)
-  assert.match(trade[1].dataset.description, /Knotenpfosten[\s\S]*\(S\)/)
+  assert.match(trade[0].dataset.description, /Root-Turm[\s\S]*\(A\)/)
+  assert.match(trade[1].dataset.description, /Reichweiten-Aura[\s\S]*\(S\)/)
   assert.deepEqual(trade.slice(2).map(button => button.children[0]?.textContent), ['D', 'F'])
   assert.ok(trade.slice(2).every(button => button.disabled && button.className === 'empty'))
   const simple = elements.get('towers').children

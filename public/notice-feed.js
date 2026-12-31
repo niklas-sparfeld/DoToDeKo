@@ -1,4 +1,5 @@
 import { controllerName, displayRole } from './roster.js'
+import { rules } from './config.js'
 import { t, content } from './i18n.js'
 
 const $ = id => document.getElementById(id)
@@ -35,12 +36,12 @@ function localizedName(name) {
   if (name === 'Hero') return t('character.hero', undefined, name)
   if (name === 'Watch Grenade') return content('rifle', 'watch-grenade', 'name', name)
   const lower = String(name).toLowerCase()
-  const enemy = ['raider', 'runner', 'champion', 'guard'].find(id =>
-    id === lower || content('enemy', id, 'name', id).toLowerCase() === lower)
+  const enemies = rules?.wave?.enemies ?? {}
+  const enemy = Object.keys(enemies).find(id => id === lower || enemies[id].name === name)
   if (enemy) return content('enemy', enemy, 'name', name)
   const structureKey = { 'siege tower': 'siege-tower', winch: 'winch', ferry: 'ferry' }[lower]
   if (structureKey) return t('content.structure.' + structureKey + '.name', undefined, name)
-  return name
+  return displayRole(name)
 }
 function actorName(notice, roster, seat) {
   if (!notice.player) return localizedName(notice.actor ?? '')
@@ -150,6 +151,10 @@ export function noticeView(notice, { roster, seat } = {}) {
 
 function localizedParam(key, value) {
   if (value == null) return ''
+  if (key === 'name') {
+    const recipe = rules?.wave?.ironwood?.recipes?.find(entry => entry.name === value)
+    if (recipe) return content('recipe', recipe.id, 'name', value)
+  }
   if (key === 'ring') {
     if (value === 'A' || value === 'B' || value === 'C') return value
     const enemy = content('site', String(value).toLowerCase().replace(/[^a-z0-9]+/g, '-'), 'name', '')

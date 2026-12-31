@@ -147,7 +147,7 @@ test('server starts Journey on the chosen world and applies world-config bluepri
     assert.equal(journey.status, 201, journey.text)
     assert.equal(journey.data.mode, 'journey')
     assert.equal(journey.data.worldId, 'old-foundry')
-    assert.equal(journey.data.worldName, 'Die Alte Gießerei')
+    assert.equal(journey.data.worldName, 'Hügel-TD')
     assert.equal(journey.data.blueprint, true)
     tab = await connect(server.port, { cookie, run: journey.data.id })
     assert.equal(tab.snapshot.mode, 'journey')
@@ -161,8 +161,8 @@ test('server starts Journey on the chosen world and applies world-config bluepri
     })
     assert.equal(greatwood.status, 201, greatwood.text)
     assert.equal(greatwood.data.worldId, 'greatwood')
-    assert.equal(greatwood.data.worldName, 'Die Greatwood')
-    assert.equal(greatwood.data.name, 'Reise · Die Greatwood')
+    assert.equal(greatwood.data.worldName, '3-Lane-TD')
+    assert.equal(greatwood.data.name, 'Kampagne · 3-Lane-TD')
 
     const endlessGreatwood = await api(server.port, cookie, '/runs', {
       method: 'POST', body: { mode: 'endless', world: 'greatwood' },
@@ -377,9 +377,9 @@ test('server keeps runs independent and supports listing, renaming and deleting'
     const run1 = await createRun(server.port, cookie, 'journey')
     const run2 = await createRun(server.port, cookie, 'endless', undefined, 'forest')
     const run3 = await createRun(server.port, cookie, 'journey')
-    assert.equal(run1.name, 'Reise')
-    assert.equal(run3.name, 'Reise 2')
-    assert.equal(run2.name, 'Endlos · Mosswood-Pass')
+    assert.equal(run1.name, 'Kampagne')
+    assert.equal(run3.name, 'Kampagne 2')
+    assert.equal(run2.name, 'Endlos · Wald-Maze-TD')
     const listed = await listRuns(server.port, cookie)
     assert.equal(listed.length, 3)
     for (const run of listed) {

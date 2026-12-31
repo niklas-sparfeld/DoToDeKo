@@ -25,7 +25,7 @@ test('armor names and magic resistance tiers describe enemy defenses', () => {
 
 test('basic enemies report live health, armor type, resistances and avatar', () => {
   const raider = enemyInfo({}, { id: 1, type: 'raider', hp: 96, max: 128, attack: 18 })
-  assert.equal(raider.name, 'Räuber')
+  assert.equal(raider.name, 'Creep')
   assert.equal(raider.hp, 96)
   assert.equal(raider.maxHp, 128)
   assert.equal(raider.hpPercent, 75)
@@ -57,7 +57,7 @@ test('basic enemies report live health, armor type, resistances and avatar', () 
 
 test('Rook is labelled as a boss with his lane attack and level health', () => {
   const rook = enemyInfo({}, { id: 4, type: 'champion', hp: 50, max: 100, attack: 14 })
-  assert.equal(rook.name, 'Rook')
+  assert.equal(rook.name, 'Boss')
   assert.equal(rook.badge, 'Boss')
   assert.equal(rook.subtitle, 'Mittlere Rüstung · Geringer Magiewiderstand')
   assert.equal(stat(rook, 'armor').value, 15)
@@ -101,7 +101,7 @@ test('inspection reports temporary conditions, unpaid enemies and dead or missin
     id: 9, type: 'runner', hp: 20, max: 81, stun: 5, slowTicks: 10, slow: 20, vulnTicks: 10, vuln: 20,
   })
   assert.deepEqual(marked.tags, [
-    { icon: 'stun', text: 'Betäubt' },
+    { icon: 'stun', text: 'Gestunnt' },
     { icon: 'slow', text: 'Verlangsamt' },
     { icon: 'vuln', text: 'Markiert' },
   ])
