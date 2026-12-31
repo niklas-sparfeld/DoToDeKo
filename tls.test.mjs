@@ -762,7 +762,10 @@ test('server --https serves TLS, accepts only https origins and creates the A re
 
     tab = await connectHttps(port, host, { cookie, run: run.id })
     assert.ok(tab.seat >= 1 && tab.token)
-    const payload = JSON.stringify({ token: tab.token, kind: 'deploy', type: -1 })
+    assert.equal(run.stage, 'map')
+    const payload = JSON.stringify({
+      token: tab.token, revision: run.transition, kind: 'launch', destination: 'ravine',
+    })
     const accepted = await httpsRequest(port, {
       method: 'POST',
       path: '/action',
