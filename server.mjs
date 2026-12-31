@@ -26,9 +26,9 @@ import {
 import { ensureBattlePlayers, ensureBattleStats } from './public/battle-stats.js'
 import {
   applyCampaignToBoard, campaignBoardFor, campaignOutcome, captureCampaignFromBoard,
-  clearCampaignTransient, commitCampaignVictory, packAttemptSnapshot, prepareCampaignAttempt,
-  reconcileCampaignBoard, reconcileCampaignMaul, restoreCampaignSnapshot, updateAttemptProgress,
-  validateParkedAttempt,
+  clearCampaignTransient, commitCampaignPractice, commitCampaignVictory, packAttemptSnapshot,
+  prepareCampaignAttempt, reconcileCampaignBoard, reconcileCampaignMaul, restoreCampaignSnapshot,
+  updateAttemptProgress, validateParkedAttempt,
 } from './campaign.mjs'
 import { worldNumber, killStatsFor } from './public/stats.js'
 import { serverErrorPayload } from './public/messages.js'
@@ -397,83 +397,97 @@ function campaignAttemptWire(attempt, { current = false } = {}) {
   const summary = attemptSummary(attempt)
   if (!summary) return null
   summary.resumable = !current && summary.status === 'suspended' && summary.hasSnapshot
-  summary.retryable = summary.hasCheckpoint && (summary.status === 'defeated' ||
-    (current && summary.status === 'result' && summary.outcome?.result !== 'victory'))
+  summary.retryable = summary.hasCheckpoint && summary.outcome?.result !== 'ended' &&
+    (summary.status === 'defeated' ||
+      (current && summary.status === 'result' && summary.outcome?.result !== 'victory'))
   if (current && summary.status === 'result') summary.restartable = true
   return summary
 }
 
 const optionalPartyMember = (party, seat) => partyMember(party, seat) ?? null
-function campaignDestinationsWire(run) {
+function campaignDestinationWire(run, destination, { includeBriefing = true } = {}) {
   const party = run.party
   const suggestions = party.campaign.suggestions ?? {}
   const selection = party.campaign.selection ?? null
   const recommended = campaignRecommendation(party.campaign)
+  const key = attemptKey(destination.id, destination.variant)
+  const parked = party.campaign.attempts[key] ?? null
+  const lockedReason = campaignLockReason(destination, party.campaign)
+  const available = destinationUnlocked(destination, party.campaign)
+  const state = campaignDestinationState(destination, party.campaign)
+  const hidden = state === 'hidden'
+  const completed = campaignDestinationCompleted(destination, party.campaign)
+  const selected = selection?.seat === party.leader &&
+    selection.destination === destination.id && selection.variant === destination.variant
+  if (hidden) {
+    return {
+      id: destination.id, variant: destination.variant, state: 'hidden', hidden: true, visible: false,
+      available: false, titleKey: null, lockedReason,
+    }
+  }
+  const record = party.campaign.records[
+    destination.id + ':' + destination.variant + ':' + party.difficulty
+  ]
+  const completedDifficulties = [...new Set(Object.values(party.campaign.records ?? {})
+    .filter(entry => entry?.destination === destination.id && entry.variant === destination.variant &&
+      Number.isInteger(entry.wins) && entry.wins > 0 && typeof entry.difficulty === 'string')
+    .map(entry => entry.difficulty))].sort()
+  const suggestedBy = Object.entries(suggestions)
+    .filter(([seat, choice]) => optionalPartyMember(party, Number(seat)) &&
+      choice.destination === destination.id && choice.variant === destination.variant)
+    .map(([seat]) => Number(seat))
+    .sort((a, b) => a - b)
+  const attemptWire = parked ? campaignAttemptWire(parked) : null
+  const wire = {
+    id: destination.id,
+    variant: destination.variant,
+    mode: destination.mode,
+    group: destination.optional ? 'optional' : 'main',
+    visible: true,
+    state,
+    titleKey: destination.titleKey,
+    objectiveKey: destination.objectiveKey,
+    mechanicKey: destination.mechanicKey,
+    objectiveKind: destination.objectiveKind,
+    available,
+    completed,
+    lockedReason,
+    unlock: destination.unlock ?? null,
+    recommended: recommended?.destination === destination.id &&
+      recommended?.variant === destination.variant,
+    attempt: attemptWire ?? null,
+    resumable: attemptWire?.resumable === true,
+    suggestedBy,
+    selected,
+    practice: !!destination.practice,
+    survival: !!destination.survival,
+  }
+  if (record != null) wire.record = {
+    wins: Number.isInteger(record.wins) ? record.wins : 0,
+    firstWinAt: Number.isFinite(record.firstWinAt) ? record.firstWinAt : null,
+    lastWinAt: Number.isFinite(record.lastWinAt) ? record.lastWinAt : null,
+    lastPlayedAt: Number.isFinite(record.lastPlayedAt) ? record.lastPlayedAt : null,
+    ...(record.bests && typeof record.bests === 'object' && !Array.isArray(record.bests)
+      ? { bests: structuredClone(record.bests) } : {}),
+  }
+  if (destination.optional) wire.optional = true
+  const worldId = destination.worldId ?? (destination.board === 'endless' ? destination.variant : null)
+  if (worldId) {
+    wire.worldId = worldId
+    wire.variantTitle = content('world', worldId, 'name', worldId)
+  }
+  if (includeBriefing && destination.briefing) wire.briefing = structuredClone(destination.briefing)
+  if (completedDifficulties.length) wire.completedDifficulties = completedDifficulties
+  return wire
+}
+
+function campaignDestinationsWire(run) {
   return CAMPAIGN_DESTINATIONS.map(destination => {
-    const key = attemptKey(destination.id, destination.variant)
-    const parked = party.campaign.attempts[key] ?? null
-    const lockedReason = campaignLockReason(destination, party.campaign)
-    const available = destinationUnlocked(destination, party.campaign)
-    const state = campaignDestinationState(destination, party.campaign)
-    const hidden = state === 'hidden'
-    const completed = campaignDestinationCompleted(destination, party.campaign)
-    const selected = selection?.seat === party.leader &&
-      selection.destination === destination.id && selection.variant === destination.variant
-    if (hidden) {
-      return {
-        id: destination.id, state: 'hidden', hidden: true, visible: false,
-        available: false, titleKey: null, lockedReason,
-      }
+    const wire = campaignDestinationWire(run, destination)
+    if (Array.isArray(destination.variants) && wire.state !== 'hidden' && !wire.hidden) {
+      wire.variants = destination.variants.map(variant =>
+        campaignDestinationWire(run, findCampaignDestination(destination.id, variant), { includeBriefing: false }))
     }
-    const record = party.campaign.records[
-      destination.id + ':' + destination.variant + ':' + party.difficulty
-    ]
-    const completedDifficulties = [...new Set(Object.values(party.campaign.records ?? {})
-      .filter(entry => entry?.destination === destination.id && entry.variant === destination.variant &&
-        Number.isInteger(entry.wins) && entry.wins > 0 && typeof entry.difficulty === 'string')
-      .map(entry => entry.difficulty))].sort()
-    const suggestedBy = Object.entries(suggestions)
-      .filter(([seat, choice]) => optionalPartyMember(party, Number(seat)) &&
-        choice.destination === destination.id && choice.variant === destination.variant)
-      .map(([seat]) => Number(seat))
-      .sort((a, b) => a - b)
-    const attemptWire = parked ? campaignAttemptWire(parked) : null
-    const wire = {
-      id: destination.id,
-      variant: destination.variant,
-      mode: destination.mode,
-      group: destination.optional ? 'optional' : 'main',
-      visible: true,
-      state,
-      titleKey: destination.titleKey,
-      available,
-      completed,
-      lockedReason,
-      unlock: destination.unlock ?? null,
-      recommended: recommended?.destination === destination.id &&
-        recommended?.variant === destination.variant,
-      attempt: attemptWire ?? null,
-      resumable: attemptWire?.resumable === true,
-      suggestedBy,
-      selected,
-    }
-    // Names, objective and mechanic keys fall back to the convention
-    // party.<kind>.<id> on the client for unconverted route landmarks.
-    if (destination.fixture) {
-      wire.objectiveKey = destination.objectiveKey
-      wire.mechanicKey = destination.mechanicKey
-    }
-    if (record != null) wire.record = {
-      wins: Number.isInteger(record.wins) ? record.wins : 0,
-      firstWinAt: Number.isFinite(record.firstWinAt) ? record.firstWinAt : null,
-      lastWinAt: Number.isFinite(record.lastWinAt) ? record.lastWinAt : null,
-      ...(record.bests && typeof record.bests === 'object' && !Array.isArray(record.bests)
-        ? { bests: structuredClone(record.bests) } : {}),
-    }
-    if (destination.optional) wire.optional = true
-    if (destination.worldId) wire.worldId = destination.worldId
-    if (destination.briefing) wire.briefing = structuredClone(destination.briefing)
-    if (completedDifficulties.length) wire.completedDifficulties = completedDifficulties
     return wire
   })
 }
@@ -521,12 +535,16 @@ function partyWire(run, viewerSeat, stage = run.stage) {
   const hasResume = isLeader && parked.some(attempt => attempt.resumable)
   const hasRetry = isLeader && (stage === 'map' ? parked.some(attempt => attempt.retryable) : !!current?.retryable)
   const currentOutcome = run.attempt?.outcome ? { ...run.attempt.outcome } : null
+  const currentDestination = run.attempt
+    ? findCampaignDestination(run.attempt.destination, run.attempt.variant) : null
   const currentCanMapReturn = stage === 'result' && isLeader
   const canAbandonCurrent = ['briefing', 'active', 'result'].includes(stage) && !!run.attempt
+  const canEndSession = !!currentDestination?.practice && stage === 'active' && !!run.game
   const allowed = {
     launch: isLeader && stage === 'map',
     resume: stage === 'map' && hasResume,
     suspend: isLeader && (stage === 'active' || stage === 'briefing') && !!run.attempt,
+    endSession: isLeader && canEndSession,
     abandon: isLeader && ((stage === 'map' && parked.length > 0) || canAbandonCurrent),
     retry: stage === 'map' || stage === 'result' ? hasRetry : false,
     restart: isLeader && stage === 'result' && !!run.attempt,
@@ -544,6 +562,7 @@ function partyWire(run, viewerSeat, stage = run.stage) {
     launch: !isLeader ? 'leaderOnly' : availableDestinations.length ? null : 'noDestination',
     resume: !isLeader ? 'leaderOnly' : hasResume ? null : 'noAttempt',
     suspend: !isLeader ? 'leaderOnly' : stage === 'active' || stage === 'briefing' ? null : 'stage',
+    endSession: !isLeader ? 'leaderOnly' : canEndSession ? null : 'stage',
     abandon: !isLeader ? 'leaderOnly' : allowed.abandon ? null : 'noAttempt',
     retry: !isLeader ? 'leaderOnly' : hasRetry ? null : 'noAttempt',
     restart: !isLeader ? 'leaderOnly' : stage === 'result' ? null : 'stage',
@@ -819,6 +838,39 @@ function campaignLifecycleCommand(run, seat, command) {
     if (campaignBriefingComplete(run)) startCampaignBriefing(run)
     return
   }
+  if (kind === 'endSession') {
+    if (!isLeader) return 'Leader only'
+    if (run.stage !== 'active' || !run.attempt || !run.game) return 'Action unavailable'
+    if (!campaignCurrentMatches(run.attempt, command)) return 'Stale attempt'
+    const destination = findCampaignDestination(run.attempt.destination, run.attempt.variant)
+    if (!destination?.practice) return 'Action unavailable'
+    const terminal = campaignOutcome(run.attempt, run.game)
+    const outcome = terminal ?? {
+      result: 'ended',
+      reason: destination.board === 'range' ? 'practice' : 'session',
+    }
+    ensureBattleStats(run.game)
+    ensureBattlePlayers(run.game, run.party.members.map(member => member.seat))
+    captureCampaignFromBoard(run)
+    run.attempt.status = 'result'
+    run.attempt.outcome = { ...outcome }
+    updateAttemptProgress(run.attempt, run.game)
+    const snapshot = snapshotState(run.game)
+    run.attempt.checkpoint = snapshot.checkpoint ?? null
+    commitCampaignPractice(run, run.attempt, outcome, Date.now(), { game: run.game })
+    if (!run.attempt.rewards) run.attempt.rewards = { unlocked: [], record: null }
+    run.stage = 'result'
+    run.active = false
+    run.started = true
+    run.ready.clear()
+    cancelAllIdle(run)
+    run.swaps.clear()
+    clearCampaignTransient(run.game)
+    bumpCampaignTransition(run)
+    invalidateRun(run)
+    run.lastPlayedAt = Date.now()
+    return
+  }
   if (kind === 'suspend') {
     if (!isLeader) return 'Leader only'
     if (run.stage !== 'active' && run.stage !== 'briefing') return 'Action unavailable'
@@ -897,7 +949,8 @@ function campaignLifecycleCommand(run, seat, command) {
     if (run.stage === 'result') {
       if (!run.attempt || !run.game) return 'Action unavailable'
       if (!campaignCurrentMatches(run.attempt, command)) return 'Stale attempt'
-      if (run.attempt.outcome?.result === 'victory') return 'Action unavailable'
+      if (run.attempt.outcome?.result === 'victory' || run.attempt.outcome?.result === 'ended')
+        return 'Action unavailable'
       targetAttempt = run.attempt
       targetKey = attemptKey(targetAttempt.destination, targetAttempt.variant)
     } else {
@@ -1016,7 +1069,7 @@ function campaignLifecycleCommand(run, seat, command) {
     const outcome = run.attempt.outcome
     if (!outcome) return 'Action unavailable'
     captureCampaignFromBoard(run)
-    if (outcome.result !== 'victory') {
+    if (outcome.result !== 'victory' && outcome.result !== 'ended') {
       if (party.campaign.attempts[key]) return 'Attempt exists'
       let packed
       try {
@@ -1046,6 +1099,7 @@ function checkCampaignTerminal(run) {
   if (!isCampaignRun(run) || run.stage !== 'active' || !run.attempt || !run.game) return false
   const outcome = campaignOutcome(run.attempt, run.game)
   if (!outcome) return false
+  const destination = findCampaignDestination(run.attempt.destination, run.attempt.variant)
   ensureBattleStats(run.game)
   ensureBattlePlayers(run.game, run.party.members.map(member => member.seat))
   captureCampaignFromBoard(run)
@@ -1054,7 +1108,8 @@ function checkCampaignTerminal(run) {
   updateAttemptProgress(run.attempt, run.game)
   const snapshot = snapshotState(run.game)
   run.attempt.checkpoint = snapshot.checkpoint ?? null
-  commitCampaignVictory(run, run.attempt, outcome, Date.now(), { game: run.game })
+  if (destination?.practice) commitCampaignPractice(run, run.attempt, outcome, Date.now(), { game: run.game })
+  else commitCampaignVictory(run, run.attempt, outcome, Date.now(), { game: run.game })
   if (!run.attempt.rewards) run.attempt.rewards = { unlocked: [], record: null }
   run.stage = 'result'
   run.active = false
@@ -2723,7 +2778,7 @@ const route = async (req, res) => {
       }
       if (isCampaignRun(run)) {
         const campaignLifecycle = [
-          'launch', 'ready', 'suspend', 'resume', 'retry', 'restart', 'abandon', 'mapReturn',
+          'launch', 'ready', 'suspend', 'endSession', 'resume', 'retry', 'restart', 'abandon', 'mapReturn',
         ]
         if (campaignLifecycle.includes(kind)) {
           const error = campaignLifecycleCommand(run, session.seat, command)
@@ -2767,6 +2822,7 @@ const route = async (req, res) => {
           return reply(204, '')
         }
         if (!game) return replyActionError(409, 'Action unavailable')
+        if (kind === 'mode') return replyActionError(409, 'Action unavailable')
       }
       if (kind === 'ready' && (!run.active || !game.gatheringStorm)) {
         if (run.active) return replyActionError(409, 'Run already started')

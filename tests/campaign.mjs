@@ -31,14 +31,55 @@ export function seedTimberwatchVictory(state, runId, difficulty = 'normal', now 
 export function finishSavedSliceBoard(state, runId, result = 'victory') {
   const saved = state.runs.find(run => run.id === runId)
   if (!saved?.game) return null
+  const game = saved.game
+  if (game.maul) return finishSavedMaul(state, runId,
+    result === 'victory' ? 0 : 1, result === 'victory' ? 'breach' : 'cutoff')
+  if (game.camp) {
+    game.camp.winner = result === 'victory' ? 0 : 1
+    if (result === 'victory') {
+      game.camp.tickets[1] = 0
+      game.camp.winTick = game.tick
+    } else game.camp.tickets[0] = 0
+    return saved
+  }
   if (result === 'victory') {
-    saved.game.phase = 'plan'
-    saved.game.hp = 5
-    saved.game.wave = 4
-    saved.game.cleared = true
+    game.phase = 'plan'
+    game.hp = 5
+    game.wave = Math.max(4, game.wave ?? 0)
+    game.cleared = true
+    if (game.rook) game.rook.defeated = true
+    if (game.branch === 'greatwood') {
+      game.greatwood.secured = true
+      game.greatwood.completed = true
+    } else if (game.branch === 'three-watches') {
+      game.threeWatches.secured = true
+      game.threeWatches.completed = true
+    } else if (game.branch === 'forked-path') {
+      game.forkedPath.secured = true
+      game.forkedPath.completed = true
+    } else if (game.branch === 'ironwood') {
+      game.ironwood.secured = true
+      game.ironwood.completed = true
+    } else if (game.branch === 'gathering-storm') {
+      game.gatheringStorm.secured = true
+      game.gatheringStorm.completed = true
+      game.gatheringStorm.phase = 'completed'
+    }
   } else {
-    saved.game.phase = 'lost'
-    saved.game.hp = 0
+    game.phase = 'lost'
+    game.hp = 0
+  }
+  return saved
+}
+
+// Seed the survival/practice outcomes that have no victory signal.
+export function finishSavedPractice(state, runId, result = 'ended') {
+  const saved = state.runs.find(run => run.id === runId)
+  if (!saved?.game) return null
+  const game = saved.game
+  if (result === 'defeat') {
+    game.phase = 'lost'
+    game.hp = 0
   }
   return saved
 }

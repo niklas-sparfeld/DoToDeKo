@@ -165,7 +165,8 @@ function bestsText(bests) {
   const lines = []
   for (const [key, value] of Object.entries(bests)) {
     if (!Number.isFinite(value)) continue
-    const shown = key === 'activeTicks' ? (value / 20).toLocaleString('de-DE') : value
+    const shown = key === 'activeTicks' || key === 'survivalTicks'
+      ? (value / 20).toLocaleString('de-DE') : value
     const keyName = 'party.result.best.' + key
     const text = t(keyName, { value: shown }, '')
     if (text) lines.push(text)
@@ -199,6 +200,15 @@ function objectiveText(entry) {
     return t('party.objective.lives', {
       progress: entry.progress ?? 0, target: entry.target ?? 0,
     })
+  if (entry.kind === 'nexus' || entry.kind === 'boss' || entry.kind === 'rounds')
+    return t('party.objective.' + entry.kind, {
+      progress: entry.progress ?? 0, target: entry.target ?? 0,
+    })
+  if (entry.kind === 'survival')
+    return t('party.objective.survival', {
+      progress: entry.progress ?? 0, seconds: entry.seconds ?? 0,
+    })
+  if (entry.kind === 'practice') return t('party.objective.practice')
   return t('party.objective.' + (entry.id ?? 'none'), undefined, '')
 }
 
@@ -255,8 +265,12 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
   const controlsTitle = $('campaignControlsTitle')
   const controlsMeta = $('campaignControlsMeta')
   const controlsSuspend = $('campaignControlsSuspend')
+  const controlsEndSession = $('campaignControlsEndSession')
   const controlsAbandon = $('campaignControlsAbandon')
   const controlsReason = $('campaignControlsReason')
+  const variantField = $('partyDestinationVariantField')
+  const variantSelect = $('partyDestinationVariant')
+  const variantLabel = $('partyDestinationVariantLabel')
   const helpToggle = $('campaignHelpToggle')
   const helpPanel = $('campaignHelpPanel')
   const helpGoal = $('campaignHelpGoal')
@@ -300,6 +314,7 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
   let preferencesKey = ''
   let pendingConfirmation = null
   let inspectedDestination = null
+  const chosenVariants = new Map()
   let helpOpen = false
   const briefedAttempts = new Set()
   const recappedAttempts = new Set()
@@ -442,31 +457,57 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
       ...(encounter ? { destination: encounter.destination, variant: encounter.variant, attemptId: encounter.id } : {}),
     })
   }
+  controlsEndSession?.addEventListener('click', () => {
+    if (!latestActive || !app.online || !latestActive.allowed?.endSession) return
+    const encounter = latestActive.encounter
+    send('endSession', null, {
+      ...(encounter ? { destination: encounter.destination, variant: encounter.variant, attemptId: encounter.id } : {}),
+    })
+  })
   controlsAbandon.onclick = () => {
     if (!latestActive || !app.online) return
     const encounter = latestActive.encounter
-    if (!encounter) return
+    if (!encounter || !latestActive.allowed?.abandon) return
     askDiscard(encounter)
   }
 
+  function inspectedEntry(snapshot) {
+    for (const item of snapshot?.destinations ?? []) {
+      const merged = Array.isArray(item.variants)
+        ? item.variants.map(variant => ({ ...item, ...variant, variants: item.variants }))
+        : [item]
+      const found = merged.find(entry => destinationKey(entry) === inspectedDestination)
+      if (found) return found
+    }
+    return null
+  }
   detailsSuggest.onclick = () => {
     const snapshot = latest
-    const entry = snapshot?.destinations?.find(item => destinationKey(item) === inspectedDestination)
+    const entry = inspectedEntry(snapshot)
     if (!snapshot || !entry || !app.online || !snapshot.allowed?.suggest || !entry.available) return
     send('suggest', null, { destination: entry.id, variant: entry.variant })
   }
   detailsSelect.onclick = () => {
     const snapshot = latest
-    const entry = snapshot?.destinations?.find(item => destinationKey(item) === inspectedDestination)
+    const entry = inspectedEntry(snapshot)
     if (!snapshot || !entry || !app.online || !snapshot.allowed?.select || !entry.available) return
     send('select', null, { destination: entry.id, variant: entry.variant })
   }
   detailsLaunch.onclick = () => {
     const snapshot = latest
-    const entry = snapshot?.destinations?.find(item => destinationKey(item) === inspectedDestination)
+    const entry = inspectedEntry(snapshot)
     if (!snapshot || !entry || !app.online || !snapshot.allowed?.launch || !entry.available || entry.attempt) return
     send('launch', null, { destination: entry.id, variant: entry.variant })
   }
+  variantSelect?.addEventListener('change', () => {
+    if (!latest) return
+    const base = latest.destinations?.find(item => Array.isArray(item.variants) &&
+      item.variants.some(variant => variant.variant === variantSelect.value))
+    if (!base) return
+    chosenVariants.set(base.id, variantSelect.value)
+    inspectedDestination = base.id + ':' + variantSelect.value
+    renderDestinations(latest, app.online !== false)
+  })
 
   function syncOptions() {
     const entries = Object.entries(rules?.wave?.difficulties ?? { normal: {} })
@@ -526,9 +567,23 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
     detailsPanel.dataset.state = entry.state ?? (entry.available ? 'available' : 'locked')
     detailsPanel.dataset.recommended = String(!!entry.recommended)
     detailsPanel.dataset.resumable = String(!!entry.resumable)
-    $('partyDestinationDetailsRoles').textContent = entry.lockedReason === 'unconverted' ||
-      entry.lockedReason === 'sliceEnd'
-      ? '' : t('party.roles.' + entry.mode, undefined, '')
+    $('partyDestinationDetailsRoles').textContent = t('party.roles.' + entry.mode, undefined, '')
+    if (variantField && variantSelect) {
+      const choices = Array.isArray(entry.variants) ? entry.variants : []
+      variantField.hidden = !choices.length
+      if (choices.length) {
+        variantLabel.textContent = t('party.variant.label')
+        variantSelect.replaceChildren()
+        for (const choice of choices) {
+          const option = document.createElement('option')
+          option.value = choice.variant
+          option.textContent = choice.variantTitle ?? choice.variant
+          option.selected = choice.variant === entry.variant
+          variantSelect.append(option)
+        }
+        variantSelect.value = entry.variant
+      }
+    }
     detailsTitle.textContent = destinationTitle(entry)
     detailsObjective.textContent = destinationObjective(entry)
     detailsMode.textContent = destinationMode(entry)
@@ -539,15 +594,19 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
       entry.resumable ? t('party.state.resumable') : '',
     ].filter(Boolean).join(' · ')
     const recordLines = []
-    if (entry.record?.wins) {
-      if (!entry.available) recordLines.push(destinationLockText(entry))
-      if (Array.isArray(entry.completedDifficulties) && entry.completedDifficulties.length)
-        recordLines.push(t('party.destination.difficulties', {
-          difficulties: entry.completedDifficulties.map(difficultyLabel).join(', '),
-        }))
-      const best = entry.record.bests?.activeTicks
-      if (Number.isFinite(best))
-        recordLines.push(t('party.destination.best', { seconds: (best / 20).toLocaleString('de-DE') }))
+    if (entry.record) {
+      if (entry.record.wins) {
+        if (!entry.available) recordLines.push(destinationLockText(entry))
+        if (Array.isArray(entry.completedDifficulties) && entry.completedDifficulties.length)
+          recordLines.push(t('party.destination.difficulties', {
+            difficulties: entry.completedDifficulties.map(difficultyLabel).join(', '),
+          }))
+        const best = entry.record.bests?.activeTicks
+        if (Number.isFinite(best))
+          recordLines.push(t('party.destination.best', { seconds: (best / 20).toLocaleString('de-DE') }))
+      }
+      const practiceBest = bestsText(entry.record.bests)
+      if (practiceBest && !entry.record.wins) recordLines.push(practiceBest)
     }
     detailsRecord.textContent = recordLines.join(' · ')
     detailsAttempt.textContent = attemptStatusText(entry.attempt)
@@ -619,7 +678,16 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
     const members = Array.isArray(snapshot.party?.members) ? snapshot.party.members : []
     const allEntries = Array.isArray(snapshot.destinations) ? snapshot.destinations : []
     const entries = allEntries.filter(entry => !entry.hidden && entry.visible !== false &&
-      entry.state !== 'hidden')
+      entry.state !== 'hidden').map(entry => {
+        if (!Array.isArray(entry.variants) || !entry.variants.length) return entry
+        const preferred = chosenVariants.get(entry.id) ??
+          entry.variants.find(item => item.selected)?.variant ??
+          entry.variants.find(item => item.attempt)?.variant ??
+          entry.variants.find(item => item.suggestedBy?.length)?.variant ??
+          entry.variant
+        const variant = entry.variants.find(item => item.variant === preferred) ?? entry.variants[0]
+        return { ...variant, variants: entry.variants }
+      })
     const milestones = Array.isArray(snapshot.milestones) ? snapshot.milestones : []
     let inspected = entries.find(entry => inspectedDestination === destinationKey(entry)) ?? null
     if (!inspected) {
@@ -916,6 +984,8 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
   function renderResultSummary(encounter, roster) {
     const team = encounter?.counters?.team ?? {}
     const isMaul = encounter?.mode === 'maul'
+    const isCamp = encounter?.mode === 'camp'
+    const isPractice = encounter?.counters?.practice === true
     resultTeam.replaceChildren()
     resultHead.replaceChildren()
     resultPlayers.replaceChildren()
@@ -928,6 +998,8 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
       dt.dataset.stat = key
       const icon = document.createElement('i')
       icon.innerHTML = svgWrap(({ kills: statIcons.attack, lives: statIcons.hp, waves: statIcons.walk,
+        highestWave: statIcons.walk, survivalTime: statIcons.delay, active: statIcons.delay,
+        tickets: statIcons.hp, captures: statIcons.shield, eliminations: statIcons.attack,
         towers: towerIcons.deck, sends: uiIcons.crew, income: statIcons.gold,
         livesTaken: statIcons.hp, defended: statIcons.shield, damage: statIcons.boost })[key])
       dt.append(icon, t('party.result.stat.' + key))
@@ -942,6 +1014,24 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
       addTeam('income', team.income ?? 0)
       addTeam('livesTaken', team.livesTaken ?? 0)
       addTeam('defended', team.defended ?? 0)
+    } else if (isCamp) {
+      const objective = (encounter.objectives ?? []).find(item => item?.kind === 'tickets')
+      addTeam('tickets', objective ? `${objective.progress ?? 0}/${objective.target ?? 0}`
+        : encounter.counters?.tickets?.[1] ?? 0)
+      addTeam('captures', encounter.counters?.captures?.[0] ?? 0)
+      addTeam('eliminations', encounter.counters?.eliminations?.[0] ?? 0)
+      addTeam('kills', team.kills ?? 0)
+      addTeam('lives', encounter.counters?.hearts ?? 0)
+    } else if (isPractice) {
+      const seconds = Math.floor((encounter.counters?.survivalTicks ?? encounter.counters?.activeTicks ?? 0) / 20)
+      if (encounter.counters?.practice && encounter.objectives?.[0]?.kind === 'survival') {
+        addTeam('highestWave', encounter.counters?.highestWave ?? encounter.counters?.wave ?? 0)
+        addTeam('survivalTime', seconds)
+      } else {
+        addTeam('active', seconds)
+      }
+      addTeam('kills', team.kills ?? 0)
+      addTeam('damage', team.damage ?? 0)
     } else {
       const objective = (encounter.objectives ?? []).find(item => item?.kind === 'waves')
       const waves = objective
@@ -996,10 +1086,12 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
       }))
     }
     if (rewards?.record) {
-      lines.push(t('party.result.record', {
-        wins: rewards.record.wins ?? 0,
-        difficulty: difficultyLabel(rewards.record.difficulty ?? encounter.difficulty),
-      }))
+      if ((rewards.record.wins ?? 0) > 0) {
+        lines.push(t('party.result.record', {
+          wins: rewards.record.wins,
+          difficulty: difficultyLabel(rewards.record.difficulty ?? encounter.difficulty),
+        }))
+      }
       const bests = bestsText(rewards.record.bests)
       if (bests) lines.push(bests)
     }
@@ -1141,6 +1233,12 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
     ].filter(Boolean).join(' · ')
     controlsSuspend.disabled = !online || !snapshot.allowed?.suspend
     controlsSuspend.title = localizedReason(snapshot, 'suspend', online)
+    if (controlsEndSession) {
+      const practice = encounter?.counters?.practice === true || encounter?.mode === 'endless'
+      controlsEndSession.hidden = !practice
+      controlsEndSession.disabled = !online || !snapshot.allowed?.endSession
+      controlsEndSession.title = localizedReason(snapshot, 'endSession', online)
+    }
     controlsAbandon.disabled = !online || !snapshot.allowed?.abandon
     controlsAbandon.title = localizedReason(snapshot, 'abandon', online)
     const reason = !online ? t('party.reconnect')

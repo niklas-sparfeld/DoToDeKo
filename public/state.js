@@ -240,6 +240,10 @@ function restoreWorld(saved) {
     else if (c.winner === 1) c.tickets[0] = 0
     c.intel ??= []
     c.deaths ??= []
+    if (!Array.isArray(c.captures) || c.captures.length !== 2)
+      c.captures = [0, 0]
+    if (!Array.isArray(c.eliminations) || c.eliminations.length !== 2)
+      c.eliminations = [0, 0]
   }
   world.pings = Array.isArray(world.pings)
     ? world.pings.filter(p => validPing(p, world))
@@ -437,6 +441,7 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
 // Run on the first peaceful tick, including when loading a cleared save.
 // The Rook victory checkpoint remains a valid Act I save in its own right.
 export function extendWest(g) {
+  if (g.standalone) return false
   if (g.mode !== 'journey' || !g.gates || g.frontier !== 10 || g.phase !== 'plan') return false
   if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) return false
   if (isGreatwood(g)) {
@@ -467,14 +472,14 @@ export function completeRookArena(g) {
   if (!isRookArena(g) || !g.rook || g.rook.defeated) return
   routRookArena(g)
   const journey = g.mode === 'journey'
-  const awarding = journey && !g.gates
-  if (journey && !g.gates) g.gates = true
+  const awarding = journey && !g.gates && !g.standalone
+  if (journey && !g.gates && !g.standalone) g.gates = true
   g.cleared = true
   g.phase = 'plan'
   g.countdown = 0
   g.spawned = 0
   if (awarding && isAct1(g)) closeAct1Economy(g)
-  if (journey) saveCheckpoint(g)
+  if (journey && !g.standalone) saveCheckpoint(g)
 }
 
 export function beginWave(g) {
@@ -646,27 +651,17 @@ export function restoreCheckpoint(g) {
   const lostParty = g.party.map(p => ({ player: p.player, type: p.type }))
   const savedCamp = isForestBoard(g) ? g.savedCamp : null
   const restored = structuredClone(saved)
-  if (isGreatwood(g)) {
-    restored.savedCamp = structuredClone(savedCamp)
-    restored.branch = GREATWOOD_ID
-    restored.branchVersion = GREATWOOD_VERSION
-  } else if (isThreeWatches(g)) {
-    restored.savedCamp = structuredClone(savedCamp)
-    restored.branch = THREE_WATCHES_ID
-    restored.branchVersion = THREE_WATCHES_VERSION
-  } else if (isForkedPath(g)) {
-    restored.savedCamp = structuredClone(savedCamp)
-    restored.branch = FORKED_PATH_ID
-    restored.branchVersion = FORKED_PATH_VERSION
-  } else if (isIronwood(g)) {
-    restored.savedCamp = structuredClone(savedCamp)
-    restored.branch = IRONWOOD_ID
-    restored.branchVersion = IRONWOOD_VERSION
-  } else if (isGatheringStorm(g)) {
-    restored.savedCamp = structuredClone(savedCamp)
-    restored.branch = GATHERING_STORM_ID
-    restored.branchVersion = GATHERING_STORM_VERSION
+  const restoreBranch = (branch, version) => {
+    if (savedCamp !== undefined) restored.savedCamp = structuredClone(savedCamp)
+    else delete restored.savedCamp
+    restored.branch = branch
+    restored.branchVersion = version
   }
+  if (isGreatwood(g)) restoreBranch(GREATWOOD_ID, GREATWOOD_VERSION)
+  else if (isThreeWatches(g)) restoreBranch(THREE_WATCHES_ID, THREE_WATCHES_VERSION)
+  else if (isForkedPath(g)) restoreBranch(FORKED_PATH_ID, FORKED_PATH_VERSION)
+  else if (isIronwood(g)) restoreBranch(IRONWOOD_ID, IRONWOOD_VERSION)
+  else if (isGatheringStorm(g)) restoreBranch(GATHERING_STORM_ID, GATHERING_STORM_VERSION)
   const legacyLoot = restored.groundItems === undefined
   restored.party = restored.party.filter(p => present.has(p.player))
   restored.pings = []

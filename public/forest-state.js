@@ -12,8 +12,9 @@ export function campSnapshotWithoutBranch(g, branch = 'greatwood') {
 
 // Keep branch completion markers in the Camp parent without copying a finished
 // battlefield or its checkpoint forward.
-export function suspendCamp(g, camp) {
-  g.savedCamp = camp
+export function suspendCamp(g, camp, { standalone = false } = {}) {
+  if (!standalone) g.savedCamp = camp
+  else delete g.savedCamp
   for (const { key } of deepWood) delete g[key]
 }
 

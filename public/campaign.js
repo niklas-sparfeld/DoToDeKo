@@ -7,7 +7,7 @@ export const ATTEMPT_VERSION = 1
 export const ATTEMPT_STATUS_VALUES = Object.freeze([
   'briefing', 'active', 'result', 'suspended', 'defeated',
 ])
-export const ATTEMPT_OUTCOME_VALUES = Object.freeze(['victory', 'defeat', 'draw'])
+export const ATTEMPT_OUTCOME_VALUES = Object.freeze(['victory', 'defeat', 'draw', 'ended'])
 export const CAMPAIGN_GEOGRAPHY_VERSION = 1
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -16,6 +16,12 @@ const cleanToken = (value, max = 64) => typeof value === 'string' &&
   /^[a-z0-9][a-z0-9-]*$/.test(value) && value.length <= max ? value : null
 const cleanId = value => typeof value === 'string' && value.trim().length > 0 &&
   value.length <= 128 && /^[A-Za-z0-9_.:-]+$/.test(value) ? value : null
+
+const ENDLESS_VARIANT_IDS = Object.freeze([
+  'ravine', 'mosswood-pass', 'old-foundry', 'sunken-road', 'timberwatch',
+  'rime-cut', 'halyards', 'ferry-bell', 'lamp-house', 'blind-end',
+  'greatwood', 'three-watches', 'forked-path', 'ironwood', 'gathering-storm',
+])
 
 const frozenBriefing = (goalKey, noveltyKey, steps) => Object.freeze({
   goalKey,
@@ -40,19 +46,27 @@ const destination = fields => Object.freeze({
   optional: false,
   reveal: null,
   worldId: null,
+  board: null,
+  local: null,
+  objectiveKind: null,
+  practice: false,
+  survival: false,
+  variants: null,
   briefing: null,
   ...fields,
   aliases: Object.freeze(fields.aliases ?? []),
   unlocks: Object.freeze(fields.unlocks ?? []),
+  variants: fields.variants == null ? null : Object.freeze(fields.variants.slice()),
 })
 
 // Authoritative campaign geography. Main route ids follow the live Journey
 // route and the five forest branches keep their existing order. The four side
 // roads from Timberwatch stay hidden until its first campaign ticket victory.
-// Destinations without an isolated board remain visible but unavailable.
+// Every destination now owns an isolated board through its lifecycle owner.
 export const CAMPAIGN_DESTINATIONS = Object.freeze([
   destination({
-    id: 'ravine', mode: 'journey', fixture: 'ravine',
+    id: 'ravine', mode: 'journey', fixture: 'ravine', board: 'sector', objectiveKind: 'waves',
+    local: Object.freeze({ id: 'ravine', area: 'ravine', depth: 1, frontier: 1, discovered: 0 }),
     titleKey: 'party.destination.ravine', objectiveKey: 'party.objective.ravine',
     mechanicKey: 'party.mechanic.ravine',
     aliases: [], unlock: null, unlocks: ['mosswood-pass'], unavailable: null,
@@ -63,7 +77,8 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
     ]),
   }),
   destination({
-    id: 'mosswood-pass', mode: 'journey', fixture: 'forest',
+    id: 'mosswood-pass', mode: 'journey', fixture: 'forest', board: 'sector', objectiveKind: 'waves',
+    local: Object.freeze({ id: 'mosswood-pass', area: 'forest', depth: 2, frontier: 2, discovered: 1 }),
     titleKey: 'party.destination.mosswood-pass', objectiveKey: 'party.objective.mosswood-pass',
     mechanicKey: 'party.mechanic.mosswood-pass',
     aliases: ['forest', 'mosswood'], unlock: 'ravine', unlockReason: 'ravineVictory',
@@ -75,99 +90,172 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
     ]),
   }),
   destination({
-    id: 'old-foundry', mode: 'journey', fixture: null,
+    id: 'old-foundry', mode: 'journey', board: 'sector', objectiveKind: 'waves',
+    local: Object.freeze({ id: 'old-foundry', area: 'ravine', depth: 3, frontier: 3, discovered: 2 }),
     titleKey: 'party.destination.old-foundry', objectiveKey: 'party.objective.old-foundry',
     mechanicKey: 'party.mechanic.old-foundry',
     aliases: ['foundry'], unlock: 'mosswood-pass', unlockReason: 'mosswoodPassVictory',
-    unlocks: ['sunken-road'], unavailable: 'unconverted',
+    unlocks: ['sunken-road'], unavailable: null,
+    briefing: frozenBriefing('party.objective.old-foundry', 'party.briefing.old-foundry.novelty', [
+      { textKey: 'party.briefing.old-foundry.steps.ruin', controls: ['lmb'], model: 'ruin', icon: 'gold' },
+      { textKey: 'content.progression.old-foundry.hint', controls: ['lmb'], model: 'watchtower', icon: 'deck' },
+      { textKey: 'party.briefing.old-foundry.steps.upgrade', controls: ['1'], model: 'foundry', icon: 'solid' },
+    ]),
   }),
   destination({
-    id: 'sunken-road', mode: 'journey', fixture: null,
+    id: 'sunken-road', mode: 'journey', board: 'sector', objectiveKind: 'nexus',
+    local: Object.freeze({ id: 'sunken-road', area: 'ruins', depth: 4, frontier: 4, discovered: 3 }),
     titleKey: 'party.destination.sunken-road', objectiveKey: 'party.objective.sunken-road',
     mechanicKey: 'party.mechanic.sunken-road',
     aliases: [], unlock: 'old-foundry', unlockReason: 'oldFoundryVictory',
-    unlocks: ['timberwatch'], unavailable: 'unconverted',
+    unlocks: ['timberwatch'], unavailable: null,
+    briefing: frozenBriefing('party.objective.sunken-road', 'party.briefing.sunken-road.novelty', [
+      { textKey: 'party.briefing.sunken-road.steps.ruin', controls: ['lmb'], model: 'ruin', icon: 'gold' },
+      { textKey: 'content.progression.sunken-road.hint', controls: ['tab'], model: 'hero', icon: 'crew' },
+      { textKey: 'party.briefing.sunken-road.steps.nexus', controls: ['lmb'], model: 'nexus', icon: 'attack' },
+    ]),
   }),
   destination({
-    id: 'timberwatch', mode: 'camp', fixture: null,
+    id: 'timberwatch', mode: 'camp', board: 'camp', objectiveKind: 'tickets',
+    local: Object.freeze({ id: 'timberwatch', area: 'camp', depth: 5, frontier: 5, discovered: 4 }),
     titleKey: 'party.destination.timberwatch', objectiveKey: 'party.objective.timberwatch',
     mechanicKey: 'party.mechanic.timberwatch',
     aliases: ['camp'], unlock: 'sunken-road', unlockReason: 'sunkenRoadVictory',
     unlocks: ['rime-cut', 'maul', 'endless', 'sprengplatz', 'feldstellung'],
-    unavailable: 'unconverted',
+    unavailable: null,
+    briefing: frozenBriefing('party.objective.timberwatch', 'party.briefing.timberwatch.novelty', [
+      { textKey: 'party.briefing.timberwatch.steps.rifle', controls: ['lmb', 'r'], model: 'rifle', icon: 'attack' },
+      { textKey: 'party.briefing.timberwatch.steps.flags', controls: ['lmb'], model: 'flag', icon: 'shield' },
+      { textKey: 'content.progression.timberwatch.hint', controls: ['tab'], model: 'keep', icon: 'crew' },
+    ]),
   }),
   destination({
-    id: 'rime-cut', mode: 'journey', fixture: null,
+    id: 'rime-cut', mode: 'journey', board: 'sector', objectiveKind: 'waves',
+    local: Object.freeze({ id: 'rime-cut', area: 'ravine', depth: 6, frontier: 6, discovered: 4 }),
     titleKey: 'party.destination.rime-cut', objectiveKey: 'party.objective.rime-cut',
     mechanicKey: 'party.mechanic.rime-cut',
     aliases: ['rime'], unlock: 'timberwatch', unlockReason: 'timberwatchVictory',
-    unlocks: ['halyards'], unavailable: 'unconverted',
+    unlocks: ['halyards'], unavailable: null,
+    briefing: frozenBriefing('party.objective.rime-cut', 'party.briefing.rime-cut.novelty', [
+      { textKey: 'content.progression.rime-cut.hint', controls: ['1', '2'], model: 'winch', icon: 'rune' },
+      { textKey: 'party.briefing.rime-cut.steps.officer', controls: ['lmb'], model: 'winch', icon: 'attack' },
+      { textKey: 'party.briefing.rime-cut.steps.hero', controls: ['lmb'], model: 'hero', icon: 'crew' },
+    ]),
   }),
   destination({
-    id: 'halyards', mode: 'journey', fixture: null,
+    id: 'halyards', mode: 'journey', board: 'sector', objectiveKind: 'waves',
+    local: Object.freeze({ id: 'halyards', area: 'forest', depth: 7, frontier: 7, discovered: 4 }),
     titleKey: 'party.destination.halyards', objectiveKey: 'party.objective.halyards',
     mechanicKey: 'party.mechanic.halyards',
     aliases: [], unlock: 'rime-cut', unlockReason: 'rimeCutVictory',
-    unlocks: ['ferry-bell'], unavailable: 'unconverted',
+    unlocks: ['ferry-bell'], unavailable: null,
+    briefing: frozenBriefing('party.objective.halyards', 'party.briefing.halyards.novelty', [
+      { textKey: 'content.progression.halyards.hint', controls: ['lmb'], model: 'rifle', icon: 'attack' },
+      { textKey: 'party.briefing.halyards.steps.flags', controls: ['lmb'], model: 'flag', icon: 'shield' },
+      { textKey: 'party.briefing.halyards.steps.road', controls: ['tab'], model: 'forest', icon: 'walk' },
+    ]),
   }),
   destination({
-    id: 'ferry-bell', mode: 'journey', fixture: null,
+    id: 'ferry-bell', mode: 'journey', board: 'sector', objectiveKind: 'nexus',
+    local: Object.freeze({ id: 'ferry-bell', area: 'ruins', depth: 8, frontier: 8, discovered: 4 }),
     titleKey: 'party.destination.ferry-bell', objectiveKey: 'party.objective.ferry-bell',
     mechanicKey: 'party.mechanic.ferry-bell',
     aliases: ['ferry'], unlock: 'halyards', unlockReason: 'halyardsVictory',
-    unlocks: ['lamp-house'], unavailable: 'unconverted',
+    unlocks: ['lamp-house'], unavailable: null,
+    briefing: frozenBriefing('party.objective.ferry-bell', 'party.briefing.ferry-bell.novelty', [
+      { textKey: 'content.progression.ferry-bell.hint', controls: ['lmb'], model: 'ferry', icon: 'shield' },
+      { textKey: 'party.briefing.ferry-bell.steps.flag', controls: ['lmb'], model: 'flag', icon: 'flag' },
+      { textKey: 'party.briefing.ferry-bell.steps.nexus', controls: ['lmb'], model: 'nexus', icon: 'attack' },
+    ]),
   }),
   destination({
-    id: 'lamp-house', mode: 'journey', fixture: null,
+    id: 'lamp-house', mode: 'journey', board: 'sector', objectiveKind: 'waves',
+    local: Object.freeze({ id: 'lamp-house', area: 'forest', depth: 9, frontier: 9, discovered: 4 }),
     titleKey: 'party.destination.lamp-house', objectiveKey: 'party.objective.lamp-house',
     mechanicKey: 'party.mechanic.lamp-house',
     aliases: ['lamp'], unlock: 'ferry-bell', unlockReason: 'ferryBellVictory',
-    unlocks: ['blind-end'], unavailable: 'unconverted',
+    unlocks: ['blind-end'], unavailable: null,
+    briefing: frozenBriefing('party.objective.lamp-house', 'party.briefing.lamp-house.novelty', [
+      { textKey: 'content.progression.lamp-house.hint', controls: ['lmb'], model: 'crank', icon: 'rune' },
+      { textKey: 'party.briefing.lamp-house.steps.crank', controls: ['lmb'], model: 'hero', icon: 'crew' },
+      { textKey: 'party.briefing.lamp-house.steps.shutters', controls: ['tab'], model: 'watchtower', icon: 'boost' },
+    ]),
   }),
   destination({
-    id: 'blind-end', mode: 'journey', fixture: null,
+    id: 'blind-end', mode: 'journey', board: 'sector', objectiveKind: 'boss',
+    local: Object.freeze({ id: 'blind-end', area: 'ravine', depth: 10, frontier: 10, discovered: 4 }),
     titleKey: 'party.destination.blind-end', objectiveKey: 'party.objective.blind-end',
     mechanicKey: 'party.mechanic.blind-end',
     aliases: ['rook'], unlock: 'lamp-house', unlockReason: 'lampHouseVictory',
-    unlocks: ['greatwood'], unavailable: 'unconverted',
+    unlocks: ['greatwood'], unavailable: null,
+    briefing: frozenBriefing('party.objective.blind-end', 'party.briefing.blind-end.novelty', [
+      { textKey: 'content.progression.blind-end.hint', controls: ['lmb'], model: 'rook', icon: 'attack' },
+      { textKey: 'party.briefing.blind-end.steps.flags', controls: ['lmb'], model: 'flag', icon: 'shield' },
+      { textKey: 'party.briefing.blind-end.steps.road', controls: ['tab'], model: 'forest', icon: 'walk' },
+    ]),
   }),
   destination({
-    id: 'greatwood', mode: 'journey', fixture: null,
+    id: 'greatwood', mode: 'journey', board: 'forest', objectiveKind: 'waves',
     titleKey: 'party.destination.greatwood', objectiveKey: 'party.objective.greatwood',
     mechanicKey: 'party.mechanic.greatwood',
     aliases: [], unlock: 'blind-end', unlockReason: 'blindEndVictory',
-    unlocks: ['three-watches'], unavailable: 'unconverted',
+    unlocks: ['three-watches'], unavailable: null,
+    briefing: frozenBriefing('party.objective.greatwood', 'party.briefing.greatwood.novelty', [
+      { textKey: 'content.progression.greatwood.hint', controls: ['lmb'], model: 'forest', icon: 'walk' },
+      { textKey: 'party.briefing.greatwood.steps.crates', controls: ['tab'], model: 'gold', icon: 'gold' },
+      { textKey: 'party.briefing.greatwood.steps.siege', controls: ['lmb'], model: 'nexus', icon: 'attack' },
+    ]),
   }),
   destination({
-    id: 'three-watches', mode: 'journey', fixture: null,
+    id: 'three-watches', mode: 'journey', board: 'forest', objectiveKind: 'waves',
     titleKey: 'party.destination.three-watches', objectiveKey: 'party.objective.three-watches',
     mechanicKey: 'party.mechanic.three-watches',
     aliases: ['watches'], unlock: 'greatwood', unlockReason: 'greatwoodVictory',
-    unlocks: ['forked-path'], unavailable: 'unconverted',
+    unlocks: ['forked-path'], unavailable: null,
+    briefing: frozenBriefing('party.objective.three-watches', 'party.briefing.three-watches.novelty', [
+      { textKey: 'content.progression.three-watches.hint', controls: ['lmb'], model: 'trade', icon: 'rune' },
+      { textKey: 'party.briefing.three-watches.steps.trade', controls: ['1'], model: 'watchtower', icon: 'deck' },
+      { textKey: 'party.briefing.three-watches.steps.grants', controls: ['tab'], model: 'gold', icon: 'gold' },
+    ]),
   }),
   destination({
-    id: 'forked-path', mode: 'journey', fixture: null,
+    id: 'forked-path', mode: 'journey', board: 'forest', objectiveKind: 'waves',
     titleKey: 'party.destination.forked-path', objectiveKey: 'party.objective.forked-path',
     mechanicKey: 'party.mechanic.forked-path',
     aliases: ['fork', 'forked'], unlock: 'three-watches', unlockReason: 'threeWatchesVictory',
-    unlocks: ['ironwood'], unavailable: 'unconverted',
+    unlocks: ['ironwood'], unavailable: null,
+    briefing: frozenBriefing('party.objective.forked-path', 'party.briefing.forked-path.novelty', [
+      { textKey: 'content.progression.forked-path.hint', controls: ['lmb'], model: 'watchtower', icon: 'solid' },
+      { textKey: 'party.briefing.forked-path.steps.branch', controls: ['1'], model: 'spire', icon: 'boost' },
+      { textKey: 'party.briefing.forked-path.steps.priority', controls: ['q'], model: 'eye', icon: 'range' },
+    ]),
   }),
   destination({
-    id: 'ironwood', mode: 'journey', fixture: null,
+    id: 'ironwood', mode: 'journey', board: 'forest', objectiveKind: 'waves',
     titleKey: 'party.destination.ironwood', objectiveKey: 'party.objective.ironwood',
     mechanicKey: 'party.mechanic.ironwood',
     aliases: ['iron', 'iron-wood'], unlock: 'forked-path', unlockReason: 'forkedPathVictory',
-    unlocks: ['gathering-storm'], unavailable: 'unconverted',
+    unlocks: ['gathering-storm'], unavailable: null,
+    briefing: frozenBriefing('party.objective.ironwood', 'party.briefing.ironwood.novelty', [
+      { textKey: 'content.progression.ironwood.hint', controls: ['lmb'], model: 'weapon', icon: 'attack' },
+      { textKey: 'party.briefing.ironwood.steps.square', controls: ['tab'], model: 'trade', icon: 'solid' },
+      { textKey: 'party.briefing.ironwood.steps.enemies', controls: ['lmb'], model: 'storm', icon: 'shield' },
+    ]),
   }),
   destination({
-    id: 'gathering-storm', mode: 'journey', fixture: null,
+    id: 'gathering-storm', mode: 'journey', board: 'forest', objectiveKind: 'rounds',
     titleKey: 'party.destination.gathering-storm', objectiveKey: 'party.objective.gathering-storm',
     mechanicKey: 'party.mechanic.gathering-storm',
     aliases: ['storm', 'gather', 'gathering'], unlock: 'ironwood', unlockReason: 'ironwoodVictory',
-    unlocks: [], unavailable: 'unconverted',
+    unlocks: [], unavailable: null,
+    briefing: frozenBriefing('party.objective.gathering-storm', 'party.briefing.gathering-storm.novelty', [
+      { textKey: 'content.progression.gathering-storm.hint', controls: ['lmb'], model: 'storm', icon: 'attack' },
+      { textKey: 'party.briefing.gathering-storm.steps.ready', controls: ['r'], model: 'party', icon: 'crew' },
+      { textKey: 'party.briefing.gathering-storm.steps.giant', controls: ['tab'], model: 'storm', icon: 'shield' },
+    ]),
   }),
   destination({
-    id: 'maul', mode: 'maul', fixture: 'maul',
+    id: 'maul', mode: 'maul', fixture: 'maul', board: 'maul', objectiveKind: 'lives',
     titleKey: 'party.destination.maul', objectiveKey: 'party.objective.maul',
     mechanicKey: 'party.mechanic.maul',
     aliases: ['maul-war'], unlock: 'timberwatch', unlockReason: 'timberwatchVictory',
@@ -179,25 +267,44 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
     ]),
   }),
   destination({
-    id: 'endless', mode: 'endless', fixture: null,
+    id: 'endless', mode: 'endless', board: 'endless', objectiveKind: 'survival',
+    variant: 'ravine', worldId: 'ravine', variants: ENDLESS_VARIANT_IDS,
     titleKey: 'party.destination.endless', objectiveKey: 'party.objective.endless',
     mechanicKey: 'party.mechanic.endless',
     aliases: [], unlock: 'timberwatch', unlockReason: 'timberwatchVictory',
-    unlocks: [], unavailable: 'unconverted', optional: true, reveal: 'timberwatch',
+    unlocks: [], unavailable: null, optional: true, reveal: 'timberwatch',
+    practice: true, survival: true,
+    briefing: frozenBriefing('party.objective.endless', 'party.briefing.endless.novelty', [
+      { textKey: 'party.briefing.endless.steps.variant', controls: ['lmb'], model: 'banner', icon: 'compass' },
+      { textKey: 'party.briefing.endless.steps.shares', controls: ['tab'], model: 'gold', icon: 'gold' },
+      { textKey: 'party.briefing.endless.steps.session', controls: ['lmb'], model: 'party', icon: 'crew' },
+    ]),
   }),
   destination({
-    id: 'sprengplatz', mode: 'endless', fixture: null, worldId: 'sprengplatz',
+    id: 'sprengplatz', mode: 'endless', board: 'range', worldId: 'sprengplatz', objectiveKind: 'practice',
     titleKey: 'party.destination.sprengplatz', objectiveKey: 'party.objective.sprengplatz',
     mechanicKey: 'party.mechanic.sprengplatz',
     aliases: [], unlock: 'timberwatch', unlockReason: 'timberwatchVictory',
-    unlocks: [], unavailable: 'unconverted', optional: true, reveal: 'timberwatch',
+    unlocks: [], unavailable: null, optional: true, reveal: 'timberwatch',
+    practice: true,
+    briefing: frozenBriefing('party.objective.sprengplatz', 'party.briefing.sprengplatz.novelty', [
+      { textKey: 'party.briefing.sprengplatz.steps.weapons', controls: ['lmb'], model: 'rocket', icon: 'attack' },
+      { textKey: 'party.briefing.sprengplatz.steps.reset', controls: ['r'], model: 'rocket', icon: 'boost' },
+      { textKey: 'party.briefing.sprengplatz.steps.leave', controls: ['tab'], model: 'party', icon: 'crew' },
+    ]),
   }),
   destination({
-    id: 'feldstellung', mode: 'endless', fixture: null, worldId: 'trenchworks',
+    id: 'feldstellung', mode: 'endless', board: 'trench', worldId: 'trenchworks', objectiveKind: 'survival',
     titleKey: 'party.destination.feldstellung', objectiveKey: 'party.objective.feldstellung',
     mechanicKey: 'party.mechanic.feldstellung',
     aliases: ['trenchworks', 'trench'], unlock: 'timberwatch', unlockReason: 'timberwatchVictory',
-    unlocks: [], unavailable: 'unconverted', optional: true, reveal: 'timberwatch',
+    unlocks: [], unavailable: null, optional: true, reveal: 'timberwatch',
+    practice: true, survival: true,
+    briefing: frozenBriefing('party.objective.feldstellung', 'party.briefing.feldstellung.novelty', [
+      { textKey: 'party.briefing.feldstellung.steps.shovel', controls: ['lmb'], model: 'shovel', icon: 'attack' },
+      { textKey: 'party.briefing.feldstellung.steps.trench', controls: ['1'], model: 'trench', icon: 'shield' },
+      { textKey: 'party.briefing.feldstellung.steps.session', controls: ['tab'], model: 'party', icon: 'crew' },
+    ]),
   }),
 ])
 
@@ -304,8 +411,26 @@ export function validateCampaignGeography({
 
   for (const entry of destinations) {
     if (!isRecord(entry) || !cleanToken(entry.id)) continue
-    if (entry.variant !== 'standard')
+    const baseVariant = cleanToken(entry.variant ?? 'standard')
+    if (!baseVariant)
+      errors.push('invalid variant on ' + entry.id)
+    if (entry.variants != null) {
+      if (!Array.isArray(entry.variants) || !entry.variants.length)
+        errors.push('invalid variants on ' + entry.id)
+      else {
+        const seenVariants = new Set()
+        for (const variant of entry.variants) {
+          const id = cleanToken(variant)
+          if (!id) errors.push('invalid variant ' + String(variant) + ' on ' + entry.id)
+          else if (seenVariants.has(id)) errors.push('duplicate variant ' + id + ' on ' + entry.id)
+          else seenVariants.add(id)
+        }
+        if (!seenVariants.has(baseVariant))
+          errors.push('default variant ' + baseVariant + ' missing on ' + entry.id)
+      }
+    } else if (baseVariant !== 'standard') {
       errors.push('unexpected variant on ' + entry.id)
+    }
     if (entry.unlock != null && !nodes.has(entry.unlock))
       errors.push('missing unlock id ' + entry.unlock + ' for ' + entry.id)
     if (entry.reveal != null && !nodes.has(entry.reveal))
@@ -484,14 +609,28 @@ export function recordKey(destination, variant = 'standard', difficulty = 'norma
   return destination + ':' + variant + ':' + difficulty
 }
 
-export function findCampaignDestination(value, variant = 'standard') {
+export function campaignDestinationVariants(destination) {
+  if (!destination) return []
+  return Array.isArray(destination.variants) ? destination.variants.slice() : [destination.variant]
+}
+
+export function findCampaignDestination(value, variant = null) {
   const token = cleanToken(value)
   if (!token) return null
-  const wantedVariant = variant == null || variant === '' ? 'standard' : cleanToken(variant)
-  if (!wantedVariant) return null
+  const requested = variant == null || variant === '' ? null : cleanToken(variant)
+  if (variant != null && variant !== '' && !requested) return null
   for (const destination of CAMPAIGN_DESTINATIONS) {
-    if (destination.variant !== wantedVariant) continue
-    if (destination.id === token || destination.aliases.includes(token)) return destination
+    if (destination.id !== token && !destination.aliases.includes(token)) continue
+    const allowed = destination.variants ?? [destination.variant]
+    const implicit = requested == null || (requested === 'standard' && !allowed.includes('standard'))
+    const wantedVariant = implicit ? destination.variant : requested
+    if (!allowed.includes(wantedVariant)) return null
+    if (wantedVariant === destination.variant) return destination
+    return {
+      ...destination,
+      variant: wantedVariant,
+      worldId: destination.board === 'endless' ? wantedVariant : destination.worldId,
+    }
   }
   return null
 }

@@ -495,7 +495,7 @@ function clearOtherBranchStates(g) {
   delete g.continuation
 }
 
-export function enterGatheringStorm(g, { seed, party = g.party, revision = FOREST_REVISION } = {}) {
+export function enterGatheringStorm(g, { seed, party = g.party, revision = FOREST_REVISION, standalone = null } = {}) {
   if (isGatheringStorm(g)) return g
   const camp = campSnapshotWithoutBranch(g, 'gatheringStorm')
   const branchMeta = g.gatheringStorm && typeof g.gatheringStorm === 'object' ? g.gatheringStorm : null
@@ -513,7 +513,8 @@ export function enterGatheringStorm(g, { seed, party = g.party, revision = FORES
   g.width = forestWidth(g)
   g.height = forestDepth(g)
   g.seed = chosenSeed
-  suspendCamp(g, camp)
+  suspendCamp(g, camp, { standalone: !!standalone })
+  if (standalone) g.standalone = standalone
   delete g.continuation
   clearOtherBranchStates(g)
   g.depth = camp.depth ?? g.depth ?? 5
@@ -602,7 +603,7 @@ export function leaveGatheringStorm(g) {
   return completeForestBranch(g, 'gatheringStorm', GATHERING_STORM_VERSION)
 }
 
-export function freshGatheringStorm(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION) {
+export function freshGatheringStorm(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION, { standalone = null } = {}) {
   if (!Number.isInteger(seed)) throw new Error('Invalid seed')
   if (!rules.wave.difficulties?.[difficulty]) throw new Error('Unknown difficulty')
   const g = freshBase('journey', 1, seed, difficulty)
@@ -612,7 +613,7 @@ export function freshGatheringStorm(seed = randomSeed(), difficulty = 'normal', 
   g.area = 'camp'
   g.phase = 'plan'
   g.cleared = true
-  g.gates = true
+  if (!standalone) g.gates = true
   g.light = { sites: [], location: 'timberwatch', deaths: [] }
   delete g.personalGold
   g.gold = 0
@@ -625,7 +626,7 @@ export function freshGatheringStorm(seed = randomSeed(), difficulty = 'normal', 
     g.mode = 'endless'
     g.world = GATHERING_STORM_ID
   }
-  return enterGatheringStorm(g, { seed: seed >>> 0, revision })
+  return enterGatheringStorm(g, { seed: seed >>> 0, revision, standalone })
 }
 
 export function beginGatheringStorm(g) {

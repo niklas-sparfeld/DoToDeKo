@@ -360,7 +360,7 @@ function seatPartyAtKeep(g) {
   }
 }
 
-export function enterIronwood(g, { seed, party = g.party, revision = FOREST_REVISION } = {}) {
+export function enterIronwood(g, { seed, party = g.party, revision = FOREST_REVISION, standalone = null } = {}) {
   if (isIronwood(g)) return g
   const camp = campSnapshotWithoutBranch(g, 'ironwood')
   const branchMeta = g.ironwood && typeof g.ironwood === 'object' ? g.ironwood : null
@@ -380,7 +380,8 @@ export function enterIronwood(g, { seed, party = g.party, revision = FOREST_REVI
   g.height = forestDepth(g)
   delete g.continuation
   g.seed = chosenSeed
-  suspendCamp(g, camp)
+  suspendCamp(g, camp, { standalone: !!standalone })
+  if (standalone) g.standalone = standalone
   delete g.light
   delete g.camp
   delete g.blocks
@@ -472,7 +473,7 @@ export function leaveIronwood(g) {
   return completeForestBranch(g, 'ironwood', IRONWOOD_VERSION)
 }
 
-export function freshIronwood(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION) {
+export function freshIronwood(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION, { standalone = null } = {}) {
   if (!Number.isInteger(seed)) throw new Error('Invalid seed')
   if (!rules.wave.difficulties?.[difficulty]) throw new Error('Unknown difficulty')
   const g = freshBase('journey', 1, seed, difficulty)
@@ -482,7 +483,7 @@ export function freshIronwood(seed = randomSeed(), difficulty = 'normal', mode =
   g.area = 'camp'
   g.phase = 'plan'
   g.cleared = true
-  g.gates = true
+  if (!standalone) g.gates = true
   g.light = { sites: [], location: 'timberwatch', deaths: [] }
   delete g.personalGold
   g.gold = 0
@@ -494,7 +495,7 @@ export function freshIronwood(seed = randomSeed(), difficulty = 'normal', mode =
     g.mode = 'endless'
     g.world = IRONWOOD_ID
   }
-  return enterIronwood(g, { seed: seed >>> 0, revision })
+  return enterIronwood(g, { seed: seed >>> 0, revision, standalone })
 }
 
 export function beginIronwood(g) {

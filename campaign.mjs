@@ -3,6 +3,7 @@
 // result detection. Wire snapshots and commands stay in server.mjs.
 import { act, fresh, restoreState, snapshotState } from './public/game.js'
 import { freshCampaignBoard } from './public/fresh.js'
+import { freshGreatwood, freshThreeWatches, freshForkedPath, freshIronwood, freshGatheringStorm } from './public/state.js'
 import { freshMaul, isMaulMatch } from './public/maul.js'
 import { saveCheckpoint } from './public/checkpoints.js'
 import { availableCharacters, isHeroChoice } from './public/expedition.js'
@@ -13,6 +14,7 @@ import { loadHeroProgress, saveHeroProgress } from './public/config.js'
 import { normalizePlayerStats } from './public/stats.js'
 import { savePlayerInventory } from './public/rifle-skills.js'
 import { depart } from './public/state.js'
+import { ticketStart } from './public/camp-map.js'
 import { clearOrders } from './public/units.js'
 import {
   legalRoleForPreference, rolePreferenceForType, roleTypeForPreference,
@@ -133,15 +135,45 @@ export function campaignBoardFor(destination, seed, difficulty, { legacy = false
     game = freshMaul(seed, difficulty, { captain: true, captainSide: 1 })
   else if (destination.id === 'ravine')
     game = legacy ? fresh('endless', 1, seed, difficulty, 'ravine')
-      : freshCampaignBoard({ id: 'ravine', area: 'ravine', depth: 1, frontier: 1, discovered: 0 }, seed, difficulty)
+      : freshCampaignBoard(destination.local ?? { id: 'ravine', area: 'ravine', depth: 1, frontier: 1, discovered: 0 }, seed, difficulty)
   else if (destination.id === 'mosswood-pass')
     game = legacy ? fresh('endless', 1, seed, difficulty, 'forest')
-      : freshCampaignBoard({ id: 'mosswood-pass', area: 'forest', depth: 2, frontier: 2, discovered: 1 }, seed, difficulty)
+      : freshCampaignBoard(destination.local ?? { id: 'mosswood-pass', area: 'forest', depth: 2, frontier: 2, discovered: 1 }, seed, difficulty)
+  else if (destination.board === 'sector' || destination.board === 'camp')
+    game = freshCampaignBoard(destination.local, seed, difficulty)
+  else if (destination.board === 'forest') {
+    const options = { standalone: destination.id }
+    if (destination.id === 'greatwood') game = freshGreatwood(seed, difficulty, 'journey', undefined, options)
+    else if (destination.id === 'three-watches') game = freshThreeWatches(seed, difficulty, 'journey', undefined, options)
+    else if (destination.id === 'forked-path') game = freshForkedPath(seed, difficulty, 'journey', undefined, options)
+    else if (destination.id === 'ironwood') game = freshIronwood(seed, difficulty, 'journey', undefined, options)
+    else if (destination.id === 'gathering-storm') game = freshGatheringStorm(seed, difficulty, 'journey', undefined, options)
+    else throw new Error('Unknown destination board')
+  } else if (destination.board === 'endless') {
+    const world = destination.worldId ?? destination.variant
+    const options = { standalone: destination.id }
+    if (world === 'greatwood') game = freshGreatwood(seed, difficulty, 'endless', undefined, options)
+    else if (world === 'three-watches') game = freshThreeWatches(seed, difficulty, 'endless', undefined, options)
+    else if (world === 'forked-path') game = freshForkedPath(seed, difficulty, 'endless', undefined, options)
+    else if (world === 'ironwood') game = freshIronwood(seed, difficulty, 'endless', undefined, options)
+    else if (world === 'gathering-storm') game = freshGatheringStorm(seed, difficulty, 'endless', undefined, options)
+    else {
+      game = fresh('endless', 1, seed, difficulty, undefined, world)
+      game.standalone = destination.id
+    }
+  } else if (destination.board === 'range') {
+    game = fresh('endless', 1, seed, difficulty, undefined, 'sprengplatz')
+    game.standalone = destination.id
+  } else if (destination.board === 'trench') {
+    game = fresh('endless', 1, seed, difficulty, undefined, 'trenchworks')
+    game.standalone = destination.id
+  }
   // Retired development fixtures remain readable until their saves expire.
   else if (destination.fixture === 'ravine') game = fresh('endless', 1, seed, difficulty, 'ravine')
   else if (destination.fixture === 'forest') game = fresh('endless', 1, seed, difficulty, 'forest')
   else if (destination.fixture === 'camp') game = fresh('endless', 1, seed, difficulty, 'camp')
   else throw new Error('Unknown destination board')
+  if (destination.id && game.standalone == null) game.standalone = destination.id
   ensureBattleStats(game)
   return game
 }
@@ -390,6 +422,16 @@ function wavesTarget(game) {
 
 export function campaignOutcome(attempt, game) {
   if (!game) return null
+  const destination = attempt ? findCampaignDestination(attempt.destination, attempt.variant) : null
+  if (destination?.practice) {
+    if (game.phase === 'lost') return { result: 'defeat', reason: 'keep' }
+    if (game.camp && game.camp.winner != null) {
+      return game.camp.winner === 0
+        ? { result: 'ended', reason: 'session' }
+        : { result: 'defeat', reason: 'tickets' }
+    }
+    return null
+  }
   if (game.maul?.result) {
     const winner = game.maul.result.winner
     return {
@@ -397,17 +439,29 @@ export function campaignOutcome(attempt, game) {
       reason: game.maul.result.reason ?? 'cutoff',
     }
   }
-  if (game.camp && game.camp.winner != null) {
+  if (game.camp && (game.camp.winner != null || game.phase === 'lost')) {
     return {
       result: game.camp.winner === 0 ? 'victory' : 'defeat',
       reason: 'tickets',
     }
   }
-  if (game.phase === 'lost') return { result: 'defeat', reason: game.area === 'ruins' ? 'nexus' : 'keep' }
-  if (game.cleared === true) {
-    const kind = fixtureKind(attempt)
-    return { result: 'victory', reason: kind === 'ravine' || kind === 'forest' ? 'waves' : 'objective' }
+  if (game.phase === 'lost') {
+    const reason = game.light?.flagsLost ? 'flagsLost'
+      : destination?.objectiveKind === 'boss' ? 'rook'
+        : destination?.objectiveKind === 'nexus' || game.area === 'ruins' ? 'nexus' : 'keep'
+    return { result: 'defeat', reason }
   }
+  if (game.cleared === true) {
+    const reason = destination?.board === 'forest'
+      ? (destination?.objectiveKind === 'rounds' ? 'rounds' : 'secured')
+      : destination?.objectiveKind === 'waves' ? 'waves'
+        : destination?.objectiveKind === 'nexus' ? 'nexus'
+          : destination?.objectiveKind === 'boss' ? 'rook'
+            : destination?.objectiveKind === 'tickets' ? 'tickets'
+              : fixtureKind(attempt) === 'ravine' || fixtureKind(attempt) === 'forest' ? 'waves' : 'objective'
+    return { result: 'victory', reason }
+  }
+  // Early slice saves finished by clearing the last generated wave in place.
   const kind = fixtureKind(attempt)
   if ((kind === 'ravine' || kind === 'forest') && game.mode === 'endless' &&
       wavesTarget(game) > 0 && (game.wave ?? 0) >= wavesTarget(game))
@@ -415,10 +469,18 @@ export function campaignOutcome(attempt, game) {
   return null
 }
 
+function highestWave(game) {
+  return Number.isInteger(game?.wave) ? Math.max(0, game.wave) : 0
+}
+
 export function updateAttemptProgress(attempt, game) {
   if (!attempt || !game) return
-  const kind = fixtureKind(attempt)
-  if (kind === 'maul' || game.maul) {
+  const destination = findCampaignDestination(attempt.destination, attempt.variant)
+  const objectiveKind = destination?.objectiveKind ?? (fixtureKind(attempt) === 'maul' || game.maul ? 'lives'
+    : fixtureKind(attempt) === 'ravine' || fixtureKind(attempt) === 'forest' ? 'waves'
+      : fixtureKind(attempt) === 'camp' ? 'tickets' : null)
+  const stats = battleStatsSnapshot(game.battleStats)
+  if (objectiveKind === 'lives') {
     const result = game.maul?.result ?? null
     const target = Math.max(1, rules.wave.maul?.lives ?? 10)
     const remaining = Number.isFinite(game.maul?.rival?.hp) ? Math.max(0, game.maul.rival.hp) : target
@@ -427,7 +489,39 @@ export function updateAttemptProgress(attempt, game) {
       id: 'duel', kind: 'lives', target, progress,
       done: result?.winner === 0,
     }]
-  } else if (kind === 'ravine' || kind === 'forest') {
+  } else if (objectiveKind === 'tickets') {
+    const tickets = Array.isArray(game.camp?.tickets) ? game.camp.tickets.slice() : []
+    attempt.objectives = [{
+      id: 'tickets', kind: 'tickets', target: ticketStart,
+      progress: Number.isFinite(tickets[1]) ? Math.max(0, Math.round(ticketStart - tickets[1])) : 0,
+      done: game.camp?.winner === 0,
+    }]
+  } else if (objectiveKind === 'nexus') {
+    const done = game.cleared === true
+    attempt.objectives = [{ id: 'nexus', kind: 'nexus', target: 1, progress: done ? 1 : 0, done }]
+  } else if (objectiveKind === 'boss') {
+    const done = game.cleared === true || game.rook?.defeated === true
+    const phase = Number.isInteger(game.rook?.phase) ? Math.max(0, Math.min(2, game.rook.phase)) : 0
+    attempt.objectives = [{
+      id: 'rook', kind: 'boss', target: 3, progress: done ? 3 : phase, done,
+    }]
+  } else if (objectiveKind === 'rounds') {
+    const target = Math.max(1, game.gatheringStorm?.tuning?.rounds?.length ??
+      rules.wave.gatheringStorm?.rounds?.length ?? 0)
+    const done = game.cleared === true || game.gatheringStorm?.secured === true
+    const progress = done ? target : Math.max(0, Math.min(target, game.gatheringStorm?.roundCleared ?? 0))
+    attempt.objectives = [{ id: 'rounds', kind: 'rounds', target, progress, done }]
+  } else if (objectiveKind === 'survival') {
+    attempt.objectives = [{
+      id: 'survive', kind: 'survival', target: 0,
+      progress: highestWave(game), seconds: Math.floor(stats.activeTicks / 20), done: false,
+    }]
+  } else if (objectiveKind === 'practice') {
+    attempt.objectives = [{
+      id: 'practice', kind: 'practice', target: 0, progress: 0,
+      seconds: Math.floor(stats.activeTicks / 20), done: false,
+    }]
+  } else if (objectiveKind === 'waves') {
     const target = Math.max(1, wavesTarget(game))
     const progress = game.cleared === true
       ? target : Math.min(target, Math.max(0, game.wave ?? 0))
@@ -435,17 +529,9 @@ export function updateAttemptProgress(attempt, game) {
       id: 'hold', kind: 'waves', target, progress,
       done: progress >= target || game.cleared === true,
     }]
-  } else if (kind === 'camp') {
-    const tickets = Array.isArray(game.camp?.tickets) ? game.camp.tickets.slice() : []
-    attempt.objectives = [{
-      id: 'tickets', kind: 'tickets', target: 300,
-      progress: Number.isFinite(tickets[1]) ? Math.max(0, Math.round(300 - tickets[1])) : 0,
-      done: game.camp?.winner === 0,
-    }]
   } else if (!Array.isArray(attempt.objectives)) {
     attempt.objectives = []
   }
-  const stats = battleStatsSnapshot(game.battleStats)
   const towersBySeat = new Map()
   for (const tower of Array.isArray(game.towers) ? game.towers : [])
     if (Number.isInteger(tower?.owner) && tower.owner > 0)
@@ -458,12 +544,17 @@ export function updateAttemptProgress(attempt, game) {
     ticks: Number.isInteger(game.tick) ? game.tick : 0,
     activeTicks: stats.activeTicks,
     wave: Number.isInteger(game.wave) ? game.wave : 0,
+    highestWave: highestWave(game),
+    survivalTicks: stats.activeTicks,
     hearts: Number.isFinite(game.hp) ? game.hp : 0,
     towers: Array.isArray(game.towers) ? game.towers.length : 0,
     team: stats.team,
     players,
   }
+  if (destination?.practice) counters.practice = true
   if (Array.isArray(game.camp?.tickets)) counters.tickets = game.camp.tickets.slice()
+  if (Array.isArray(game.camp?.captures)) counters.captures = game.camp.captures.slice()
+  if (Array.isArray(game.camp?.eliminations)) counters.eliminations = game.camp.eliminations.slice()
   if (game.maul) {
     counters.enemyLives = game.maul.rival?.hp ?? null
     counters.lives = game.hp
@@ -476,7 +567,19 @@ export function updateAttemptProgress(attempt, game) {
 
 function currentBests(attempt, game) {
   if (!game) return null
+  const destination = findCampaignDestination(attempt.destination, attempt.variant)
   const stats = battleStatsSnapshot(game.battleStats)
+  if (destination?.practice) {
+    if (destination.survival) {
+      return {
+        highestWave: highestWave(game),
+        survivalTicks: stats.activeTicks,
+        kills: stats.team.kills,
+        damage: stats.team.damage,
+      }
+    }
+    return { kills: stats.team.kills, damage: stats.team.damage }
+  }
   const bests = {
     activeTicks: stats.activeTicks,
     lives: Number.isFinite(game.hp) ? game.hp : 0,
@@ -486,6 +589,13 @@ function currentBests(attempt, game) {
     bests.income = stats.team.income
     bests.livesTaken = stats.team.livesTaken
     bests.defended = stats.team.defended
+  } else if (attempt.mode === 'camp') {
+    bests.kills = stats.team.kills
+    bests.damage = stats.team.damage
+    bests.tickets = Array.isArray(game.camp?.tickets)
+      ? Math.max(0, ticketStart - game.camp.tickets[1]) : 0
+    bests.captures = Array.isArray(game.camp?.captures) ? game.camp.captures[0] : 0
+    bests.eliminations = Array.isArray(game.camp?.eliminations) ? game.camp.eliminations[0] : 0
   } else {
     bests.kills = stats.team.kills
     bests.damage = stats.team.damage
@@ -510,10 +620,41 @@ function mergeBests(existing, current) {
   return merged
 }
 
+export function commitCampaignPractice(run, attempt, outcome, now = Date.now(), { game = null } = {}) {
+  if (!attempt || attempt.committed) return false
+  const destination = findCampaignDestination(attempt.destination, attempt.variant)
+  if (!destination?.practice) return false
+  attempt.committed = true
+  const campaign = run.party.campaign
+  const key = recordKey(attempt.destination, attempt.variant, attempt.difficulty)
+  const existing = isPlainRecord(campaign.records[key]) ? campaign.records[key] : null
+  const bests = mergeBests(existing?.bests, currentBests(attempt, game))
+  const updated = {
+    ...(existing ?? {}),
+    destination: attempt.destination,
+    variant: attempt.variant,
+    difficulty: attempt.difficulty,
+    wins: Number.isInteger(existing?.wins) && existing.wins >= 0 ? existing.wins : 0,
+    lastPlayedAt: now,
+    ...(bests && Object.keys(bests).length ? { bests } : {}),
+  }
+  campaign.records[key] = updated
+  attempt.rewards = {
+    unlocked: [],
+    record: {
+      key, destination: attempt.destination, variant: attempt.variant,
+      difficulty: attempt.difficulty, wins: updated.wins,
+      ...(updated.bests ? { bests: { ...updated.bests } } : {}),
+    },
+  }
+  return true
+}
+
 export function commitCampaignVictory(run, attempt, outcome, now = Date.now(), { game = null } = {}) {
   if (!attempt || attempt.committed) return false
-  // The record itself opens the roads, even without an unlock or reveal event.
-  if (outcome?.result !== 'victory' ||
+  const destination = findCampaignDestination(attempt.destination, attempt.variant)
+  // Practice and survival boards never produce campaign victories or records here.
+  if (destination?.practice || outcome?.result !== 'victory' ||
       (attempt.destination === 'timberwatch' && outcome.reason !== 'tickets')) {
     attempt.rewards = { unlocked: [], record: null }
     return false

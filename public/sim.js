@@ -883,7 +883,11 @@ function stepRuins(g) {
   const sector = Number.isInteger(g.frontier) ? g.frontier : 1
   if (g.phase === 'lost' || !g.allies.some(u => u.structure === 'Nexus' && u.sector === sector))
     g.phase = 'lost'
-  else if (g.cleared) onward(g)
+  else if (g.cleared) {
+    // Isolated campaign ruins finish in place; Endless practice rematches its world.
+    if (g.standalone && g.mode === 'journey') completeStandalone(g)
+    else onward(g)
+  }
 }
 
 function spawnWave(g, wave, start, threeWatchesPlay) {

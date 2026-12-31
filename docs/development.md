@@ -54,6 +54,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Party map (phase 3) | [slice design](design/party-map/03-slice.md), campaign, fresh, party-map, party, maul | campaign.mjs, state, sim, command-world, `server.mjs`, locales/de | campaign-slice, server-runs, server-persistence, server-streams, journey, journey-orders, journey-playthrough, maul, roster |
 | Party map (phase 4) | [results design](design/party-map/04-results.md), battle-stats, campaign, party-map, save-validation | campaign.mjs, combat, rewards, sim, maul, checkpoints, `server.mjs`, locales/de | campaign-results, campaign-slice, server-runs, server-persistence, server-streams, journey-checkpoints, maul, i18n, client-startup |
 | Party map (phase 5) | [map design](design/party-map/05-map.md), campaign, campaign-landscape, campaign-miniatures, scene, party-map, party, styles/party-map.css | campaign.mjs, server.mjs, locales/de | campaign-map, campaign-slice, campaign-results, server-runs, server-persistence, server-streams, journey-playthrough, i18n, client-startup |
+| Party map (phase 6) | [worlds design](design/party-map/06-worlds.md), campaign, campaign.mjs, fresh, party-map | forest lifecycles, state, sim, command-world, save-validation, server.mjs, locales/de, styles/party-map.css | campaign-worlds, campaign-map, campaign-slice, campaign-results, server-runs, server-persistence, server-streams, journey-playthrough, forest-lifecycle, greatwood-lifecycle, three-watches-lifecycle, forked-path-lifecycle, ironwood-lifecycle, gathering-storm-lifecycle, endless, maul, i18n, client-startup |
 | Navigation and focused checks | `tools/context.mjs`, `tools/check.mjs`, `tools/lib.mjs` | `docs/development.md` | agent-tools |
 | HTTPS and DNS | `cert.mjs`, `internetbs.mjs` | [VM operations](../infra/README.md) | tls |
 | Notices, kills, callouts | notices, stats, ping | notice-feed, chat | notices, stats, ping |
@@ -271,7 +272,10 @@ Use the index rows below as the single source of feature and test mappings; keep
 their test tokens and source names current.
 
 Reuse [common fixtures](../tests/helpers.mjs) for seat-aware commands, inventory,
-deployment and legacy hero arenas. [Journey fixtures](../tests/journey.mjs)
+deployment and legacy hero arenas. [Campaign fixtures](../tests/campaign.mjs)
+seed the route and finish saved slice, forest, Maul or practice boards for
+restart tests; use real commands for unlock and result assertions where the
+test covers the transition itself. [Journey fixtures](../tests/journey.mjs)
 include `forestSave` for pre-Ravine saves and `reach(depth, seed)` for isolated
 late encounters. `reach` skips unlocks and Camp victories; exercise real
 progression or the [forest fixtures](../tests/forest.mjs) when testing those

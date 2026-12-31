@@ -326,7 +326,7 @@ test('campaign map streams compact party snapshots and patches without board dat
     assert.equal(a.snapshot.party.leader, 1)
     // The route graph and every visible destination travel with the map, but
     // no board snapshot does. Keep the payload bounded as the route grows.
-    assert.ok(a.frames[0].bytes < 12000, 'map snapshots omit the parked board')
+    assert.ok(a.frames[0].bytes < 24000, 'map snapshots omit the parked board')
 
     b = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
     assert.equal(b.frames[0].patch, false)

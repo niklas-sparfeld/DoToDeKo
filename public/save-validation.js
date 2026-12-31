@@ -101,6 +101,10 @@ function validCamp(c) {
     if (c.bleed !== undefined &&
         (!Array.isArray(c.bleed) || c.bleed.length !== 2 ||
          !c.bleed.every(v => Number.isFinite(v) && v >= 0))) return false
+    for (const key of ['captures', 'eliminations'])
+      if (c[key] !== undefined &&
+          (!Array.isArray(c[key]) || c[key].length !== 2 ||
+           !c[key].every(v => Number.isInteger(v) && v >= 0))) return false
     if (c.tickets === undefined && c.score === undefined) return false
     if (!Number.isFinite(c.time)) return false
   }
@@ -138,6 +142,9 @@ export function validSavedCamp(camp, allowedBranches = []) {
 }
 
 const validForestBounds = state => state.continuation ? validContinuation(state) : state.width === forestWidth(state)
+const validForestParent = (state, allowed) => state.savedCamp === undefined
+  ? typeof state.standalone === 'string'
+  : validSavedCamp(state.savedCamp, allowed)
 
 export function validGreatwoodState(state) {
   if (state.branch !== GREATWOOD_ID || state.branchVersion !== GREATWOOD_VERSION) return false
@@ -149,7 +156,7 @@ export function validGreatwoodState(state) {
       state.frontier < 1 || state.frontier > 10) return false
   if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
-  if (!validSavedCamp(state.savedCamp, ['threeWatches', 'forkedPath', 'ironwood', 'gatheringStorm'])) return false
+  if (!validForestParent(state, ['threeWatches', 'forkedPath', 'ironwood', 'gatheringStorm'])) return false
   if (state.gates !== undefined && typeof state.gates !== 'boolean') return false
   const gw = state.greatwood
   if (!isRecord(gw) || gw.version !== GREATWOOD_VERSION) return false
@@ -213,7 +220,7 @@ export function validThreeWatchesState(state) {
       state.frontier < 1 || state.frontier > 10) return false
   if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
-  if (!validSavedCamp(state.savedCamp, ['greatwood', 'forkedPath', 'ironwood', 'gatheringStorm'])) return false
+  if (!validForestParent(state, ['greatwood', 'forkedPath', 'ironwood', 'gatheringStorm'])) return false
   if (state.gates !== undefined && typeof state.gates !== 'boolean') return false
   const tw = state.threeWatches
   if (!isRecord(tw) || tw.version !== THREE_WATCHES_VERSION) return false
@@ -255,7 +262,7 @@ export function validForkedPathState(state) {
       state.frontier < 1 || state.frontier > 10) return false
   if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
-  if (!validSavedCamp(state.savedCamp, ['greatwood', 'threeWatches', 'ironwood', 'gatheringStorm'])) return false
+  if (!validForestParent(state, ['greatwood', 'threeWatches', 'ironwood', 'gatheringStorm'])) return false
   if (state.gates !== undefined && typeof state.gates !== 'boolean') return false
   const fp = state.forkedPath
   if (!isRecord(fp) || fp.version !== FORKED_PATH_VERSION) return false
@@ -300,7 +307,7 @@ export function validIronwoodState(state) {
       state.frontier < 1 || state.frontier > 10) return false
   if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
-  if (!validSavedCamp(state.savedCamp, ['greatwood', 'threeWatches', 'forkedPath', 'gatheringStorm'])) return false
+  if (!validForestParent(state, ['greatwood', 'threeWatches', 'forkedPath', 'gatheringStorm'])) return false
   if (state.gates !== undefined && typeof state.gates !== 'boolean') return false
   const iw = state.ironwood
   if (!isRecord(iw) || iw.version !== IRONWOOD_VERSION) return false
@@ -384,7 +391,7 @@ export function validGatheringStormState(state) {
       state.frontier < 1 || state.frontier > 10) return false
   if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
-  if (!validSavedCamp(state.savedCamp, ['greatwood', 'threeWatches', 'forkedPath', 'ironwood'])) return false
+  if (!validForestParent(state, ['greatwood', 'threeWatches', 'forkedPath', 'ironwood'])) return false
   if (state.gates !== undefined && typeof state.gates !== 'boolean') return false
   const gs = state.gatheringStorm
   if (!isRecord(gs) || gs.version !== GATHERING_STORM_VERSION) return false

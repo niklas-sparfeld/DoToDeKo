@@ -123,9 +123,9 @@ test('destination states distinguish hidden, locked, available and completed wit
 
   const afterMosswood = campaignThrough(['ravine', 'mosswood-pass'])
   const foundry = findCampaignDestination('old-foundry')
-  assert.equal(campaignLockReason(foundry, afterMosswood), 'unconverted')
-  assert.equal(destinationUnlocked(foundry, afterMosswood), false)
-  assert.equal(campaignDestinationState(foundry, afterMosswood), 'locked')
+  assert.equal(campaignLockReason(foundry, afterMosswood), null)
+  assert.equal(destinationUnlocked(foundry, afterMosswood), true)
+  assert.equal(campaignDestinationState(foundry, afterMosswood), 'available')
   assert.deepEqual(campaignRecommendation(afterMosswood), { destination: 'old-foundry', variant: 'standard' })
 
   const opening = CAMPAIGN_MAIN_DESTINATIONS.slice(0, CAMPAIGN_MAIN_DESTINATIONS.indexOf('timberwatch') + 1)
@@ -136,10 +136,10 @@ test('destination states distinguish hidden, locked, available and completed wit
   assert.equal(destinationUnlocked(maul, afterVictory), true)
   for (const id of ['endless', 'sprengplatz', 'feldstellung']) {
     const entry = findCampaignDestination(id)
-    assert.equal(campaignDestinationState(entry, afterVictory), 'locked')
-    assert.equal(campaignLockReason(entry, afterVictory), 'unconverted')
+    assert.equal(campaignDestinationState(entry, afterVictory), 'available')
+    assert.equal(campaignLockReason(entry, afterVictory), null)
   }
-  assert.equal(campaignLockReason(findCampaignDestination('rime-cut'), afterVictory), 'unconverted')
+  assert.equal(campaignLockReason(findCampaignDestination('rime-cut'), afterVictory), null)
   assert.equal(campaignRoadsWire(afterVictory).some(edge => edge.to === 'maul'), true)
   assert.equal(campaignRoadsWire(afterVictory).some(edge => edge.to === 'sprengplatz'), true)
   assert.deepEqual(campaignRecommendation(afterVictory), { destination: 'rime-cut', variant: 'standard' },
@@ -156,7 +156,8 @@ test('destination states distinguish hidden, locked, available and completed wit
   const afterRook = campaignThrough([
     ...opening, 'rime-cut', 'halyards', 'ferry-bell', 'lamp-house', 'blind-end',
   ])
-  assert.equal(campaignLockReason(findCampaignDestination('greatwood'), afterRook), 'unconverted')
+  assert.equal(campaignLockReason(findCampaignDestination('greatwood'), afterRook), null)
+  assert.equal(destinationUnlocked(findCampaignDestination('greatwood'), afterRook), true)
   assert.equal(campaignMilestonesWire(afterRook).find(entry => entry.id === 'timberwatch-roads').available, true)
   assert.deepEqual(campaignRecommendation(afterRook), { destination: 'greatwood', variant: 'standard' })
   assert.deepEqual(campaignPartyPosition(afterRook), { destination: 'blind-end', variant: 'standard' })
@@ -332,15 +333,15 @@ test('campaign geography fixtures survive reconnect, hide optional roads before 
     for (const id of ['endless', 'sprengplatz', 'feldstellung']) {
       const entry = a.snapshot.destinations.find(item => item.id === id)
       assert.equal(entry.visible, true)
-      assert.equal(entry.state, 'locked')
-      assert.equal(entry.lockedReason, 'unconverted')
-      assert.equal(entry.available, false)
+      assert.equal(entry.state, 'available')
+      assert.equal(entry.lockedReason, null)
+      assert.equal(entry.available, true)
     }
-    assert.equal(a.snapshot.destinations.find(entry => entry.id === 'rime-cut').lockedReason, 'unconverted')
+    assert.equal(a.snapshot.destinations.find(entry => entry.id === 'rime-cut').lockedReason, null)
     assert.equal(a.snapshot.recommended.destination, 'rime-cut')
     assert.equal(a.snapshot.partyPosition.destination, 'timberwatch')
     assert.equal(a.snapshot.roads.find(edge => edge.to === 'maul').state, 'available')
-    assert.equal(a.snapshot.roads.find(edge => edge.to === 'endless').state, 'locked')
+    assert.equal(a.snapshot.roads.find(edge => edge.to === 'endless').state, 'available')
     assert.equal(a.snapshot.party.campaign.reveals.timberwatch.source, 'timberwatch')
     const revealAt = a.snapshot.reveal.at
 
@@ -355,7 +356,7 @@ test('campaign geography fixtures survive reconnect, hide optional roads before 
 
     assert.equal(await action(server.port, a, { kind: 'suggest', destination: 'maul' }), 204)
     await waitFor(() => a.snapshot.destinations.find(entry => entry.id === 'maul').suggestedBy.includes(1))
-    assert.equal(await action(server.port, a, { kind: 'suggest', destination: 'endless' }), 409)
+    assert.equal(await action(server.port, a, { kind: 'suggest', destination: 'endless' }), 204)
     assert.equal(await action(server.port, a, { kind: 'launch', destination: 'maul', seed: 11 }), 204)
     await waitFor(() => a.snapshot.stage === 'briefing')
     assert.equal(await action(server.port, a, { kind: 'ready' }), 204)

@@ -165,7 +165,7 @@ function seatPartyAtKeep(g) {
   }
 }
 
-export function enterForkedPath(g, { seed, party = g.party, revision = FOREST_REVISION } = {}) {
+export function enterForkedPath(g, { seed, party = g.party, revision = FOREST_REVISION, standalone = null } = {}) {
   if (isForkedPath(g)) return g
   const camp = campSnapshotWithoutBranch(g, 'forkedPath')
   const branchMeta = g.forkedPath && typeof g.forkedPath === 'object' ? g.forkedPath : null
@@ -185,7 +185,8 @@ export function enterForkedPath(g, { seed, party = g.party, revision = FOREST_RE
   g.height = forestDepth(g)
   delete g.continuation
   g.seed = chosenSeed
-  suspendCamp(g, camp)
+  suspendCamp(g, camp, { standalone: !!standalone })
+  if (standalone) g.standalone = standalone
   delete g.light
   delete g.camp
   delete g.blocks
@@ -277,7 +278,7 @@ export function leaveForkedPath(g) {
   return completeForestBranch(g, 'forkedPath', FORKED_PATH_VERSION)
 }
 
-export function freshForkedPath(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION) {
+export function freshForkedPath(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION, { standalone = null } = {}) {
   if (!Number.isInteger(seed)) throw new Error('Invalid seed')
   if (!rules.wave.difficulties?.[difficulty]) throw new Error('Unknown difficulty')
   const g = freshBase('journey', 1, seed, difficulty)
@@ -287,7 +288,7 @@ export function freshForkedPath(seed = randomSeed(), difficulty = 'normal', mode
   g.area = 'camp'
   g.phase = 'plan'
   g.cleared = true
-  g.gates = true
+  if (!standalone) g.gates = true
   g.light = { sites: [], location: 'timberwatch', deaths: [] }
   delete g.personalGold
   g.gold = 0
@@ -298,7 +299,7 @@ export function freshForkedPath(seed = randomSeed(), difficulty = 'normal', mode
     g.mode = 'endless'
     g.world = FORKED_PATH_ID
   }
-  return enterForkedPath(g, { seed: seed >>> 0, revision })
+  return enterForkedPath(g, { seed: seed >>> 0, revision, standalone })
 }
 
 export function beginForkedPath(g) {

@@ -87,7 +87,7 @@ export function freshBase(mode = 'journey', depth = 1, seed = randomSeed(), diff
     g.buildingShares = 1
   }
   if (area === 'camp') {
-    g.blocks = selectedEndless ? [depth, depth] : [1, 1]
+    g.blocks = local ? [depth, depth] : selectedEndless ? [depth, depth] : [1, 1]
     g.width = 2 * W
     g.camp = newCamp(g)
   }
@@ -207,10 +207,16 @@ export function onward(g) {
   if (g.mode !== 'journey') {
     const world = worldDefFor(g)?.id
     const blueprint = g.blueprint === true
+    const carried = {
+      standalone: g.standalone,
+      battleStats: g.battleStats ? structuredClone(g.battleStats) : null,
+    }
     Object.assign(g, world
       ? freshBase(g.mode, 1, undefined, g.difficulty, undefined, world, { blueprint })
       : freshBase(g.mode, g.depth + 1, undefined, g.difficulty, g.area, undefined, { blueprint }))
     delete g.worldScaling
+    if (carried.standalone != null) g.standalone = carried.standalone
+    if (carried.battleStats) g.battleStats = carried.battleStats
     return
   }
   const depth = g.frontier + 1

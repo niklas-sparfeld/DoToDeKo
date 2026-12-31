@@ -213,7 +213,7 @@ export function unfoldGreatwoodApproach(g) {
   g.pings = []
 }
 
-export function enterGreatwood(g, { seed, revision = FOREST_REVISION } = {}) {
+export function enterGreatwood(g, { seed, revision = FOREST_REVISION, standalone = null } = {}) {
   if (isGreatwood(g)) return g
   const camp = campSnapshotWithoutBranch(g, 'greatwood')
   const branchMeta = g.greatwood && typeof g.greatwood === 'object' ? g.greatwood : null
@@ -244,7 +244,8 @@ export function enterGreatwood(g, { seed, revision = FOREST_REVISION } = {}) {
     g.continuation = { version: 2, left, yOffset, old: oldMeta, forests: [] }
   } else delete g.continuation
   g.seed = chosenSeed
-  suspendCamp(g, camp)
+  suspendCamp(g, camp, { standalone: !!standalone })
+  if (standalone) g.standalone = standalone
   delete g.light
   delete g.camp
   delete g.blocks
@@ -357,7 +358,7 @@ export function leaveGreatwood(g) {
   return completeForestBranch(g, 'greatwood', GREATWOOD_VERSION)
 }
 
-export function freshGreatwood(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION) {
+export function freshGreatwood(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION, { standalone = null } = {}) {
   const g = freshBase('journey', 1, seed, difficulty)
   // A compact, valid Camp snapshot for the standalone branch fixture.
   g.discovered = 4
@@ -366,7 +367,7 @@ export function freshGreatwood(seed = randomSeed(), difficulty = 'normal', mode 
   g.area = 'camp'
   g.phase = 'plan'
   g.cleared = true
-  g.gates = true
+  if (!standalone) g.gates = true
   g.light = { sites: [], location: 'timberwatch', deaths: [] }
   delete g.personalGold
   g.gold = 0
@@ -375,5 +376,5 @@ export function freshGreatwood(seed = randomSeed(), difficulty = 'normal', mode 
     g.mode = 'endless'
     g.world = GREATWOOD_ID
   }
-  return enterGreatwood(g, { seed: seed >>> 0, revision })
+  return enterGreatwood(g, { seed: seed >>> 0, revision, standalone })
 }

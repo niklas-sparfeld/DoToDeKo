@@ -148,7 +148,7 @@ function newBot(g, team, slot) {
 
 export function newCamp(g) {
   const camp = {
-    bots: [], time: 0, tickets: [ticketStart, ticketStart], bleed: [0, 0], winner: null, shots: [], intel: [], deaths: [],
+    bots: [], time: 0, tickets: [ticketStart, ticketStart], bleed: [0, 0], captures: [0, 0], eliminations: [0, 0], winner: null, shots: [], intel: [], deaths: [],
     flags: flags.map(flag => ({ ...flag, progress: 0, inside: [0, 0] })),
     grenades: [], grenadeBursts: [], nextRifleId: 1, nextFillerId: 1,
     saved: {}, buyOrders: [], nextBotId: 1,
@@ -872,7 +872,11 @@ export function stepCamp(g) {
     const before = flagOwner(flag)
     flag.progress = Math.max(-capture, Math.min(capture, flag.progress + Math.sign(lead)))
     const owner = flagOwner(flag)
-    if (owner !== null && owner !== before) pushNotice(g, { kind: 'flag', team: owner, flag: flag.id })
+    if (owner !== null && owner !== before) {
+      c.captures ??= [0, 0]
+      c.captures[owner]++
+      pushNotice(g, { kind: 'flag', team: owner, flag: flag.id })
+    }
     if (owner !== null && !contested(flag)) {
       controlled[owner]++
       c.bleed[1 - owner]++
@@ -882,6 +886,8 @@ export function stepCamp(g) {
   for (const d of c.deaths) {
     if (d.time !== c.time) continue
     const team = d.team
+    c.eliminations ??= [0, 0]
+    c.eliminations[1 - team]++
     c.tickets[team] = Math.max(0, c.tickets[team] - deathTicket)
   }
   // Each uncontested held flag bleeds one enemy ticket per second.

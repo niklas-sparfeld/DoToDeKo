@@ -153,7 +153,7 @@ function seatPartyAtKeep(g) {
   }
 }
 
-export function enterThreeWatches(g, { seed, party = g.party, revision = FOREST_REVISION } = {}) {
+export function enterThreeWatches(g, { seed, party = g.party, revision = FOREST_REVISION, standalone = null } = {}) {
   if (isThreeWatches(g)) return g
   const expanding = isGreatwood(g) && !!g.continuation && g.greatwood.secured
   const camp = campSnapshotWithoutBranch(expanding ? g.savedCamp : g, 'threeWatches')
@@ -201,7 +201,8 @@ export function enterThreeWatches(g, { seed, party = g.party, revision = FOREST_
     }
   } else delete g.continuation
   g.seed = chosenSeed
-  suspendCamp(g, camp)
+  suspendCamp(g, camp, { standalone: !!standalone })
+  if (standalone) g.standalone = standalone
   delete g.light
   delete g.camp
   delete g.blocks
@@ -319,7 +320,7 @@ export function leaveThreeWatches(g) {
   return completeForestBranch(g, 'threeWatches', THREE_WATCHES_VERSION)
 }
 
-export function freshThreeWatches(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION) {
+export function freshThreeWatches(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION, { standalone = null } = {}) {
   const g = freshBase('journey', 1, seed, difficulty)
   g.discovered = 4
   g.frontier = 10
@@ -327,7 +328,7 @@ export function freshThreeWatches(seed = randomSeed(), difficulty = 'normal', mo
   g.area = 'camp'
   g.phase = 'plan'
   g.cleared = true
-  g.gates = true
+  if (!standalone) g.gates = true
   g.light = { sites: [], location: 'timberwatch', deaths: [] }
   delete g.personalGold
   g.gold = 0
@@ -337,7 +338,7 @@ export function freshThreeWatches(seed = randomSeed(), difficulty = 'normal', mo
     g.mode = 'endless'
     g.world = THREE_WATCHES_ID
   }
-  return enterThreeWatches(g, { seed: seed >>> 0, revision })
+  return enterThreeWatches(g, { seed: seed >>> 0, revision, standalone })
 }
 
 export function beginThreeWatches(g) {

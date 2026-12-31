@@ -9,7 +9,7 @@ export const deepWood = [
 
 // The client has no savedCamp. Derive the next stop from the live victory.
 export function nextForest(g) {
-  if (g.mode !== 'journey' || g.phase !== 'plan') return
+  if (g.standalone || g.mode !== 'journey' || g.phase !== 'plan') return
   const index = deepWood.findIndex(world => world.id === g.branch)
   if (index >= 0 && g[deepWood[index].key]?.secured) return deepWood[index + 1]
 }

@@ -242,6 +242,7 @@ export function runWorldCommand(g, command, player, receipt) {
     return
   }
   if (kind === 'mode') {
+    if (g.standalone) return 'Action unavailable'
     const resolved = resolveMode(mode, area, world ?? map)
     if (!resolved) return mode === 'endless' || ['ravine', 'forest', 'ruins'].includes(mode)
       ? 'Unknown world' : 'Unknown mode'
@@ -268,6 +269,7 @@ export function runWorldCommand(g, command, player, receipt) {
   }
   if (g.camp) {
     if (kind === 'finishCamp' && g.camp.winner !== null) {
+      if (g.standalone) return undefined
       g.party = []
       g.phase = 'plan'
       if (g.mode === 'journey' && g.camp.winner === 0) {
