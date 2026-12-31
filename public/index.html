@@ -271,9 +271,7 @@
   <section id="partyMap" tabindex="-1" class="party-map" aria-label="Kampagnenkarte" hidden>
     <div class="party-map-head">
       <div>
-        <small>Kampagne</small>
         <h2 id="partyMapTitle">Karte</h2>
-        <p id="partyMapMeta"></p>
       </div>
       <ul id="partyStrip" aria-label="Gruppe" aria-live="polite"></ul>
       <div id="partySavedAttempt" hidden></div>
@@ -326,20 +324,15 @@
           <div class="party-map-list-actions">
             <div id="partyDestinationRecovery"></div>
             <button id="partyDestinationDetailsSuggest" type="button">Vorschlagen</button>
-            <button id="partyDestinationDetailsSelect" type="button">♛ Als Ziel wählen</button>
-            <button id="partyDestinationDetailsLaunch" type="button" class="primary">Reise starten</button>
+            <button id="partyDestinationDetailsSelect" type="button">♛ Ziel wählen</button>
+            <button id="partyDestinationDetailsLaunch" type="button" class="primary">Zur Schlacht</button>
           </div>
         </div>
       </section>
-      <section class="party-map-panel" aria-labelledby="partyMapOptionsTitle">
-        <h3 id="partyMapOptionsTitle">Vorbereitung</h3>
+      <section class="party-map-panel" aria-label="Vorbereitung">
         <label class="party-map-field"><span>Schwierigkeit</span><select id="partyMapDifficulty"></select></label>
-        <label class="party-map-field"><span>Deine Wunschrolle</span><select id="partyMapPreference"></select></label>
-        <div class="party-map-actions">
-          <button aria-describedby="partyMapLaunchReason" id="partyMapLaunch" type="button" class="primary">Kampagne starten</button>
-        </div>
+        <label class="party-map-field"><span>Wunschrolle</span><select id="partyMapPreference"></select></label>
         <p id="partyMapLaunchReason" class="party-map-reason" hidden></p>
-        <p id="partyMapHint" class="party-map-hint"></p>
       </section>
     </div>
   </section>
@@ -377,7 +370,6 @@
           <button id="campaignRetry" type="button">Ab Checkpoint</button>
           <button id="campaignRestart" type="button">Neu starten</button>
           <button id="campaignMapReturn" type="button">Zurück zur Karte</button>
-          <button id="campaignAbandon" type="button" class="danger">Versuch verwerfen</button>
         </div>
         <p id="campaignStageReason" class="party-map-reason" hidden></p>
       </section>
@@ -698,7 +690,6 @@
         <div class="campaign-start">
           <div id="campaignStartArt" aria-hidden="true"></div>
           <div><small>Erstes Ziel</small><strong id="campaignStartTitle"></strong>
-            <p>Wähle auf der Karte deine Rolle und starte mit deiner Gruppe in die erste Schlacht. Schaltet gemeinsam weitere Ziele frei.</p>
           </div>
         </div>
         <div class="create-fields">

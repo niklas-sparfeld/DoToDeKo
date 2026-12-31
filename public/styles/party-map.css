@@ -40,7 +40,6 @@ body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
   overflow: hidden;
 }
 .party-map-head h2 { margin: 1px 0; font: bold 23px Georgia, serif; }
-#partyMapMeta { margin: 0; color: #b7cfc9; font-size: 12px; }
 .party-map-head button, #partyClose { padding: 9px 13px; white-space: nowrap; }
 #partyToggle[aria-expanded=true] { border-color: var(--gold); color: var(--gold); }
 #partyToggle kbd { position: static; margin-left: 6px; padding: 2px 5px; background: #0005; border-radius: 3px; }
@@ -94,8 +93,7 @@ body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
 }
 .party-map-field select:disabled { opacity: .7; }
 .party-map-actions button { padding: 10px; width: 100%; font: bold 14px system-ui; }
-.party-map-reason, .party-map-hint { margin: 9px 0 0; color: #c9dcd4; font-size: 13px; }
-.party-map-hint { padding-top: 12px; border-top: 1px solid #ffffff20; }
+.party-map-reason { margin: 9px 0 0; color: #c9dcd4; font-size: 13px; }
 #partyMap .player-tag.leader, #campaignStage .player-tag.leader { color: var(--gold); font-weight: bold; }
 #partyMap .party-replacement, #campaignStage .party-replacement { flex: 1 1 100%; color: #ffb47a; font-size: 12px; }
 #partyMap .party-vacancy { padding: 6px 9px; }
@@ -322,7 +320,7 @@ body:has(#campaignStage:not([hidden])) :is(#map, #mapHover, #campOverlay) { visi
   gap: 8px;
   padding: 12px;
 }
-#partyMap .party-map-panel:last-child :is(h3,p,.party-map-actions) { grid-column: span 2; margin: 0; }
+#partyMap .party-map-panel:last-child p { grid-column: span 2; margin: 0; }
 #partyMap .party-map-field { margin: 0; min-width: 0; }
 #partyMap .party-map-field select { min-width: 0; }
 #partyMap .party-map-hint, #partyMap .party-map-actions:has([hidden]) { display: none; }
@@ -353,6 +351,7 @@ body:has(#campaignStage:not([hidden])) :is(#map, #mapHover, #campOverlay) { visi
 #campaignResult[data-mode=camp] .campaign-result-team { grid-template-columns: repeat(2, 1fr); }
 .destination-preview h4 { font-size: 25px; }
 .destination-meta { flex-wrap: wrap; }
+.destination-meta:not(:has(:not(:empty))) { display: none; }
 #campaignLandscape {
   grid-area: 1 / 1 / 3;
   position: relative;
@@ -463,7 +462,6 @@ body:has(#campaignStage:not([hidden])) :is(#map, #mapHover, #campOverlay) { visi
 }
 #partyMapReveal { top: 14px; bottom: auto; left: 14px; right: auto; padding-left: 12px; color: var(--gold); }
 .map-camera button, #partyMapReveal button { padding: 7px 12px; font-weight: bold; }
-#partyMapDestinations .party-map-list-actions button { min-width: 32px; margin-left: 4px; }
 .destination-pins {
   position: absolute;
   bottom: 100%;

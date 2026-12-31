@@ -7,7 +7,7 @@ import { endlessWorlds } from './modes.js'
 import { tower } from './voxel-models.js'
 import { modeIcons, svgWrap, uiIcons, statIcons, towerIcons } from './icons.js'
 import { rules } from './config.js'
-import { t, tn } from './i18n.js'
+import { t } from './i18n.js'
 import { heroDisplayName, playerColor, playerName, rolePreferenceText, renderPartyRoster } from './roster.js'
 import { rolePreferenceForType } from './party.js'
 import { hasKeyboardFocus, isEditableTarget } from './keyboard.js'
@@ -90,7 +90,7 @@ function destinationStateText(entry) {
   if (entry.state === 'completed')
     return t('party.state.completed', { wins: entry.record?.wins ?? 1 })
   if (entry.state === 'locked') return destinationLockText(entry) || t('party.state.locked')
-  return t('party.state.available')
+  return ''
 }
 
 function controlLabel(token) {
@@ -273,14 +273,11 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
   let revealAward = null
   const roadsList = $('partyMapRoads')
   const title = $('partyMapTitle')
-  const meta = $('partyMapMeta')
   const status = $('partyMapStatus')
   const difficulty = $('partyMapDifficulty')
   const preference = $('partyMapPreference')
   const swap = $('partyMapSwap')
-  const launch = $('partyMapLaunch')
   const launchReason = $('partyMapLaunchReason')
-  const hint = $('partyMapHint')
   const stageTitle = $('campaignStageTitle')
   const stageKind = $('campaignStageKind')
   const stageMeta = $('campaignStageMeta')
@@ -298,7 +295,6 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
   const retryButton = $('campaignRetry')
   const restartButton = $('campaignRestart')
   const mapReturnButton = $('campaignMapReturn')
-  const abandonStageButton = $('campaignAbandon')
   const resultPanel = $('campaignResult')
   const resultTeam = $('campaignResultTeam')
   const resultHead = $('campaignResultHead')
@@ -486,12 +482,6 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
       ...(encounter ? { destination: encounter.destination, variant: encounter.variant, attemptId: encounter.id } : {}),
     })
   }
-  abandonStageButton.onclick = () => {
-    if (!latestStage || !app.online) return
-    const encounter = latestStage.encounter
-    if (!encounter) return
-    askDiscard(encounter)
-  }
   controlsSuspend.onclick = () => {
     if (!latestActive || !app.online || !latestActive.allowed?.suspend) return
     const encounter = latestActive.encounter
@@ -640,11 +630,7 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
     detailsObjective.textContent = destinationObjective(entry)
     detailsMode.textContent = destinationMode(entry)
     detailsMechanic.textContent = destinationMechanic(entry)
-    detailsStatus.textContent = [
-      destinationStateText(entry),
-      entry.recommended ? t('party.state.recommended') : '',
-      entry.resumable ? t('party.state.resumable') : '',
-    ].filter(Boolean).join(' · ')
+    detailsStatus.textContent = destinationStateText(entry)
     const recordLines = []
     if (entry.record) {
       if (entry.record.wins) {
@@ -664,7 +650,8 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
     detailsAttempt.textContent = attemptStatusText(entry.attempt)
     detailsSuggestions.textContent = entry.suggestedBy?.length ? suggestionText(entry, members) : ''
     const selected = snapshot.selection
-    detailsSelection.textContent = entry.selected && selected
+    const multiplayer = members.some(member => !member.bot && member.seat !== app.seat)
+    detailsSelection.textContent = multiplayer && entry.selected && selected
       ? t('party.chosenBy', {
           player: memberLabel(members.find(member => member.seat === selected.seat), selected.seat),
         })
@@ -675,7 +662,7 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
         : localizedReason(snapshot, 'suggest', online)
     detailsSuggest.disabled = !online || !entry.available || !snapshot.allowed?.suggest
     detailsSuggest.title = suggestReason
-    detailsSelect.hidden = !entry.available || !snapshot.allowed?.select || !!entry.selected
+    detailsSelect.hidden = !multiplayer || !entry.available || !snapshot.allowed?.select || !!entry.selected
     detailsSelect.disabled = !online || !entry.available || !snapshot.allowed?.select
     detailsSelect.title = !online ? t('party.reconnect')
       : entry.available === false ? destinationLockText(entry)
@@ -835,11 +822,10 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
       else if (entry.state === 'locked' || !entry.available)
         lines.push(destinationLockText(entry) || t('party.state.locked'))
       else lines.push(t('party.state.available'))
-      if (entry.recommended) lines.push('★ ' + t('party.state.recommended'))
       if (entry.suggestedBy?.length) lines.push('⚑ ' + t('party.proposals') + ' (' + entry.suggestedBy.length + ')')
       if (entry.selected) lines.push('♛ ' + t('party.leaderSelection'))
       note.textContent = lines.join(' · ')
-      inspect.title = note.textContent
+      if (!entry.available) inspect.title = destinationLockText(entry)
       inspect.append(name, note)
       const pins = document.createElement('span')
       pins.className = 'destination-pins'
@@ -869,19 +855,6 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
         badge.textContent = '★ ' + t('party.state.recommended')
         item.append(badge)
       }
-      const actions = document.createElement('div')
-      actions.className = 'party-map-list-actions'
-      const suggestReason = !online ? t('party.reconnect')
-        : entry.available === false ? destinationLockText(entry)
-          : localizedReason(snapshot, 'suggest', online)
-      if (entry.available && !snapshot.allowed?.select) actions.append(button(t('party.suggest'), () => {
-        if (!app.online) return
-        send('suggest', null, { destination: entry.id, variant: entry.variant })
-      }, {
-        id: 'partyDestinationSuggest-' + entry.id,
-        disabled: !online || !entry.available || !snapshot.allowed?.suggest,
-        title: suggestReason,
-      }))
       const attempt = entry.attempt
       if (active && attempt?.status === 'suspended') {
         recovery.append(button(t('party.resumeDestination'), () => {
@@ -909,19 +882,6 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
           className: 'primary',
         }))
       }
-      if (!attempt && entry.available && snapshot.allowed?.launch) {
-        const reason = !online ? t('party.reconnect')
-          : localizedReason(snapshot, 'launch', online)
-        actions.append(button(t('party.launchDestination'), () => {
-          if (!app.online) return
-          send('launch', null, { destination: entry.id, variant: entry.variant })
-        }, {
-          id: 'partyDestinationLaunch-' + entry.id,
-          disabled: !online || !snapshot.allowed?.launch,
-          title: reason,
-          className: 'primary',
-        }))
-      }
       if (active && attempt) {
         recovery.append(button(t('party.attempt.abandon'), () => {
           if (!online) return
@@ -933,12 +893,6 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
           title: localizedReason(snapshot, 'abandon', online),
         }))
       }
-      for (const shortcut of actions.children) {
-        shortcut.title = shortcut.title || shortcut.textContent + ' · ' + name.textContent
-        shortcut.setAttribute('aria-label', shortcut.title)
-        shortcut.textContent = snapshot.allowed?.launch ? '▶' : '⚑'
-      }
-      item.append(actions)
       destinationsList.append(item)
     }
     renderDestinationDetails(inspected, snapshot, online, members)
@@ -958,11 +912,6 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
     lastKey = key
     syncOptions()
     title.textContent = snapshot.run?.name ?? t('party.stage')
-    const connected = members.filter(member => member.bot || member.online).length
-    meta.textContent = t('party.meta', {
-      difficulty: difficultyLabel(party.difficulty),
-      players: tn('common.players', connected),
-    })
     status.textContent = online ? '' : t('party.reconnect')
     status.hidden = online
     difficulty.value = party.difficulty
@@ -980,14 +929,14 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
       onAction: member => {
         const actions = []
         const busy = !online
-        if (!member.bot && member.online === false && member.seat !== app.seat) {
+        if (snapshot.allowed?.companions && !member.bot && member.online === false && member.seat !== app.seat) {
           actions.push({
             label: t('party.botTakeover'),
             disabled: busy || !snapshot.allowed?.companions,
             onclick: () => send('addBot', null, { target: member.seat }),
           })
         }
-        if (member.bot) {
+        if (member.bot && snapshot.allowed?.companions) {
           actions.push({
             label: t('party.removeBot'),
             disabled: busy || !snapshot.allowed?.companions,
@@ -1020,7 +969,7 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
         disabled: !online || !snapshot.allowed?.companions,
         className: 'room-add-ai',
       }))
-    list.append(vacancy)
+    if (snapshot.allowed?.companions) list.append(vacancy)
     renderDestinations(snapshot, online)
 
     const incoming = own?.swapFrom ? members.find(member => member.seat === own.swapFrom) : null
@@ -1042,13 +991,8 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
     const available = visibleDestinations.filter(entry => entry.available)
     const reason = localizedReason(snapshot, 'launch', online) ||
       (available.length ? '' : t('party.reason.noDestination'))
-    launch.hidden = visibleDestinations.length > 0
-    launch.textContent = t('party.launch')
-    launch.disabled = true
-    launch.title = reason
     launchReason.textContent = reason
-    launchReason.hidden = !reason
-    hint.textContent = t('party.hint')
+    launchReason.hidden = !online || !reason || snapshot.reasons?.launch === 'leaderOnly'
     panel.hidden = false
   }
 
@@ -1245,7 +1189,8 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
     if (!resultPanel.hidden) renderResultSummary(encounter, members)
     const ready = Array.isArray(snapshot.ready) ? snapshot.ready : []
     const participants = (snapshot.run?.roster ?? []).filter(member => member.bot || member.online)
-    stageReadyCount.hidden = snapshot.stage !== 'briefing'
+    const solo = participants.filter(member => !member.bot).length === 1
+    stageReadyCount.hidden = solo || snapshot.stage !== 'briefing'
     if (snapshot.stage === 'briefing') {
       stageReadyCount.textContent = t('party.readyCount', {
         ready: ready.length, total: Math.max(ready.length, participants.length),
@@ -1253,29 +1198,27 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
     }
     readyButton.hidden = snapshot.stage !== 'briefing'
     readyButton.disabled = !online || !snapshot.allowed?.ready
-    readyButton.textContent = ready.includes(app.seat) ? t('party.readyCancel') : t('party.ready')
+    readyButton.textContent = ready.includes(app.seat) ? t('party.readyCancel')
+      : solo ? t('party.startBattle') : t('party.ready')
     readyButton.title = localizedReason(snapshot, 'ready', online)
-    suspendStageButton.hidden = snapshot.stage !== 'briefing'
+    suspendStageButton.hidden = snapshot.stage !== 'briefing' || !snapshot.allowed?.suspend
     suspendStageButton.disabled = !online || !snapshot.allowed?.suspend
     suspendStageButton.title = localizedReason(snapshot, 'suspend', online)
-    retryButton.hidden = snapshot.stage !== 'result' || !encounter?.retryable
+    retryButton.hidden = snapshot.stage !== 'result' || !encounter?.retryable || !snapshot.allowed?.retry
     retryButton.disabled = !online || !snapshot.allowed?.retry
     retryButton.title = localizedReason(snapshot, 'retry', online)
-    restartButton.hidden = snapshot.stage !== 'result'
+    restartButton.hidden = snapshot.stage !== 'result' || !snapshot.allowed?.restart
     restartButton.disabled = !online || !snapshot.allowed?.restart
     restartButton.title = localizedReason(snapshot, 'restart', online)
     mapReturnButton.hidden = snapshot.stage !== 'result'
     mapReturnButton.disabled = !online || !snapshot.allowed?.mapReturn
     mapReturnButton.title = localizedReason(snapshot, 'mapReturn', online)
-    abandonStageButton.hidden = snapshot.stage === 'result'
-    abandonStageButton.disabled = !online || !snapshot.allowed?.abandon
-    abandonStageButton.title = localizedReason(snapshot, 'abandon', online)
     const primaryReason = !online ? t('party.reconnect')
       : snapshot.stage === 'result'
         ? localizedReason(snapshot, 'mapReturn', online)
         : localizedReason(snapshot, 'suspend', online)
     stageReason.textContent = primaryReason
-    stageReason.hidden = !primaryReason
+    stageReason.hidden = !online || !primaryReason || (snapshot.stage === 'briefing' && suspendStageButton.hidden)
     renderPartyStrip($('campaignStageStrip'), members, app.seat)
     if (snapshot.stage === 'briefing') {
       for (const [i, item] of [...$('campaignStageStrip').children].entries()) {
@@ -1301,7 +1244,6 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
     lastActiveKey = key
     controlsTitle.textContent = encounter ? encounterTitle(encounter) : t('party.stage')
     controlsMeta.textContent = [
-      t('party.stage.active'),
       encounter ? destinationMode({ id: encounter.destination, mode: encounter.mode }) : '',
       encounter ? difficultyLabel(encounter.difficulty) : '',
       encounter ? objectiveText(encounter.objectives?.[0]) : '',
