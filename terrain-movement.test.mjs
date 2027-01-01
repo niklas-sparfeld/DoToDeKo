@@ -164,7 +164,7 @@ test('profile route costs pick a faster flat detour and keep directed limits', (
   for (const col of [10, 11, 12]) map.elevation[12 * W + col] = 1
   const detourProfile = { maxUp: 8, maxDown: 8, upCost: 1000, downCost: 1000 }
   const goal = tile(24, 12), start = tile(5, 12)
-  const legacy = routeFor(g, [], goal, true)
+  const base = routeFor(g, [], goal, true)
   const profiled = routeFor(g, [], goal, true, { profile: detourProfile })
   const pathCost = (next, profile) => {
     let total = 0, at = start
@@ -178,8 +178,8 @@ test('profile route costs pick a faster flat detour and keep directed limits', (
     }
     return at === goal ? total : Infinity
   }
-  assert.ok(pathCost(profiled, detourProfile) < pathCost(legacy, detourProfile))
-  assert.notDeepEqual(profiled, legacy)
+  assert.ok(pathCost(profiled, detourProfile) < pathCost(base, detourProfile))
+  assert.notDeepEqual(profiled, base)
   let at = start, rows = new Set()
   for (let n = 0; at !== goal && n < 200; n++) {
     rows.add(Math.floor(at / W))
@@ -432,13 +432,13 @@ test('profile clearance blocks low obstacles and keeps jump headroom', () => {
   assert.equal(f.vz, 0)
 })
 
-test('existing worlds without a selected profile keep legacy movement and routes', () => {
+test('worlds without a selected profile use base clearance and routes', () => {
   const { g, map } = ruins()
   for (const col of [10, 11, 12]) map.elevation[12 * W + col] = 1
   const goal = tile(24, 12)
-  const legacy = routeFor(g, [], goal, true)
-  const alsoLegacy = routeFor(g, [], goal, true, { profile: null })
-  assert.deepEqual(alsoLegacy, legacy)
+  const base = routeFor(g, [], goal, true)
+  const alsoBase = routeFor(g, [], goal, true, { profile: null })
+  assert.deepEqual(alsoBase, base)
   const h = fresh('camp', 1, ++seed)
   assert.equal(act(h, { kind: 'deploy', type: 'ranger' }, 1), undefined)
   const f = h.party[0]

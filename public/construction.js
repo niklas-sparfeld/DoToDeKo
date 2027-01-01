@@ -3,7 +3,7 @@
 // building slots through these helpers. Previews never mutate state.
 import { availableGold } from './gold.js'
 import { rules, heroStats } from './config.js'
-import { boardTiles, buildableAt, laneAt, sectorOf, isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, x, y, sectorEnd, GREATWOOD_ENTRIES, FORKED_PATH_ENTRIES, greatwoodEntryTile, mapAt } from './world.js'
+import { boardTiles, buildableAt, laneAt, isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, x, y, sectorEnd, GREATWOOD_ENTRIES, FORKED_PATH_ENTRIES, greatwoodEntryTile, mapAt } from './world.js'
 import { isAct1, act1Battlefield, act1TeamUsage } from './act1.js'
 import { usesBuildingShares, hasBuildingSlot } from './building-slots.js'
 import { builtBuilds, buildingCap } from './state.js'
@@ -42,7 +42,6 @@ export function constructionBoundsError(g, i) {
 export function constructionLandError(g, i) {
   if (!isAct1(g)) return null
   if (!act1Battlefield(g)) return 'No construction in this land'
-  if (sectorOf(g, i) !== g.frontier) return 'Earlier lands keep their towers'
   return null
 }
 
@@ -66,7 +65,7 @@ export function greatwoodSlotUsed(g, ignore) {
 }
 
 // Shared slot accounting across previews and batch validation. Foreman's
-// immediate preview keeps its legacy personal-budget check that ignores ghosts.
+// immediate preview uses the area-practice personal-budget check that ignores ghosts.
 export function constructionSlotError(g, player, count = 1, { ignore = null, countPlans = true } = {}) {
   if (!Number.isInteger(count) || count < 0) return 'Building limit reached'
   if (!count) return null

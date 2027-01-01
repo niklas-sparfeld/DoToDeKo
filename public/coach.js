@@ -1,7 +1,7 @@
 import { browserStorage } from './browser-storage.js'
 // First-five-lands guided tips. Pure step selection lives here so the model can
 // be tested without a browser; createCoach owns the spotlight and callout UI.
-import { sectorOf } from './world.js'
+import { isRouteBoard } from './world.js'
 import { isBuilderType } from './builders.js'
 import { t } from './i18n.js'
 
@@ -15,12 +15,11 @@ const isRanger = hero => activeHero(hero) && hero.type === 'ranger'
 
 function localTowers(g) {
   if (!Array.isArray(g?.towers)) return []
-  return g.towers.filter(t => !t.fixed && Number.isInteger(t?.i) && sectorOf(g, t.i) === g.frontier)
+  return g.towers.filter(t => !t.fixed && Number.isInteger(t?.i))
 }
 
 function selectedLocalTower(g, selected) {
-  return Array.isArray(selected) && selected.some(t =>
-    Number.isInteger(t?.i) && sectorOf(g, t.i) === g.frontier)
+  return Array.isArray(selected) && selected.some(t => Number.isInteger(t?.i))
 }
 
 export function coachContext(g, options = {}) {
@@ -30,9 +29,8 @@ export function coachContext(g, options = {}) {
   return {
     g,
     hero,
-    journey: g?.mode === 'journey' && g?.discovered != null,
+    journey: g?.mode === 'journey' && isRouteBoard(g),
     frontier: g?.frontier ?? 0,
-    discovered: g?.discovered ?? 0,
     phase: g?.phase ?? 'plan',
     camp: !!g?.camp,
     campWinner: g?.camp?.winner ?? null,
@@ -58,9 +56,9 @@ export const coachSteps = [
   {
     id: 'ravine-build',
     frontier: 1,
-    applies: c => c.journey && c.frontier === 1 && c.discovered >= 1 &&
+    applies: c => c.journey && c.frontier === 1 &&
       c.localTowers.length === 0 && c.phase !== 'lost' && !c.camp,
-    complete: c => c.journey && c.frontier === 1 && c.discovered >= 1 && c.localTowers.length > 0,
+    complete: c => c.journey && c.frontier === 1 && c.localTowers.length > 0,
     target: towerBar,
     tip: c => c.hero?.type === -2
       ? 'Pick the Watchtower from the quickbar (1) and place it on grass beside a bend.'
@@ -69,7 +67,7 @@ export const coachSteps = [
   {
     id: 'ravine-wave',
     frontier: 1,
-    applies: c => c.journey && c.frontier === 1 && c.discovered >= 1 && c.phase === 'plan' &&
+    applies: c => c.journey && c.frontier === 1 && c.phase === 'plan' &&
       c.localTowers.length > 0 && !c.camp,
     complete: c => c.journey && c.frontier === 1 && (c.phase === 'play' || (c.g?.wave ?? 0) > 0),
     target: '#startWave',
@@ -78,18 +76,18 @@ export const coachSteps = [
   {
     id: 'forest-build',
     frontier: 2,
-    applies: c => c.journey && c.frontier === 2 && c.discovered >= 2 &&
+    applies: c => c.journey && c.frontier === 2 &&
       c.localTowers.length === 0 && c.phase !== 'lost' && !c.camp,
-    complete: c => c.journey && c.frontier === 2 && c.discovered >= 2 && c.localTowers.length > 0,
+    complete: c => c.journey && c.frontier === 2 && c.localTowers.length > 0,
     target: towerBar,
-    tip: 'Choose a tower and place it here. Each land has its own gold, and your old towers stay behind.',
+    tip: 'Choose a tower and place it here. Each land has its own gold and fresh building slots.',
   },
   {
     id: 'forest-upgrade',
     frontier: 2,
-    applies: c => c.journey && c.frontier === 2 && c.discovered >= 2 &&
+    applies: c => c.journey && c.frontier === 2 &&
       c.localTowers.length > 0 && c.localLevel < 1 && c.phase !== 'lost' && !c.camp,
-    complete: c => c.journey && c.frontier === 2 && c.discovered >= 2 && c.localLevel >= 1,
+    complete: c => c.journey && c.frontier === 2 && c.localLevel >= 1,
     target: c => c.selectedLocal ? '#upgrade' : null,
     tip: c => c.selectedLocal
       ? 'Choose Upgrade. Level II costs gold and uses the same tower slot.'
@@ -98,9 +96,9 @@ export const coachSteps = [
   {
     id: 'foundry-upgrade',
     frontier: 3,
-    applies: c => c.journey && c.frontier === 3 && c.discovered >= 3 &&
+    applies: c => c.journey && c.frontier === 3 &&
       c.localLevel < 2 && c.phase !== 'lost' && !c.camp,
-    complete: c => c.journey && c.frontier === 3 && c.discovered >= 3 && c.localLevel >= 2,
+    complete: c => c.journey && c.frontier === 3 && c.localLevel >= 2,
     target: c => c.selectedLocal ? '#upgrade' : c.localTowers.length === 0 ? towerBar(c) : null,
     tip: c => !c.localTowers.length
       ? 'Place a tower near a bend. You can now upgrade it to level III.'
@@ -109,16 +107,16 @@ export const coachSteps = [
   {
     id: 'road-switch',
     frontier: 4,
-    applies: c => c.journey && c.frontier === 4 && c.discovered >= 4 &&
+    applies: c => c.journey && c.frontier === 4 &&
       !isHeroClass(c.hero) && c.phase !== 'lost' && !c.camp,
-    complete: c => c.journey && c.frontier === 4 && c.discovered >= 4 && isHeroClass(c.hero),
+    complete: c => c.journey && c.frontier === 4 && isHeroClass(c.hero),
     target: c => c.deployOpen ? '.deploy-group.warden' : '#role',
     tip: 'Use the deployment button to switch to a Warden. Switch during planning to avoid a respawn delay.',
   },
   {
     id: 'road-controls',
     frontier: 4,
-    applies: c => c.journey && c.frontier === 4 && c.discovered >= 4 &&
+    applies: c => c.journey && c.frontier === 4 &&
       isHeroClass(c.hero) && !c.hero?.respawn && c.phase !== 'lost' && !c.camp,
     complete: c => c.journey && c.frontier === 4 && isHeroClass(c.hero) &&
       Array.isArray(c.hero?.cool) && c.hero.cool.some(n => n > 0),

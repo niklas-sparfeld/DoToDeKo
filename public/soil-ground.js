@@ -25,7 +25,7 @@ export function createSoilState(options = {}) {
 }
 
 // The tile depth is its lowest floor. Store only non-flat tiles as runs of
-// heights above that floor, leaving old [tile, depth] saves unchanged.
+// heights above that floor.
 export function soilRelief(grid) {
   let code = ''
   for (let i = 0; i < grid.length;) {

@@ -1,5 +1,3 @@
-import { rebalancedForest } from './forest-layout.js'
-import { forestTuning } from './forest-tuning.js'
 // The Three Watches simulation module: trade seating, wave packets, local
 // economy grants, automatic watch towers and aura-derived combat helpers.
 import {
@@ -30,7 +28,7 @@ import {
   blankGreatwoodMask, GREATWOOD_MASK_CHARS, GREATWOOD_TILES,
 } from './greatwood-map.js'
 
-export const threeWatchesTuning = g => forestTuning(g, 'threeWatches')
+export const threeWatchesTuning = g => rules.wave.threeWatches
 
 // Normal uses the raw prototype stats from the design (14 HP skitter, 480 HP
 // ox); other run difficulties scale relative to that Normal baseline.
@@ -118,7 +116,7 @@ export function threeWatchesWavePackets(g, waveIndex, { solo = threeWatchesIsSol
   const roads = []
   for (const packet of wave.packets ?? [])
     if (!roads.includes(packet.road)) roads.push(packet.road)
-  const active = new Set(solo && !rebalancedForest(g) ? roads.slice(0, 2) : roads)
+  const active = new Set(roads)
   const packets = []
   let order = 0
   for (const packet of wave.packets ?? []) {
@@ -209,7 +207,7 @@ export function tickThreeWatchesClock(g) {
   const tw = g?.threeWatches
   if (!tw || !isThreeWatches(g) || g.phase !== 'play' || !tw.waveStarted) return false
   const advanced = advanceWatchWave(g, tw, threeWatchesWaves(g))
-  if (advanced && g.wave === 3 && rebalancedForest(g))
+  if (advanced && g.wave === 3)
     pushNotice(g, { kind: 'breach', text: 'Wave 5 · Trade shields and invisible scouts', code: 'watchShieldWarning' })
   // Gold and slots arrive on the local combat clock regardless of leaks.
   payWatchGrants(g, tw, 18)

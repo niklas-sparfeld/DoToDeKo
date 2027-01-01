@@ -177,7 +177,7 @@ test('minimap shows the whole current world and follows the player between revea
   }
   const otherFocus = localMinimapTransform(forest, 480, 240, [28, 18])
   assert.deepEqual([otherFocus.scale, otherFocus.ox, otherFocus.oy], [full.scale, full.ox, full.oy])
-  const journey = { width: 3 * W, mode: 'journey', frontier: 3, area: 'ravine', seed: 7, discovered: 0, firstCamp: 5 }
+  const journey = { width: 3 * W, mode: 'journey', frontier: 3, area: 'ravine', seed: 7 }
   assert.deepEqual(worldRegion(journey, [5, 10]), { x: 0, width: W, depth: 3, area: 'ravine', current: true })
   const middle = localMinimapTransform(journey, 480, 240, [W + 5, 10])
   assert.deepEqual(middle.region, { x: W, width: W, depth: 2, area: 'forest', current: false })
@@ -338,7 +338,7 @@ test('both sides of a Journey seam project to one line at every camera angle', (
 })
 
 test('forest camera follows and picks both outer trails at desktop sizes', () => {
-  const g = { width: 2 * W, mode: 'journey', frontier: 2, discovered: 0 }
+  const g = { width: 2 * W, mode: 'journey', frontier: 2 }
   for (const [w, h] of [[1280, 720], [1024, 640]]) {
     const view = camera(w, h)
     view.setFrontier(2, WOODS)

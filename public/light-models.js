@@ -1,4 +1,4 @@
-import { W, START } from './world.js'
+import { W, START, isRouteBoard } from './world.js'
 import { compile } from './voxel-grid.js'
 
 // Centred boxes in tiles. Flames, flags and moving machinery are visual only.
@@ -40,7 +40,7 @@ export function winchModel(block, s, base) {
 const fixtures = new WeakMap()
 export function fixtureAt(g, depth, id, map) {
   const front = g.mode === 'journey' ? g.frontier : g.depth ?? 1
-  if (!g.light || !g.routeVersion || (depth !== front && depth !== 9) || depth === 7) return
+  if (!g.light || !isRouteBoard(g) || (depth !== front && depth !== 9) || depth === 7) return
   let tiles = fixtures.get(map)
   if (!tiles) {
     tiles = compile(box => {

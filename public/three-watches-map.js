@@ -39,8 +39,7 @@ export const THREE_WATCHES_GLADE_DEFS = Object.freeze([
   Object.freeze({ id: 'south-inner', band: 'south', kind: 'inner', name: 'South inner glade' }),
 ])
 
-export const isThreeWatches = g => g?.branch === THREE_WATCHES_ID &&
-  Number(g.branchVersion) === THREE_WATCHES_VERSION
+export const isThreeWatches = g => g?.branch === THREE_WATCHES_ID
 
 const id = (a, b, width = GREATWOOD_WIDTH) => b * width + a
 

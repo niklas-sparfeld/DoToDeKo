@@ -6,9 +6,9 @@ import { rules, heroStats, refund } from './config.js'
 import { levelLimit } from './expedition.js'
 import {
   isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, isForestBoard, boardTiles, specialAt, sectorStart, sectorEnd,
-  sectorOf, fieldCell, boardHeight, x, y,
+  fieldCell, boardHeight, x, y,
 } from './world.js'
-import { isAct1, act1Battlefield, act1TowerActive } from './act1.js'
+import { isAct1, act1Battlefield } from './act1.js'
 import { WORKER, isBlueprintType, isBuilderType } from './builders.js'
 import { eligibleUpgradeTower, eligibleSaleTower, towerEntry } from './planners.js'
 import {
@@ -246,7 +246,6 @@ export function relocatePreview(g, h, towerId, to, { arrival = false, pending = 
     return { ...result, error: 'Selection changed' }
   if (tower.fixed) return { ...result, error: 'Fixed device' }
   if (isRecipeWorld(g) && tower.weapon != null) return { ...result, error: 'Combined in a weapon' }
-  if (isAct1(g) && !act1TowerActive(g, tower)) return { ...result, error: 'Towers in earlier lands stay on guard' }
   if (arrival && pending && tower.i !== pending.from) return { ...result, error: 'Selection changed' }
   if (g.phase === 'play' && g.combatMoveUsed)
     return { ...result, error: 'No combat moves left this wave' }
@@ -357,7 +356,6 @@ function manage(g, kind, i, selection, details = {}, h = null) {
     if (!t || t.i !== tile || t.type !== type || (t.level ?? 0) !== (level ?? 0)) return 'Selection changed'
     if (branch !== undefined && (t.branch ?? null) !== branch) return 'Selection changed'
     if (seen.has(t)) return 'Selection changed'
-    if (isAct1(g) && !act1TowerActive(g, t)) return 'Towers in earlier lands stay on guard'
     if (t.fixed) return 'Fixed device'
     if (isRecipeWorld(g) && t.weapon != null) return 'Combined in a weapon'
     if (isRecipeWorld(g) && kind === 'sell' && h && Number.isInteger(t.owner) && t.owner !== h.player)
@@ -438,7 +436,6 @@ function rushTargetError(g, h, id) {
   const tower = g.towers.find(t => t.id === id)
   if (!tower || !Number.isInteger(tower.owner)) return 'Choose an unfinished tower'
   if (tower.fixed) return 'Fixed device'
-  if (isAct1(g) && !act1TowerActive(g, tower)) return 'Towers in earlier lands stay on guard'
   if (towerMoving(g, tower)) return 'Tower is relocating'
   if (!(tower.building > 0)) return 'Tower is already complete'
   for (const p of g.party) {
@@ -513,8 +510,7 @@ export function runWorkerCommand(g, command, h) {
   if (kind === 'repair' && isBuilderType(h.type)) {
     const target = g.allies.find(u => u.structure && u.id === id)
     if (!target || target.hp >= target.max) return 'Choose a damaged allied structure'
-    if (isAct1(g) && (!act1Battlefield(g) || !Number.isInteger(target.i) || sectorOf(g, target.i) !== g.frontier))
-      return 'Structures in earlier lands stay on guard'
+    if (isAct1(g) && !act1Battlefield(g)) return 'No construction in this land'
     if (!near(target, h.a, h.b, rules.wave.buildRange, g.width)) return 'Move closer to repair'
     if (!spendGold(g, h.player, 5)) return 'Need 5 gold'
     cancelTowerMove(g, h.player)
@@ -649,8 +645,7 @@ export function runWorkerCommand(g, command, h) {
       if (!t || t.i !== entry.i || t.type !== entry.type || (t.level ?? 0) !== entry.level)
         return 'Selection changed'
       if (seen.has(t)) continue
-      if (isAct1(g) && !act1TowerActive(g, t)) return 'Towers in earlier lands stay on guard'
-      if (t.fixed) return 'Fixed device'
+        if (t.fixed) return 'Fixed device'
       if (towerMoving(g, t)) return 'Tower is relocating'
       if (t.building > 0) return 'Tower is still building'
       seen.add(t)

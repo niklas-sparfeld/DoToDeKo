@@ -7,6 +7,7 @@ import { CAMPAIGN_MAIN_DESTINATIONS, findCampaignDestination } from '../public/c
 import { createPartyRecord } from '../public/party.js'
 import { campaignOutcome, captureCampaignFromBoard, prepareCampaignAttempt } from '../campaign.mjs'
 import { defaultPolicy, createBot } from './bot.mjs'
+import { discoveryStage } from '../public/world.js'
 
 const round = (value, digits = 3) => {
   const factor = 10 ** digits
@@ -43,7 +44,7 @@ function partySummary(party) {
 function capturePre(g) {
   return {
     phase: g.phase, wave: g.wave, frontier: g.frontier, area: g.area, depth: g.depth,
-    hp: g.hp, gold: g.gold, discovered: g.discovered,
+    hp: g.hp, gold: g.gold, discovered: discoveryStage(g),
     found: (g.exploration?.found ?? []).map(entry => entry.treasure),
     towers: g.towers.map((t) => ({ i: t.i, type: t.type, level: t.level, spent: t.spent ?? 0 })),
     party: partySummary(g.party),

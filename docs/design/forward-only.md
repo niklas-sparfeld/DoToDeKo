@@ -1,6 +1,6 @@
 # Forward-only Bramblewatch · DeepSeek implementation handoff
 
-**Status** — Proposed implementation, based on main at `25097fe`. Start here when assigned the forward-only cleanup. Read [AGENTS.md](../../AGENTS.md) and the relevant rows of the [development index](../development.md) first. Recheck callers on current main. Earlier campaign launch notes describe the system being retired.
+**Status — Completed (phases 1–6).** All six phases were implemented and published in order; this plan is retained as historical handoff evidence. Current contracts live in [AGENTS.md](../../AGENTS.md), [development](../development.md), [contributing](../contributing.md) and [add-world](../add-world.md). Earlier campaign launch notes describe retired systems.
 
 ## Decision and scope
 

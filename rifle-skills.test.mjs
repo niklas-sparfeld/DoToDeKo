@@ -128,29 +128,9 @@ test('save and restore preserve grenades in flight', () => {
   assert.deepEqual(copy.camp.grenadeBursts, g.camp.grenadeBursts)
 })
 
-test('retired flare, grenade cooldown and mine fields clear on restore', () => {
-  const g = battle(), [actor] = g.party
-  placeFighter(g, actor, 20, 10)
-  actor.grenadeCool = 123
-  actor.flareCool = 123
-  actor.mineCharges = 1
-  actor.mineCool = 20
-  g.camp.flares = [{ ticks: 4 }]
-  g.camp.flareBursts = [{ a: 20, b: 10, z: 0, life: 4, team: 0 }]
-  g.camp.mines = [{ id: 1, a: 20, b: 10, z: 0, arm: 4, life: 100 }]
-  assert.equal(act(g, { kind: 'rangerSkill', slot: 0 }, 1), 'Invalid action', 'retired skill action is gone')
-  const restored = fresh()
-  assert.ok(restoreState(restored, JSON.parse(JSON.stringify(snapshotState(g)))))
-  const migrated = restored.party[0]
-  assert.equal(migrated.grenadeCool, undefined)
-  assert.equal(migrated.flareCool, undefined)
-  assert.equal(migrated.mineCharges, undefined)
-  assert.equal(migrated.mineCool, undefined)
-  assert.equal(restored.camp.grenades.length, 0)
-  assert.equal(restored.camp.grenadeBursts.length, 0)
-  assert.equal(restored.camp.flares, undefined)
-  assert.equal(restored.camp.flareBursts, undefined)
-  assert.equal(restored.camp.mines, undefined)
+test('retired ranger skill actions are rejected', () => {
+  const g = battle()
+  assert.equal(act(g, { kind: 'rangerSkill', slot: 0 }, 1), 'Invalid action')
 })
 
 test('Halyards Explosive damages a guard in its blast', () => {

@@ -42,8 +42,8 @@ pacing aligned with [worlds.json](worlds.json) and the route.
 - Entries in route order supply the pacing rows, characters and modifiers for
   each land. The campaign map route and unlocks live in `public/campaign.js`;
   every playable land is an independent destination rather than a sector of
-  one continuous Journey board. Converted attempts keep their original
-  terrain and garrisons until that battle ends.
+  one continuous Journey board. Each destination starts fresh from its own
+  catalog entry and local opening limits.
 - Keep `site`, `reward` and short `hint` text only where a discovery prompt or
   other consumer displays them. Validate only fields used by the game, and
   preserve the difference between absent and empty fields.
@@ -59,8 +59,8 @@ zero-based index into `progression.json`; never substitute the UI world number.
 Rifleman-only worlds disable it. Campaign destinations, map previews and
 practice variants use the same isolated world setup, roster, unlocks, local
 budget, building shares, AI and objectives as their catalog entry; mode
-differences remain at entry and completion. Legacy area aliases and older saves
-keep their previous cumulative rules.
+differences remain at entry and completion. Area-only practice boards keep
+their cumulative rules.
 
 ## Towers
 
@@ -83,9 +83,9 @@ placement preview and battlefield follow the entry.
 
 ## Waves
 
-Fresh Deep Wood boards use the `forestRebalance` overrides in `wave.json`.
-The original forest definitions remain available to saved legacy outings.
-Fresh schedules have 20 entries and first introduce immunities on wave 5.
+The five Deep Wood entries in `wave.json` are the single current compact-forest
+tuning set. Fresh and restored outings share them; each schedule has 20 entries
+and first introduces immunities on wave 5.
 
 [wave.json](wave.json) also controls [scaling](#scaling), [construction](#construction)
 and [the lane](#sunken-road). Set initial `gold`, keep `hearts`, `turnPause` and player `respawn` here.
@@ -132,29 +132,24 @@ units including Rook, and Last Light patrols. Gold rewards stay fixed.
 
 In [wave.json](wave.json) for Journey and world-selected Endless:
 
-- `buildingSlots` has 10–32 non-negative integers, first positive. For legacy
-  Journeys, legacy Endless area aliases, old saves and practice it is the
-  cumulative party budget: each reveal adds that many slots, the first ten cover
-  Journey frontiers, and the last repeats in later endless cycles. Legacy slots
-  split evenly with remainder to lower seats, carry across worlds and are
-  returned to their owner on sale.
+- `buildingSlots` has 10–32 non-negative integers, first positive. Area-only
+  practice boards use it as a cumulative party budget: each cycle adds that many
+  slots and the last entry repeats. Their placements follow the practice
+  cumulative rules.
 - `act1Gold` and `act1Slots` are each exactly ten nonnegative integers in
-  frontier order for new Journey runs and world-selected Endless
-  (`act1Economy: 1`). They are totals per world: entering a land replaces the
-  treasury once with its base plus recurring Prospector bonus and any deferred
-  cache find, and splits its slot limit evenly
+  frontier order for campaign Journey destinations and world-selected Endless
+  boards. They are totals per local board: creation sets the treasury once to
+  its base plus recurring Prospector bonus, and splits the slot limit evenly
   among deployed player seats in ascending seat order with the remainder to the
-  first seats (`buildingShares: 1`). Each seat can only place within its own
-  share, and both the seat share and world total must have room. Greatwood
-  splits `greatwood.slots` the same way across its three roads. Campaign
-  encounters are isolated local boards: finishing one freezes its result and
-  the map returns without carrying towers into the next destination. Legacy
-  connected Journeys keep their garrison transition until final launch.
-  Queued local build orders, waiting ghosts and blueprint jobs reserve a slot
-  until canceled, skipped or started; completion replaces the reservation
-  once, and sale or destruction releases it. Old towers, fixed devices, lane
-  structures, upgrades and repairs do not use slots. Ticket-battle worlds use
-  zero gold and slots.
+  first seats. Each seat can only place within its own share, and both the seat
+  share and world total must have room. Greatwood splits `greatwood.slots` the
+  same way across its three roads. Campaign encounters are isolated local
+  boards: finishing one freezes its result and the map returns without carrying
+  towers or gold into the next destination. Queued local build orders, waiting
+  ghosts and blueprint jobs reserve a slot until canceled, skipped or started;
+  completion replaces the reservation once, and sale or destruction releases
+  it. Old towers, fixed devices, lane structures, upgrades and repairs do not
+  use slots. Ticket-battle worlds use zero gold and slots.
 - `buildTicks` sets construction delay. `buildRange` sets distance for construction,
   repairs, sales and upgrades by characters.
 - `refund` is the fraction of total investment returned in combat, rounded down.

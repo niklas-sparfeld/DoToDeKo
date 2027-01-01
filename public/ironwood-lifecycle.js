@@ -1,4 +1,3 @@
-import { FOREST_REVISION, rebalancedForest } from './forest-layout.js'
 import { forestWidth, forestDepth } from './world.js'
 import { rules, heroStats, normalizeHeroProgress, meetHeroes } from './config.js'
 import {
@@ -232,8 +231,6 @@ export function restoreIronwoodWorld(world) {
   world.width = forestWidth(world)
   world.height = forestDepth(world)
   world.branch = IRONWOOD_ID
-  world.branchVersion = IRONWOOD_VERSION
-  world.routeVersion = 1
   delete world.light
   delete world.camp
   delete world.blocks
@@ -354,7 +351,7 @@ function seatPartyAtKeep(g) {
   }
 }
 
-export function enterIronwood(g, { seed, party = g.party, revision = FOREST_REVISION, standalone = null } = {}) {
+export function enterIronwood(g, { seed, party = g.party, standalone = null } = {}) {
   if (isIronwood(g)) return g
   const camp = g
   const branchMeta = g.ironwood && typeof g.ironwood === 'object' ? g.ironwood : null
@@ -362,10 +359,7 @@ export function enterIronwood(g, { seed, party = g.party, revision = FOREST_REVI
   const campSeed = (camp.seed ?? 0) >>> 0
   const chosenSeed = Number.isInteger(seed) ? seed >>> 0 : hashSeed(campSeed, 0x4977)
   const parent = camp
-  if (revision) g.forestRevision = revision
-  else delete g.forestRevision
   g.branch = IRONWOOD_ID
-  g.branchVersion = IRONWOOD_VERSION
   g.mode = parent.mode === 'endless' ? 'endless' : 'journey'
   if (g.mode === 'endless') g.world = IRONWOOD_ID
   else delete g.world
@@ -381,16 +375,11 @@ export function enterIronwood(g, { seed, party = g.party, revision = FOREST_REVI
   delete g.laneStart
   g.depth = parent.depth
   g.frontier = parent.frontier
-  g.routeVersion = 1
-  g.discovered = 4
-  g.firstCamp = 5
   g.difficulty = parent.difficulty ?? g.difficulty ?? 'normal'
   if (!Number.isInteger(g.aiLevel)) g.aiLevel = 1
   if (!Number.isFinite(g.aiXp)) g.aiXp = 0
   if (!Number.isFinite(g.laneGold)) g.laneGold = 0
   if (!Number.isFinite(g.laneStart)) g.laneStart = 0
-  g.act1Economy = 1
-  g.buildingShares = 1
   g.blueprint = true
   g.ironwood = newIronwoodState(g, { completed })
   g.ironwood.secured = false
@@ -459,11 +448,11 @@ export function enterIronwood(g, { seed, party = g.party, revision = FOREST_REVI
   return g
 }
 
-export function freshIronwood(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION, { standalone = null } = {}) {
+export function freshIronwood(seed = randomSeed(), difficulty = 'normal', mode = 'journey', { standalone = null } = {}) {
   if (!Number.isInteger(seed)) throw new Error('Invalid seed')
   if (!rules.wave.difficulties?.[difficulty]) throw new Error('Unknown difficulty')
   const g = freshForestBase(seed, difficulty, mode, IRONWOOD_ID, standalone)
-  return enterIronwood(g, { seed: seed >>> 0, revision, standalone })
+  return enterIronwood(g, { seed: seed >>> 0, standalone })
 }
 
 export function beginIronwood(g) {

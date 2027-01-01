@@ -2,13 +2,13 @@
 
 ## Standing design decisions
 
-- [Per-player building slots in each world](building-slots.md) requires an even split of each world’s team limit and both counters inside the gold panel. Implemented; older saves keep their previous rules.
+- [Per-player building slots in each world](building-slots.md) requires an even split of each world’s team limit and both counters inside the gold panel. Implemented for campaign and route-selected worlds; area-practice boards keep cumulative rules.
 - [The Greatwood](greatwood.md) owns the continuous forest patrol, encounter contract and forward-respawn rules.
 - [Foreman and Engineer](builder-specialization.md) records the two builder styles and deferred builder work.
 
 ## Pending plans and sign-off
 
-- [Forward-only cleanup · DeepSeek handoff](forward-only.md) sequences the retirement of save migration, connected Journey and legacy fixtures.
+- [Forward-only cleanup · DeepSeek handoff](forward-only.md) records the completed retirement of save migration, connected Journey and predecessor fixtures.
 - [Shared RTS simulation · DeepSeek handoff](shared-rts.md) follows forward-only cleanup. Extract shared mechanics and move Maul War onto one authoritative battlefield.
 
 - [Continuous party and campaign map](party-map/README.md) tracks current ownership, follow-up work and the original implementation receipts.
@@ -17,7 +17,7 @@
 - [Rifleman shovel](rifleman-shovel.md) plans reversible trenches, raider routing and building on damaged soil.
 
 - [Deep Wood quintology](deep-wood.md) covers Worlds 11–15, from the Greatwood and the Three Watches through tower specializations and combined weapons to the Gathering Storm.
-- [Forest rebalance plan](forest-rebalance.md) proposes shorter Worlds 11–15, forward mazes in Greatwood and mixed-trade defenses in Three Watches.
+- [Forest rebalance](forest-rebalance.md) records the compact forest layout, merged 20-wave/round tuning and balance targets for Worlds 11–15.
 
 - [In-game menu restructuring](in-game-menu.md) proposes the two-destination menu, How to play routing and tabbed Settings dialog.
 - [Rifleman buy menu and team sizes](rifleman-buy.md) plans shared-gold purchases, four weapon slots and AI support for larger flag fights.

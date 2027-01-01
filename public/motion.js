@@ -2,7 +2,7 @@
 // authoritative state stays in app.g for input and HUD logic; characters are
 // sampled on a short fixed-delay timeline so their motion stays continuous
 // across render frames and network jitter.
-import { position, W } from './world.js'
+import { position, W, isRouteBoard } from './world.js'
 
 export const MOTION_DELAY = 100
 const MAX_HISTORY = 16
@@ -105,7 +105,7 @@ function contextKey(g) {
   return [
     g.run?.id ?? '', g.seed ?? '', g.mode ?? '', g.area ?? '', g.world ?? '',
     g.branch ?? '', g.depth ?? '', g.frontier ?? '', g.width ?? '',
-    g.routeVersion ?? '', g.epoch ?? '', g.greatwood?.phase ?? '',
+    isRouteBoard(g), g.epoch ?? '', g.greatwood?.phase ?? '',
     g.camp ? 'camp' : '', g.threeWatches ? 'watches' : '',
     hero?.player ?? '', hero?.type ?? '',
   ].join('|')

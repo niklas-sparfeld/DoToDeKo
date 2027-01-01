@@ -188,8 +188,8 @@ export function startRook(g) {
   g.light.nextRifleId = 1
 }
 
-// Normalize state loaded from a save or an older snapshot. Missing transient
-// fields are repaired without resetting a live fight.
+// Normalize a restored Rook encounter. Missing transient fields are repaired
+// without resetting the live fight.
 export function normalizeRookState(g) {
   if (!isRookArena(g)) return
   const tuning = rookTuning()
@@ -199,24 +199,10 @@ export function normalizeRookState(g) {
   g.light.grenades ??= []
   g.light.grenadeBursts ??= []
   g.light.nextRifleId ??= 1
-  // Old saves keep their captured state, but the current arena layout moves
-  // the flags. Re-seat the stored sites by name so restored fights and retries
-  // use the live glades instead of the retired map positions.
-  const savedSites = Array.isArray(g.light.sites) ? g.light.sites : []
-  const byName = new Map()
-  for (const site of savedSites)
-    if (site && typeof site === 'object' && typeof site.name === 'string') byName.set(site.name, site)
-  g.light.sites = ROOK_FLAGS.map((flag, index) => {
-    const old = byName.get(flag.name) ?? savedSites[index] ?? {}
-    return {
-      ...old,
-      name: flag.name,
-      a: flag.a,
-      b: flag.b,
-      progress: old.progress ?? 0,
-      powered: old.powered ?? false,
-    }
-  })
+  if (!Array.isArray(g.light.sites) || g.light.sites.length !== ROOK_FLAGS.length ||
+      g.light.sites.some((site, index) => !site || site.name !== ROOK_FLAGS[index].name ||
+        site.a !== ROOK_FLAGS[index].a || site.b !== ROOK_FLAGS[index].b))
+    throw new Error('Invalid Rook sites')
   let rook = g.rook
   if (!rook || typeof rook !== 'object' || Array.isArray(rook)) {
     const existing = g.units?.find(u => u.arenaBoss)

@@ -1,5 +1,4 @@
 import { targetableUnit } from './invisible.js'
-import { forestTuning } from './forest-tuning.js'
 // World 13 · The Forked Path simulation module: open forest waves, explicit
 // level IV tower branches, targeting priorities and three tactical enemies.
 import {
@@ -34,7 +33,7 @@ import {
   blankGreatwoodMask, GREATWOOD_MASK_CHARS,
 } from './greatwood-map.js'
 
-export const forkedPathTuning = g => forestTuning(g, 'forkedPath')
+export const forkedPathTuning = g => rules.wave.forkedPath
 export const isForkWorld = g => isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)
 export const forkState = g => isIronwood(g) ? g?.ironwood : isGatheringStorm(g) ? g?.gatheringStorm : g?.forkedPath
 const forkEntries = g => isIronwood(g) ? IRONWOOD_ENTRIES

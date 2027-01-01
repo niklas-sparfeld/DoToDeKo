@@ -3,7 +3,7 @@ import { attackRay, endpoints } from './attack-ray.js'
 import { walkRoute } from './pathing.js'
 import { slide, sweep } from './navigation.js'
 import { rules, currentWave, waves, waveSize, heroStats, heroDamageScale, item, enemy, awardXp, awardLaneGold, difficultyStats, difficultyAttack, partyHealthScale } from './config.js'
-import { W, cell, position, sectorOf } from './world.js'
+import { W, cell, position } from './world.js'
 import { isAct1 } from './act1.js'
 import { slowFactor, vulnFactor, absorb } from './combat.js'
 import { halt, clearOrders } from './units.js'
@@ -93,13 +93,8 @@ export function cleanLane(g) {
     if (h.target != null && !g.units.some(u => u.id === h.target)) halt(h)
 }
 
-function retiredStructure(g, target) {
-  return isAct1(g) && target?.structure && Number.isInteger(target.i) &&
-    sectorOf(g, target.i) !== g.frontier
-}
-
 function strike(g, u, target, attack, friendly, ray) {
-  if (u.ready > g.tick || retiredStructure(g, target)) return
+  if (u.ready > g.tick) return
   ray ??= attackRay(g, u, target)
   if (!ray.clear) return
   u.ready = g.tick + (u.structure ? 15 : 20)
@@ -136,7 +131,7 @@ function ferry(g, u, paths) {
   if (u.crew === 'approach') advance(g, paths, u, -0.065, 0)
   else if (u.b > 6) slide(g, paths, u, 15, Math.max(6, u.b - 0.065))
   else if (g.tick >= u.ready) {
-    const target = g.units.find(v => v.structure && !v.locked && v.hp > 0 && !retiredStructure(g, v))
+    const target = g.units.find(v => v.structure && !v.locked && v.hp > 0)
     if (target) {
       // The crew operates the gun from beside it. Fire over its barrel.
       const ray = attackRay(g, u, target, gunMuzzle)
@@ -168,7 +163,6 @@ function advance(g, paths, u, dx, dy) {
 function push(g, side, foes, direction, paths) {
   const l = rules.wave.lane
   for (const u of side) {
-    if (retiredStructure(g, u)) continue
     if (u.task || u.hp <= 0 || u.structure === 'Nexus' || u.type === 'champion') continue
     if (u.crew && ferry(g, u, paths)) continue
     if (u.stun > 0) {
@@ -180,7 +174,7 @@ function push(g, side, foes, direction, paths) {
     if (u.structure && u.ready > g.tick) continue
     let target, shot, best = Infinity
     for (const v of foes) {
-      if (v.hp <= 0 || v.locked || retiredStructure(g, v)) continue
+      if (v.hp <= 0 || v.locked) continue
       const d = Math.hypot(u.a - v.a, u.b - v.b)
       const score = d + (u.structure && (v.active || v.type === 'champion') ? 20 : 0)
       if (d <= (u.structure ? range : 4) && score < best) {
@@ -236,7 +230,7 @@ export function fightLane(g) {
   const elapsed = laneElapsed(g)
   const championPresent = g.units.some(u => u.type === 'champion')
   if (!championPresent && g.tick >= g.reviveAt) spawnChampion(g)
-  // Already-running legacy battles retain their original reinforcements.
+  // An active ferry battle follows its saved reinforcement column.
   const columns = g.light?.location === 'ferry' && g.light.nextCreep != null && ferryColumn(g, elapsed)
   if (elapsed >= 0 && elapsed % l.interval === 0) {
     // A growing vanguard breaks the stalemate if the hero stays home.

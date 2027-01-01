@@ -10,7 +10,7 @@ import { rules, structure } from './config.js'
 import {
   position, sectorStart, sectorOf, W, H, WOODS, END, x, y, fieldCell, fieldMargin, fieldTile, areaAt,
   mapAt, localTile, treeAt, localTree, sectorEnd, yardBarricadeAt, worldRevision,
-  boardHeight, boardTiles, boardRow, isGreatwood, isThreeWatches, isForestBoard,
+  boardHeight, boardTiles, boardRow, isGreatwood, isThreeWatches, isForestBoard, isRouteBoard, routeRevision,
 } from './world.js'
 
 let routeCost = new Float64Array(0)
@@ -24,11 +24,10 @@ function routeGeometry(g, profile = null) {
   const soilSig = soilStateSignature(g)
   if (!cache || cache.revision !== worldRevision() || cache.seed !== g.seed ||
       cache.mode !== g.mode || cache.area !== g.area || cache.depth !== g.depth ||
-      cache.discovered !== g.discovered || cache.firstCamp !== g.firstCamp ||
-      cache.routeVersion !== g.routeVersion || cache.frontier !== g.frontier ||
+      cache.routeBoard !== isRouteBoard(g) || cache.frontier !== g.frontier ||
       cache.width !== g.width || cache.blocks !== g.blocks ||
       cache.blocksLength !== g.blocks?.length || cache.savedLanes !== g.savedLanes ||
-      cache.branch !== g.branch || cache.branchVersion !== g.branchVersion ||
+      cache.branch !== g.branch ||
       cache.light !== g.light || cache.profileSig !== sig ||
       cache.soilSig !== soilSig ||
       cache.geometryRevision !== geometryRev) {
@@ -36,9 +35,8 @@ function routeGeometry(g, profile = null) {
     const size = isForestBoard(g) ? boardTiles(g) : width * (H + 2 * WOODS)
     cache = {
       revision: worldRevision(), seed: g.seed, mode: g.mode, area: g.area, depth: g.depth,
-      discovered: g.discovered, firstCamp: g.firstCamp, routeVersion: g.routeVersion,
-      frontier: g.frontier, width, blocks: g.blocks, blocksLength: g.blocks?.length,
-      savedLanes: g.savedLanes, branch: g.branch, branchVersion: g.branchVersion,
+      routeBoard: isRouteBoard(g), frontier: g.frontier, width, blocks: g.blocks,
+      blocksLength: g.blocks?.length, savedLanes: g.savedLanes, branch: g.branch,
       light: g.light, profile, profileSig: sig, geometryRevision: geometryRev, soilSig,
       playerOpen: new Uint8Array(size),
       raiderOpen: new Uint8Array(size),
@@ -78,10 +76,10 @@ function buildTileGeometry(g, cache, i) {
   cache.boxes[i] = blocked ? null : obstacles
   cache.playerOpen[i] = blocked ? 2 : 1
   const raiderBlocked = blocked ||
-    (g.routeVersion && depth === 9 && row < 7) ||
+    (isRouteBoard(g) && depth === 9 && row < 7) ||
     (area === 'ravine' && !map.lane?.[local])
   cache.raiderOpen[i] = raiderBlocked ? 2 : 1
-  if (g.routeVersion && area === 'forest' && depth === 7) {
+  if (isRouteBoard(g) && area === 'forest' && depth === 7) {
     const barricade = yardBarricadeAt(localA, row)
     if (barricade) {
       cache.barricades ??= new Map()
@@ -220,7 +218,7 @@ export function raiderRouteFor(g, towers = g.towers, goal = sectorEnd(g), profil
     resolveMovementProfile(g, null, profileMode)
   const next = routeFor(g, towers, goal, false, { profile })
   const depth = g.mode === 'journey' ? g.frontier : g.depth ?? 1
-  const yard = g.routeVersion && depth === 7 && goal === sectorEnd(g)
+  const yard = isRouteBoard(g) && depth === 7 && goal === sectorEnd(g)
   if (!yard || next[sectorStart(g)] >= 0) return { next, breach: false }
   const breach = buildRoute(g, towers, goal, false, true, true, false, profile)
   return breach[sectorStart(g)] >= 0 ? { next: breach, breach: true } : { next, breach: false }
@@ -285,8 +283,8 @@ function routeSignature(g, goal, towers, ignoreFog = false, profile = null) {
   blocked.sort()
   return [
     goal, g.width ?? W, g.mode ?? '', g.seed ?? 0, g.frontier ?? 1, g.depth ?? 1,
-    g.area ?? '', g.discovered ?? '', g.firstCamp ?? '', g.routeVersion, g.light?.location,
-    g.branch ?? '', g.branchVersion ?? '', ignoreFog ? 1 : 0,
+    g.area ?? '', isRouteBoard(g), g.light?.location,
+    g.branch ?? '', ignoreFog ? 1 : 0,
     geometryRevision(g), soilStateSignature(g), profileSignature(profile),
     g.blocks ? g.blocks.join(',') : '',
     g.savedLanes ? JSON.stringify(g.savedLanes) : '',

@@ -47,11 +47,6 @@ test('fresh Deep Wood boards fit 47 × 117 and retain twenty waves across save a
       assert.equal(waves(copy).length, 20)
       assert.deepEqual(copy.next, g.next)
     }
-    const legacy = spec.fresh(42, 'normal', 'journey', null)
-    const copy = {}
-    assert.ok(restoreState(copy, snapshotState(legacy)), spec.id)
-    assert.deepEqual([copy.width, mapAt(copy, 0).height], [63, 155])
-    assert.equal(waves(copy).length, spec.id === 'greatwood' ? 26 : spec.id === 'gathering-storm' ? 10 : 8)
   }
 })
 
@@ -194,8 +189,6 @@ test('Resonator sonar exposes scouts continuously and loses coverage when the co
   assert.equal(targetableUnit(g, shade), true)
   sonar.weapon = 1
   assert.equal(targetableUnit(g, shade), false)
-  const old = FORESTS[3].fresh(5, 'normal', 'journey', null)
-  assert.equal(detectorRange(old, { ...sonar, weapon: undefined }), 0)
 })
 
 test('Storm scouts join the visible formation during planning and are counted once on commitment', () => {

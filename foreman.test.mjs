@@ -451,7 +451,7 @@ test('relocation rejects blocked arrivals without changing the route, cancels sa
   assert.equal(act(role, { kind: 'relocate', id: rt.id, i: 10 * 31 + 14 }), undefined)
   assert.equal(act(role, { kind: 'deploy', type: -2 }), undefined)
   assert.equal(role.towerMove, null)
-  // Reload persists carry state and allowance; old saves treat fields as idle.
+  // Reload persists carry state and allowance.
   const p = workerGame()
   const pt = buildTower(p, 10 * 31 + 10)
   for (let n = 0; n < 45; n++) step(p)
@@ -466,14 +466,6 @@ test('relocation rejects blocked arrivals without changing the route, cancels sa
   assert.equal(restored.party[0].orders[0].kind, 'relocate')
   for (let n = 0; n < 200 && restored.towerMove; n++) step(restored)
   assert.equal(restored.towers[0].i, dest)
-  const legacy = snapshotState(restored)
-  delete legacy.game.towerMove
-  delete legacy.game.combatMoveUsed
-  delete legacy.checkpoint
-  const old = fresh('forest', 1, 6)
-  assert.equal(restoreState(old, legacy), true)
-  assert.equal(old.towerMove, null)
-  assert.equal(old.combatMoveUsed, false)
 })
 
 test('blocked destinations, destruction, travel interruption and planning-to-combat moves are handled safely', () => {

@@ -1,4 +1,3 @@
-import { rebalancedForest } from './forest-layout.js'
 // Watch trades and local aura derivation for The Three Watches. Pure,
 // serializable-state helpers shared by simulation, actions, bots and UI.
 import { rules } from './config.js'
@@ -30,7 +29,7 @@ export function watchTrade(id) {
 
 export function watchSupport(g) {
   const state = watchTradeState(g)
-  return rebalancedForest(g) ? state?.support : null
+  return state?.support ?? null
 }
 
 export function supportTowerIndices(g) {
@@ -42,7 +41,7 @@ export function supportTowerIndices(g) {
 }
 
 export const isResonatorDetector = (g, type) =>
-  rebalancedForest(g) && isWatchWorld(g) && rules.towers[type]?.id === 'resonator'
+  isWatchWorld(g) && rules.towers[type]?.id === 'resonator'
 
 export function watchTowerAura(g, type) {
   const aura = towerAura(type)
@@ -62,7 +61,7 @@ export function towerTrade(type) {
 export function tradeTowerAllowed(g, player, type) {
   if (!isWatchWorld(g)) return true
   if (supportTowerIndices(g).includes(type)) return true
-  if (rebalancedForest(g) && rules.towers[type]?.detect) return false
+  if (rules.towers[type]?.detect) return false
   const trade = towerTrade(type)
   if (!trade) return true
   const value = watchTradeState(g)?.trades?.[String(player)] ?? null
@@ -168,7 +167,7 @@ export function lockWatchTrades(g) {
     }
     state.lockedTrades[seat] = true
   }
-  if (rebalancedForest(g) && !state.support) {
+  if (!state.support) {
     const picked = WATCH_TRADE_IDS.filter(id => counts.get(id) > 0)
     state.support = {
       loan: isThreeWatches(g) && picked.length === 1 ? (picked[0] === 'rigger' ? 'bowyer' : 'rigger') : null,
@@ -199,7 +198,7 @@ export function deriveWatchAuras(g, excludeTile = null) {
     const col = tower.i % width, row = Math.floor(tower.i / width)
     auras.push({ tower, aura, col, row })
   }
-  const markTrades = rebalancedForest(g) && isThreeWatches(g)
+  const markTrades = isThreeWatches(g)
   const attackTowers = g.towers.filter(t => t && isAttackTower(t.type) &&
     (t.hp == null || t.hp > 0) && !t.fixed && !(t.building > 0) &&
     !isCombinedComponent(g, t))
@@ -234,7 +233,7 @@ export function towerDelayWithAura(g, tower, baseDelay, bonus = towerAuraBonus(g
 
 export function towerDamageWithAura(g, tower, stats, bonus = towerAuraBonus(g, tower)) {
   const factor = 1 + (bonus?.damage ?? 0)
-  const trades = rebalancedForest(g) && isThreeWatches(g)
+  const trades = isThreeWatches(g)
     ? [...new Set([towerTrade(tower.type), ...(bonus?.trades ?? [])].filter(Boolean))] : []
   if (!(factor > 1) && !trades.length) return stats
   return {

@@ -1,24 +1,24 @@
 // Per-player building slots in each new-version world. Act I and Greatwood
 // share one configured world total split evenly among deployed seats.
 import { rules } from './config.js'
-import { sectorOf, isForestBoard } from './world.js'
+import { isForestBoard, hasCampaignEconomy } from './world.js'
 import { isGreatwood, greatwoodSlotTotal } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
 import { isForkedPath } from './forked-path-map.js'
 import { isIronwood } from './ironwood-map.js'
 import { isGatheringStorm } from './gathering-storm-map.js'
 
-// Versioned rule flag on runs created after the split was introduced. Legacy
-// fields keep their original unrestricted or cumulative behavior.
+// Campaign and route-selected worlds split one world budget evenly across
+// deployed seats. Practice area boards keep their cumulative personal budgets.
 export const usesBuildingShares = g =>
-  g?.mode === 'maul' || (g?.buildingShares === 1 && g?.routeVersion === 1 && g?.act1Economy === 1 &&
+  g?.mode === 'maul' || (hasCampaignEconomy(g) &&
   (g.mode === 'journey' || g.mode === 'endless' || isForestBoard(g)))
 
 // Act I's local economy and slot budget are shared by act1.js and this module;
 // keep their single definition here so slot scope cannot drift.
 export const isAct1 = g =>
   (g?.mode === 'journey' || g?.mode === 'endless') &&
-  g?.act1Economy === 1 && !isForestBoard(g)
+  hasCampaignEconomy(g) && !isForestBoard(g)
 
 export const act1SlotsFor = g =>
   Number.isInteger(g?.frontier) && g.frontier >= 1 && g.frontier <= 10
@@ -111,10 +111,8 @@ export function buildingSlotScope(g) {
     kind: 'act1',
     total: act1SlotsFor(g),
     active,
-    towers: active
-      ? (g.towers ?? []).filter(t => t && !t.fixed && sectorOf(g, t.i) === g.frontier)
-      : [],
-    local: i => Number.isInteger(i) && sectorOf(g, i) === g.frontier,
+    towers: active ? (g.towers ?? []).filter(t => t && !t.fixed) : [],
+    local: () => true,
   }
 }
 

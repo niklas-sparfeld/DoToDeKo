@@ -122,7 +122,7 @@ test('Last Light ring captures and lane structure losses post notices', () => {
   assert.deepEqual({ team: loss.team, structure: loss.structure }, { team: 1, structure: 'Tower' })
 })
 
-test('notices persist through snapshots and old saves start with an empty feed', () => {
+test('notices persist through snapshots', () => {
   const g = fresh('forest', 1, 6)
   pushNotice(g, { kind: 'flag', team: 0, flag: 'A' })
   assert.equal(g.noticeSerial, 1)
@@ -131,15 +131,6 @@ test('notices persist through snapshots and old saves start with an empty feed',
   assert.equal(restoreState(restored, { game: saved.game, checkpoint: null }), true)
   assert.deepEqual(restored.notices, g.notices)
   assert.equal(restored.noticeSerial, g.noticeSerial)
-
-  const legacy = structuredClone(saved)
-  delete legacy.game.notices
-  delete legacy.game.noticeSerial
-  delete legacy.checkpoint
-  const old = fresh('forest', 1, 8)
-  assert.equal(restoreState(old, legacy), true)
-  assert.deepEqual(old.notices, [])
-  assert.equal(old.noticeSerial, 0)
 })
 
 test('notice formatting names players and color-codes teams and weapon types', () => {

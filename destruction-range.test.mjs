@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fresh, step, snapshotState, restoreState, endlessWorlds, resolveMode } from './public/game.js'
 import { act } from './tests/helpers.mjs'
+import { isAct1 } from './public/building-slots.js'
 import { worldPolicy, resolveWorldPolicy, SPRENGLPATZ_ID } from './public/world-policy.js'
 import { queueRangeImpact, createRangeImpact, RANGE_GRENADE_REFILL_TICKS } from './public/range-impact.js'
 import { SHOP_ITEMS, GUNS, PRIMARIES, WEAPONS } from './public/rifle.js'
@@ -54,7 +55,7 @@ test('Sprengplatz is an Endless-only, non-numbered entry with explicit policy', 
   assert.equal(g.world, 'sprengplatz')
   assert.equal(g.phase, 'play')
   assert.equal(g.camp, undefined)
-  assert.equal(g.act1Economy, undefined)
+  assert.equal(isAct1(g), false)
   assert.equal(content('world', 'sprengplatz', 'name'), 'Sprengplatz')
   assert.deepEqual(worldPolicy(g), {
     launcher: true, structural: true, movementProfiles: true, excavation: true,

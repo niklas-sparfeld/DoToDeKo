@@ -70,8 +70,7 @@ export const GATHERING_STORM_DEPLOYMENT = Object.freeze({
   })),
 })
 
-export const isGatheringStorm = g => g?.branch === GATHERING_STORM_ID &&
-  Number(g.branchVersion) === GATHERING_STORM_VERSION
+export const isGatheringStorm = g => g?.branch === GATHERING_STORM_ID
 
 // A recorded win in The Ironwood opens the final trail from Camp.
 export function ironwoodVictoryRecorded(g) {
@@ -104,7 +103,7 @@ export function deploymentSlot(roadId, slotIndex) {
 
 export function formationPosition(g, group, unitIndex = 0) {
   const road = GATHERING_STORM_ROADS.find(item => item.id === (group.road ?? group.entry)) ?? GATHERING_STORM_ROADS[1]
-  const centerA = forestColumn(g, road.entry.a) + (group.offset ?? 0)
+  const centerA = forestColumn(road.entry.a) + (group.offset ?? 0)
   const centerB = road.entry.b - 1 - (group.rank ?? 0)
   const count = Math.max(1, Math.round(group.count ?? 1))
   const columns = Math.min(3, count)

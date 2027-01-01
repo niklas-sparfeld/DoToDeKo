@@ -3,9 +3,10 @@
 **Design decision · implemented.** This is the reference for future worlds,
 construction changes and HUD redesigns. It supersedes the original unrestricted
 team pool in the [Act I local economy](../../config/README.md#construction) and
-[The Greatwood](greatwood.md). New runs carry `buildingShares: 1`; older saves
-keep their previous rules. Keep this requirement and its regression tests when
-replacing either system.
+[The Greatwood](greatwood.md). Campaign destinations and world-selected Endless
+boards always use the per-seat split; area-only practice boards keep their
+cumulative rules. Keep this requirement and its regression tests when replacing
+either system.
 
 **Each world has one team building limit. Divide it evenly among all players.
 Enforce both limits and always show both counts inside the gold panel while building
@@ -76,8 +77,8 @@ reached”. Keep upgrades available subject to their usual rules.
 ## Implementation and regression checks
 
 [buildingSlotUsage](../../public/building-slots.js) supplies both counts for
-new Act I and Greatwood runs. [buildingCap](../../public/state.js) returns
-the seat share. Preserve earlier saves, retries and cumulative modes.
+campaign runs. [buildingCap](../../public/state.js) returns the seat share.
+Preserve current saves, retries and area-practice cumulative modes.
 
 - Derive per-seat and team usage together from authoritative towers and orders.
   Cover [Act I](../../public/act1.js), Greatwood and every placement path in
@@ -92,8 +93,8 @@ the seat share. Preserve earlier saves, retries and cumulative modes.
   [progression guidance](../../config/README.md#progression) and
   [progression.json](../../config/progression.json) with the implementation.
 - Add permanent tests alongside act1.test.mjs, journey-orders.test.mjs,
-  blueprint.test.mjs and Greatwood coverage. Keep the old unrestricted-pool
-  assertions on old-version fixtures. Prove 7/7 blocks an eighth order at
+  blueprint.test.mjs and Greatwood coverage. Keep the unrestricted-pool
+  assertions on area-practice fixtures. Prove 7/7 blocks an eighth order at
   7/20, seat 2 can still build, and seat 3 cannot exceed six. Race two
   commands for one eligible slot. Verify cancellation, completion, sale,
   destruction, takeover, save/reload and a fresh world.

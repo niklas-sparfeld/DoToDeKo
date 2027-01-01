@@ -1,5 +1,5 @@
 import { isResonatorDetector, towerAuraActive, watchTowerAura, isWatchWorld, watchTradeState } from './watch-trades.js'
-import { rebalancedForest, FOREST_EYE_RANGE } from './forest-layout.js'
+import { FOREST_EYE_RANGE } from './forest-layout.js'
 // Invisible creep rounds and eye-tower detection shared by simulation, UI and chat.
 import { rules, range, waves } from './config.js'
 import { W, x, y, position } from './world.js'
@@ -32,7 +32,7 @@ export function waveSpawnType(roundNumber, index, fallback) {
 }
 
 export function invisibleRoundNumbers(g, fallbackLimit = 48) {
-  if (rebalancedForest(g) && isWatchWorld(g)) {
+  if (isWatchWorld(g)) {
     const tuning = watchTradeState(g)?.tuning
     return (waves(g) ?? []).flatMap((wave, index) => {
       const entries = wave.packets ?? wave.groups ?? []
@@ -65,7 +65,7 @@ export function detectorRange(g, tower) {
   if (isResonatorDetector(g, tower?.type) && towerAuraActive(g, tower) && !tower.fixed)
     return watchTowerAura(g, tower.type).radius
   if (!eyeTowerActive(g, tower)) return 0
-  if (rebalancedForest(g) && isWatchWorld(g))
+  if (isWatchWorld(g))
     return watchTradeState(g)?.support?.eye ? FOREST_EYE_RANGE : 0
   return range(tower, g)
 }

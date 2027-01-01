@@ -1,5 +1,7 @@
 # Inventory and ground items
 
+> **Historical design note.** Legacy single-item migration, old-save conversion and Journey remapping described here were retired with the forward-only cleanup. Current inventories use the four-slot array and current-format validation.
+
 Status: implemented lightweight pass. Captured: 2026-12-18.
 
 ## Idea
@@ -32,10 +34,8 @@ The first pass has to prove three things before adding more kinds of loot:
     example is Warden's Salve.
 - **Persistence.** `heroProgress[type]` owns the 2x2 inventory. Active
   party members keep a synced copy for the simulation, just as they already
-  do for level, XP and learned skills. Snapshots, checkpoints and departures
-  save the inventory. Old saves migrate the legacy single `item` into slot 0;
-  an old `None` selection receives the hero's starting item. Secret items
-  already found in an old save but not carried by anyone appear near the keep.
+  do for level, XP and learned skills. Snapshots and checkpoints save the
+  inventory.
 - **Ground piles.** A ground pile stores an id, item index and map position;
   optional `source`/`sourceA`/`sourceB` remember who dropped it. Piles live in
   the run state, save with snapshots and checkpoints, and shift with the map
@@ -52,7 +52,7 @@ The first pass has to prove three things before adding more kinds of loot:
   range the drop is instant; farther away the hero queues a drop order, walks
   into range via the normal route, and drops at the same cursor point. Blocked
   or disconnected ground is rejected. Calling `drop` without a target keeps
-  the legacy feet drop. The pile ignores that player until they move away, so
+  the default feet drop. The pile ignores that player until they move away, so
   it does not immediately snap back into the slot they just emptied. Other
   heroes can still claim it at once. Explicit `pickup` by the dropper also
   works.
@@ -136,7 +136,7 @@ model for every item.
   extend `useItem` with the existing `i`/`a`/`b` point fields and reuse the
   skill target cursor. The current pass uses self-centered auras only.
 - Stackable consumables or multi-charge items need a slot object such as
-  `{ item, charges }`; the four-slot array is the migration path.
+  `{ item, charges }`; the current four-slot array stores plain indices.
 - Shared camp stash, item selling, drag-to-reorder, item sets or random loot
   tables beyond the existing weighted glade treasures are deliberately out of
   scope.
@@ -147,14 +147,13 @@ model for every item.
 ## Code touchpoints
 
 - `public/inventory.js`: slots, ground piles, auto pickup, drop lockout,
-  nearby targets, save normalization and map remapping.
+  nearby targets and save normalization.
 - `public/config.js`: inventory helpers, starting items, aggregate passive
-  bonuses, active cooldown/item kind helpers and old-save migration.
+  bonuses and active cooldown/item kind helpers.
 - `public/explore.js`: item treasures spawn a pile at the glade.
 - `public/actions.js`: `useItem`/`use`, `drop`, `pickup` and `give`.
 - `public/sim.js`: ground pickup step and cooldown ticks.
-- `public/save-validation.js`, `public/save-normalize.js`, `public/checkpoints.js`, `public/continuation.js`: save validation, normalization, checkpoint storage and Journey remapping; `public/state.js` orchestrates restore
-  and legacy loot migration.
+- `public/save-validation.js`, `public/save-normalize.js`, `public/checkpoints.js`: save validation, normalization and checkpoint storage; `public/state.js` orchestrates restore.
 - `public/hud.js`, `public/item-drag.js`, `public/choices.js`, `public/icons.js`,
   `public/input.js`, `public/index.html`, `public/style.css`: compact 2x2 grid
   beside the skills, item tooltips, 1–4/U shortcuts and map drag-and-drop.

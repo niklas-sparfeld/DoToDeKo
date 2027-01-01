@@ -1,5 +1,7 @@
 # 6 · Convert every remaining world
 
+> **Historical implementation receipt.** Forward-only cleanup removed save conversion, compatibility attempts, nested Camp parent snapshots and discovery counters described here. Every destination now starts from an isolated current-format board; see [development](../../development.md) for the current contract.
+
 Read the [dispatch](README.md) and phases 3–5 receipts. Follow the source and test rows in the development index for each batch. Run the two passes for each batch before moving on. Keep the existing route playable in normal runs until phase 7.
 
 ## DeepSeek

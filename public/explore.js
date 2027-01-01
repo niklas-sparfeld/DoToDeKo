@@ -1,10 +1,9 @@
 import { rules, buffTotal } from './config.js'
-import { isAct1, act1Funded } from './act1.js'
 import { heroesAvailable } from './expedition.js'
 import { spawnGroundItem } from './inventory.js'
 import {
   W, H, FIELD_H, WOODS, fieldCell, fieldTile, localTree, regionX, x, y, localTile, depthAt, areaAt, sectorMap, mapAt, hashSeed, seededRandom,
-  greatwoodLocal, isForestBoard, watchBranchState,
+  greatwoodLocal, isForestBoard, watchBranchState, routeRevision,
 } from './world.js'
 import { isGreatwood, greatwoodMaskBit, GREATWOOD_TILES } from './greatwood-map.js'
 import { updateGreatwoodVision } from './greatwood-vision.js'
@@ -66,10 +65,10 @@ function revealTile(g, depth, local) {
 function mapAtDepth(g, depth) {
   if (g.mode === 'journey') {
     const area = areaAt(depth, g)
-    return sectorMap(g.seed ?? 0, area, depth, g.savedLanes?.[depth], g.routeVersion)
+    return sectorMap(g.seed ?? 0, area, depth, g.savedLanes?.[depth], routeRevision(g))
   }
   const d = g.depth ?? 1
-  return sectorMap(g.seed ?? 0, g.area, d, g.savedLanes?.[d], g.routeVersion)
+  return sectorMap(g.seed ?? 0, g.area, d, g.savedLanes?.[d], routeRevision(g))
 }
 
 // Trace between tile centres. A blocking tile is visible itself. At an
@@ -194,13 +193,7 @@ function collect(g, depth, site) {
   const [id, treasure] = picked
   g.exploration.found.push({ site: key, treasure: id })
   const gold = treasure.kind === 'gold' ? treasure.gold : (treasure.buffs?.coin ?? 0) * 20
-  if (gold > 0) {
-    if (isAct1(g)) {
-      if (act1Funded(g) && Number.isFinite(g.gold)) g.gold += gold
-      else g.pendingFindGold = (Number.isInteger(g.pendingFindGold) && g.pendingFindGold > 0
-        ? g.pendingFindGold : 0) + gold
-    } else if (Number.isFinite(g.gold)) g.gold += gold
-  }
+  if (gold > 0 && Number.isFinite(g.gold)) g.gold += gold
   if (treasure.kind === 'item') {
     const offset = g.mode === 'journey' ? regionX(depth, g.frontier, g) : 0
     spawnGroundItem(g, treasure.item, offset + x(site.local), y(site.local))
@@ -244,8 +237,7 @@ export function validExploration(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   if (!value.explored || typeof value.explored !== 'object' || Array.isArray(value.explored)) return false
   for (const [key, bits] of Object.entries(value.explored)) {
-    if (!/^[1-9][0-9]*$/.test(key) ||
-        !(validExploredString(bits) || validExploredString(bits, Math.ceil(W * H / 4)))) return false
+    if (!/^[1-9][0-9]*$/.test(key) || !validExploredString(bits)) return false
   }
   if (!Array.isArray(value.found)) return false
   return value.found.every(entry =>
@@ -257,9 +249,6 @@ export function validExploration(value) {
 export function normalizeExploration(g) {
   ensureExploration(g)
   const exp = g.exploration
-  // Old masks only described the now-visible central board. Keep all finds.
-  for (const [key, bits] of Object.entries(exp.explored))
-    if (!/^[1-9][0-9]*$/.test(key) || !validExploredString(bits)) delete exp.explored[key]
   exp.found = exp.found.filter(entry =>
     entry && typeof entry === 'object' && !Array.isArray(entry) &&
     typeof entry.site === 'string' && entry.site.length > 0 && entry.site.length <= 40 &&

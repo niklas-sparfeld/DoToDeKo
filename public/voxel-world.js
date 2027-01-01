@@ -1,5 +1,5 @@
 import { W, H, x, y, worldCell, fieldCell, localTree, localTile, mapAt, pads, hashSeed,
-  regionX, yardBarricadeAt, yardBarricadeRaised, yardBarricadeHeight, isGreatwood, isThreeWatches, isForkedPath, isIronwood, isForestBoard, isForestMap } from './world.js'
+  regionX, yardBarricadeAt, yardBarricadeRaised, yardBarricadeHeight, isGreatwood, isThreeWatches, isForkedPath, isIronwood, isForestBoard, isForestMap, isRouteBoard, discoveryStage } from './world.js'
 import { terrainBase, terrainGrid } from './terrain.js'
 import { treeModel, roadside, trailMarker, sunkenBoardwalk, sunkenPad } from './land-models.js'
 import { ruinVolume } from './ruin-volume.js'
@@ -75,7 +75,7 @@ const fence = compile(box => barricadeModel((color, y, z, w, h, d, angle) =>
 // models separately from their attachment lists so seams can change live.
 const sectors = new Map()
 function sector(g, map) {
-  const ruins = !isForestBoard(g) && g.discovered != null && map.depth <= 3
+  const ruins = !isForestBoard(g) && discoveryStage(g) != null && map.depth <= 3
   let cache = sectors.get(map)
   if (!cache || cache.ruins !== ruins) {
     if (sectors.size >= 8) sectors.delete(sectors.keys().next().value)
@@ -213,7 +213,7 @@ export function resolve(g, col, row, out, overlay) {
         treesAt(other, sector(g, other), local - shift * W, row, out)
       }
     }
-    const yard = g.routeVersion && map.area === 'forest' && mapDepth === 7
+    const yard = isRouteBoard(g) && map.area === 'forest' && mapDepth === 7
     if (yard) {
       const a = col - regionX(depth, g.frontier ?? 1, g)
       const cover = coverVolume(W, yard, a, row)
@@ -534,7 +534,7 @@ export function moveBody(g, f, da, db, z, radius, height, profileArg, options) {
     if (da && floor(f.a + da, f.b) <= reach) f.a += da
     if (db && floor(f.a, f.b + db) <= reach) f.b += db
     const ground = floor(f.a, f.b)
-    // Live construction or a legacy save may already overlap the body.
+    // Live construction or a restored edit may already overlap the body.
     return { z, ground: ground > reach ? topAt(g, f.a, f.b, radius) : ground }
   }
 

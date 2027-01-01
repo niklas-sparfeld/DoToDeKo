@@ -109,20 +109,17 @@ To back up the authoritative state (the host `.bramblewatch-state.json` is now o
 limactl copy bramblewatch:/srv/bramblewatch/data/state.json .bramblewatch-state.json
 ```
 
-The server loads current format 5 directly. When loading format 4, it validates the
-whole file and every run and nested checkpoint, writes the untouched original
-beside it as `<stateFile>.v4.bak` (for example
-`/srv/bramblewatch/data/state.json.v4.bak`), then atomically replaces the state
-file. Corrupt, older than 4, future or partially invalid files stop startup
-with a diagnostic and are never overwritten or replaced by a fresh run.
+The server loads current format 5 directly. It validates the whole file and
+every run and nested checkpoint before writing. Corrupt, partial, incompatible,
+older or future files stop startup with a diagnostic and are never overwritten,
+reset, converted or backed up automatically. Never move or edit deployed state
+as part of a code change; if an incompatible file blocks startup, preserve it
+untouched and obtain an explicit operator decision before moving it aside.
 
 To recover, stop the service, check `journalctl -u bramblewatch`, and restore
-the matching previous release together with the untouched `.v4.bak` backup.
-Restoring that backup discards every write made after the conversion, including
-chat and later campaign progress; keep a copy of the newer rejected or
-migrated state before replacing it. Check the backup matches the release's
-format before starting, then start the service and verify runs load without
-rewriting the file.
+the matching previous release and its preserved state copy if one exists.
+Check the file matches the release's format before starting, then start the
+service and verify runs load without rewriting the file.
 
 To rebuild, remove the instance (`limactl delete --force bramblewatch`), recreate it, and rerun `infra/setup-vm.sh`.
 

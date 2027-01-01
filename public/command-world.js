@@ -11,7 +11,7 @@ import { resetRangerKit, clearPlayerRangerSkills, savePlayerInventory, restorePl
 import { adoptMixedFiller, reconcileMixedFillers } from './rifle-fillers.js'
 import { clearBuilderCombat } from './builder-health.js'
 import {
-  isForestBoard, isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, x, y, worldCell, sectorEnd,
+  isForestBoard, isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, x, y, worldCell, sectorEnd, hasCampaignEconomy,
 } from './world.js'
 import { WORKER, isBlueprintType, isBuilderType } from './builders.js'
 import { clearOrders, halt, station, revive } from './units.js'
@@ -43,8 +43,7 @@ function deploy(g, player, type) {
   const alive = !!h && !h.respawn
   if (alive && h.type === type) return 'Redeploy first'
   // Journey objectives can require leaving construction for a combat role.
-  const leavingForCombat = (g.mode === 'journey' || isForestBoard(g) ||
-    (g.mode === 'endless' && g.act1Economy === 1)) && !isBuilderType(type)
+  const leavingForCombat = hasCampaignEconomy(g) && !isBuilderType(type)
   if (g.phase === 'play' && h && h.type !== type && !leavingForCombat &&
       (isBlueprintType(h.type) || isBlueprintType(type)))
     return 'Builder choice is locked during a wave'

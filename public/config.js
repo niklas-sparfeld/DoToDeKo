@@ -1,7 +1,7 @@
-import { rebalancedForest, FOREST_EYE_RANGE } from './forest-layout.js'
+import { FOREST_EYE_RANGE } from './forest-layout.js'
 // The server sends a complete, validated catalog before the first snapshot of each round.
 import { awardBounty } from './gold.js'
-import { configureWorld, hashSeed, seededRandom, specialAt, isForestBoard } from './world.js'
+import { configureWorld, hashSeed, seededRandom, specialAt, isForestBoard, isRouteBoard, hasCampaignEconomy } from './world.js'
 import { isBuilderType } from './builders.js'
 import { isGreatwood } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
@@ -17,9 +17,8 @@ export function configure(config) {
   configureWorld(config.terrain)
 }
 const areaCodes = { forest: 1, ravine: 2, ruins: 3, camp: 4 }
-const legacyAreas = new Set(['ravine', 'forest', 'ruins'])
-const areaOf = (g) => legacyAreas.has(g?.mode) ? g.mode : g?.area
-const isEndless = (g) => g?.mode === 'endless' || legacyAreas.has(g?.mode)
+const areaOf = g => g?.area
+const isEndless = g => g?.mode === 'endless'
 const columnIds = {
   'The spring': 'the-spring', 'The officer': 'the-officer', 'North bank': 'north-bank',
   'South bank': 'south-bank', 'Spring flood': 'spring-flood', 'Warded column': 'warded-column',
@@ -76,8 +75,7 @@ const columns = {
 // Each world gets its own fixed deck derived from the run seed. Only the
 // current wave is exposed in the HUD, but retries replay the same warnings.
 const sharedEndless = g =>
-  g?.mode === 'endless' && g?.act1Economy === 1 &&
-  !isForestBoard(g)
+  g?.mode === 'endless' && hasCampaignEconomy(g) && !isForestBoard(g)
 function generatedWaves(g) {
   const base = rules.wave.forest
   const styles = rules.wave.styles ?? []
@@ -171,7 +169,7 @@ export function waveSize(g) {
     const tuning = g.threeWatches?.tuning ?? rules.wave.threeWatches ?? {}
     const solo = g.threeWatches?.solo ?? ((g.party?.length ?? 0) <= 1)
     const roads = [...new Set((wave?.packets ?? []).map(packet => packet.road))]
-    const active = new Set(solo && !rebalancedForest(g) ? roads.slice(0, 2) : roads)
+    const active = new Set(roads)
     let total = 0
     for (const packet of wave?.packets ?? []) {
       if (!active.has(packet.road)) continue
@@ -261,10 +259,10 @@ export const difficultyAvailable = (g) =>
 export function worldNumber(g) {
   if (g.mode === 'journey') return Math.max(1, g.frontier ?? 1)
   if (isGreatwood(g)) {
-    const base = g.act1Economy === 1 ? Math.max(1, g.frontier ?? 1) : 1
+    const base = hasCampaignEconomy(g) ? Math.max(1, g.frontier ?? 1) : 1
     return base + Math.floor((g.wave ?? 0) / Math.max(1, waves(g).length || 1))
   }
-  if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) return g.act1Economy === 1 ? Math.max(1, g.frontier ?? 1) : 1
+  if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) return hasCampaignEconomy(g) ? Math.max(1, g.frontier ?? 1) : 1
   const area = areaOf(g)
   const total = g?.light
     ? (columns[g.depth]?.length ?? rules.wave.forest.length)
@@ -356,13 +354,10 @@ export function partyHealthScale(g) {
 // bots so catalog/progression/cycle/difficulty/party changes cannot drift between them.
 export function waveScale(g, wave = currentWave(g)) {
   const journey = g.mode === 'journey'
-  const staged = journey || (g.mode === 'endless' && !!g.routeVersion)
+  const staged = journey || (g.mode === 'endless' && isRouteBoard(g))
   const stage = journey ? g.frontier ?? 1 : g.depth ?? 1
-  const legacy = journey && g.discovered == null
   const chapterIndex = staged ? Math.min(Math.max(1, stage), 3) : 0
-  const chapter = staged && (legacy || stage <= 3)
-    ? rules.progression[chapterIndex - 1]
-    : null
+  const chapter = staged && stage <= 3 ? rules.progression[chapterIndex - 1] : null
   if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) return { areaScale: 1, cycle: 0, healthScale: 1 }
   const area = areaOf(g)
   const greatwoodCycle = isGreatwood(g) &&
@@ -413,10 +408,7 @@ export function startingInventory(type) {
   return list
 }
 function inventoryFromProgress(value, type) {
-  if (Array.isArray(value?.inventory)) return normalizeInventory(value.inventory)
-  if (Number.isInteger(value?.item) && value.item > 0 && rules.loadouts.items[value.item])
-    return [value.item, ...Array(INVENTORY_SIZE - 1).fill(null)]
-  return startingInventory(type)
+  return Array.isArray(value?.inventory) ? normalizeInventory(value.inventory) : startingInventory(type)
 }
 export function defaultHeroProgress(type) {
   return {
@@ -492,7 +484,6 @@ export function saveHeroProgress(g, h) {
   if (h.learned && typeof h.learned === 'object' && !Array.isArray(h.learned))
     previous.learned = { ...h.learned }
   if (Array.isArray(h.inventory)) previous.inventory = normalizeInventory(h.inventory)
-  delete previous.item
   store[h.type] = previous
 }
 export function normalizeHeroProgress(g) {
@@ -524,15 +515,12 @@ export function normalizeHeroProgress(g) {
       h.learned = learned.learned
       if (learned.refund && Number.isInteger(h.points)) h.points += learned.refund
       if (Array.isArray(h.inventory)) h.inventory = normalizeInventory(h.inventory)
-      else if (Number.isInteger(h.item) && h.item > 0 && rules.loadouts.items[h.item])
-        h.inventory = [h.item, ...Array(INVENTORY_SIZE - 1).fill(null)]
       else if (store[h.type]) h.inventory = normalizeInventory(store[h.type].inventory)
       else h.inventory = startingInventory(h.type)
       h.itemCool = Array.isArray(h.itemCool) && h.itemCool.length === INVENTORY_SIZE
         ? h.itemCool.map((n) => Number.isFinite(n) && n > 0 ? Math.round(n) : 0)
         : emptyCooldowns()
-      delete h.item
-    } else delete h.item
+    }
     saveHeroProgress(g, h)
   }
 }
@@ -544,8 +532,7 @@ export const xpForLevel = (level) => {
 // the Sunken Road, so the first hero-siege expects level 4, not level 16.
 export const areasRevealed = (g) => {
   const reached = g.mode === 'journey' ? g.frontier ?? 1 : g.depth ?? 1
-  const campaign = (g.mode === 'journey' && g.discovered != null) ||
-    (g.mode === 'endless' && !!g.routeVersion)
+  const campaign = isRouteBoard(g)
   const heroAreas = campaign ? reached - 3 : reached
   return Math.max(1, heroAreas)
 }
@@ -647,11 +634,7 @@ export function buffTotal(g, key) {
 // need one carried slot should read actor.inventory directly.
 export function item(actor) {
   const bonus = { attack: 0, magic: 0, armor: 0 }
-  const ids = Array.isArray(actor?.inventory)
-    ? actor.inventory
-    : Number.isInteger(actor?.type) && actor.type >= 0 && Number.isInteger(actor?.item) && actor.item > 0
-      ? [actor.item]
-      : []
+  const ids = Array.isArray(actor?.inventory) ? actor.inventory : []
   for (const id of ids) {
     const entry = rules.loadouts.items[id]
     if (!entry) continue
@@ -706,7 +689,7 @@ function watchAuraRange(t, g) {
 export const range = (t, g, auraRange) => {
   const stats = towerStats(t)
   if (stats.aura) return stats.aura.radius
-  if (rules.towers[t.type]?.detect && g?.forestRevision &&
+  if (rules.towers[t.type]?.detect && g &&
       (g.threeWatches ?? g.forkedPath ?? g.ironwood ?? g.gatheringStorm)?.support?.eye) return FOREST_EYE_RANGE
   return stats.range + (t.rangeBonus ?? (g ? specialAt(g, t.i)?.range : 0) ?? 0) +
     (g ? buffTotal(g, 'range') : 0) + (auraRange ?? watchAuraRange(t, g))

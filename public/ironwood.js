@@ -1,7 +1,6 @@
 import { isResonatorDetector } from './watch-trades.js'
 import { watchTowerAura } from './watch-trades.js'
 import { targetableUnit } from './invisible.js'
-import { forestTuning } from './forest-tuning.js'
 // World 14 · The Ironwood simulation module: wide forest waves, two-trade
 // weapons, shield fields, broodmothers, colossi and shared recipe proposals.
 import { availableGold, spendGold } from './gold.js'
@@ -39,7 +38,7 @@ import { blankGreatwoodMask, GREATWOOD_MASK_CHARS } from './greatwood-map.js'
 
 export const isRecipeWorld = g => isIronwood(g) || isGatheringStorm(g)
 export const recipeState = g => isIronwood(g) ? g?.ironwood : isGatheringStorm(g) ? g?.gatheringStorm : null
-export const ironwoodTuning = g => forestTuning(g, 'ironwood')
+export const ironwoodTuning = g => rules.wave.ironwood
 export const ironwoodRecipes = (g = null) =>
   recipeState(g)?.tuning?.recipes ?? rules.wave.ironwood?.recipes ?? []
 export const ironwoodRecipe = (id, g = null) =>

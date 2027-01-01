@@ -21,7 +21,6 @@ test('world progression lookup keeps campaign destinations and practice rows ali
 test('campaign destination entries apply early tower, level and hero limits without discovery', () => {
   const ravine = fresh('journey', 1, 7)
   assert.equal(ravine.standalone, 'ravine')
-  assert.equal(ravine.discovered, 1)
   assert.equal(towerLimit(ravine), rules.progression[0].towers)
   assert.equal(levelLimit(ravine), rules.progression[0].levels)
   assert.deepEqual(availableCharacters(ravine), [-1, -2])
@@ -34,19 +33,16 @@ test('campaign destination entries apply early tower, level and hero limits with
   assert.deepEqual(ravine, deployed)
 
   const mosswood = reach(2, 7)
-  assert.equal(mosswood.discovered, 2)
   assert.equal(towerLimit(mosswood), rules.progression[1].towers)
   assert.equal(levelLimit(mosswood), rules.progression[1].levels)
   assert.deepEqual(availableCharacters(mosswood), [-1, -2])
 
   const foundry = reach(3, 7)
-  assert.equal(foundry.discovered, 3)
   assert.equal(towerLimit(foundry), rules.progression[2].towers)
   assert.equal(levelLimit(foundry), rules.progression[2].levels)
   assert.deepEqual(availableCharacters(foundry), [-1, -2])
 
   const road = reach(4, 7)
-  assert.equal(road.discovered, 4)
   assert.deepEqual(availableCharacters(road), [-1, -2, 0, 1, 2])
   assert.equal(act(road, { kind: 'discover', slot: 4, i: null }), 'Deploy first')
 })

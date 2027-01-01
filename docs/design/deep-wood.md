@@ -1,5 +1,7 @@
 # Deep Wood quintology
 
+> **Historical design note.** The connected Camp road, walking triggers and gate-to-gate forest travel described below were retired in the forward-only cleanup. Current forests are independent campaign destinations with isolated boards launched from the party map; the encounter mechanics and route order remain current.
+
 Worlds 11–15 · [Design index](README.md)
 
 The north road from Timberwatch opens after Rook. The Greatwood teaches
@@ -65,8 +67,8 @@ first trials. Test them before treating them as permanent rules.
 2. Build one playable encounter before tuning the full sequence. Use
    deterministic, serializable 20 Hz simulation, server-validated commands
    and the existing game facade. Keep tuning in configuration. Test legal
-   continuous Camp departure, failure, retry on the same seed, fresh outing,
-   reload during combat and completion on an older save.
+   campaign launch, failure, retry on the same seed, fresh outing, reload
+   during combat and completion on a current save.
 3. Exercise each new decision with bots and humans. Use the
    [balance workflow](../balance-simulation.md), including the CLI and quick
    suite. Add direct seeded scenarios for the new outing where existing

@@ -13,10 +13,9 @@ Ice immunity and plant immunity first appear in wave 5. They block their
 respective control effects. In Three Watches, the first trade shields also
 appear in wave 5.
 
-The layout revision is saved with each outing and with any forest retained
-on the north road. Active outings, parked outings and retry checkpoints from
-earlier versions keep their original coordinates, schedules and trade
-effects. [wave.json](../../config/wave.json) contains both tuning sets.
+The compact 47×117 layout and its 20-entry schedules are the only current
+forest revision. [wave.json](../../config/wave.json) contains that single tuning
+set; there is no alternate playable layout or mixed-revision save path.
 
 ## Implemented changes
 
@@ -45,10 +44,10 @@ effects. [wave.json](../../config/wave.json) contains both tuning sets.
 
 ## Balance acceptance targets
 
-Compare the compact and earlier boards on identical seeds, rosters and
-policies. Measure unbuilt route length, time to first contact, leaks, money
-spent, unused personal shares and siege repeat cycles. Use the same assault
-policy in each Greatwood defense comparison. Keep losses and timeouts visible
+Compare current compact boards on identical seeds, rosters and policies.
+Measure unbuilt route length, time to first contact, leaks, money spent,
+unused personal shares and siege repeat cycles. Use the same assault policy
+in each Greatwood defense comparison. Keep losses and timeouts visible
 alongside victory times.
 
 The original plan proposed shorter schedules. The 20-wave requirement
@@ -63,16 +62,16 @@ solo and duplicate parties can finish using the loan.
 
 Follow the [balance workflow](../balance-simulation.md) and
 [development index](../development.md) for reproduction. Use eight development
-seeds and sixteen unseen seeds per comparison, including real Camp departures,
-all-human parties and teams with companions. Record the results before
-replacing the existing balance baselines.
+seeds and sixteen unseen seeds per comparison, including isolated campaign
+boards, all-human parties and teams with companions. Record the results
+alongside existing balance baselines.
 
 ## Verification
 
 Unbuilt routes were measured on seeds 1–8 and 101–116. These are mean route
 lengths in tiles, in the order each encounter exposes its entry points.
 
-| World | Earlier layout | Compact layout |
+| World | Earlier layout (historical) | Compact layout |
 | --- | --- | --- |
 | Greatwood | 165 / 149 / 167 | 121 / 110 / 122 |
 | Three Watches | 165 / 149 / 167 | 122 / 110 / 123 |
@@ -80,13 +79,11 @@ lengths in tiles, in the order each encounter exposes its entry points.
 | Ironwood | 168 / 141 / 170 | 123 / 103 / 126 |
 | Gathering Storm | 170 / 141 / 168 | 126 / 103 / 123 |
 
-The Easy campaign replay cleared all 15 worlds on seed 1. Two desktop tabs
+The Easy campaign playthrough cleared the full route on seed 1. Two desktop tabs
 confirmed the German wave preview, support plans, shared gold, personal
 shares, team slots and resumed towers after reconnecting.
 
-The earlier Normal Greatwood diagnostic recorded zero wins in 32 fresh
-fixture runs across its four strategies. In later Normal Camp-departure trials,
-split defenses reached the siege. Those trials did not establish the
+An earlier Normal Greatwood diagnostic recorded zero wins in 32 fresh
+fixture runs across its four strategies; later trials did not establish the
 Normal Greatwood targets. The matched isolated-versus-coordinated
-Three Watches matrix still need playtest evidence. Existing balance
-baselines were retained.
+Three Watches matrix still needs playtest evidence.

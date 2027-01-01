@@ -1,5 +1,3 @@
-import { rebalancedForest } from './forest-layout.js'
-import { forestTuning } from './forest-tuning.js'
 // World 15 · The Gathering Storm simulation module: a recurring visible
 // deployment army, secret round additions, ready/commit rounds, a short reveal
 // and a timed release into the shared maze. Permanent deployment records stay
@@ -26,7 +24,7 @@ import { blankGreatwoodMask, GREATWOOD_MASK_CHARS } from './greatwood-map.js'
 import { isBuilderType } from './builders.js'
 
 export const gatheringStormTuning = (g = null) =>
-  g?.gatheringStorm?.tuning ?? forestTuning(g, 'gatheringStorm')
+  g?.gatheringStorm?.tuning ?? rules.wave.gatheringStorm
 export const gatheringStormRounds = (g = null) => {
   const tuning = gatheringStormTuning(g)
   return Array.isArray(tuning.rounds) ? tuning.rounds : []
@@ -146,7 +144,7 @@ function buildSchedule(g, state, rng, initial = true) {
 }
 
 export function newGatheringStormState(g, { completed = false } = {}) {
-  const source = forestTuning(g, 'gatheringStorm')
+  const source = rules.wave.gatheringStorm
   const explored = fullMask()
   const trades = rules.wave.threeWatches?.trades ?? []
   const tuning = {
@@ -463,7 +461,7 @@ export function commitGatheringStorm(g) {
   const state = g?.gatheringStorm
   if (!isGatheringStorm(g) || !state) return 'Action unavailable'
   if (state.phase !== 'plan') return 'Round locked'
-  if (rebalancedForest(g) && state.round === 0) lockWatchTrades(g)
+  if (state.round === 0) lockWatchTrades(g)
   const roundDef = state.secret?.schedule?.[state.round]
   const additions = roundDef?.groups ?? []
   const newcomers = [...state.newcomerIds]
@@ -703,7 +701,7 @@ export function resolveGatheringStormRound(g) {
   grantGatheringStormBudget(g)
   // Show the scouts on the field for one planning turn before they join the
   // returning formation. Other reinforcements stay hidden until commitment.
-  if (rebalancedForest(g)) {
+  {
     const scouts = state.secret.schedule[state.round]?.groups.filter(group => group.type === 'shade') ?? []
     state.army.push(...scouts.map(group => ({ ...group })))
     state.newcomerIds = scouts.map(group => group.id)

@@ -19,7 +19,7 @@ import { addPartyMember, createPartyRecord } from './public/party.js'
 import { availableCharacters, levelLimit } from './public/expedition.js'
 import { buildingSlotUsage } from './public/building-slots.js'
 import { worldPolicy, shovelAllowed } from './public/world-policy.js'
-import { W, H, mapAt, localTile, sectorOf } from './public/world.js'
+import { W, H, mapAt, localTile, sectorOf, discoveryStage } from './public/world.js'
 import { completeGatheringStorm } from './public/gathering-storm.js'
 import { freshGreatwood, freshThreeWatches, freshForkedPath, freshIronwood, freshGatheringStorm } from './public/state.js'
 import { secureGreatwood, secureThreeWatches, secureForkedPath, secureIronwood } from './tests/forest.mjs'
@@ -61,8 +61,6 @@ test('later main-route boards contain only their isolated destination sector', (
     assert.equal(stand.frontier, depth, id + ' frontier')
     assert.equal(stand.gold, expected.gold, id + ' budget')
     assert.equal(stand.hp, 5, id + ' hearts')
-    assert.equal(stand.act1Economy, 1, id + ' shared economy')
-    assert.equal(stand.buildingShares, 1, id + ' building shares')
     assert.equal(stand.savedCamp, undefined, id + ' no nested parent')
     assert.equal(stand.continuation, undefined, id + ' no continuation')
     assert.equal(stand.gates, undefined, id + ' no gates')
@@ -89,11 +87,11 @@ test('later main-route boards contain only their isolated destination sector', (
   // Old Foundry and Sunken Road start with their local upgrades and heroes.
   const foundry = campaignBoardFor(findCampaignDestination('old-foundry'), 42, 'easy')
   assert.equal(act(foundry, { kind: 'deploy', type: -1 }), undefined)
-  assert.equal(foundry.discovered, 3)
+  assert.equal(discoveryStage(foundry), 3)
   assert.equal(levelLimit(foundry), 3)
   const road = campaignBoardFor(findCampaignDestination('sunken-road'), 42, 'easy')
   assert.equal(act(road, { kind: 'deploy', type: -1 }), undefined)
-  assert.equal(road.discovered, 4)
+  assert.equal(discoveryStage(road), 4)
   assert.deepEqual(availableCharacters(road).filter(type => Number.isInteger(type) && type >= 0), [0, 1, 2])
 })
 
@@ -238,8 +236,8 @@ test('all five forests are isolated lifecycle boards and open their successors i
     assert.equal(g.standalone, id)
     assert.equal(g.savedCamp, undefined, id + ' has no nested Camp snapshot')
     assert.equal(g.gates, undefined, id + ' has no gate walking')
-    for (const key of ['branch', 'branchVersion', 'mode', 'area', 'width', 'height', 'depth', 'frontier',
-      'gold', 'hp', 'towerSerial', 'act1Economy', 'buildingShares', 'blueprint']) {
+    for (const key of ['branch', 'mode', 'area', 'width', 'height', 'depth', 'frontier',
+      'gold', 'hp', 'towerSerial', 'blueprint']) {
       assert.deepEqual(g[key], reference[key], id + ' ' + key)
     }
     assert.deepEqual(g.next, reference.next, id + ' route')
@@ -323,7 +321,7 @@ test('optional roads resolve special IDs, keep variant records separate and neve
     assert.equal(g.mode, 'endless')
     assert.equal(g.world, variant)
     assert.equal(g.standalone, 'endless')
-    for (const key of ['area', 'depth', 'frontier', 'gold', 'hp', 'act1Economy', 'buildingShares', 'blueprint'])
+    for (const key of ['area', 'depth', 'frontier', 'gold', 'hp', 'blueprint'])
       assert.deepEqual(g[key], reference[key], 'endless ' + variant + ' ' + key)
     assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
     if (variant !== 'ravine') assert.ok(buildingSlotUsage(g)?.scope.active)

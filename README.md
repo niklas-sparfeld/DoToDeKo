@@ -96,10 +96,11 @@ in [config/progression.json](config/progression.json) and
 [config/worlds.json](config/worlds.json).
 
 Every new run starts on the map with the Ravine available. Timberwatch opens
-the optional roads. On startup the server validates format 4 saves, keeps an
-untouched `.v4.bak` and converts to format 5. Existing connected battles finish
-on their original boards. Suspended standalone games can resume from the
-map even before the group unlocks the road for new attempts.
+the optional roads. The server validates the whole format 5 state file and every
+run and nested checkpoint on startup. Corrupt, partial, incompatible, older or
+future files stop startup with a diagnostic and are never overwritten, reset or
+converted automatically. Suspended attempts can resume from the map even before
+the group unlocks that road for a new attempt.
 
 - **Endless** starts any selectable world directly and repeats its defense or
   battle with carryover and escalating cycles.

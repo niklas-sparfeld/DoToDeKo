@@ -645,30 +645,23 @@ test('Rook falling ends immediately: attacks stop, enemies rout and the board cl
   assert.equal(g.cleared, true)
 })
 
-test('saved Rook arenas migrate retired flag sites to the current glades', () => {
+test('saved Rook arenas reject retired flag sites without changing the current fight', () => {
   const g = reach(10, 7)
   assert.equal(play(g, { kind: 'deploy', type: 'ranger' }), undefined)
   assert.equal(play(g, { kind: 'start' }), undefined)
   quiet(g)
-  const saved = JSON.parse(JSON.stringify(snapshotState(g)))
-  const oldSites = progress => [
-    { name: 'A', a: 6, b: 12, progress, powered: false },
-    { name: 'B', a: 24, b: 12, progress: -progress, powered: progress === -60 },
+  const old = JSON.parse(JSON.stringify(snapshotState(g)))
+  old.game.light.sites = [
+    { name: 'A', a: 6, b: 12, progress: 25, powered: false },
+    { name: 'B', a: 24, b: 12, progress: -25, powered: false },
   ]
-  saved.game.light.sites = oldSites(25)
-  saved.checkpoint.light.sites = oldSites(0)
   const restored = {}
-  assert.equal(restoreState(restored, saved), true)
-  assert.deepEqual(restored.light.sites.map(s => [s.name, s.a, s.b, s.progress]), [
-    ['A', 15, 4, 25], ['B', 15, 16, -25],
-  ])
-  // Retrying from an older checkpoint also re-seats its stored flag sites.
-  restored.phase = 'lost'
-  restored.hp = 0
-  assert.equal(play(restored, { kind: 'reset' }), undefined)
-  assert.deepEqual(restored.light.sites.map(s => [s.name, s.a, s.b]),
-    ROOK_FLAGS.map(f => [f.name, f.a, f.b]))
-  assert.equal(restored.phase, 'plan')
+  assert.equal(restoreState(restored, old), false)
+  assert.deepEqual(restored, {})
+  const current = {}
+  assert.equal(restoreState(current, JSON.parse(JSON.stringify(snapshotState(g)))), true)
+  assert.deepEqual(current.light.sites.map(site => [site.name, site.a, site.b]),
+    ROOK_FLAGS.map(flag => [flag.name, flag.a, flag.b]))
 })
 
 test('an arena fight saves and restores mid-action, and AI companions cover builder, Warden and Rifleman', () => {

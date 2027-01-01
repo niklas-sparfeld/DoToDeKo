@@ -1,5 +1,5 @@
 // Pure terrain-movement rules shared by navigation, pathing and body movement.
-// Profiles are optional. An absent profile keeps the legacy movement path.
+// Profiles are optional. An absent profile uses base clearance and movement.
 
 import { MAX_SOIL_DEPTH } from './soil-ground.js'
 
@@ -33,7 +33,7 @@ export function movementProfile(profile) {
 }
 
 // Resolve an explicit profile, a per-unit profile by ID, or the world's default.
-// Missing, malformed or unselected definitions mean legacy movement.
+// Missing, malformed or unselected definitions use base movement.
 export function resolveMovementProfile(g, actor, explicit) {
   if (explicit !== undefined) return movementProfile(explicit)
   const own = actor?.movementProfile

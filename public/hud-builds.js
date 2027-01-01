@@ -1,5 +1,5 @@
 // Gold-panel building counters: personal/team slot usage, seat dots, hover
-// breakdown and the legacy forest/battlefield pool displays. createHud keeps
+// breakdown and single-counter forest/battlefield displays. createHud keeps
 // panel visibility ordering and the shared builds-breakdown hover state.
 import { sharedGold } from './gold.js'
 import { isForestBoard } from './world.js'
@@ -19,8 +19,8 @@ import { t as tr } from './i18n.js'
 
 const $ = (id) => document.getElementById(id)
 
-// A shared legacy pool has no personal share. All other building worlds
-// show both counters, including Endless and older cumulative saves.
+// A shared pool has no personal share. All other building worlds show both
+// counters, including Endless and area-practice cumulative boards.
 export function resourceSlots(g) {
   if (usesBuildingShares(g)) return buildingSlotUsage(g)
   if (isForestBoard(g) || isAct1(g) || g.camp) return null
@@ -85,7 +85,7 @@ export function createBuildsHud(app, { syncBuildsBreakdown }) {
     // Long Endless games can accumulate thousands of slots. Keep their counters and breakdown.
     const showDots = usage.seats.length > 0 && usage.total <= 48
     $('buildStrips').hidden = !showDots
-    box.classList.remove('legacy')
+    box.classList.remove('single-pool')
     box.classList.toggle('you-full', youFull)
     box.classList.toggle('team-full', teamFull)
     const alerts = []
@@ -189,7 +189,7 @@ export function createBuildsHud(app, { syncBuildsBreakdown }) {
       const queued = plannedBuilds(g).length
       box.hidden = !!g.camp
       if (box.hidden) return
-      box.classList.add('legacy')
+      box.classList.add('single-pool')
       box.classList.remove('you-full', 'team-full')
       $('buildsYou').hidden = true
       $('buildStrips').hidden = true
@@ -206,7 +206,7 @@ export function createBuildsHud(app, { syncBuildsBreakdown }) {
       const active = act1Battlefield(g)
       box.hidden = !active
       if (!active) return
-      box.classList.add('legacy')
+      box.classList.add('single-pool')
       box.classList.remove('you-full', 'team-full')
       $('buildsYou').hidden = true
       $('buildStrips').hidden = true

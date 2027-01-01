@@ -1,6 +1,6 @@
 import { hearths } from './light-models.js'
 import { levelOf, rules, waves, waveSize, waveScale, difficultyStats, difficultyAttack, partyHealthScale } from './config.js'
-import { cell, position, yardFlags } from './world.js'
+import { cell, position, yardFlags, isRouteBoard } from './world.js'
 import { radius, capture } from './camp-map.js'
 import { station, halt } from './units.js'
 import { slowFactor } from './combat.js'
@@ -26,7 +26,7 @@ export const waveStep = g => {
 }
 const LAMP_SHUTTERS = 3
 // Eight Lamp House waves cycle the three physical shutters; the last wave
-// finishes at the far shutter. Three-wave saves and older fixtures keep 0,1,2.
+// finishes at the far shutter. Short schedules keep the default 0,1,2 cycle.
 export function lampShutterForWave(wave, total = LAMP_SHUTTERS) {
   const w = Math.max(0, Math.floor(Number(wave) || 0))
   if (total > LAMP_SHUTTERS && w === total - 1) return LAMP_SHUTTERS - 1
@@ -136,7 +136,7 @@ export function captureLight(g) {
       else if (s.progress === -capture && before > -capture) pushNotice(g, { kind: 'flag', team: 1, flag: s.name })
     }
   }
-  if (g.depth === 7 && g.routeVersion) {
+  if (g.depth === 7 && isRouteBoard(g)) {
     const key = l.sites.filter(s => s.powered).map(s => s.name).join('')
     if (l.raisedKey !== key) syncYardRoute(g)
   }
@@ -151,7 +151,7 @@ export function captureLight(g) {
 // Rebuild the raider route when a Halyards barricade rises or falls, and put
 // any raider caught on a newly closed tile back onto an open or breach path.
 export function syncYardRoute(g, quiet = false) {
-  if (g.depth !== 7 || !g.routeVersion || g.light?.location !== 'yard') return
+  if (g.depth !== 7 || !isRouteBoard(g) || g.light?.location !== 'yard') return
   const wasBreach = !!g.light.breach
   const route = refreshRaiderRoute(g)
   g.light.raisedKey = g.light.sites.filter(s => s.powered).map(s => s.name).join('')

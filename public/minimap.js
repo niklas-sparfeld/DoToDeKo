@@ -1,7 +1,7 @@
 import {
   H, W, x, y, cell, fieldCell, forestMargin, WOODS, position, treeAt, laneAt,
   pads, areaOf, areaAt, globalTile, sectorStart, sectorEnd, sectorMap, yardBarricades,
-  fieldTile, forestX,
+  fieldTile, isRouteBoard, routeRevision,
 } from './world.js'
 import { t } from './i18n.js'
 import { rules, enemy, itemTint } from './config.js'
@@ -209,7 +209,7 @@ function drawMinimapMarkers(c, g, t) {
     const s = g.light.sites[0]
     markerDiamond(c, ...t.point(s.a, s.b), gold, Math.max(4, unit))
   }
-  if (g.routeVersion && g.light?.location === 'yard' &&
+  if (isRouteBoard(g) && g.light?.location === 'yard' &&
       (!region || region.depth === 7)) {
     for (const bar of yardBarricades) {
       const raised = g.light.sites.some(s => s.name === bar.flag && s.powered)
@@ -348,7 +348,7 @@ export function minimap(canvas, g, focus = null, view = null) {
     c.fill()
   }
   if (extra) {
-    const map = sectorMap(g.seed, region.area, region.depth, g.savedLanes?.[region.depth], g.routeVersion)
+    const map = sectorMap(g.seed, region.area, region.depth, g.savedLanes?.[region.depth], routeRevision(g))
     if (map.explore)
       for (const { entrance } of map.explore.sites)
         markerDiamond(c, ...t.point(region.x + x(entrance), y(entrance)), gold, 3)

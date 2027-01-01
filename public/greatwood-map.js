@@ -89,8 +89,7 @@ export function greatwoodSlotTotal(g) {
   return base + bonus * claimed
 }
 
-export const isGreatwood = g => g?.branch === GREATWOOD_ID &&
-  Number(g.branchVersion) === GREATWOOD_VERSION
+export const isGreatwood = g => g?.branch === GREATWOOD_ID
 
 const BANDS = {
   north: [2, 20],

@@ -175,7 +175,6 @@ test('Rook levels with the party and unlocks his skill ranks', () => {
 
 test('Rook kill XP scales down above the expected level', () => {
   const g = fresh('journey', 1, 1)
-  g.discovered = 4
   g.frontier = 4
   g.aiLevel = 4
   g.aiXp = 0

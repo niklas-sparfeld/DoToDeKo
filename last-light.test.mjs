@@ -565,13 +565,6 @@ test('Halyards flags raise barricades without granting fixed towers', () => {
   }
   step(g)
   assert.equal(g.towers.length, 0)
-  const saved = snapshotState(g)
-  saved.game.towers.push({
-    i: cell(12, 12, g.width), type: 1, level: 1, rangeBonus: 0, ready: g.tick,
-    spent: 12, fixed: true, signal: 'B',
-  })
-  assert.ok(restoreState(g, saved))
-  assert.equal(g.towers.length, 0, 'old flag-reward towers are retired on restore')
 })
 
 test('a barricade rises and drops with its flag and reroutes a raider caught on the strip', () => {

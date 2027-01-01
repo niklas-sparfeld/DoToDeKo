@@ -61,7 +61,8 @@ test('kills are stored per destination world and survive snapshots', () => {
   assert.equal(worldNumber(g), 1)
   assert.equal(act(g, { kind: 'deploy', type: 0 }, 1), undefined)
   assert.equal(act(g, { kind: 'learn', slot: 0 }, 1), undefined)
-  g.mode = 'forest'
+  g.mode = 'endless'
+  g.area = 'forest'
   start(g)
   const h = g.party[0]
   Object.assign(h, { a: 10, b: 10, i: cell(10, 10, g.width), to: cell(10, 10, g.width), destination: null, target: null, orders: [] })

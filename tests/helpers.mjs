@@ -31,14 +31,10 @@ export function deployAt(g, type = -1, offset = 6) {
   return g
 }
 
-// Legacy Journeys keep the original full roster. Tests reuse this frontier-1
-// arena for the early maps while exercising hero mechanics that are unlocked
-// in later worlds.
+// Practice map arena with the campaign's Warden roster unlocked for hero mechanics.
 export function heroWorld(area = 'forest', seed) {
   if (area !== 'forest' && area !== 'ravine') throw new Error('Unknown hero arena')
   const g = fresh(area, 1, seed)
   g.mode = 'journey'
-  delete g.discovered
-  g.firstCamp = area === 'forest' ? 3 : 4
   return g
 }

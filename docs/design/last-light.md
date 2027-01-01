@@ -1,5 +1,7 @@
 # The last light
 
+> **Historical design note.** The continuous Journey route and saved-version compatibility described here were retired. Current lands are isolated campaign destinations; their encounter rules remain implemented in `public/light.js`, `public/lane.js`, `public/rook.js` and the campaign catalog.
+
 Journey route 1 continues after Timberwatch. Older saves keep the endless cycle. The passages below record the playable design drafts and their history; live tuning lives in [config/wave.json](../../config/wave.json), [config/worlds.json](../../config/worlds.json) and [progression.json](../../config/progression.json).
 
 ## Playable route

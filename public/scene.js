@@ -26,7 +26,7 @@ import { clearing, rangeBaseCamp, yardCamp, rangerView } from './camp-scene.js'
 import { lightTrails, nightMist, terrainGround, gridLines } from './land.js'
 import { coarseTerrain, terrainBytes, terrainLod, trimDetails, unpackMesh } from './terrain-lod.js'
 import {
-  isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, isForestBoard, mapAt, elevationAt, fieldCell, cell, regionX, sectorWidth, areaAt, areaOf, sectorOf, localTile, fieldTile, forestX,
+  isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, isForestBoard, mapAt, elevationAt, fieldCell, cell, regionX, sectorWidth, areaAt, areaOf, sectorOf, localTile, fieldTile, isRouteBoard, routeRevision, discoveryStage,
   sectorMap, modelScale, yardFires, yardBarricades, yardBarricadeHeight, yardBarricadeCrossing, yardBarricadeRaised,
   W, H,
   START, END,
@@ -77,8 +77,8 @@ const shade = new T.MeshBasicMaterial({
   opacity: 0.32,
   depthWrite: false,
 })
-// Isolated worlds have one render sector at their frontier. Legacy practice
-// can advance the map depth while retaining its original frontier.
+// Isolated worlds have one render sector at their frontier. Area-practice
+// boards can advance the map depth while retaining its original frontier.
 export const renderSector = (g, i) => isForestBoard(g) ? 1 : sectorOf(g, i)
 export const sectorMapDepth = (g, depth = g.frontier) => g.mode === 'journey' ? depth : g.depth ?? 1
 
@@ -98,11 +98,12 @@ const emptyFootprint = []
 // Terrain geometry only depends on the sector map inputs, never on towers or
 // explored vertex colours, so those updates keep the cached group intact.
 export function sectorTerrainMatches(group, g, area, mapDepth, width, savedLane) {
+  const discovered = discoveryStage(g)
   if (group.area !== area || group.mapDepth !== mapDepth || group.seed !== g.seed ||
-      group.routeVersion !== g.routeVersion || group.width !== width ||
-      (group.discovered == null) !== (g.discovered == null) ||
+      group.routeVersion !== routeRevision(g) || group.width !== width ||
+      (group.discovered == null) !== (discovered == null) ||
       !sameLane(group.savedLane, savedLane)) return false
-  const footprint = g.discovered == null || mapDepth > 3
+  const footprint = discovered == null || mapDepth > 3
     ? emptyFootprint
     : ruinFootprint(g, mapDepth)
   return sameFootprint(group.footprint, footprint)
@@ -454,7 +455,6 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       : isForkedPath(g) ? g.forkedPath
         : isIronwood(g) ? g.ironwood
           : isGatheringStorm(g) ? g.gatheringStorm : g.greatwood
-    const origin = forestX(g)
     if (group.explored === explored && group.sight === sight && group.grid === showGrid &&
         group.width === g.width) return
     const map = mapAt(g, 0)
@@ -478,7 +478,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       }
       const chunk = { key }
       group.chunks.set(start, chunk)
-      if (!composite && !/[^0]/.test(key)) continue
+      if (!/[^0]/.test(key)) continue
       const batch = new Batch({ foliage: true }), lines = []
       for (let z = b; z < endY; z++) for (let x = a; x < endX; x++) {
         const i = z * g.width + x
@@ -486,7 +486,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
         if (isHidden(g, i)) {
           // A continuous silhouette under fog, independent of hidden terrain.
           if (map.camp?.north) {
-            const edge = Math.min(x - origin, origin + forestWidth(g) - 1 - x, z, forestDepth(g) - 1 - z)
+            const edge = Math.min(x, forestWidth(g) - 1 - x, z, forestDepth(g) - 1 - z)
             const ripple = Math.sin(z * .31 + x * .26) + Math.cos(z * .14 - x * .37)
             const tone = Math.min(1, Math.max(.18, (edge + ripple + 1) / 7)) * (.8 + (i * 13 % 11) / 55)
             batch.at(x, z)(0, 0, 0, unit, 0, unit, '#203e35', tone)
@@ -495,15 +495,11 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
         }
         const shade = 1
         const box = batch.at(x, z)
-        const oldRegion = composite && map.oldMask[i]
-        const area = oldRegion ? areaOf(g, i) : null
         const grass = map.camp?.north && Math.abs(x - map.camp.a - 5) <= 1 &&
           z >= map.camp.b - 14 && z <= map.camp.b + 11 ? '#b68b60'
           : map.camp && !map.camp.north && z >= map.camp.b + 9 && z <= map.camp.b + 11 &&
           x >= map.camp.a - 23 && x <= map.camp.a + 6 ? '#b68b60'
           : map.pathMask[i] ? '#98a754'
-          : oldRegion ? (area === 'ruins' ? '#8f6e4a' : area === 'ravine' ? '#bb7551'
-            : area === 'camp' ? '#7aa148' : '#779e46')
           : (isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g))
             ? (map.deploymentMask?.[i] ? '#7d7650' : map.gladeMask?.[i] ? '#9ab85a' : '#5e7c40')
             : map.unbuildable[i] ? '#aa905d' : '#779e46'
@@ -617,7 +613,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       }
       group = new T.Group()
       Object.assign(group, {
-        area, mapDepth: 1, seed: g.seed, routeVersion: g.routeVersion,
+        area, mapDepth: 1, seed: g.seed, routeVersion: routeRevision(g),
         width: g.width, groundChunks: new Map(),
       })
       group.low = new T.Group()
@@ -780,7 +776,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     const worldDepth = isForestBoard(g) ? g.branch + ':' + g.width
       : isSprengplatz(g) || isTrenchworks(g) ? g.area + ':' + (g.run?.id ?? '') : sectorMapDepth(g, 1)
     const reset = catalog !== rules || mode !== g.mode || seed !== g.seed ||
-      mapDepthKey !== worldDepth || routeVersion !== g.routeVersion
+      mapDepthKey !== worldDepth || routeVersion !== routeRevision(g)
     if (reset) {
       for (const cache of [models, clayModels]) {
         for (const geo of cache.values()) geo.dispose()
@@ -803,7 +799,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       mode = g.mode
       seed = g.seed
       mapDepthKey = worldDepth
-      routeVersion = g.routeVersion
+      routeVersion = routeRevision(g)
       catalog = rules
     }
     if (isForestBoard(g)) return syncPatrol(g, showGrid)
@@ -855,11 +851,11 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
         group = new T.Group()
         terrainCache.set(depth, group)
         const footprint = ruinFootprint(g, mapDepth)
-        Object.assign(group, { area, mapDepth, seed: g.seed, routeVersion: g.routeVersion, width,
-          discovered: g.discovered ?? null, savedLane: savedLane?.slice() ?? null, footprint,
+        Object.assign(group, { area, mapDepth, seed: g.seed, routeVersion: routeRevision(g), width,
+          discovered: discoveryStage(g), savedLane: savedLane?.slice() ?? null, footprint,
           costs: {}, lod: 0 })
         group.request = { area, depth: mapDepth, seed: g.seed, lane: group.savedLane ?? undefined,
-          version: g.routeVersion, footprint }
+          version: routeRevision(g), footprint }
         group.forts = new T.Group()
         group.ghosts = new T.Group()
         const low = group.low = new T.Group()
@@ -885,7 +881,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
           placeRuin(low, ruinGeometry(mapDepth, true), footprint)
         }
         if (area === 'camp') fixed(group, clearing(width))
-        if (area === 'forest' && g.routeVersion && mapDepth === 7) fixed(group, yardCamp())
+        if (area === 'forest' && isRouteBoard(g) && mapDepth === 7) fixed(group, yardCamp())
         group.bytes = terrainBytes(group) + terrainBytes(low)
       }
       if (!group.parent) {
@@ -1110,7 +1106,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
         ? Math.PI * 0.25
         : Math.atan2(x(u.to, width) - x(u.i, width), y(u.to, width) - y(u.i, width)))
     const swing = (u.moving ?? (u.i !== u.to)) ? Math.sin(time * 12 + a + b) : 0
-    const crossing = ally && g.routeVersion && depth === 7 ? yardBarricadeCrossing(localA, b) : null
+    const crossing = ally && isRouteBoard(g) && depth === 7 ? yardBarricadeCrossing(localA, b) : null
     const step = crossing
       ? yardBarricadeHeight * (barricadeLift.get(crossing.bar.flag) ?? 0) * crossing.ease
       : 0
@@ -1366,7 +1362,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
         if (lift) spark(s.a,base+1.35+0.1*Math.sin(time*8),s.b,0.22,'#ff5532')
       }
     }
-    if (g.routeVersion && g.depth === 7 && terrainGroups.has(groupKey)) {
+    if (isRouteBoard(g) && g.depth === 7 && terrainGroups.has(groupKey)) {
       const off = journey ? regionX(7, g.frontier, g) : 0
       for (const [a, b] of yardFires) for (let i = 0; i < 6; i++) {
         const h = 0.22 + 0.16 * Math.sin(time * 8 + i * 11)
@@ -1666,7 +1662,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
 
   function render(g, view, time, preview, showGrid, pov) {
     syncStyle(g)
-    if (clay) mapOrigin.value = isForestBoard(g) ? forestX(g) : g.mode === 'journey' ? regionX(1, g.frontier, g) : 0
+    if (clay) mapOrigin.value = isForestBoard(g) ? 0 : g.mode === 'journey' ? regionX(1, g.frontier, g) : 0
     const center = pov ? depthAtX(g, pov.a) : 0
     const depths = isForestBoard(g) ? [] : pov && g.mode === 'journey'
       ? [center - 1, center, center + 1].filter(d => d > 0 && d <= g.frontier)

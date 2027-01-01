@@ -1,4 +1,4 @@
-import { x, y, fieldCell, localTile, mapAt, sectorWidth } from './world.js'
+import { x, y, fieldCell, localTile, mapAt, sectorWidth, isRouteBoard } from './world.js'
 import { maskAt } from './voxel-grid.js'
 import { resolve, coverVolume, towerVolume, roadsideAt, traceMovement } from './voxel-world.js'
 import { profileSignature } from './movement.js'
@@ -82,7 +82,7 @@ export function staticTileObstacles(g, i, area, sector, localA, row, map, local,
     return true
   }
   const depth = g.mode === 'journey' ? sector : g.depth ?? sector
-  const yard = g.routeVersion && depth === 7 && area === 'forest'
+  const yard = isRouteBoard(g) && depth === 7 && area === 'forest'
   if ((area === 'camp' || yard) && !add(coverVolume(map?.camp?.width ?? sectorWidth(g, sector), yard, localA, row, map?.camp?.north ? 'north' : !!map?.camp))) return null
   if (area === 'ruins' || g.light && depth >= 6) {
     const id = local ?? localTile(g, i)
@@ -101,7 +101,7 @@ export function tileOpen(g, i, area, sector, localA, row, tower, edges, map, loc
   const revision = geometryRevision(g)
   if (tower && !centerFree(towerVolume(tower), edges, i, 0, profile, revision)) return false
   const depth = g.mode === 'journey' ? sector : g.depth ?? sector
-  const yard = g.routeVersion && depth === 7 && area === 'forest'
+  const yard = isRouteBoard(g) && depth === 7 && area === 'forest'
   if ((area === 'camp' || yard) && !centerFree(coverVolume(sectorWidth(g, sector), yard, localA, row), edges, i, 0, profile, revision))
     return false
   if (area === 'ruins' || g.light && depth >= 6) {

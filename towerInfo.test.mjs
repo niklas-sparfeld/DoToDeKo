@@ -5,7 +5,7 @@ import { configure } from './public/config.js'
 import { towerInfo } from './public/towerInfo.js'
 
 configure(readCatalog())
-const watch = { type: 0, level: 0, rangeBonus: 0.6 }
+const watch = { type: 0, level: 0, rangeBonus: 0.6, i: 0 }
 
 test('selection and upgrade preview use effective range and seconds', () => {
   const [info] = towerInfo({}, [watch])
@@ -26,7 +26,7 @@ test('mixed groups show changes only for eligible towers', () => {
   assert.deepEqual(pair.stats[0], { label: 'Magie', value: 8, after: 13, unit: '' })
   assert.deepEqual(pair.stats[2], { label: 'Flächenradius', value: 1.6, after: 1.9, unit: '' })
   assert.equal(max.status, 'Maximale Stufe')
-  const [locked] = towerInfo({ discovered: 1 }, [watch])
+  const [locked] = towerInfo({ mode: 'journey', frontier: 1, standalone: 'ravine' }, [watch])
   assert.equal(locked.status, 'Nächste Stufe gesperrt')
   for (const group of [locked, max]) assert.ok(group.stats.every(s => s.after === null))
 })

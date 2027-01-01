@@ -56,7 +56,7 @@ test('lane pulls stop at the first occupied tile even when the endpoint beyond i
   assert.ok(pointOpen(g,walkRoute(g),creep.a,creep.b))
 })
 
-test('a legacy creep inside the Nexus is moved clear on restore and lane walkers stay clear', () => {
+test('a restored creep overlapping a structure moves clear and lane walkers stay clear', () => {
   const g = fresh('ruins', 1, 7)
   g.units.push({ ...station(cell(1,10)), id: ++g.serial, hp: 100, max: 100, type: 'guard', ready: 0 })
   const restored = {}

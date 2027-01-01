@@ -627,7 +627,7 @@ function towerShotKey(shot) {
   const target = Array.isArray(shot.target) ? shot.target.join(',') : ''
   const from = Array.isArray(shot.from) ? shot.from.join(',') : ''
   if (shot.tick != null) return `${shot.tick}|${shot.i}|${shot.effect}|${from}|${target}`
-  return `legacy|${shot.i}|${shot.effect}|${from}|${target}`
+  return `shot|${shot.i}|${shot.effect}|${from}|${target}`
 }
 
 function burstKey(burst) {

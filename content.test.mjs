@@ -354,32 +354,29 @@ test('catalog replay sanitizes checkpoint towers and inventories', () => {
   }
 })
 
-test('difficulty survives snapshots and old saves default to normal', () => {
+test('difficulty survives snapshots and partial saves reject', () => {
   const easy = fresh('forest', 1, 6, 'easy')
   assert.equal(easy.difficulty, 'easy')
   const snapshot = JSON.parse(JSON.stringify(snapshotState(easy)))
   const restored = fresh('forest', 1, 6)
   assert.equal(restoreState(restored, snapshot), true)
   assert.equal(restored.difficulty, 'easy')
-  const legacy = JSON.parse(JSON.stringify(snapshotState(fresh('forest', 1, 6))))
-  delete legacy.game.difficulty
-  const migrated = fresh('forest', 1, 6)
-  assert.equal(restoreState(migrated, legacy), true)
-  assert.equal(migrated.difficulty, 'normal')
+  const partial = JSON.parse(JSON.stringify(snapshotState(fresh('forest', 1, 6))))
+  delete partial.game.difficulty
+  assert.equal(restoreState(fresh('forest', 1, 6), partial), false)
   assert.equal(fresh('forest', 1, 6, 'hard').difficulty, 'hard')
 })
 
-test('old standalone mode saves restore as Endless on their chosen world', () => {
+test('deprecated mode aliases reject on restore without changing play', () => {
   for (const area of ['ravine', 'forest', 'ruins']) {
-    const legacy = JSON.parse(JSON.stringify(snapshotState(fresh('endless', 1, 11, 'normal', area))))
-    legacy.game.mode = area
-    legacy.game.area = area
-    delete legacy.game.world
-    delete legacy.game.routeVersion
-    const restored = fresh('endless', 1, 7, 'normal', 'forest')
-    assert.equal(restoreState(restored, legacy), true)
-    assert.equal(restored.mode, 'endless')
-    assert.equal(restored.area, area)
+    const aliased = JSON.parse(JSON.stringify(snapshotState(fresh('endless', 1, 11, 'normal', area))))
+    aliased.game.mode = area
+    aliased.game.area = area
+    delete aliased.game.world
+    const target = fresh('endless', 1, 7, 'normal', 'forest')
+    const before = structuredClone(target)
+    assert.equal(restoreState(target, aliased), false)
+    assert.deepEqual(target, before)
   }
   const broken = JSON.parse(JSON.stringify(snapshotState(fresh('endless', 1, 11, 'normal', 'forest'))))
   broken.game.area = 'camp'

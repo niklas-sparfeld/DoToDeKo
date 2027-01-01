@@ -251,7 +251,7 @@ const INPUT_CHANNELS = {
   attack: 'order', attackMove: 'order', repair: 'order',
 }
 const commandChannel = kind => INPUT_CHANNELS[kind] ?? null
-const legacyWorldLabels = {
+const areaPracticeLabels = {
   ravine: content('world', 'ravine', 'name', 'The Ravine'),
   forest: content('world', 'mosswood-pass', 'name', 'Mosswood Pass'),
   ruins: content('world', 'sunken-road', 'name', 'The Sunken Road'),
@@ -259,7 +259,7 @@ const legacyWorldLabels = {
 function worldLabelFor(game) {
   const def = worldDefFor(game)
   if (def) return content('world', def.id, 'name', endlessWorldName(def.id))
-  return legacyWorldLabels[game.area] ?? null
+  return areaPracticeLabels[game.area] ?? null
 }
 function cleanText(value, max) {
   if (typeof value !== 'string') return ''

@@ -1,4 +1,4 @@
-import { H, W, FIELD_H, WOODS, forestMargin, sectorMap, regionX, x, y, areaAt } from './world.js'
+import { H, W, FIELD_H, WOODS, forestMargin, sectorMap, regionX, x, y, areaAt, routeRevision } from './world.js'
 import { isExplored } from './explore.js'
 import { half } from './camera.js'
 
@@ -47,7 +47,7 @@ export function drawLanterns(ctx, g, view) {
     if (!forestMargin(g, depth)) continue
     const offset = journey ? regionX(depth, g.frontier, g) : 0
     const area = journey ? areaAt(depth, g) : g.area
-    const map = sectorMap(g.seed, area, depth, g.savedLanes?.[depth], g.routeVersion)
+    const map = sectorMap(g.seed, area, depth, g.savedLanes?.[depth], routeRevision(g))
     if (!map.explore) continue
     for (const { entrance } of map.explore.sites) {
       const [px, py] = view.project(offset + x(entrance) - 11 / 32, y(entrance), 35 / 32)

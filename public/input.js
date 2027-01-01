@@ -1,5 +1,5 @@
 import { browserStorage } from './browser-storage.js'
-import { maulBarracks, worldCell, position, x, y, boardHeight, mapAt, forestX } from './world.js'
+import { maulBarracks, worldCell, position, x, y, boardHeight, mapAt } from './world.js'
 import { isThreeWatches, THREE_WATCHES_ROADS } from './three-watches-map.js'
 import { isForkedPath, FORKED_PATH_ROADS } from './forked-path-map.js'
 import { isIronwood, IRONWOOD_ROADS } from './ironwood-map.js'
@@ -326,7 +326,7 @@ export function createInput(app, api) {
         const glade = mapAt(g, 0).glades?.find(site =>
           site.id === road.id + (isThreeWatches(g) ? '-outer' : '-straight'))
         if (glade && !isGatheringStorm(g)) view.focus(glade.cx, glade.cy)
-        else view.focus(forestX(g) + road.entry.a, road.entry.b)
+        else view.focus(road.entry.a, road.entry.b)
         const label = isGatheringStorm(g) ? 'light.gatheringRoad.' : 'light.forkedRoad.'
         toast(t('input.roadCamera', { road: t(label + road.id) }))
         return

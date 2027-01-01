@@ -3,7 +3,7 @@ import { t } from './i18n.js'
 import {
   H, W, x, y, cell, fieldCell, fieldMargin, forestMargin, fieldTile, position, hashSeed,
   treeAt, laneAt, specialAt, pads, elevationAt, areaOf, areaAt, regionX, sectorWidth, sectorMap, sectorEnd, START,
-  boardHeight, forestX, mapAt, isThreeWatches, isForkedPath, isForestBoard, boardRow,
+  boardHeight, mapAt, isThreeWatches, isForkedPath, isForestBoard, boardRow, isRouteBoard, routeRevision, discoveryStage,
 } from './world.js'
 import { rules, enemy, itemTint } from './config.js'
 import { plannedBuilds, ghostBlocked } from './actions.js'
@@ -433,7 +433,7 @@ export function surroundingWoods(g) {
   if (isForestBoard(g)) return []
   const key = [
     g.width, g.mode, g.area, g.frontier, g.seed, g.depth ?? 1,
-    g.discovered ?? '', g.firstCamp ?? '', JSON.stringify(g.blocks ?? null),
+    isRouteBoard(g), JSON.stringify(g.blocks ?? null),
     JSON.stringify(g.savedLanes ?? null),
   ].join('|')
   if (woodsKey === key && woodsCells) return woodsCells
@@ -468,7 +468,7 @@ export function surroundingWoods(g) {
   }
   for (const region of regions) {
     const depth = region.depth
-    const map = sectorMap(g.seed ?? 0, region.area, depth, g.savedLanes?.[depth], g.routeVersion)
+    const map = sectorMap(g.seed ?? 0, region.area, depth, g.savedLanes?.[depth], routeRevision(g))
     const blocks = Math.max(1, Math.round(region.width / W))
     for (let block = 0; !map.explore && block < blocks; block++) {
       const baseU = region.x + block * W
@@ -653,8 +653,8 @@ function orthoTransform(layout) {
 
 function mapWorldKey(g) {
   return [
-    g.width, g.mode, g.area, g.frontier, g.seed, g.depth ?? 1, g.branch ?? '', g.branchVersion ?? '',
-    g.discovered ?? '', g.firstCamp ?? '', g.routeVersion ?? '',
+    g.width, g.mode, g.area, g.frontier, g.seed, g.depth ?? 1, g.branch ?? '',
+    discoveryStage(g) ?? '', isRouteBoard(g),
     JSON.stringify(g.blocks ?? null), JSON.stringify(g.savedLanes ?? null),
   ].join('|')
 }
@@ -702,7 +702,7 @@ function buildMapScene(g, t) {
   } else {
     for (const region of regions) {
       if (forestMargin(g, region.depth)) {
-        const map = sectorMap(g.seed, region.area, region.depth, g.savedLanes?.[region.depth], g.routeVersion)
+        const map = sectorMap(g.seed, region.area, region.depth, g.savedLanes?.[region.depth], routeRevision(g))
         if (map.explore)
           for (const { entrance } of map.explore.sites)
             lanterns.push({ u: region.x + x(entrance), v: y(entrance), e: 0 })
@@ -1292,7 +1292,7 @@ export function worldMapDetails(canvas, g, view, alpha = 1) {
   } else {
     for (const region of mapRegions(g)) {
       if (!forestMargin(g, region.depth)) continue
-      const map = sectorMap(g.seed, region.area, region.depth, g.savedLanes?.[region.depth], g.routeVersion)
+      const map = sectorMap(g.seed, region.area, region.depth, g.savedLanes?.[region.depth], routeRevision(g))
       if (!map.explore) continue
       for (const { entrance } of map.explore.sites)
         next('lantern', region.x + x(entrance), y(entrance), 0)

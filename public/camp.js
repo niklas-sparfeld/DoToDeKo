@@ -23,7 +23,7 @@ import {
 import { queueShovelSwing } from './shovel.js'
 import {
   RIFLE, WEAPONS, ensureRangerWeapon, starterRangerWeapon, refillRangerWeapons,
-  resetRangerWeapon, startReload, advanceRifle, takeWeaponShot, takeRifleShot,
+  resetRangerWeapon, startReload, advanceRifle, takeWeaponShot,
   traceRifle, zoneDamageFor, selectWeaponSlot, cycleWeapon, toggleScope,
   isGrenade, rifleSpread, syncAmmo,
 } from './rifle.js'

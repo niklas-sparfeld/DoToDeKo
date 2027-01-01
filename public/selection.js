@@ -1,7 +1,7 @@
 // Local command selection and projected hit-box helpers. Selection is local UI
 // state and never grants authority over another player's character.
 import { x, y, isForestBoard } from './world.js'
-import { isAct1, act1Battlefield, act1OldTower } from './act1.js'
+import { isAct1, act1Battlefield } from './act1.js'
 import { WORKER } from './builders.js'
 import { isVisible } from './explore.js'
 
@@ -80,7 +80,7 @@ export function builderCommandFocus(selection) {
 
 export function manageableTower(g, tower) {
   if (!tower || tower.fixed) return false
-  if (isAct1(g)) return act1Battlefield(g) && !act1OldTower(g, tower)
+  if (isAct1(g)) return act1Battlefield(g)
   return true
 }
 

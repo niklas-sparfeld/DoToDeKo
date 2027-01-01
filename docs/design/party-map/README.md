@@ -12,15 +12,15 @@ been retired. A local reset is available only in the two practice grounds
 that support it. Use [campaign fixtures](../../../tests/campaign.mjs) to
 prepare route progress between isolated server restarts. The client and
 remote runners seed current campaign saves for isolated destination boards
-before timing. Raw predecessor files are reserved for migration tests.
+before timing.
 
-Remaining historical fixtures in `tests/forest.mjs` still use
-`freshConnectedJourney`. `public/connected-journey.js` owns sector expansion
-and predecessor progress. Only fixtures retain a return Camp. Converted attempts
-keep their coordinate system and checkpoint, including continuation geometry
-where present. They finish in place and cannot reveal another sector. Keep the
-remapping code for connected fixtures and older save normalization until the
-forward-only cleanup retires them.
+All destination boards are isolated local encounters. Connected Journey
+fixtures, gate walking, predecessor sector growth, nested Camp snapshots,
+coordinate remapping, manual discovery commands and pre-format-5 save
+conversion are retired. Every current save uses the single validated format 5
+envelope; rejected files are never converted or overwritten. The current board
+contract is owned by `campaign.mjs`, `public/fresh.js`, `public/save-validation.js`
+and the five forest lifecycle modules.
 
 Three Watches, Forked Path and Ironwood share timed packet expansion, spawn
 dispatch and wave advancement in `watch-waves.js`. Each forest selects its
@@ -41,7 +41,7 @@ temporary commands and rollout instructions are obsolete.
 | [4. Briefing and results](04-results.md) | Ready state, counters, records and outcomes | Intros, celebration, results and defeat |
 | [5. Campaign map](05-map.md) | Destination graph and reveal events | Clay landscape, camera, roads and animation |
 | [6. All worlds](06-worlds.md) | Isolated encounters and objectives | Landmarks, previews and mode-specific screens |
-| [7. Migration and launch](07-launch.md) | Conversion, cutover and retirement | Full journey review and final polish |
+| [7. Migration and launch](07-launch.md) | Launch cutover and retirement (historical) | Full journey review and final polish |
 
 ### Shared contract
 

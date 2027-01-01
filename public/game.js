@@ -10,8 +10,8 @@ export {
 export { distance } from './units.js'
 export { route, playerRoute } from './pathing.js'
 export {
-  snapshotState, restoreState, fresh, location, depart, allowance, buildingCap, buildTime,
-  builtBuilds, usedBuilds, modes, endlessAreas, endlessWorlds, endlessWorldName, resolveMode, worldDefFor,
+  snapshotState, restoreState, fresh, depart, buildingCap, buildTime,
+  builtBuilds, endlessWorlds, endlessWorldName, resolveMode, worldDefFor,
   freshThreeWatches, freshForkedPath, freshIronwood, freshGatheringStorm,
 } from './state.js'
 export { preview, evaluateBlueprint, towerTotals, act, aim, relocatePreview, engineerRobotUsage } from './actions.js'

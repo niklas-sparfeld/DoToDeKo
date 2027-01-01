@@ -194,7 +194,7 @@ export function rangeObjects() {
   return objects
 }
 
-// Full intact silhouette used by comparison fixtures and legacy callers.
+// Full intact silhouette used by comparison fixtures and renderers.
 export function rangeModels(box) {
   rangeStaticModels(box)
   for (const object of rangeObjects()) for (const args of object.boxes) box(...args)

@@ -236,9 +236,6 @@ export function ensureRangerWeapon(h, options = undefined) {
     : Number.isFinite(h.blind) ? Math.max(0, Math.floor(h.blind)) : 0
   h.blindTicks = blindTicks
   h.blind = blindTicks
-  // Legacy cooldown fields belonged to the retired free-throw kit.
-  if (Object.hasOwn(h, 'flareCool')) delete h.flareCool
-  if (Object.hasOwn(h, 'grenadeCool')) delete h.grenadeCool
   syncAmmo(h)
 }
 
@@ -569,11 +566,6 @@ export function takeWeaponShot(h, time, { bot = false, launcher = false } = {}) 
     weapon: def.id, yaw: baseYaw, pitch: basePitch, spread,
     shots, pellets, range: def.range, body: bot ? def.botBody : def.body, melee: false,
   }
-}
-
-// Compatibility wrapper used by older callers and tests.
-export function takeRifleShot(h, time, options = {}) {
-  return takeWeaponShot(h, time, options)
 }
 
 // Compare the first hostile body entry with the first world obstruction and

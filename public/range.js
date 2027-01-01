@@ -73,7 +73,6 @@ export function freshRangeState(seed, difficulty = 'normal') {
     depth: 1,
     frontier: 1,
     world: SPRENGLPATZ_ID,
-    routeVersion: 1,
     width: W,
     difficulty,
     seed: seed >>> 0,

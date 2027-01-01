@@ -6,7 +6,7 @@ import { campModels, yardModels } from './cover-models.js'
 import { rangeModels, rangeStaticModels } from './range-models.js'
 import { appendRangeFoundations } from './range-foundation-mesh.js'
 import { isSprengplatz, isTrenchworks } from './world-policy.js'
-import { yardFires } from './world.js'
+import { yardFires, isRouteBoard } from './world.js'
 import { pingColor, PING_TICKS } from './ping.js'
 import { RIFLE, WEAPONS } from './rifle.js'
 import { SKIN_LOOKS, skinForSeat } from './skins.js'
@@ -387,7 +387,7 @@ export function rangerView(scene, lit, effects) {
     const soilWorld = isTrenchworks(g)
     const c = active && (range ? g.range : soilWorld ? g.trench : g.camp)
     if (!range && !soilWorld) {
-      if (g.routeVersion && width === 62) for (const b of [2,18]) {
+      if (isRouteBoard(g) && width === 62) for (const b of [2,18]) {
         const a = offset + 31
         for (const side of [-1,1]) {
           put(pixel,paint(timber),a+side*1.6,1.55,b,0.52,3.1,0.65)

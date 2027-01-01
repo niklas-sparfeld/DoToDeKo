@@ -1,5 +1,7 @@
 # 7 · Preserve campaigns and retire connected travel
 
+> **Historical migration receipt.** The format 4 converter, `.v4.bak` backups, compatibility reader, connected travel and predecessor fixtures described here have been removed. The server now accepts only the strict current format 5 envelope; see [operations](../../../infra/README.md) and [development](../../development.md).
+
 Read the [dispatch](README.md) and phase 6 receipts. Inspect the current persistence contract in the development index, server.mjs, public/save-validation.js, save-normalize.js, checkpoints.js and forest-state.js. Verify versions against main before choosing a converter. Use synthetic fixtures only.
 
 ## DeepSeek

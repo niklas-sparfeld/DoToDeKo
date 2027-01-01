@@ -193,18 +193,17 @@ the tail of the matrix.
   `bankCap` remain optional policy knobs for cautious experiments; the
   spend-all scenarios explicitly set `bankCap: 0`. Candidate lists are cached
   per structural state so combat bounties can immediately buy the next
-  affordable option. In legacy Journey planning the bot sells towers left in
-  cleared sectors (`liquidateOld`); Act I keeps old garrisons. `balanced` uses
+  affordable option. `balanced` uses
   a small `diversity` penalty to mix tower types; the mono strategies show
   each tower's ceiling.
-- **Lifecycle**: discovers ruin sites, deploys/switches roles when planning
+- **Lifecycle**: reveals ruin sites at destination entry, deploys/switches roles when planning
   allows, uses each named hero's starting inventory, learns and casts skills
   in the policy's order, and redeploys through the normal validation rules.
   Journey bots spend local gold as builders, pre-position heroes at Rime Cut's
   winch, Lamp House cranks and Rook's arena during planning, drive a
   Rifleman through the yard, ferry and arena flag battles, and redeem Act I gates as
   completing the campaign. Scenario item policy fields remain in reports as
-  legacy profile metadata; bots do not create or swap items.
+  profile metadata; bots do not create or swap items.
 - **Hero micro**: focuses raiders closest to the keep in defense waves, holds
   objective rings, dodges Rook's floor warnings and attacks him from a clear line of sight,
   pushes with the lane in the Sunken Road, prioritizes flag bearers and casts
@@ -215,7 +214,7 @@ the tail of the matrix.
   movement, aim and fire rules.
 
 Policies are plain objects (`towerWeights`, `diversity`, `upgradeBias`,
-`defenseMargin`, `bankCap`, `liquidateOld`, `skillOrder`,
+`defenseMargin`, `bankCap`, `skillOrder`,
 `castOrder`, `items`, `buildDuringCombat`) so new build styles or balance
 hypotheses are easy to add in `balance/scenarios.mjs` or via a custom
 `runMatch({ policy })` call. Each rotated run records its `policyProfile` in
@@ -290,11 +289,11 @@ immediately show which config revision produced which balance point.
   often the mechanic itself: Rime's winch/bypass and Rook's arena stream/flags/phases
   produced losses that extra gold did not fix until the bot understood them. Lane sieges, camp and Ferry Bell are less sensitive to local gold than
   to roles and objective execution.
-- **Measure whole campaigns, not just isolated worlds.** Historical connected
-  runs shared hearts across Act I, while current campaign destinations own local
-  boards and carry hero progress. Isolation helpers (`reach`) skip earned hero
-  levels, skills, discoveries and buffs; they are useful for mechanic debugging
-  but can exaggerate late difficulty. Tune with real campaign progression runs
+- **Measure whole campaigns, not just isolated worlds.** Campaign destinations
+  own local boards and carry hero progress through the party campaign record.
+  Isolation helpers (`reach`) skip earned hero levels, skills and buffs; they
+  are useful for mechanic debugging but can exaggerate late difficulty. Tune
+  with real campaign progression runs
   across all heroes and seeds, then inspect per-area heart loss and failures.
 - **Party scaling is nonlinear and seed-dependent.** More builders add action
   throughput, not extra shared gold or slots, so increasing health scaling is
@@ -323,11 +322,10 @@ immediately show which config revision produced which balance point.
   impractical.
 - **Keep baselines and tests honest.** `buildJobs` must stamp the requested
   difficulty on every scenario (not only party suites), runner Journey wins
-  must recognize the Act I gates as frontier-10 completion, and tests that
-  assumed the old opening gold or handover text need to derive from
-  `act1Gold`. Refresh every affected suite baseline together so the catalog
-  hash and metrics stay comparable, and keep old hard numbers out of docs once
-  difficulty scaling changes.
+  must recognize Act I completion through its objective, and tests that
+  check opening gold derive it from `act1Gold`. Refresh every affected suite
+  baseline together so the catalog hash and metrics stay comparable, and keep
+  hard numbers out of docs once difficulty scaling changes.
 
 For the concrete Act I result and world-by-world notes, see the
 [Act I balancing record](design/act-i-balance.md).
@@ -422,7 +420,7 @@ The Greatwood patrol is not part of the standard Journey matrices. Use
 `balance/greatwood.mjs` so its baseline stays separate. The CLI defaults to live mode. After setup, scripted humans issue validated
 `act` commands at a bounded cadence. The host checks readiness before
 `syncSeats`, `playCompanions` and `step` at 20 Hz.
-`--mode fixed` keeps the old every-seat diagnostic rosters.
+`--mode fixed` uses every-seat diagnostic rosters.
 
 ```sh
 # Single-seed replay with the complete trace as JSON
@@ -441,8 +439,8 @@ node balance/greatwood.mjs --suite strategies --seeds 1,2,3,4 --json /tmp/greatw
 # Compare two existing full reports for the same scenarios and seeds
 node balance/greatwood.mjs --json /tmp/current.json --compare /tmp/original.json
 
-# Legacy fixed rosters remain available for diagnosis
-node balance/greatwood.mjs --suite legacy --seeds 1,2,3,4 --mode fixed
+# Fixed-roster scenarios remain available for diagnosis
+node balance/greatwood.mjs --suite fixed --seeds 1,2,3,4 --mode fixed
 ```
 
 Options:
@@ -462,8 +460,8 @@ Options:
 - `--difficulty easy|normal|hard|brutal|nightmare`, `--max-ticks N` / `--tick-limit N`,
   `--planning-ticks N` (host readiness time budget), `--human-cadence N` and
   `--config-note TEXT` (recorded in the manifest for report comparisons).
-- At `01365f6`, `--rushed` bypasses readiness on every wave. `--no-scout`
-  waives the host discovery check while bots can still scout.
+- `--rushed` bypasses readiness on every wave; `--no-scout` disables planning
+  scouting.
   `--host-stall` / `--reject-start` emit diagnostics for
   stalled/rejected controllers without counting them as defeats.
 - `--json PATH`, `--per-run-dir DIR`, `--compare PATH` (alias `--baseline`),
@@ -485,12 +483,11 @@ comparison pairs unique decisive rows only, surfaces missing partners and
 duplicate keys, rejects mismatched cadence, planning limits, strategy,
 fixture progression label or map, and records config differences between reports.
 Check earned kit, policy version, control settings and ledger integrity separately.
-The runner no longer compares a connected Camp departure against a fresh board.
+The runner uses only the current isolated campaign Greatwood board.
 
 Fixes or tuning should freeze the runner, compare paired reports with
 `--compare`, and keep `--suite strategies --seeds 1-4` as a quick diagnosis
-before larger sweeps. The old Camp-fixture baseline was retired with the
-connected Camp fixture; generate a fresh report for new comparisons. For
+before larger sweeps. Generate a fresh report for new comparisons. For
 `--compare`, use [two full reports](design/greatwood-verification.md#second-review-of-the-development-results)
 with `meta` and `runs`. Keep these separate from Journey baselines.
 

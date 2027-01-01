@@ -289,7 +289,7 @@ test('live runner tracks automatic columns after a single host start, reconciles
   assert.deepEqual(result.waveStarts.map(log => log.wave), [0, 1])
   assert.ok(result.startLogs.every(log => log.accepted))
   assert.equal(result.economy.reconciliation.delta, 0)
-  assert.equal(result.economy.startingGold, rules.wave.forestRebalance.greatwood.gold)
+  assert.equal(result.economy.startingGold, rules.wave.greatwood.gold)
   assert.ok(result.clocks.planningTicks > 0 && result.clocks.playTicks > 0)
   assert.equal(Array.isArray(result.bearers), true)
 
@@ -345,10 +345,10 @@ test('Greatwood wave survival uses actual starts and clears and reports incomple
   const withIncomplete = summarizeGreatwoodRuns([win, firstLoss, rejected, incomplete]).s
   assert.deepEqual(withIncomplete.incompleteWaveObservations, { 1: 1 })
   assert.equal(withIncomplete.waveSurvival[1].reached, 1)
-  // Synthetic legacy rows without wave arrays still avoid the phantom index 4.
-  const legacyWin = { scenario: 's', outcome: 'win', wavesCleared: 4, hearts: 5 }
-  const legacyLoss = { scenario: 's', outcome: 'loss', wavesCleared: 0, failingWave: 0, hearts: 5 }
-  assert.deepEqual(summarizeGreatwoodRuns([legacyWin, legacyLoss]).s.waveSurvival, summary.waveSurvival)
+  // Minimal rows without wave arrays still avoid the phantom index 4.
+  const shortWin = { scenario: 's', outcome: 'win', wavesCleared: 4, hearts: 5 }
+  const shortLoss = { scenario: 's', outcome: 'loss', wavesCleared: 0, failingWave: 0, hearts: 5 }
+  assert.deepEqual(summarizeGreatwoodRuns([shortWin, shortLoss]).s.waveSurvival, summary.waveSurvival)
 })
 
 test('Greatwood report comparison pairs unique decisive rows, records exclusions, duplicates and config changes', () => {

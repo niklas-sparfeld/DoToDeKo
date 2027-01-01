@@ -1,4 +1,4 @@
-import { forestRow, forestColumn, rebalancedForest } from './forest-layout.js'
+import { forestRow, forestColumn } from './forest-layout.js'
 import { forestWidth, forestDepth } from './world.js'
 import { rules, buffTotal } from './config.js'
 import { x, worldCell, mapAt, greatwoodKeepTile, greatwoodLocal, greatwoodGlobal, activeForestTile } from './world.js'
@@ -10,7 +10,7 @@ export function greatwoodExplored(g, i) {
   return local >= 0 && greatwoodMaskBit(g?.greatwood?.explored, local)
 }
 // Explored ground stays revealed permanently, including live targets. The
-// sight mask mirrors discovery for save and renderer compatibility.
+// sight mask mirrors persistent discovery for renderer snapshots.
 export function greatwoodVisible(g, i) {
   return greatwoodExplored(g, i)
 }
@@ -113,7 +113,7 @@ export function updateGreatwoodVision(g) {
   // The opening reveals the whole central clearing, including the midpoint
   // spawn and the first creeps leaving it.
   if (phase === 'opening') {
-    const cx = forestColumn(g, GREATWOOD_CLEARING.a), cy = forestRow(g, GREATWOOD_CLEARING.b)
+    const cx = forestColumn(GREATWOOD_CLEARING.a), cy = forestRow(GREATWOOD_CLEARING.b)
     const rx = GREATWOOD_CLEARING.rx + 0.8, ry = GREATWOOD_CLEARING.ry + 0.8
     for (let b = Math.max(0, Math.floor(cy - ry)); b <= Math.min(depth - 1, Math.ceil(cy + ry)); b++) {
       for (let a = Math.max(0, Math.floor(cx - rx)); a <= Math.min(width - 1, Math.ceil(cx + rx)); a++) {
@@ -127,13 +127,13 @@ export function updateGreatwoodVision(g) {
       const local = greatwoodLocal(g, tile)
       if (local < 0) continue
       const row = Math.floor(local / width)
-      if (row >= forestRow(g, 64) && row <= forestRow(g, 94)) seen[local] = 1
+      if (row >= forestRow(64) && row <= forestRow(94)) seen[local] = 1
     }
   }
   // The one-time reveal adds the northern muster yard, columns and foundation
   // sites to persistent discovery.
   if (phase === 'reveal' && (gw.revealTicks ?? 0) > 0) {
-    for (let b = 1; b <= forestRow(g, 40); b++)
+    for (let b = 1; b <= forestRow(40); b++)
       for (let a = 1; a < width - 1; a++) seen[b * width + a] = 1
   }
   const fresh = []

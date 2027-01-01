@@ -16,7 +16,7 @@ import { renderStats, renderTip, statGrid, statChip } from './statView.js'
 import { basicStatPages, normalizeBasicStatPage } from './hero-stats.js'
 import { plannedBuilds, towerTotals } from './actions.js'
 import { buildingCap, builtBuilds, partyBuildingCap } from './state.js'
-import { isAct1, act1Battlefield, act1TeamUsage, act1OldTower } from './act1.js'
+import { isAct1, act1Battlefield, act1TeamUsage } from './act1.js'
 import { usesBuildingShares, buildingSlotUsage, slotUsageForScope } from './building-slots.js'
 import { renderSpawnSites } from './draft.js'
 import { foundTreasures } from './explore.js'
@@ -88,7 +88,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
   const syncBuildsBreakdown = () => {
     const box = $('builds'), panel = $('buildsBreakdown')
     if (!box || !panel) return
-    if (box.classList.contains('legacy')) {
+    if (box.classList.contains('single-pool')) {
       panel.hidden = true
       box.classList.remove('expanded')
       return
@@ -253,7 +253,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const all = app.selection.towers
     const towers = type == null ? all : all.filter(t => t.type === type)
     if (!towers.length || towers.some(t => t.fixed)) return
-    if (isAct1(g) && (!act1Battlefield(g) || towers.some(t => act1OldTower(g, t)))) return
+    if (isAct1(g) && !act1Battlefield(g)) return
     if (kind === 'upgrade') {
       const { cost } = towerTotals(g, towers)
       if (!cost || cost > availableGold(g, app.seat)) return
@@ -506,9 +506,6 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const workerSelected = worker && selection.kind === SELECTION.WORKER
     const act1 = isAct1(g)
     const noBuild = act1 && !act1Battlefield(g)
-    const oldSelected = act1 && placed.length ? placed.filter(t => act1OldTower(g, t)) : []
-    const old = oldSelected.length > 0
-    const mixedOld = old && oldSelected.length < placed.length
     $('workerCommands').hidden = !workerSelected
     $('tradeTowers').hidden = !workerSelected
     $('blueprintBar').hidden = !blueprint
@@ -519,7 +516,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     $('towers').hidden = !workerSelected
     $('selection').hidden = ranger || !(placed.length || inspectedTower)
     $('selection').classList.toggle('readonly', !!inspectedTower && blueprint)
-    $('actions').hidden = ranger || !placed.length || noBuild || (old && !mixedOld) || blueprint
+    $('actions').hidden = ranger || !placed.length || noBuild || blueprint
     $('fullscreen').hidden = false
     const ping = $('ping')
     if (!ranger) {
@@ -531,8 +528,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     ping.style.setProperty('--ping-color', pingColor(app.seat))
     if (placed.length) {
       const fixed = placed.some(t => t.fixed)
-      const locked = old || noBuild
-      const { cost, sale } = locked && !mixedOld ? { cost: 0, sale: 0 } : towerTotals(g, placed)
+      const locked = noBuild
+      const { cost, sale } = locked ? { cost: 0, sale: 0 } : towerTotals(g, placed)
       $('upgrade').disabled = locked || fixed || !cost || !online || wallet < cost
       const capped = placed.every(t => !rules.towers[t.type].levels[t.level + 1])
       const branchChoice = (isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) && placed.some(t => !t.branch &&
@@ -553,16 +550,13 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
           name: content('tower', rules.towers[activeType]?.id, 'name', rules.towers[activeType]?.name ?? tr('content.structure.tower.name')),
         })
         : ''
-      $('upgradeHint').textContent = mixedOld
-        ? tr('hud.mixedOldHint')
-        : old ? ''
-        : noBuild ? tr('hud.noBuildLand')
+      $('upgradeHint').textContent = noBuild
+        ? tr('hud.noBuildLand')
         : fixed ? tr('choices.fixedDevice')
         : branchChoice ? tr('hud.chooseSpecializationHint')
         : wallet < cost ? tr('error.needMoreGold', { amount: cost - wallet })
         : cycleHint
       $('sell').title = fixed ? tr('choices.fixedDevice')
-        : old ? tr('error.earlierGuard')
         : tr('hud.sellTowersTitle', { count: placed.length, amount: sale })
     } else if (inspectedTower) {
       renderTowerInfo($('towerInfo'), towerInfo(g, [inspectedTower]), towerIcons)
@@ -577,9 +571,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const relocateButton = $('relocateTower')
     if (relocateButton) {
       const single = worker && placed.length === 1 ? placed[0] : null
-      const oldTower = single && act1 && act1OldTower(g, single)
-      const eligible = single && !single.fixed && !(single.building > 0) &&
-        !oldTower && Number.isInteger(single.owner)
+      const eligible = single && !single.fixed && !(single.building > 0) && Number.isInteger(single.owner)
       relocateButton.hidden = !eligible
       if (eligible) {
         const moving = g.towerMove?.id === single.id
@@ -602,8 +594,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const rushButton = $('rushTower')
     if (rushButton) {
       const single = worker && placed.length === 1 ? placed[0] : null
-      const rushable = single && !single.fixed && (single.building > 0) &&
-        !(isAct1(g) && act1OldTower(g, single)) && !g.towerMove
+      const rushable = single && !single.fixed && (single.building > 0) && !g.towerMove
       rushButton.hidden = !rushable
       if (rushable) {
         const helper = g.party?.some(p => p.active && !p.respawn && p.rush === single.id)

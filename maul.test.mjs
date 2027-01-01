@@ -552,7 +552,7 @@ test('queued walking and construction survive a save and stop cancels pending wo
   assert.equal(copy.towers[0].building, 0)
 })
 
-test('legacy saves place both local builders and routes on their own side of the forest', () => {
+test('retired narrow Maul boards reject on restore without changing the active duel', () => {
   const g = freshDuel()
   const saved = snapshotState(g)
   for (const board of maulBoards(saved.game)) {
@@ -560,11 +560,10 @@ test('legacy saves place both local builders and routes on their own side of the
     board.next = Array(31 * H).fill(-1)
     Object.assign(board.party[0], station(338, 31))
   }
-  assert.ok(restoreState(g, saved))
-  for (const [side, board] of maulBoards(g).entries()) {
-    assert.equal(board.width, W)
-    assert.equal(board.party[0].i, T(28 + maulOffset(side)))
-    assert.ok(board.next[sectorStart(board)] >= 0)
-    assert.equal(board.next[T(31)], -1)
-  }
+  const target = freshDuel()
+  const before = structuredClone(target)
+  assert.equal(restoreState(target, saved), false)
+  assert.notEqual(target.maul.result, undefined)
+  assert.equal(target.width, W)
+  assert.equal(target.maul.rival.width, W)
 })

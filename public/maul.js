@@ -1069,7 +1069,7 @@ export function retreatMaul(g, player) {
 
 function validBoard(state) {
   if (!isRecord(state)) return false
-  if (state.mode !== 'maul' || state.area !== MAUL_AREA || ![W, MAUL_WIDTH].includes(state.width)) return false
+  if (state.mode !== 'maul' || state.area !== MAUL_AREA || state.width !== MAUL_WIDTH) return false
   if (!Number.isInteger(state.seed) || state.seed < 0 || state.seed > 0xffffffff) return false
   if (!['play', 'lost', 'plan'].includes(state.phase)) return false
   if (!Number.isFinite(state.gold) || !Number.isFinite(state.hp)) return false
@@ -1139,23 +1139,6 @@ export function normalizeMaulState(g) {
   for (const board of [g, m.rival]) {
     board.mode = 'maul'
     board.area = MAUL_AREA
-    if (board.width === W) {
-      const offset = maulOffset(board.maulBoard.side)
-      const remap = i => Math.floor(i / W) * MAUL_WIDTH + i % W + offset
-      for (const entity of [...board.party, ...board.towers, ...board.units]) {
-        entity.i = remap(entity.i)
-        if (Number.isInteger(entity.to)) entity.to = remap(entity.to)
-        if (Number.isFinite(entity.a)) entity.a += offset
-      }
-      for (const launch of m.sides[1 - board.maulBoard.side].launches)
-        for (const order of launch.orders)
-          if (Number.isInteger(order.deepestTile)) order.deepestTile = remap(order.deepestTile)
-      board.shots = []
-      board.pings = []
-      board.next = null
-      m.captain.plan = null
-    }
-    board.width = MAUL_WIDTH
     board.maulBoard ??= { version: MAUL_VERSION, side: board === g ? 0 : 1, nextUnitId: 1 }
     board.maulBoard.version = MAUL_VERSION
     board.party ??= []

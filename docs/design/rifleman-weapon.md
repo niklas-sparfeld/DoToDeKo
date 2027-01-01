@@ -4,8 +4,8 @@ Playable AK-47 pass for the Rifleman's default first-person weapon. It replaces
 the old single-shot cadence in Timberwatch, its practice run and the mixed
 first-person sites (Halyards and Ferry Bell), and also gives bots and red
 standard bearers the same weapon rules with burst control. No catalog entries,
-skills, resources or save version were added; old saves receive fresh weapon
-fields when restored. Live tuning lives in `public/rifle.js` and the weapon
+skills, resources or save version were added; fresh and restored actors receive
+current weapon fields. Live tuning lives in `public/rifle.js` and the weapon
 tests; this note records the playable pass and open questions.
 
 ## What changed
@@ -34,8 +34,8 @@ view model pulls back, climbs and dips during reloads.
   and server simulation share the same precision formula.
 - Actor state stays plain and serialisable: `ammo`, `reload`, `cooldown`,
   `recoil`, `recoilYaw`, `spray`. `ensureRangerKit` and `resetRangerKit`
-  normalise and reset these alongside the field kit, covering old saves,
-  respawns and redeploys.
+  normalise and reset these alongside the field kit for restores, respawns
+  and redeploys.
 - `public/camp.js` runs the same shot path in Timberwatch duels and in
   mixed-site `stepRifles`, including red standard bearers, with damage/credit
   still owned by the callers.

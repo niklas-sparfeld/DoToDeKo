@@ -14,11 +14,6 @@ export function sanitizeCatalogState(g) {
     const tiles = boardTiles(g)
     if (!Number.isInteger(g.towerSerial) || g.towerSerial < 0) g.towerSerial = 0
     for (const t of g.towers) {
-      // Retire the old flag-reward signal towers; Halyards flags raise barricades only.
-      if (isRecord(t) && t.fixed && t.signal) {
-        dropped = true
-        continue
-      }
       if (!isRecord(t) || !isTile(t.i, tiles) || !Number.isInteger(t.type) || !rules.towers[t.type]) {
         dropped = true
         continue
@@ -130,8 +125,8 @@ export function normalizeMoveState(g) {
   else move.stage = move.stage === 'carry' ? 'carry' : 'approach'
 }
 
-// Legacy lanes spawned creeps inside a Nexus. Old orders may also end
-// inside a newly solid post. Only move bodies whose position is invalid.
+// A restored body may overlap a newly solid structure or outside the walkable
+// route. Only move bodies whose position is invalid.
 export function restoreWalkers(g) {
   let paths
   for (const u of [...g.party, ...g.units, ...g.allies]) {

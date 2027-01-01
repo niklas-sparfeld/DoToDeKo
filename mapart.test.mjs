@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { camera, overviewTransform } from './public/camera.js'
 import { overviewBaseLayout, overviewBaseMatrix, renderWorldPreview, worldMap, worldMapDetails, worldOverlay } from './public/mapart.js'
 import { drawLight } from './public/light-ui.js'
-import { mapAt } from './public/world.js'
+import { mapAt, discoveryStage, routeRevision } from './public/world.js'
 import { sectorTerrainMatches } from './public/scene.js'
 import { ruinFootprint } from './public/expedition.js'
 import { fresh } from './public/game.js'
@@ -258,8 +258,8 @@ test('cached sector terrain depends only on its map inputs', () => {
   const area = g.area, mapDepth = 1, width = W
   const savedLane = g.savedLanes?.[1] ?? null
   const group = {
-    area, mapDepth, seed: g.seed, routeVersion: g.routeVersion, width,
-    discovered: g.discovered ?? null,
+    area, mapDepth, seed: g.seed, routeVersion: routeRevision(g), width,
+    discovered: discoveryStage(g),
     savedLane: savedLane ? savedLane.slice() : null,
     footprint: ruinFootprint(g, mapDepth),
   }
@@ -270,7 +270,8 @@ test('cached sector terrain depends only on its map inputs', () => {
   assert.equal(sectorTerrainMatches(group, g, area, mapDepth, W * 2, savedLane), false)
   const lane = [0, 1, 2]
   assert.equal(sectorTerrainMatches(group, g, area, mapDepth, width, lane), false)
-  g.discovered = null
+  g.mode = 'endless'
+  g.standalone = undefined
   assert.equal(sectorTerrainMatches(group, g, area, mapDepth, width, savedLane), false)
 })
 

@@ -4,7 +4,7 @@ import {
   fresh, act, step, snapshotState, restoreState, W, H, START, END,
 } from './public/game.js'
 import {
-  buildable, buildableAt, sectorMap, specialAt, treeAt, elevation, trees, isTree, lanePath, x, y,
+  buildable, buildableAt, sectorMap, specialAt, treeAt, elevation, trees, isTree, lanePath, x, y, routeRevision,
 } from './public/world.js'
 import { turf } from './public/land.js'
 import { rules, waveSize } from './public/config.js'
@@ -199,7 +199,6 @@ test('restoreState rejects malformed nested saves and leaves the target untouche
     s => { s.game.width = W + 1 },
     s => { s.game.camp = { flags: [{}] } },
     s => { s.game.savedLanes = { 1: [W * H] } },
-    s => { s.game.discovered = 9 },
     s => { s.checkpoint.party = [null] },
   ]
   for (const mutate of cases) {
@@ -230,7 +229,7 @@ test('special tile queries stay local to each isolated destination', () => {
   assert.equal(specialAt(restored, special), map.terrain[special])
 
   const foundry = fresh('journey', 1, 99, 'normal', undefined, 'old-foundry')
-  const foundryMap = sectorMap(99, 'ravine', 3, undefined, foundry.routeVersion)
+  const foundryMap = sectorMap(99, 'ravine', 3, undefined, routeRevision(foundry))
   const foundrySpecial = foundryMap.terrain.findIndex(Boolean)
   assert.equal(foundry.frontier, 3)
   assert.equal(foundry.width, W)

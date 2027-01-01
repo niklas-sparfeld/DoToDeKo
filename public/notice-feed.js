@@ -54,7 +54,7 @@ export function noticeView(notice, { roster, seat } = {}) {
   if (notice.code && typeof notice.code === 'string') {
     return {
       kind: notice.kind ?? 'info',
-      glyph: { flag: '⚑', structure: '▣', banner: '⚑', breach: '⚠', handover: '✦', bonus: '+', kill: '✦' }[notice.kind] ?? '•',
+      glyph: { flag: '⚑', structure: '▣', banner: '⚑', breach: '⚠', bonus: '+', kill: '✦' }[notice.kind] ?? '•',
       text: codedNotice(notice),
       color: noticeColor(notice),
     }
@@ -106,14 +106,6 @@ export function noticeView(notice, { roster, seat } = {}) {
       glyph: '⚠',
       text: notice.text ?? t('notices.roadSealed'),
       color: COLORS.down,
-    }
-  }
-  if (notice.kind === 'handover') {
-    return {
-      kind: 'handover',
-      glyph: '✦',
-      text: notice.text ?? '',
-      color: COLORS.hero,
     }
   }
   if (notice.kind === 'bonus') {
@@ -181,26 +173,6 @@ function codedNotice(notice) {
       item: content('rifleItem', p.itemId, 'name', p.itemId ?? ''),
       amount: p.amount,
     })
-  }
-  if (notice.code === 'handover') {
-    const count = Number(p.towers) || 0
-    const previous = p.previousId
-      ? content('progression', p.previousId, 'title', p.previousTitle ?? '')
-      : (p.previousTitle ?? '')
-    const title = p.currentId
-      ? content('progression', p.currentId, 'title', p.title ?? '')
-      : (p.title ?? '')
-    const next = p.nextId
-      ? content('progression', p.nextId, 'title', p.next ?? '')
-      : (p.next ?? '')
-    const guards = t(count === 1 ? 'notice.handover.towerOne' : 'notice.handover.towerMany', { count })
-    const previousName = /^The /.test(previous)
-      ? previous[0].toLowerCase() + previous.slice(1) : previous
-    let tail
-    if (p.gold > 0) tail = t('notice.handover.suppliesGold', { title, gold: p.gold })
-    else if (p.ticketBattle) tail = t('notice.handover.ticketBattle', { title, next, gold: p.nextGold })
-    else tail = t('notice.handover.suppliesNone', { title })
-    return (count ? t('notice.handover.towers', { count, land: previousName }) : t('notice.handover.noTowers', { land: previousName })) + ' ' + tail
   }
   const params = {}
   for (const [key, value] of Object.entries(p)) params[key] = localizedParam(key, value)

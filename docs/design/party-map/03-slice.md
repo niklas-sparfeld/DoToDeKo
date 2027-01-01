@@ -1,5 +1,7 @@
 # 3 · First playable campaign slice
 
+> **Historical implementation receipt.** Forward-only cleanup removed manual discovery commands, the retired save flags and the connected/predecessor fixtures described here. Current destination entry applies its opening limits directly; see [development](../../development.md) for the current contract.
+
 Read the [dispatch](README.md) and phases 1–2 receipts. Use config/worlds.json, config/progression.json, public/modes.js, fresh.js, expedition.js, command-world.js, maul.js and the existing journey and Maul War fixtures. The full route arrives in phases 5–6.
 
 ## DeepSeek

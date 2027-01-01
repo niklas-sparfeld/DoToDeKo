@@ -238,7 +238,7 @@ test('Timberwatch reveal is granted once, persists separately from unlocks and i
   assert.equal(campaign.reveals.timberwatch.at, 1000)
 
   // Deleting the visual reveal keeps the geography because victory records and
-  // unlocks persist separately; a legacy victory derives a summary.
+  // unlocks persist separately; a saved victory derives a summary.
   delete campaign.reveals.timberwatch
   assert.equal(campaignRoadsRevealed(campaign), true)
   assert.equal(destinationUnlocked(findCampaignDestination('maul'), campaign), true)

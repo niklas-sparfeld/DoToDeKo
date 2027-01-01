@@ -12,7 +12,7 @@ import { fresh, step } from './public/game.js'
 import { trailLight } from './public/fog.js'
 import { revealAround } from './public/explore.js'
 import { onward } from './public/state.js'
-import { modelScale, W, H, x, y, START, elevation, regionX, sectorWidth, sectorMap } from './public/world.js'
+import { modelScale, W, H, x, y, START, elevation, regionX, sectorWidth, sectorMap, routeRevision } from './public/world.js'
 import { weaponEffects } from './public/effects.js'
 import { ruinFootprint, ruinSite } from './public/expedition.js'
 import { ruinGeometry } from './public/ruins.js'
@@ -337,7 +337,7 @@ test('discovery courtyards use adjacent woodland outside hidden trails and keep 
   for (const seed of [0, 1, 27, 149, 12345]) {
     for (const [depth, id] of [[1, 'ravine'], [2, 'mosswood-pass'], [3, 'old-foundry']]) {
       const g = fresh('journey', 1, seed, 'normal', undefined, id)
-      const map = sectorMap(seed, g.area, depth, g.savedLanes?.[depth], g.routeVersion)
+      const map = sectorMap(seed, g.area, depth, g.savedLanes?.[depth], routeRevision(g))
       const i = ruinSite(g, depth)
       const tiles = ruinFootprint(g, depth)
       assert.deepEqual(tiles, [i, i - 1, i - W, i - W - 1])
@@ -349,8 +349,8 @@ test('discovery courtyards use adjacent woodland outside hidden trails and keep 
     }
     const g = fresh('journey', 1, seed)
     assert.deepEqual(ruinFootprint(g, 4), [])
-    delete g.discovered
-    assert.deepEqual(ruinFootprint(g, 1), [])
+    const practice = fresh('forest', 1, seed)
+    assert.deepEqual(ruinFootprint(practice, 1), [])
   }
 })
 
@@ -552,7 +552,7 @@ test('knife strikes draw no projectile while gunshots still draw tracers', () =>
 
 test('World 2 fades the real forest into the background and relights it in place', () => {
   const g = fresh('journey', 1, 42, 'normal', undefined, 'mosswood-pass')
-  const map = sectorMap(g.seed, g.area, 2, undefined, g.routeVersion)
+  const map = sectorMap(g.seed, g.area, 2, undefined, routeRevision(g))
   const { entrance } = map.explore.sites[0]
   const u = x(entrance)
   const initial = trailLight(g, 2)

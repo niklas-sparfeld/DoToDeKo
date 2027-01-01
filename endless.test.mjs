@@ -7,7 +7,7 @@ import { buildingCap } from './public/state.js'
 import { buildingSlotUsage } from './public/building-slots.js'
 import { isAct1, act1TeamUsage } from './public/act1.js'
 import { creditKill } from './public/stats.js'
-import { treeAt, buildableAt, specialAt, laneAt, forestX, sectorEnd } from './public/world.js'
+import { treeAt, buildableAt, specialAt, laneAt, sectorEnd } from './public/world.js'
 
 const play = (g, command, player = 1) => rawAct(g, command, undefined, player)
 const deploy = (g, type = -1, player = 1) => assert.equal(play(g, { kind: 'deploy', type }, player), undefined)
@@ -24,14 +24,12 @@ test('world-selected Endless shares the Journey world setup for every picker wor
     assert.equal(endless.mode, 'endless', world.id)
     assert.equal(endless.world, world.id)
     for (const key of [
-      'area', 'depth', 'frontier', 'seed', 'difficulty', 'firstCamp',
-      'routeVersion', 'act1Economy', 'buildingShares', 'blueprint', 'gold', 'hp',
+      'area', 'depth', 'frontier', 'seed', 'difficulty',
+      'blueprint', 'gold', 'hp',
       'countdown',
     ]) {
       assert.deepEqual(endless[key], journey[key], `${world.id} ${key}`)
     }
-    assert.equal(journey.discovered, Math.min(world.depth, 4), world.id + ' campaign entry discovery')
-    assert.equal(endless.discovered, 4, world.id + ' Endless full opening')
     assert.deepEqual(availableCharacters(endless), availableCharacters(journey), world.id + ' roster')
     if (world.depth <= 3) {
       const row = rules.progression[world.depth - 1]
@@ -75,8 +73,8 @@ test('world-selected Endless shares the Journey world setup for every picker wor
     }
     if (endless.branch === 'greatwood') {
       assert.deepEqual(
-        endless.greatwood.rings.map(r => [r.id, r.b, r.a - forestX(endless)]),
-        journey.greatwood.rings.map(r => [r.id, r.b, r.a - forestX(journey)]),
+        endless.greatwood.rings.map(r => [r.id, r.b, r.a]),
+        journey.greatwood.rings.map(r => [r.id, r.b, r.a]),
       )
       assert.deepEqual(endless.greatwood.waves, journey.greatwood.waves)
     }
@@ -97,7 +95,7 @@ test('world-selected Endless shares the Journey world setup for every picker wor
     }
     const restored = {}
     assert.equal(restoreState(restored, JSON.parse(JSON.stringify(snapshotState(endless)))), true, world.id + ' restore')
-    for (const key of ['mode', 'world', 'area', 'depth', 'frontier', 'gold', 'act1Economy', 'buildingShares', 'branch'])
+    for (const key of ['mode', 'world', 'area', 'depth', 'frontier', 'gold', 'branch'])
       assert.deepEqual(restored[key], endless[key], `${world.id} restored ${key}`)
   }
 })
@@ -167,8 +165,6 @@ test('Sunken Road and Ferry Bell victories rematch the same isolated world witho
     assert.equal(g.party.length, 0)
     assert.equal(g.towers.length, 0)
     assert.equal(g.gold, rules.wave.act1Gold[depth - 1])
-    assert.equal(g.act1Economy, 1)
-    assert.equal(g.buildingShares, 1)
     assert.equal(g.gates, undefined)
     assert.ok(g.units.some(u => u.structure === 'Nexus' && u.sector === depth), id + ' has a fresh objective')
     const restored = {}
@@ -194,8 +190,6 @@ test('Timberwatch flag victories rematch the same world with fresh flags and tic
   assert.equal(g.frontier, 5)
   assert.equal(g.depth, 5)
   assert.equal(g.gold, 0)
-  assert.equal(g.act1Economy, 1)
-  assert.equal(g.buildingShares, 1)
   assert.equal(g.phase, 'plan')
   assert.equal(g.party.length, 0)
   assert.equal(g.camp.winner, null)

@@ -3,7 +3,7 @@
 // area tools live in blueprint-ui.js; input owns event precedence.
 import { planPreview, preview, relocatePreview } from './actions.js'
 import { simpleTowerIndices, towerAllowed } from './expedition.js'
-import { isAct1, act1TowerActive } from './act1.js'
+import { isAct1, act1Battlefield } from './act1.js'
 import { position, maulBarracks } from './world.js'
 import { isForkedPath } from './forked-path-map.js'
 import { isIronwood } from './ironwood-map.js'
@@ -117,7 +117,6 @@ export function createBuilderControls(app, {
     if (tower.fixed) return toast(t('error.fixedDevice'))
     if ((isIronwood(g) || isGatheringStorm(g)) && tower.weapon != null) return toast(t('error.combinedWeapon'))
     if (tower.building > 0) return toast(t('error.towerStillBuilding'))
-    if (isAct1(g) && !act1TowerActive(g, tower)) return toast(t('error.earlierGuard'))
     if (g.towerMove) return toast(t('error.towerMoveInProgress'))
     if (g.phase === 'play' && g.combatMoveUsed) return toast(t('error.noCombatMoves'))
     if (app.tool === 'relocate') {
@@ -248,7 +247,7 @@ export function createBuilderControls(app, {
   function executeRushAt(e, g, i) {
     const tower = g.towers?.find(t => t.i === i)
     if (!tower || !(tower.building > 0) || tower.fixed ||
-        (isAct1(g) && !act1TowerActive(g, tower))) {
+        (isAct1(g) && !act1Battlefield(g))) {
       refused(t('error.chooseUnfinishedTower'), { kind: 'rush' })
       return false
     }

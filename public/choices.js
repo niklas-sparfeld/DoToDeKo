@@ -1,5 +1,5 @@
 import { isResonatorDetector, watchSupport, watchTowerAura, towerAuraBonus, towerTrade } from './watch-trades.js'
-import { rebalancedForest, FOREST_EYE_RANGE } from './forest-layout.js'
+import { FOREST_EYE_RANGE } from './forest-layout.js'
 import {
   rules, heroStats, skillDef, skillRank, skillRankLevel, rankedSkill, levelOf, range, towerStats, refund, itemKind, itemTint,
 } from './config.js'
@@ -8,8 +8,7 @@ import { specialAt, laneAt } from './world.js'
 import { towerStatChips, upgradeLabel } from './towerInfo.js'
 import { skillIcons, towerIcons, towerIconKey, itemIcons, skillIconKey, itemIconKey } from './icons.js'
 import { statText, withUpgrade } from './statView.js'
-import { isAct1, act1OldTower, act1GuardingLabel } from './act1.js'
-import { controllerName, heroDisplayName, itemDisplayName, itemDisplayDescription } from './roster.js'
+import { heroDisplayName, itemDisplayName, itemDisplayDescription } from './roster.js'
 import { t, content } from './i18n.js'
 import { isIronwood } from './ironwood-map.js'
 import { isGatheringStorm } from './gathering-storm-map.js'
@@ -29,7 +28,7 @@ function towerDescriptionFor(g, type) {
   return towerDescriptionText(rules.towers[type])
 }
 function towerMarkTags(g, type, tower = null) {
-  if (!rebalancedForest(g) || !g.threeWatches) return []
+  if (!g.threeWatches) return []
   const marks = [...new Set([towerTrade(type), ...(towerAuraBonus(g, tower)?.trades ?? [])].filter(Boolean))]
   return marks.length ? [{ icon: 'shield', text: t('commands.shotTrade', {
     trades: marks.map(trade => t('commands.tradeMark.' + trade)).join(' · '),
@@ -204,18 +203,6 @@ export function inspectTip(g, i) {
   if (towerHit) {
     const tower = rules.towers[towerHit.type]
     const base = tower.levels[0]
-    if (isAct1(g) && act1OldTower(g, towerHit)) {
-      const builder = Number.isInteger(towerHit.owner) ? controllerName(g.run?.roster, towerHit.owner) : t('character.builder')
-      const guarding = act1GuardingLabel(g, towerHit)
-      return {
-        title: towerTitle(tower) + ' ' + t('common.lvCompact', { level: towerHit.level + 1 }),
-        color: tower.color,
-        iconArt: towerIcons[towerIconKey(tower)],
-        description: t('choices.guardingBuilder', { guarding, builder }),
-        tags: [accessTag(tower), ...towerMarkTags(g, towerHit.type, towerHit)],
-        foot: [{ text: guarding }, { text: t('choices.builderRole', { builder }) }],
-      }
-    }
     const branch = towerHit.branch ? tower.branches?.find(item => item.id === towerHit.branch) : null
     const branchName = branch ? content('branch', branch.id, 'name', branch.name) : ''
     const weapon = (isIronwood(g) || isGatheringStorm(g)) ? ironwoodTowerInWeapon(g, towerHit) : null

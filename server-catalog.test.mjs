@@ -8,7 +8,7 @@ import { START } from './public/game.js'
 import { rules } from './public/config.js'
 import { copyProject, startServer, stopServer, login, beginRun, createRun, listRuns, connect, action, readState, savedRun, waitFor } from './tests/server.mjs'
 
-test('server restores runs saved under any earlier catalog', async () => {
+test('server restores runs saved under a different catalog revision', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server, tab

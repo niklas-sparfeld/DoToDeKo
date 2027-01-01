@@ -3,54 +3,13 @@ import assert from 'node:assert/strict'
 import { step, snapshotState, restoreState, act as rawAct } from './public/game.js'
 import { camera } from './public/camera.js'
 import { freshGreatwood } from './public/state.js'
-import { W, H, x, y, cell, fieldCell, worldCell, localTile, sectorOf, mapAt, treeAt, buildableAt, sectorEnd, boardHeight, boardTiles, greatwoodKeepTile, greatwoodEntryTile, GREATWOOD_WIDTH, GREATWOOD_HEIGHT, GREATWOOD_VERSION, GREATWOOD_ENTRIES } from './public/world.js'
+import { W, H, x, y, cell, fieldCell, worldCell, localTile, sectorOf, mapAt, treeAt, buildableAt, sectorEnd, boardHeight, boardTiles, greatwoodKeepTile, greatwoodEntryTile, GREATWOOD_VERSION, GREATWOOD_ENTRIES } from './public/world.js'
 import { greatwoodMap, validateGreatwoodMap, GREATWOOD_TILES } from './public/greatwood-map.js'
 import { isVisible, isHidden } from './public/explore.js'
 import { walkRoute, routeFor } from './public/pathing.js'
 import { topAt, raycast } from './public/voxel-world.js'
 
 const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
-
-test('legacy Greatwood saves retain their full board and coordinate system', () => {
-  const legacy = freshGreatwood(23, 'normal', 'journey', null)
-  const g = {}
-  assert.ok(restoreState(g, JSON.parse(JSON.stringify(snapshotState(legacy)))))
-  assert.equal(g.branch, 'greatwood')
-  assert.equal(g.branchVersion, GREATWOOD_VERSION)
-  assert.equal(g.width, GREATWOOD_WIDTH)
-  assert.equal(g.height, GREATWOOD_HEIGHT)
-  assert.equal(boardHeight(g), GREATWOOD_HEIGHT)
-  assert.equal(boardTiles(g), GREATWOOD_TILES)
-  assert.equal(sectorOf(g, 4931), 1)
-  assert.equal(localTile(g, 4931), 4931)
-  assert.equal(sectorEnd(g), greatwoodKeepTile(g))
-  assert.equal(x(sectorEnd(g), g.width), 31)
-  assert.equal(y(sectorEnd(g), g.width), 146)
-  for (const row of [0, 1, 31, 62, 77, 146, 154]) {
-    for (const col of [0, 1, 31, 50, 62]) {
-      const i = row * g.width + col
-      assert.equal(cell(col, row, g.width), i)
-      assert.equal(fieldCell(col, row, g.width), i)
-      assert.equal(fieldCell(col + 0.2, row - 0.2, g.width, GREATWOOD_HEIGHT), i)
-      assert.equal(worldCell(g, col, row), i)
-      assert.equal(x(i, g.width), col)
-      assert.equal(y(i, g.width), row)
-      assert.equal(y(i, g.width, GREATWOOD_HEIGHT), row)
-    }
-  }
-  assert.equal(fieldCell(-1, 0, g.width), null)
-  assert.equal(fieldCell(0, 155, g.width), null)
-  assert.equal(fieldCell(63, 0, g.width), null)
-  // Old boards still encode the northern -10..-1 rows at 31..40.
-  for (const width of [W, 2 * W, 3 * W, 4 * W, 6 * W]) {
-    for (const row of [-10, -5, -1, 0, 10, 20, 30]) {
-      const tile = fieldCell(7, row, width)
-      assert.ok(tile >= 0)
-      assert.equal(y(tile, width), row)
-      assert.equal(x(tile, width), 7)
-    }
-  }
-})
 
 test('Greatwood generator is deterministic, seeded, connected and keeps rings and trails usable for 100 seeds', () => {
   let shapes = new Set()

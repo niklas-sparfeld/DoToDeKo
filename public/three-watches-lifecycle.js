@@ -1,10 +1,9 @@
-import { FOREST_REVISION, rebalancedForest } from './forest-layout.js'
 import { forestWidth, forestDepth } from './world.js'
 import { rules, heroStats, normalizeHeroProgress, meetHeroes } from './config.js'
 import {
   x, y, hashSeed, randomSeed, boardTiles, greatwoodKeepTile, isThreeWatches,
 } from './world.js'
-import { GREATWOOD_ID, GREATWOOD_VERSION, GREATWOOD_WIDTH, GREATWOOD_HEIGHT } from './greatwood-map.js'
+import { GREATWOOD_ID, GREATWOOD_VERSION } from './greatwood-map.js'
 import { THREE_WATCHES_ID, THREE_WATCHES_VERSION } from './three-watches-map.js'
 import { newThreeWatchesState, prepareThreeWatchesStart } from './three-watches.js'
 import { WATCH_TRADE_IDS } from './watch-trades.js'
@@ -60,8 +59,6 @@ export function restoreThreeWatchesWorld(world) {
   world.width = forestWidth(world)
   world.height = forestDepth(world)
   world.branch = THREE_WATCHES_ID
-  world.branchVersion = THREE_WATCHES_VERSION
-  world.routeVersion = 1
   delete world.light
   delete world.camp
   delete world.blocks
@@ -141,21 +138,18 @@ function seatPartyAtKeep(g) {
   }
 }
 
-export function enterThreeWatches(g, { seed, party = g.party, revision = FOREST_REVISION, standalone = null } = {}) {
+export function enterThreeWatches(g, { seed, party = g.party, standalone = null } = {}) {
   if (isThreeWatches(g)) return g
   const branchMeta = g.threeWatches && typeof g.threeWatches === 'object' ? g.threeWatches : null
   const completed = !!(branchMeta && Number(branchMeta.version) === THREE_WATCHES_VERSION && branchMeta.completed)
   const chosenSeed = Number.isInteger(seed) ? seed >>> 0 : hashSeed((g.seed ?? 0) >>> 0, 0x7457)
-  if (revision) g.forestRevision = revision
-  else delete g.forestRevision
   g.branch = THREE_WATCHES_ID
-  g.branchVersion = THREE_WATCHES_VERSION
   g.mode = g.mode === 'endless' ? 'endless' : 'journey'
   if (g.mode === 'endless') g.world = THREE_WATCHES_ID
   else delete g.world
   g.area = 'forest'
-  g.width = forestWidth({ forestRevision: revision })
-  g.height = forestDepth({ forestRevision: revision })
+  g.width = forestWidth()
+  g.height = forestDepth()
   g.seed = chosenSeed
   g.standalone = standalone ?? THREE_WATCHES_ID
   delete g.light
@@ -169,16 +163,11 @@ export function enterThreeWatches(g, { seed, party = g.party, revision = FOREST_
     ? structuredClone(g.heroProgress) : {}
   g.depth = 5
   g.frontier = 10
-  g.routeVersion = 1
-  g.discovered = 4
-  g.firstCamp = 5
   if (!rules.wave.difficulties?.[g.difficulty]) g.difficulty = 'normal'
   if (!Number.isInteger(g.aiLevel)) g.aiLevel = 1
   if (!Number.isFinite(g.aiXp)) g.aiXp = 0
   if (!Number.isFinite(g.laneGold)) g.laneGold = 0
   if (!Number.isFinite(g.laneStart)) g.laneStart = 0
-  g.act1Economy = 1
-  g.buildingShares = 1
   g.blueprint = true
   g.threeWatches = newThreeWatchesState(g, { completed })
   g.threeWatches.secured = false
@@ -243,9 +232,9 @@ export function enterThreeWatches(g, { seed, party = g.party, revision = FOREST_
   return g
 }
 
-export function freshThreeWatches(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION, { standalone = null } = {}) {
+export function freshThreeWatches(seed = randomSeed(), difficulty = 'normal', mode = 'journey', { standalone = null } = {}) {
   const g = freshForestBase(seed, difficulty, mode, THREE_WATCHES_ID, standalone)
-  return enterThreeWatches(g, { seed: seed >>> 0, revision, standalone })
+  return enterThreeWatches(g, { seed: seed >>> 0, standalone })
 }
 
 export function beginThreeWatches(g) {

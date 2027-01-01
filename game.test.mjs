@@ -41,10 +41,10 @@ test('Endless chooses a world and rejects unknown worlds without resetting play'
   assert.deepEqual(g, before)
   assert.throws(() => fresh('endless'), /Unknown world/)
   assert.throws(() => fresh('endless', 1, 7, 'normal', 'missing'), /Unknown world/)
-  // Earlier mode names remain usable as aliases for existing clients and saves.
-  const legacy = fresh('ruins', 1, 7)
-  assert.equal(legacy.mode, 'endless')
-  assert.equal(legacy.area, 'ruins')
+  // Area-only practice boards resolve through the Endless mode.
+  const practice = fresh('ruins', 1, 7)
+  assert.equal(practice.mode, 'endless')
+  assert.equal(practice.area, 'ruins')
 })
 
 test('Endless offers every campaign world with its map, roster and rules', () => {
@@ -59,8 +59,7 @@ test('Endless offers every campaign world with its map, roster and rules', () =>
     assert.equal(g.world, world.id)
     assert.equal(g.area, world.area)
     assert.equal(g.depth, world.depth)
-    assert.equal(g.routeVersion, 1)
-    assert.equal(areaName(g), content('world', world.id, 'name', world.name))
+      assert.equal(areaName(g), content('world', world.id, 'name', world.name))
     if (world.id === 'sprengplatz') {
       assert.equal(world.world, null)
       assert.deepEqual(availableCharacters(g), ['ranger'])
@@ -92,12 +91,12 @@ test('Endless offers every campaign world with its map, roster and rules', () =>
       assert.deepEqual(availableCharacters(g), [-1, -2])
     } else if (world.id === 'forked-path') {
       assert.equal(g.branch, 'forked-path')
-      assert.equal(g.gold, rules.wave.forestRebalance.forkedPath.gold)
+      assert.equal(g.gold, rules.wave.forkedPath.gold)
       assert.equal(g.hp, rules.wave.forkedPath.hearts)
       assert.deepEqual(availableCharacters(g), [-1, -2])
     } else if (world.id === 'ironwood') {
       assert.equal(g.branch, 'ironwood')
-      assert.equal(g.gold, rules.wave.forestRebalance.ironwood.gold)
+      assert.equal(g.gold, rules.wave.ironwood.gold)
       assert.equal(g.hp, rules.wave.ironwood.hearts)
       assert.deepEqual(availableCharacters(g), [-1, -2])
     } else if (world.id === 'gathering-storm') {
@@ -135,7 +134,6 @@ test('Journey can start at any selected world and Greatwood runs in both modes',
   assert.equal(foundry.depth, 3)
   assert.equal(foundry.area, 'ravine')
   assert.equal(foundry.difficulty, 'hard')
-  assert.equal(foundry.discovered, 3)
   assert.equal(foundry.blueprint, true)
   assert.equal(areaName(foundry), 'Hügel-TD')
   const timberwatch = fresh('journey', 1, 7, 'normal', undefined, 'timberwatch')
@@ -152,7 +150,7 @@ test('Journey can start at any selected world and Greatwood runs in both modes',
   assert.equal(endless.mode, 'endless')
   assert.equal(endless.world, 'greatwood')
   assert.equal(act(endless, { kind: 'deploy', type: -1 }), undefined)
-  assert.equal(buildingCap(endless, 1), rules.wave.forestRebalance.greatwood.slots)
+  assert.equal(buildingCap(endless, 1), rules.wave.greatwood.slots)
   const endlessBefore = JSON.stringify(snapshotState(endless))
   assert.notEqual(act(endless, { kind: 'returnCamp' }), undefined)
   assert.equal(JSON.stringify(snapshotState(endless)), endlessBefore)
@@ -222,7 +220,7 @@ test('empty map loses and can restart', () => {
   assert.equal(g.phase, 'lost')
   const seed = g.seed
   act(g, { kind: 'reset' })
-  assert.deepEqual({ ...g, party: [] }, { ...fresh('journey', 1, seed), discovered: 1 })
+  assert.deepEqual({ ...g, party: [] }, fresh('journey', 1, seed))
   assert.equal(g.party.length, 1)
   assert.equal(g.party[0].type, -1)
   assert.equal(g.party[0].i, END - 2)
@@ -398,14 +396,13 @@ test('building slots split a configured party budget evenly across players', () 
   assert.ok(Math.max(...shares) - Math.min(...shares) <= 1)
   g.wave = rules.wave.forest.length
   assert.equal(buildingCap(g, 1), share(totalAt(2), [1, 2, 3], 1))
-  const journey = fresh('journey', 1, 6)
-  delete journey.act1Economy // Legacy cumulative Journey keeps personal shares
-  assert.equal(act(journey, { kind: 'deploy', type: -1 }, 1), undefined)
-  assert.equal(buildingCap(journey, 1), totalAt(1))
-  journey.frontier = 3
-  assert.equal(buildingCap(journey, 1), totalAt(3))
-  journey.frontier = 7
-  assert.equal(buildingCap(journey, 1), totalAt(7))
+  const practice = fresh('forest', 1, 6)
+  assert.equal(act(practice, { kind: 'deploy', type: -1 }, 1), undefined)
+  assert.equal(buildingCap(practice, 1), totalAt(1))
+  practice.wave = 2 * rules.wave.forest.length
+  assert.equal(buildingCap(practice, 1), totalAt(3))
+  practice.wave = 6 * rules.wave.forest.length
+  assert.equal(buildingCap(practice, 1), totalAt(7))
 })
 
 test('one builder can upgrade and sell a mixed selection from across the map', () => {

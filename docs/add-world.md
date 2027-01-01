@@ -28,12 +28,13 @@ in [docs/design](design/README.md) before making a branch playable. Start from
 
 ## Identity and Camp access
 
-- Give the branch a stable ID and version in its map owner, for example
-  `GREATWOOD_ID`/`GREATWOOD_VERSION` in `greatwood-map.js` and
-  `THREE_WATCHES_ID`/`THREE_WATCHES_VERSION` in `three-watches-map.js`. The
-  exported `isGreatwood`/`isThreeWatches` predicate checks both the branch ID and
-  its saved version. Never infer a branch from `area`, `mode`, display name or
-  map width.
+- Give the branch a stable ID in its map owner, for example `GREATWOOD_ID` in
+  `greatwood-map.js`, and keep any internal state version in that branch's meta
+  object. The exported `isGreatwood`/`isThreeWatches` predicate checks the
+  branch ID. Never infer a branch from `area`, `mode`, display name or map
+  width. All five forests use the single compact 47×117 layout generated from
+  the shared source maps; do not add a second playable layout or mixed-revision
+  selection path.
 - Keep world identity, aliases and progress in `modes.js` (`findWorld`,
   `worldDefFor`, `worldProgressionIndex`). Read `rules.worlds` and
   `rules.progression` live on each call so catalog reloads stay current.
@@ -44,11 +45,10 @@ in [docs/design](design/README.md) before making a branch playable. Start from
   connected Camp travel are stored. Keep gameplay inside the current land and
   intra-world movement. Map, suspend, resume, retry, result and replay belong
   to the campaign lifecycle in `server.mjs` and `campaign.mjs`.
-- The continuous Camp road helpers (`command-world.js`, `legalCamp`/
-  `campDeparture`, `freshEncounter`, `onward`, `extendWest`, `departGate` and
-  parent snapshots) remain for legacy conversion, tests and
-  balance fixtures. Do not build new destinations on those paths. Use map
-  fixtures and real campaign commands for new content.
+- The continuous Camp road, gate walking, parent snapshots, predecessor sector
+  growth and coordinate remapping are retired. Use `tests/forest.mjs`'s direct
+  `freshEncounter` standalone setup or real campaign map commands. Do not build
+  new destinations on retired travel paths.
 
 ## Geometry, terrain and visibility
 
@@ -64,7 +64,7 @@ in [docs/design](design/README.md) before making a branch playable. Start from
   Endless variant independently. Register forest constructors once in
   `state.js` and use `forest-validation.js` for shared four-way road distances
   and clearing checks. Keep world-specific requirements in the map module.
-  Coordinate remapping in `continuation.js` belongs to connected legacy boards.
+  Destinations are isolated local boards; do not add cross-sector remapping.
 - Terrain permissions belong to `world.js`/`buildableAt` and exploration to
   `explore.js` (`isExplored`, `isHidden`, `isVisible`). Explored forest ground
   stays revealed permanently; derive discovery masks outside saved state and
@@ -78,10 +78,10 @@ in [docs/design](design/README.md) before making a branch playable. Start from
   suspended or defeated attempt; victory records and unlocks live in the party
   campaign record. Save and restore through `checkpoints.js`, the destination
   lifecycle owner, `save-validation.js`, `save-normalize.js` and
-  `campaign.mjs`; `state.js` remains the public facade. Format 5 is the unified
-  campaign envelope; format 4 converts to it only through the single
-  predecessor converter in `campaign-migrate.mjs` at startup, preserving an untouched `.v4.bak`. Older, corrupt or future files
-  are rejected, never reset.
+  `campaign.mjs`; `state.js` remains the public facade. Format 5 is the only
+  current campaign envelope. Validate the whole file and every nested checkpoint
+  before writing; reject incompatible, corrupt, partial, older or future files
+  without resetting, converting or backing them up automatically.
 - Put role and tower availability in [expedition.js](../public/expedition.js),
   trade restrictions and aura/coverage queries in
   [watch-trades.js](../public/watch-trades.js), slot scope and totals in

@@ -1,4 +1,4 @@
-import { compactForest, rebalancedForest, FOREST_WIDTH, FOREST_HEIGHT, forestColumn, forestRow } from './forest-layout.js'
+import { compactForest, FOREST_WIDTH, FOREST_HEIGHT, forestColumn, forestRow } from './forest-layout.js'
 import { yardHeight } from './cover-shapes.js'
 export { yardCover, yardHeight } from './cover-shapes.js'
 import { fixtureAt } from './light-models.js'
@@ -8,7 +8,7 @@ import {
   ROOK_CENTER, ROOK_FLAGS, ROOK_TREES, ROOK_CENTER_RESERVE, ROOK_FLAG_RESERVE, isRookRoad,
 } from './rook-map.js'
 import {
-  GREATWOOD_WIDTH, GREATWOOD_HEIGHT, GREATWOOD_VERSION, GREATWOOD_ID,
+  GREATWOOD_VERSION, GREATWOOD_ID,
   GREATWOOD_KEEP, GREATWOOD_ENTRIES, GREATWOOD_RINGS,
   isGreatwood, greatwoodMap as generateGreatwoodMap, validateGreatwoodMap,
 } from './greatwood-map.js'
@@ -41,7 +41,7 @@ export const W = 31,
   START = 10 * W,
   END = START + W - 1
 export {
-  GREATWOOD_WIDTH, GREATWOOD_HEIGHT, GREATWOOD_VERSION, GREATWOOD_ID,
+  GREATWOOD_VERSION, GREATWOOD_ID,
   GREATWOOD_KEEP, GREATWOOD_ENTRIES, GREATWOOD_RINGS, isGreatwood, validateGreatwoodMap,
   THREE_WATCHES_ID, THREE_WATCHES_VERSION, THREE_WATCHES_ENTRIES, THREE_WATCHES_KEEP,
   THREE_WATCHES_ROADS, THREE_WATCHES_CONNECTIONS, isThreeWatches, THREE_WATCHES_WIDTH, THREE_WATCHES_HEIGHT,
@@ -59,10 +59,20 @@ export const watchBranchState = g => isThreeWatches(g) ? g?.threeWatches
   : isForkedPath(g) ? g?.forkedPath : isIronwood(g) ? g?.ironwood
     : isGatheringStorm(g) ? g?.gatheringStorm : null
 export const isForestBoard = g => isGreatwood(g) || isWatchBranch(g)
+export const isRouteBoard = g => g?.mode === 'journey'
+  ? g.standalone !== undefined
+  : g?.mode === 'endless' && !!g.world
+export const hasCampaignEconomy = g => isRouteBoard(g) && g?.area !== 'range'
+export const routeRevision = g => isRouteBoard(g) ? 1 : undefined
+export const discoveryStage = g => {
+  if (g?.mode === 'journey') return Math.min(Math.max(1, g.frontier ?? 1), 4)
+  if (g?.mode === 'endless' && g?.world && g?.area !== 'range') return 4
+  return null
+}
 export const isForestMap = map => map?.branch === GREATWOOD_ID ||
   map?.branch === THREE_WATCHES_ID || map?.branch === FORKED_PATH_ID ||
   map?.branch === IRONWOOD_ID || map?.branch === GATHERING_STORM_ID
-export const boardHeight = g => isForestBoard(g) ? forestHeight(g.width) : H
+export const boardHeight = g => isForestBoard(g) ? FOREST_HEIGHT : H
 export const MAUL_WIDTH = W * 2 + 1
 export const maulOffset = side => side * (W + 1)
 export const maulBarracks = (g, side = g.maulBoard.side) => 7 * g.width + maulOffset(side) + W - 1
@@ -73,21 +83,11 @@ export const forkedPathMap = seed => generateForkedPathMap(seed)
 export const ironwoodMap = seed => generateIronwoodMap(seed)
 export const gatheringStormMap = seed => generateGatheringStormMap(seed)
 
-// Width-only movement helpers must distinguish wrapped Journey rows, legacy
-// side-by-side forests (stride remainder 1/2), and northbound boards (3/4).
-export const forestWidth = g => rebalancedForest(g) ? FOREST_WIDTH : GREATWOOD_WIDTH
-export const forestDepth = g => rebalancedForest(g) ? FOREST_HEIGHT : GREATWOOD_HEIGHT
-function forestHeight(width) {
-  if (width === FOREST_WIDTH) return FOREST_HEIGHT
-  const stride = width % W
-  if (stride === 5 || stride === 6) return (stride - 4) * FOREST_HEIGHT + FIELD_H
-  if (stride === 7) return FOREST_HEIGHT + GREATWOOD_HEIGHT + FIELD_H
-  const count = stride - 2
-  return count === 1 || count === 2 ? count * GREATWOOD_HEIGHT + FIELD_H : GREATWOOD_HEIGHT
-}
-export const forestX = () => 0
-export const isForestWidth = width =>
-  width === GREATWOOD_WIDTH || (Number.isInteger(width) && width > 0 && width % W !== 0)
+// Width-only movement helpers must distinguish wrapped Journey rows, the
+// compact forest board and wide Camp/Maul boards.
+export const forestWidth = () => FOREST_WIDTH
+export const forestDepth = () => FOREST_HEIGHT
+export const isForestWidth = width => width === FOREST_WIDTH
 export const activeForestTile = (g, i) => {
   if (!isForestBoard(g)) return false
   return Number.isInteger(i) && i >= 0 && i < boardTiles(g)
@@ -260,7 +260,7 @@ function forceTreeEdges(tree) {
   tree[END] = 0
 }
 
-// Keep the original seeded clearings and special tiles stable for old saves.
+// Keep seeded clearings and special tiles stable across generated maps.
 function openTrailCell(tree, trailMask, row, col) {
   if (row < 1 || row >= H - 1 || col < 1 || col >= W - 1) return
   const i = row * W + col
@@ -778,7 +778,7 @@ export const rocks = (() => {
 export const x = (i, width = W) => i % width,
   y = (i, width = W, height) => {
     const row = Math.floor(i / width)
-    if (height === GREATWOOD_HEIGHT || (height == null && isForestWidth(width))) return row
+    if (height === FOREST_HEIGHT || (height == null && isForestWidth(width))) return row
     if (height != null && height !== H) return row
     return row >= H + WOODS ? row - FIELD_H : row
   }
@@ -786,13 +786,13 @@ export const x = (i, width = W) => i % width,
 export const boardRow = (g, i) =>
   isForestBoard(g) ? Math.floor(i / (g.width ?? W)) : y(i, g.width ?? W)
 
-// Forest boards use plain row-major IDs on a tall 63 x 155 grid. Every older
-// board keeps rows 21..30 south and rows 31..40 for north (-10..-1).
+// Forest boards use plain row-major IDs on the compact grid. Other boards
+// keep rows 21..30 south and rows 31..40 for north (-10..-1).
 export function fieldCell(a, b, width = W, height) {
   const col = Math.floor(a + 0.5), row = Math.floor(b + 0.5)
   const forest = height == null && isForestWidth(width)
   if (forest) {
-    if (col < 0 || col >= width || row < 0 || row >= forestHeight(width)) return null
+    if (col < 0 || col >= width || row < 0 || row >= FOREST_HEIGHT) return null
     return row * width + col
   }
   if (height != null && height !== H) {
@@ -808,9 +808,8 @@ export function forestMargin(g, depth) {
   const journey = g.mode === 'journey'
   const d = journey ? depth : (g.depth ?? depth)
   const area = journey ? areaAt(d, g) : g.area
-  return hasExploration(area, d, g.routeVersion) ? WOODS : 0
+  return hasExploration(area, d, routeRevision(g)) ? WOODS : 0
 }
-export const explorationMargin = forestMargin
 
 export function fieldMargin(g) {
   if (isForestBoard(g)) return 0
@@ -832,7 +831,7 @@ export function worldCell(g, a, b) {
 
 export function cell(a, b, width = W, height) {
   const col = Math.floor(a + 0.5), row = Math.floor(b + 0.5)
-  const h = height ?? (isForestWidth(width) ? forestHeight(width) : H)
+  const h = height ?? (isForestWidth(width) ? FOREST_HEIGHT : H)
   return col < 0 || col >= width || row < 0 || row >= h ? null : row * width + col
 }
 export function position(u, width = W) {
@@ -854,12 +853,11 @@ export const regionX = (depth, frontier = 1, g) =>
 export const sectorWidth = (g, depth = g.frontier) =>
   isForestBoard(g) ? g.width : g.blocks && g.blocks.indexOf(depth) !== g.blocks.lastIndexOf(depth) ? 2 * W : W
 export const areas = ['ravine', 'forest', 'ruins', 'camp']
+const routeAreas = ['ravine', 'forest', 'ravine', 'ruins', 'camp', 'ravine', 'forest', 'ruins', 'forest', 'ravine']
 export function areaAt(depth, g) {
-  if (g?.routeVersion && depth >= 6) return ['ravine', 'forest', 'ruins', 'forest', 'ravine'][depth - 6]
-  if (g?.discovered != null && depth <= 3) return depth === 2 ? 'forest' : 'ravine'
-  const first = g?.firstCamp ?? 4
-  // Older saves can have several three-sector cycles before their first camp.
-  return depth < first ? areas[((depth - first) % 3 + 3) % 3] : areas[(depth - first + 3) % 4]
+  if (isForestBoard(g)) return 'forest'
+  if (depth === (g?.frontier ?? 1) && g?.area) return g.area
+  return routeAreas[depth - 1] ?? g?.area ?? 'ravine'
 }
 export function sectorOf(g, i) {
   if (g.maulBoard) return i % g.width > W ? 0 : 1
@@ -891,9 +889,9 @@ export function globalTile(g, local, depth = 1) {
   return Math.floor(local / W) * width + (local % W) + regionX(depth, frontier, g)
 }
 export const greatwoodKeepTile = g =>
-  forestRow(g, GREATWOOD_KEEP.row) * (g.width ?? GREATWOOD_WIDTH) + forestColumn(g, GREATWOOD_KEEP.col) + forestX(g)
+  forestRow(GREATWOOD_KEEP.row) * (g.width ?? FOREST_WIDTH) + forestColumn(GREATWOOD_KEEP.col)
 export const greatwoodEntryTile = (g, entry) =>
-  forestRow(g, entry.b) * (g.width ?? GREATWOOD_WIDTH) + forestColumn(g, entry.a) + forestX(g)
+  forestRow(entry.b) * (g.width ?? FOREST_WIDTH) + forestColumn(entry.a)
 export const sectorStart = (g, depth = g.frontier) =>
   g.maulBoard ? 10 * g.width + maulOffset(g.maulBoard.side) :
   isThreeWatches(g)
@@ -953,8 +951,7 @@ function prepareGreatwoodTerrain(map) {
 
 let lastMapGame = null, lastMapCache = null
 const compactLayouts = new WeakMap()
-function compactLayout(source, g) {
-  if (!rebalancedForest(g)) return source
+function compactLayout(source) {
   let layout = compactLayouts.get(source)
   if (!layout) {
     layout = compactForest(source)
@@ -969,7 +966,7 @@ function forestMapFor(g) {
     : isForkedPath(g) ? generateForkedPathMap(seed)
       : isIronwood(g) ? generateIronwoodMap(seed)
         : isGatheringStorm(g) ? generateGatheringStormMap(seed) : generateGreatwoodMap(seed)
-  return compactLayout(source, g)
+  return compactLayout(source)
 }
 
 const trenchMaps = new WeakMap()
@@ -1001,17 +998,14 @@ export function mapAt(g, i) {
   let cache = g === lastMapGame ? lastMapCache : gameMaps.get(g)
   if (!cache || cache.generation !== worldGeneration || cache.seed !== g.seed ||
       cache.mode !== g.mode || cache.area !== g.area || cache.depth !== g.depth ||
-      cache.discovered !== g.discovered || cache.firstCamp !== g.firstCamp ||
-      cache.routeVersion !== g.routeVersion || cache.frontier !== g.frontier ||
+      cache.routeBoard !== isRouteBoard(g) || cache.frontier !== g.frontier ||
       cache.width !== width || cache.blocks !== g.blocks ||
       cache.blocksLength !== g.blocks?.length || cache.savedLanes !== g.savedLanes ||
-      cache.branch !== g.branch || cache.branchVersion !== g.branchVersion) {
+      cache.branch !== g.branch) {
     cache = {
       generation: worldGeneration, seed: g.seed, mode: g.mode, area: g.area, depth: g.depth,
-      discovered: g.discovered, firstCamp: g.firstCamp, routeVersion: g.routeVersion,
-      frontier: g.frontier, width, blocks: g.blocks,
-      blocksLength: g.blocks?.length, savedLanes: g.savedLanes,
-      branch: g.branch, branchVersion: g.branchVersion,
+      routeBoard: isRouteBoard(g), frontier: g.frontier, width, blocks: g.blocks,
+      blocksLength: g.blocks?.length, savedLanes: g.savedLanes, branch: g.branch,
       byTile: new Array(size),
     }
     gameMaps.set(g, cache)
@@ -1026,7 +1020,7 @@ export function mapAt(g, i) {
   if (map !== undefined) return map
   const depth = g.mode === 'journey' ? sectorOf(g, i) : g.depth ?? 1
   const area = g.mode === 'journey' ? areaAt(depth, g) : g.area
-  map = sectorMap(g.seed ?? 0, area, depth, g.savedLanes?.[depth], g.routeVersion)
+  map = sectorMap(g.seed ?? 0, area, depth, g.savedLanes?.[depth], routeRevision(g))
   if (map.area === 'range') {
     // Per-run editable soil view; the immutable sector map stays seed-shared.
     const rangeDepthAt = id => {
@@ -1148,7 +1142,7 @@ export function buildableAt(g, i) {
     return true
   }
   const local = localTile(g, i)
-  if (g.routeVersion) {
+  if (routeRevision(g)) {
     const d = depthAt(g, i), a = x(local), b = y(local)
     const front = g.mode === 'journey' ? g.frontier : g.depth ?? 1
     const ruinPad = areaOf(g, i) === 'ruins' && pads.includes(local)

@@ -7,10 +7,9 @@ import { onward, buildingCap, partyBuildingCap, builtBuilds, checkpoints, depart
 import { buildingSlotUsage, hasBuildingSlot, buildingSlotError } from './public/building-slots.js'
 import { planPreview } from './public/actions.js'
 import { partyAction } from './companions.mjs'
-import { act1TeamUsage, act1OldTower, act1Battlefield } from './public/act1.js'
+import { act1TeamUsage, act1Battlefield } from './public/act1.js'
 import { buildableAt, cell } from './public/world.js'
 import { playerRoute } from './public/pathing.js'
-import { createBot } from './balance/bot.mjs'
 import { slotSummary } from './public/roster.js'
 import { reach, tile } from './tests/journey.mjs'
 
@@ -62,11 +61,8 @@ test('Act I tables validate and fresh Journeys start with the local flag and bud
     assert.throws(() => validate(candidate))
   }
   const g = fresh('journey', 1, 7)
-  assert.equal(g.act1Economy, 1)
-  assert.equal(g.routeVersion, 1)
   assert.equal(g.gold, nextGold(1))
   assert.equal(partyBuildingCap(g), nextSlots(1))
-  assert.equal(g.buildingShares, 1)
   assert.equal(buildingCap(g, 1), 0, 'no deployed seats accept no builds')
   assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
   assert.equal(buildingCap(g, 1), nextSlots(1))
@@ -77,7 +73,6 @@ test('every campaign destination opens its catalog base and keeps funds during a
   for (let depth = 1; depth <= 10; depth++) {
     const g = reach(depth, 13)
     assert.equal(g.frontier, depth)
-    assert.equal(g.act1Economy, 1)
     assert.equal(g.gold, nextGold(depth))
     assert.equal(partyBuildingCap(g), nextSlots(depth))
     assert.equal(g.towers.length, 0)
@@ -130,7 +125,6 @@ test('campaign destinations start isolated without carried garrisons, orders or 
   const next = reach(3, 7)
   assert.equal(next.frontier, 3)
   assert.equal(next.gold, nextGold(3))
-  assert.equal(next.pendingFindGold, undefined)
   assert.equal(next.towers.length, 0)
   assert.equal(next.party.length, 0)
   assert.equal(play(next, { kind: 'deploy', type: -1 }), undefined)
@@ -170,7 +164,6 @@ test('shared team slots count officers, reservations, waiting builds and free on
   configure(c)
   try {
     const g = fresh('journey', 1, 7)
-    delete g.buildingShares // Old unrestricted team pool fixture
     for (const player of [1, 2]) assert.equal(play(g, { kind: 'deploy', type: -1 }, player), undefined)
     const site = buildableNear(g)
     const other = buildableNear(g, 20, 10)
@@ -213,8 +206,8 @@ test('shared team slots count officers, reservations, waiting builds and free on
     // Selling frees the slot.
     g.phase = 'plan'
     g.units = []
-    standNear(g, g.party.find(p => p.player === 2), site)
-    assert.equal(play(g, { kind: 'build', i: site, queue: true }, 2), undefined)
+    standNear(g, g.party.find(p => p.player === 1), site)
+    assert.equal(play(g, { kind: 'build', i: site, queue: true }, 1), undefined)
     g.gold = 100
     for (let n = 0; n < 120 && !g.towers.length; n++) step(g)
     assert.equal(act1TeamUsage(g).used, 1)
@@ -225,7 +218,6 @@ test('shared team slots count officers, reservations, waiting builds and free on
     // Role changes never repartition the shared pool.
     configure(original)
     const role = reach(4, 7)
-    delete role.buildingShares // Old unrestricted team pool fixture
     assert.equal(play(role, { kind: 'deploy', type: -1 }, 1), undefined)
     const rb = role.party.find(p => p.player === 1)
     const pad = tile(role, 4, START + 13 - 2 * W)
@@ -237,7 +229,7 @@ test('shared team slots count officers, reservations, waiting builds and free on
     assert.equal(play(role, { kind: 'deploy', type: 0 }, 1), undefined)
     assert.equal(act1TeamUsage(role).used, 1)
     assert.equal(buildingCap(role, 1), nextSlots(4))
-    assert.equal(buildingCap(role, 2), nextSlots(4))
+    assert.equal(buildingCap(role, 2), 0)
   } finally {
     configure(original)
   }
@@ -246,22 +238,19 @@ test('shared team slots count officers, reservations, waiting builds and free on
 test('practice worlds keep their unrestricted team pool and cumulative gold', () => {
   const g = fresh('forest', 1, 7)
   assert.equal(g.mode, 'endless')
-  assert.equal(g.act1Economy, undefined)
-  const legacy = { ...g }
-  assert.equal(act1Battlefield(legacy), false)
-  assert.equal(partyBuildingCap(legacy), rules.wave.buildingSlots[0])
+  const practice = { ...g }
+  assert.equal(act1Battlefield(practice), false)
+  assert.equal(partyBuildingCap(practice), rules.wave.buildingSlots[0])
   g.gold = rules.wave.gold
   onward(g)
   assert.equal(g.gold, rules.wave.gold)
-  assert.equal(g.act1Economy, undefined)
   const saved = JSON.parse(JSON.stringify(snapshotState(g)))
   const restored = fresh('forest', 1, 7)
   assert.equal(restoreState(restored, saved), true)
-  assert.equal(restored.act1Economy, undefined)
   assert.equal(restored.gold, g.gold)
 })
 
-test('Act I checkpoints preserve flags, deferred finds and exact gold', () => {
+test('Act I checkpoints preserve flags, finds and exact gold', () => {
   const g = reach(2, 7)
   assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
   g.gold = nextGold(2) + 40 + 12
@@ -269,13 +258,11 @@ test('Act I checkpoints preserve flags, deferred finds and exact gold', () => {
     { site: 'test:5', treasure: 'prospector' },
     { site: 'test:6', treasure: 'prospector' },
   ]
-  g.pendingFindGold = 12
   saveCheckpoint(g)
   const expected = g.gold
   const snapshot = JSON.parse(JSON.stringify(snapshotState(g)))
   const restored = reach(2, 99)
   assert.equal(restoreState(restored, snapshot), true)
-  assert.equal(restored.act1Economy, 1)
   assert.equal(restored.gold, expected)
   // Retry restores the wave-start checkpoint without recomputing or re-awarding.
   const after = reach(2, 7)
@@ -283,15 +270,8 @@ test('Act I checkpoints preserve flags, deferred finds and exact gold', () => {
   after.phase = 'lost'
   play(after, { kind: 'reset' })
   assert.equal(after.gold, expected)
-  assert.equal(after.pendingFindGold, 12)
   // Invalid flags and pending amounts reject.
   for (const mutate of [
-    b => { delete b.checkpoint.act1Economy },
-    b => { delete b.game.act1Economy },
-    b => { b.game.act1Economy = 2; b.checkpoint.act1Economy = 2 },
-    b => { b.game.pendingFindGold = -1; b.checkpoint.pendingFindGold = -1 },
-    b => { b.game.pendingFindGold = 1.5; b.checkpoint.pendingFindGold = 1.5 },
-    b => { b.game.pendingFindGold = '12'; b.checkpoint.pendingFindGold = '12' },
   ]) {
     const bad = JSON.parse(JSON.stringify(snapshot))
     mutate(bad)
@@ -299,15 +279,7 @@ test('Act I checkpoints preserve flags, deferred finds and exact gold', () => {
   }
 })
 
-test('Act I bots keep old garrisons and roster summaries show shared team usage', () => {
-  const g = reach(2, 7)
-  const oldI = tile(g, 1, START + 14)
-  const old = { i: oldI, type: 0, level: 1, spent: 18, owner: 1, hp: 100, max: 100, ready: 0 }
-  g.towers.push(old)
-  play(g, { kind: 'deploy', type: -1 })
-  const bot = createBot({ liquidateOld: true, bankCap: 0 }, { seat: 1 })
-  bot.act(g)
-  assert.ok(g.towers.some(t => t.i === oldI), 'bot did not sell the garrison')
+test('roster summaries show shared team usage', () => {
   assert.equal(slotSummary({ used: 12, cap: 20, queued: 2 }), '12/20 · 2 eingereiht')
   assert.equal(slotSummary({ used: 2, cap: 5 }), '2 / 5')
 })
@@ -315,10 +287,8 @@ test('Act I bots keep old garrisons and roster summaries show shared team usage'
 test('both Sunken Road and Ferry Bell pads work for one builder and shared slots', () => {
   for (const depth of [4, 8]) {
     const g = reach(depth, 7)
-    delete g.buildingShares // Old unrestricted team pool fixture
     g.gold = 120
-    for (const [seat, type] of [[1, -1], [2, 0], [3, 1]])
-      assert.equal(play(g, { kind: 'deploy', type }, seat), undefined)
+    assert.equal(play(g, { kind: 'deploy', type: -1 }, 1), undefined)
     const builder = g.party.find(p => p.player === 1)
     for (const local of [START + 13 - 2 * W, START + 22 + 2 * W]) {
       const i = tile(g, depth, local)
@@ -575,7 +545,6 @@ test('new slot rules survive save/reload, reject bad flags and reset on a fresh 
   const snapshot = JSON.parse(JSON.stringify(snapshotState(g)))
   const restored = fresh('journey', 1, 99)
   assert.equal(restoreState(restored, snapshot), true)
-  assert.equal(restored.buildingShares, 1)
   assert.deepEqual([1, 2, 3].map(seat => buildingCap(restored, seat)), [7, 7, 6])
   const before = buildingSlotUsage(g), after = buildingSlotUsage(restored)
   assert.deepEqual(after.rows.map(r => [r.seat, r.cap, r.built, r.reserved, r.used]),
@@ -583,16 +552,6 @@ test('new slot rules survive save/reload, reject bad flags and reset on a fresh 
   assert.deepEqual([after.team.built, after.team.reserved, after.team.used], [
     before.team.built, before.team.reserved, before.team.used,
   ])
-  for (const mutate of [
-    b => { b.game.buildingShares = 2; b.checkpoint.buildingShares = 2 },
-    b => { b.checkpoint.buildingShares = 2 },
-    b => { delete b.game.buildingShares },
-    b => { b.game.buildingShares = 1; b.checkpoint.buildingShares = 1; b.game.act1Economy = undefined },
-  ]) {
-    const bad = JSON.parse(JSON.stringify(snapshot))
-    mutate(bad)
-    assert.equal(restoreState(fresh('journey', 1, 7), bad), false)
-  }
   // A fresh destination starts with cleared orders and garrisons.
   const nextGame = fresh('journey', 1, 99)
   for (const seat of [1, 2, 3]) assert.equal(play(nextGame, { kind: 'deploy', type: -1 }, seat), undefined)

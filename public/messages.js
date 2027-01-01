@@ -1,5 +1,5 @@
-// Stable receiver-side formatting for action rejections, warnings and legacy
-// English fallbacks. New server responses carry { code, params, error }.
+// Stable receiver-side formatting for action rejections, warnings and English
+// fallbacks. New server responses carry { code, params, error }.
 import { t, content } from './i18n.js'
 import { rules } from './config.js'
 
@@ -15,8 +15,6 @@ const exact = new Map([
   ['A tower move is already in progress', 'towerMoveInProgress'],
   ['Selection changed', 'selectionChanged'],
   ['Fixed device', 'fixedDevice'],
-  ['Towers in earlier lands stay on guard', 'earlierGuard'],
-  ['Structures in earlier lands stay on guard', 'structuresEarlierGuard'],
   ['No combat moves left this wave', 'noCombatMoves'],
   ['Tower is still building', 'towerStillBuilding'],
   ['No construction here', 'noConstructionHere'],
@@ -112,7 +110,6 @@ const exact = new Map([
   ['Enemy crossing', 'enemyCrossing'],
   ['Ally crossing', 'allyCrossing'],
   ['No construction in this land', 'noConstructionLand'],
-  ['Earlier lands keep their towers', 'earlierKeepTowers'],
   ['Redeploy first', 'redeployFirst'],
   ['Builder choice is locked during a wave', 'builderLockedWave'],
   ['Already taken', 'alreadyTaken'],

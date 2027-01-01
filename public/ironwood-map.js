@@ -25,8 +25,7 @@ export const IRONWOOD_GLADE_DEFS = Object.freeze([
   }),
 ])
 
-export const isIronwood = g => g?.branch === IRONWOOD_ID &&
-  Number(g.branchVersion) === IRONWOOD_VERSION
+export const isIronwood = g => g?.branch === IRONWOOD_ID
 
 // A recorded win in The Forked Path opens this trail from Camp.
 export function forkedPathVictoryRecorded(g) {

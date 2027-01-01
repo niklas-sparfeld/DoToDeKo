@@ -11,7 +11,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 |---|---|---|---|
 | Tower cost or stats | [towers.json](../config/towers.json), [towers guide](../config/README.md#towers) | config, content, `balance/` | content, game, balance |
 | World name, objective or hint | [worlds.json](../config/worlds.json), [progression.json](../config/progression.json), [progression guide](../config/README.md#progression) | German copy in [locales/de/content.js](../public/locales/de/content.js), campaign, expedition | content, discovery, i18n, journey |
-| [Forest rebalancing](design/forest-rebalance.md) | forest-layout, forest-tuning, watch-trades, watch-grants, watch-waves, invisible | world, continuation, save-validation, combat, light-ui, `balance/bot.mjs` | forest-rebalance, forest-lifecycle, watch-waves, journey-playthrough |
+| [Forest rebalancing](design/forest-rebalance.md) | forest-layout, watch-trades, watch-grants, watch-waves, invisible | world, save-validation, combat, light-ui, `balance/bot.mjs` | forest-rebalance, forest-lifecycle, watch-waves, journey-playthrough |
 | Forest waves and timing | [wave.json](../config/wave.json), [waves guide](../config/README.md#waves), greatwood, three-watches, forked-path | config, sim, `catalog.mjs` | content, game, balance, greatwood, greatwood-balance, three-watches, three-watches-balance, forked-path, forked-path-balance |
 | Content and balance | [JSON guide](../config/README.md), `catalog.mjs` | config, [simulation](balance-simulation.md) | content, game, balance |
 | Personal and team gold | gold, rewards, lane | command-construction, command-blueprint, rifle-skills, hud, balance/bot.mjs | gold, hero, lane, blueprint, rifle-buy, roster |
@@ -24,8 +24,8 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Terrain and exploration | world, explore, [terrain.json](../config/terrain.json), [exploration.json](../config/exploration.json) | land, terrain | content, worldgen, explore |
 | Endless starts, repeats and retries | state, config | expedition, act1, scene | endless, voxel, roster |
 | Sprengplatz range and weapons | state, modes, range, range-impact, range-ground, range-terrain, range-structure, world-policy, range-models, range-foundation-mesh, range-mesh-worker, range-blast | rifle, rifle-skills, camp, voxel-world, camp-scene, scene, terrain | destruction-range, destruction-excavation, endless, rifle, rifle-skills, camp, server-runs, server-persistence |
-| Campaign unlocks and legacy discoveries | state, expedition | command-hero, [progression](../config/README.md#progression) | journey, journey-playthrough, expedition |
-| [Deep Wood route](design/deep-wood.md) and campaign roads | campaign, deep-wood, forest-state, state, command-world | hud-status, client, server | journey-playthrough, forest-lifecycle, mapart, server-runs, server-persistence |
+| Campaign entry limits and roles | state, expedition, campaign | command-hero, [progression](../config/README.md#progression) | discovery, journey, journey-playthrough, expedition |
+| [Deep Wood route](design/deep-wood.md) and campaign roads | campaign, forest lifecycles, state, command-world | hud-status, client, server | journey-playthrough, forest-lifecycle, mapart, server-runs, server-persistence |
 | Greatwood forest | greatwood-map, greatwood-lifecycle, greatwood, greatwood-vision | state, world, explore, sim | greatwood, greatwood-map, greatwood-lifecycle, greatwood-balance, game, journey-checkpoints, forest-lifecycle |
 | Forest road and clearing validation | forest-validation, three-watches-map, forked-path-map, ironwood-map, gathering-storm-map | forest-layout, world | three-watches, forked-path, ironwood, gathering-storm, forest-rebalance |
 | Three Watches forest | three-watches-map, three-watches-lifecycle, three-watches, watch-trades | state, world, blueprint, explore | three-watches, three-watches-map, three-watches-lifecycle, three-watches-balance, game, journey-checkpoints, forest-lifecycle |
@@ -33,7 +33,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Ironwood forest | ironwood-map, ironwood-lifecycle, ironwood, command-ironwood, recipe-ui | forked-path, watch-trades, command-construction, combat, sim, explore, state, save-validation | ironwood, ironwood-map, ironwood-lifecycle, ironwood-balance, forked-path, construction, game, towerInfo, enemyInfo, voxel, i18n, forest-lifecycle |
 | Gathering Storm forest | gathering-storm-map, gathering-storm-lifecycle, gathering-storm, command-gathering-storm, army-ui | ironwood, forked-path, watch-trades, command-construction, command-ironwood, combat, sim, explore, state, save-validation, server | gathering-storm, gathering-storm-map, gathering-storm-lifecycle, gathering-storm-balance, ironwood, server-runs, construction, towerInfo, enemyInfo, voxel, i18n, forest-lifecycle |
 | Gameplay sound effects | sound-effects, combat-audio | [sound plan](design/sound-effects.md), [sources](audio-sources.md), net, client | sound-effects, camp-overlay, last-light, server, server-runs |
-| Saves and retries | checkpoints, save-validation, save-normalize, state, `server.mjs` | continuation, fresh, greatwood-lifecycle, three-watches-lifecycle, forked-path-lifecycle, forest-state, party-map | journey-checkpoints, journey, server-persistence, server-runs, forked-path-lifecycle |
+| Saves and retries | checkpoints, save-validation, save-normalize, state, `server.mjs` | fresh, forest lifecycles, campaign, party-map | journey-checkpoints, journey, server-persistence, server-runs, forked-path-lifecycle |
 | Last Light | light, light-ui | light-models | last-light |
 | Maul War duel and captain | [maul-war](design/maul-war.md), maul, maul-ui, world, sim, actions, state, server | pathing, gold, attack-ray, combat, construction, balance/maul.mjs | maul, i18n, roster, server-runs |
 | Sunken Road, Rook arena | lane, ai, rook, rook-map, rook-ui | config, pathing | lane, ai, rook, journey |
@@ -55,9 +55,8 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Opening boards and Maul | [slice design](design/party-map/03-slice.md), campaign, fresh, party-map, party, maul | campaign.mjs, state, sim, command-world, `server.mjs`, locales/de | campaign-slice, server-runs, server-persistence, server-streams, journey, journey-orders, journey-playthrough, maul, roster |
 | Briefings and results | [results design](design/party-map/04-results.md), battle-stats, campaign, party-map, save-validation | campaign.mjs, combat, rewards, sim, maul, checkpoints, `server.mjs`, locales/de | campaign-results, campaign-slice, server-runs, server-persistence, server-streams, journey-checkpoints, maul, i18n, client-startup |
 | Landscape and campaign roads | [map design](design/party-map/05-map.md), campaign, campaign-landscape, campaign-miniatures, scene, party-map, party, styles/party-map.css | campaign.mjs, server.mjs, locales/de | campaign-map, campaign-slice, campaign-results, server-runs, server-persistence, server-streams, journey-playthrough, i18n, client-startup |
-| Connected Journey fixtures | connected-journey, fresh, continuation, state | `tests/forest.mjs`, forest lifecycles, legacy journey tests | journey-checkpoints, campaign-launch, campaign-worlds, server-persistence |
 | Isolated campaign boards | [worlds design](design/party-map/06-worlds.md), campaign, campaign.mjs, fresh, party-map, campaign-landscape, campaign-miniatures, client, hud-status | forest lifecycles, state, sim, command-world, save-validation, server.mjs, locales/de, styles/party-map.css | campaign-worlds, campaign-map, campaign-slice, campaign-results, server-runs, server-persistence, server-streams, journey-playthrough, forest-lifecycle, greatwood-lifecycle, three-watches-lifecycle, forked-path-lifecycle, ironwood-lifecycle, gathering-storm-lifecycle, endless, maul, i18n, client-startup, roster, voxel |
-| Campaign launch and save conversion | [launch design](design/party-map/07-launch.md), campaign-migrate, campaign, campaign.mjs, save-validation, save-normalize, forest-state, `server.mjs`, `tests/server.mjs` | party, checkpoints, state, fresh, command-world, lobby, `balance/`, `tools/` | campaign-launch, campaign-map, campaign-slice, campaign-results, campaign-worlds, server-persistence, server-runs, server-streams, journey-checkpoints, forest-lifecycle, maul, endless, roster, i18n, client-startup, journey-playthrough |
+| Campaign launch and save validation | [launch design](design/party-map/07-launch.md), campaign, campaign.mjs, save-validation, save-normalize, `server.mjs`, `tests/server.mjs` | party, checkpoints, state, fresh, command-world, lobby, `balance/`, `tools/` | campaign-launch, campaign-map, campaign-slice, campaign-results, campaign-worlds, server-persistence, server-runs, server-streams, journey-checkpoints, forest-lifecycle, maul, endless, roster, i18n, client-startup, journey-playthrough |
 | Navigation and focused checks | `tools/context.mjs`, `tools/check.mjs`, `tools/lib.mjs` | `docs/development.md` | agent-tools |
 | HTTPS and DNS | `cert.mjs`, `internetbs.mjs` | [VM operations](../infra/README.md) | tls |
 | Notices, kills, callouts | notices, stats, ping | notice-feed, chat | notices, stats, ping |
@@ -86,7 +85,6 @@ or narrow-viewport checks.
 | Notices, choices, guide, map overlays, menu | `overlays.css` |
 | Campaign results and retry | `party-map.css` |
 | Deployment, respawn and hero cards | `deploy.css` |
-| Discovery marker, unlock prompt and Unlock heroes button | `discovery.css` |
 | Timberwatch and rifle controls | `camp.css` |
 | Chat preview and expanded chat | `chat.css` |
 | Run list and profile | `lobby.css` |
@@ -101,7 +99,7 @@ geometry boundary or an interrupted command. Use the shared forest lifecycle
 cases for behavior common to the Deep Wood.
 
 When requirements change, replace or delete superseded assertions. Check
-whether a legacy case still has a supported caller or save format. Avoid
+whether an old case still has a supported caller or format. Avoid
 copying catalog tables or matching implementation text, CSS and private
 function names. Check visual layout in the desktop browser.
 
@@ -115,12 +113,11 @@ node --test companions.test.mjs roster.test.mjs server*.test.mjs
 node --test --test-name-pattern='edited catalog' server-catalog.test.mjs
 ```
 
-For changes to Journey progression, run `node --test journey-playthrough.test.mjs`.
-It plays all 15 worlds in one headless run on Easy with seed 1. It checks westward
-reveals, the north road from Timberwatch, both walking triggers and the later
-next-forest transitions. A second run uses the isolated map commands and
-plays each deployed board at simulation speed between server restarts. It
-requires no optional victories. The player uses normal commands and simulation ticks. Keep
+For changes to campaign progression, run `node --test journey-playthrough.test.mjs`.
+It plays every required campaign destination on Easy with seed 1 through real
+map launch, readiness, result and return commands, restarts the server between
+destinations and plays each isolated board at simulation speed. It requires no
+optional victories. The player uses normal commands and simulation ticks. Keep
 the expected route independent of the live unlock list when adding a world.
 If a balance change breaks the winning strategy, check the failing objective
 before adjusting the player commands.
@@ -285,21 +282,16 @@ Use the index rows below as the single source of feature and test mappings; keep
 their test tokens and source names current.
 
 Reuse [common fixtures](../tests/helpers.mjs) for seat-aware commands, inventory,
-deployment and legacy hero arenas. [Campaign fixtures](../tests/campaign.mjs)
+deployment and hero mechanics. [Campaign fixtures](../tests/campaign.mjs)
 seed the route and finish saved slice, forest, Maul or practice boards for
 restart tests; use real commands for unlock and result assertions where the
 test covers the transition itself. [Journey fixtures](../tests/journey.mjs)
-include `forestSave` for pre-Ravine saves and `reach(depth, seed)` for isolated
-late campaign destination boards. Conversion fixtures in `campaign-launch.test.mjs` build
-synthetic format 4 envelopes for active and defeated Journeys, ticket battles,
-post-Rook gates, parked forests, Maul, Endless and both playgrounds; use
-`campaign.mjs` route seeding and `predecessorState` from `tests/server.mjs` for
-new migration cases. `reach` skips unlocks and Camp victories; exercise real
-progression or the [forest fixtures](../tests/forest.mjs) when testing those
-gates. The forest module separates direct `freshEncounter` setups from
-`legalCamp` / `campDeparture` and records Greatwood victories through the real
-siege completion before opening the Three Watches trail. Three Watches tests
-also reuse [their fixture helpers](../tests/three-watches.mjs), and hero tests
+provide `reach(depth, seed)` for isolated campaign destination boards.
+`reach` skips unlocks and route victories; exercise real progression or the
+[forest fixtures](../tests/forest.mjs) when testing those gates. The forest
+module uses direct `freshEncounter` standalone boards and records branch
+victories through the real completion transition. Three Watches tests also
+reuse [their fixture helpers](../tests/three-watches.mjs), and hero tests
 reuse [hero fixtures](../tests/hero.mjs). The Ironwood adds recipe previews,
   weapon formation and shared square proposals in `ironwood.js` and
   `command-ironwood.js`. The Gathering Storm reuses those toolsets with a
@@ -315,12 +307,13 @@ reuse [hero fixtures](../tests/hero.mjs). The Ironwood adds recipe previews,
   [infra/README.md](../infra/README.md) owns VM operations and
   [building-slots.md](design/building-slots.md) owns the per-player slot and gold
   panel contract. Keep pointers here when ownership moves.
-- **Tiles** — `W` is a sector width. Use `row * g.width + column` in the
-  continuous world. Convert with `localTile` and `globalTile` in `world.js`.
-  Forest graphs use `isForestBoard`/`isForestMap` and `boardRow`; keep branch
-  predicates versioned in `greatwood-map.js`/`three-watches-map.js`/`forked-path-map.js`. Revealing
-  land shifts old IDs and positions. Check `remapTiles` in `continuation.js`
-  when adding stored coordinates. Keep earlier sectors accessible.
+- **Tiles** — `W` is a sector width. Every destination owns one local board:
+  use `row * g.width + column`, `worldCell`, `fieldTile` and `mapAt` for
+  positions and terrain. Forest graphs use `isForestBoard`/`isForestMap` and
+  `boardRow`; branch predicates live in `greatwood-map.js`,
+  `three-watches-map.js`, `forked-path-map.js`, `ironwood-map.js` and
+  `gathering-storm-map.js`. There is no cross-sector remapping or predecessor
+  sector storage.
 - **Commands** — `client.js` owns `app` and receives snapshots via `net.js`.
   Clients preview. The server validates the session token and calls
   `act(game, command, undefined, seat)` for simulation commands; world-selected
@@ -357,56 +350,44 @@ reuse [hero fixtures](../tests/hero.mjs). The Ironwood adds recipe previews,
   global chat.
 - **Persistence** — `checkpoints.js` owns the shared checkpoint map,
   installation, `saveCheckpoint` and `snapshotState`; `save-validation.js` owns
-  `storedGame` and the branch validators; `save-normalize.js` owns restoration
-  normalization and legacy conversions; `state.js` keeps run orchestration,
-  checkpoint replay and the public facade. `modes.js` owns mode, world and
-  progression-row lookup; `fresh.js` owns base run construction and onward
-  progression;
-  `continuation.js` owns northward expansion and coordinate remapping.
+  strict current-format validation (`storedGame` and branch validators);
+  `save-normalize.js` owns restoration normalization for valid current and
+  live-catalog state; `state.js` keeps run orchestration, checkpoint replay and
+  the public facade. `modes.js` owns mode, world and progression-row lookup;
+  `fresh.js` owns base board construction and practice-cycle advancement.
   `greatwood-lifecycle.js`, `three-watches-lifecycle.js`,
   `forked-path-lifecycle.js`, `ironwood-lifecycle.js` and
-  `gathering-storm-lifecycle.js` own each forest's restore, entry, transition and fresh setup, sharing only parent snapshot
-  handling in `forest-state.js`; keep their encounter state shapes separate.
+  `gathering-storm-lifecycle.js` own each forest's isolated restore, entry and
+  fresh setup; keep their encounter state shapes separate.
   `expedition.js` owns character and tower availability, `watch-trades.js` owns
   trade restrictions, `building-slots.js` owns slot scope/totals and
   `explore.js` owns shared forest visibility: explored ground stays revealed
-  permanently. New worlds follow
-  [add-world.md](add-world.md).
+  permanently. New worlds follow [add-world.md](add-world.md).
   `server.mjs` persists multiple runs with `saveSoon` and `saveNow`. Format 5
-  is the unified campaign envelope; campaign runs keep `party`, current
+  is the single current campaign envelope; campaign runs keep `party`, current
   `attempt`, top-level `game`/`checkpoint` and parked attempts in
-  `party.campaign.attempts`. New runs start on the map. The lobby gets
-  run summaries and difficulties from `GET /runs`. Create with `POST /runs`
-  using campaign mode or omit the mode. Choose worlds through map commands.
+  `party.campaign.attempts`. New runs start on the map. The lobby gets run
+  summaries and difficulties from `GET /runs`. Create with `POST /runs` using
+  campaign mode or omit the mode. Choose destinations through map commands.
   The event stream supplies the catalog. Active boards require a matching
-  attempt, including the destination for any checkpoint. Format 4 converts
-  on load through `campaign-migrate.mjs`: every legacy run becomes a campaign
-  run, route evidence infers earlier completions without inventing timestamps
-  or optional wins, current boards become attempts, and nested parked forests
-  flatten with their checkpoints and without parent snapshots. Every run and
-  nested checkpoint is validated before `server.mjs` preserves the untouched
-  original as `.v4.bak` and atomically replaces the file. Format 3 and older, corrupt, future
-  or partially invalid files stop startup with a diagnostic and are never
-  overwritten or replaced by a fresh run. Bump `CAMPAIGN_STATE_VERSION` only for
-  a breaking envelope change; then replace the single predecessor converter
-  and its fixture family. Converted live boards retain their original
-  coordinates through a scoped `compatibility: "legacy"` reader and finish on
-  that board before returning to the map. An exact saved attempt can resume
-  or retry before its road opens. Fresh launches and restarts still require
-  the normal prerequisites. Use `tests/server.mjs`'s `startServer` for the
-  same campaign server in every test. Use `seedMap` before startup for
-  unlocked roads and `beginRun` for real launch and readiness commands.
-  Test party transitions through
-  launch, readiness and suspension on real destinations. Keep catalog reloads, route
-  identifiers and network versions independent. Check supported old payload
-  shapes as well as a fresh run when adding fields or route versions.
+  attempt, including the destination for any checkpoint. The server validates
+  the whole file and every run and nested checkpoint before writing; corrupt,
+  partial, incompatible, older or future files stop startup with a diagnostic
+  and are never overwritten, reset, converted or backed up automatically.
+  Bump `CAMPAIGN_STATE_VERSION` only for a breaking envelope change and replace
+  the reader and all fixtures together. An exact saved attempt can resume or
+  retry before its road opens. Fresh launches and restarts still require the
+  normal prerequisites. Use `tests/server.mjs`'s `startServer` for the same
+  campaign server in every test. Use `seedCampaignRoute` before startup for
+  unlocked roads and real launch and readiness commands for transitions. Keep
+  catalog reloads, route identifiers and network versions independent.
 - **Catalog** — [Validation and reload](../config/README.md#validation-and-reload)
   spans runs. Validate disk input in `catalog.mjs` and inspect `config.js`
   for runtime indexing, scaling, inventory and progression.
 - **Campaign briefing** — `campaign.js` defines destination briefings and
   `party-map.js` renders them. Local tower upgrades and roles are available on
-  entry. `campaign.mjs` advances the old discovery counter on restored boards
-  and checkpoints. Players in Three Watches choose their own trade during the
+  entry. Current destination entry limits are derived from the board's
+  frontier. Players in Three Watches choose their own trade during the
   briefing. The server requires a choice before readiness and saves picks to
   the battle checkpoint when the party starts.
 - **Browser assets** — The server discovers non-hidden JS, CSS and HTML at startup, refreshes the

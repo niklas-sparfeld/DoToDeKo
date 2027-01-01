@@ -1,12 +1,8 @@
 import { GREATWOOD_WIDTH, GREATWOOD_HEIGHT } from './greatwood-map.js'
 
-// Fresh Deep Wood outings use this layout revision. Legacy saves omit it.
-export const FOREST_REVISION = 1
 export const FOREST_WIDTH = 47
 export const FOREST_HEIGHT = 117
 export const FOREST_EYE_RANGE = 2.25
-export const rebalancedForest = game => game?.forestRevision === FOREST_REVISION
-
 const removedColumns = new Set([1, 2, 16, 17, 18, 19, 20, 21, 41, 42, 43, 44, 45, 46, 60, 61])
 const removedRows = new Set([
   12, 13, 14, 15, 16, 17, 18, 19, 20, 39, 40, 41, 42, 43, 44, 45, 46, 47,
@@ -23,8 +19,8 @@ function axis(length, removed) {
 
 const columns = axis(GREATWOOD_WIDTH, removedColumns)
 const rows = axis(GREATWOOD_HEIGHT, removedRows)
-export const forestColumn = (game, a) => rebalancedForest(game) ? columns[a] : a
-export const forestRow = (game, b) => rebalancedForest(game) ? rows[b] : b
+export const forestColumn = a => columns[a]
+export const forestRow = b => rows[b]
 
 const tileAt = (a, b) => b * FOREST_WIDTH + a
 const point = p => ({ ...p, a: columns[p.a], b: rows[p.b] })
@@ -69,7 +65,7 @@ function greatwoodBends(map) {
 export function compactForest(source) {
   const total = FOREST_WIDTH * FOREST_HEIGHT
   const map = {
-    ...source, forestRevision: FOREST_REVISION, width: FOREST_WIDTH, height: FOREST_HEIGHT,
+    ...source, width: FOREST_WIDTH, height: FOREST_HEIGHT,
     tree: new Uint8Array(total).fill(1), trail: new Uint8Array(total),
     trailMask: new Uint8Array(total), unbuildable: new Uint8Array(total).fill(1),
     pathMask: new Uint8Array(total), gladeMask: new Uint8Array(total),

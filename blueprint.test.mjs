@@ -85,10 +85,6 @@ test('blueprint history keeps the last twenty distinct layouts newest first', ()
 
 test('Journey Blueprint respects destination limits, reserves shared slots and resumes saved work', () => {
   const g = fresh('journey', 1, 7)
-  const legacy = snapshotState(g)
-  delete legacy.game.blueprint
-  if (legacy.checkpoint) delete legacy.checkpoint.blueprint
-  assert.ok(restoreState(g, legacy))
   assert.equal(act(g, { kind: 'deploy', type: -2 }), undefined)
   assert.equal(act(g, { kind: 'deploy', type: -1 }, 2), undefined)
   const site = Array.from({ length: g.width * H }, (_, i) => i).find(i => buildableAt(g, i))
@@ -467,13 +463,6 @@ test('robot work survives saves, pause and role swaps, frees on sale and awaits 
   assert.equal(evaluateBlueprint(restored, restored.party[0], cellsOf([8, 9])).robotWaiting, 2)
   step(restored)
   assert.equal(restored.towers.length, 2, 'reloaded robots stay busy')
-  const old = snapshotState(restored)
-  delete old.game.towers[0].robot
-  delete old.checkpoint
-  const legacy = fresh({ mode: 'endless', world: 'mosswood-pass', seed: 6, blueprint: true })
-  assert.equal(restoreState(legacy, old), true, 'pre-update builds without robot flags still restore')
-  finishBuilds(legacy)
-  assert.ok(legacy.towers.every(t => !t.building), 'legacy construction finishes without interruption')
   const sold = restored.towers[0].id
   const quote = quoteSale(restored, [restored.towers[0]])
   assert.equal(act(restored, { kind: 'sell', planner: true, phase: restored.phase,

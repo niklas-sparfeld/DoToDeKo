@@ -1,5 +1,4 @@
 import { targetableUnit } from './invisible.js'
-import { rebalancedForest } from './forest-layout.js'
 import { aimPoint, exposed } from './attack-ray.js'
 import { enemy, heroArmor, heroStats, item } from './config.js'
 import { isNamedHero } from './inventory.js'
@@ -119,7 +118,7 @@ function immuneTo(u, kind) {
 export function impact(g, target, source, width = g.width, killer, statsGame = g) {
   const origin = source.radius && aimPoint(g, target)
   for (const u of g.units) {
-    if (u.warded || u.task === 'officer' || (rebalancedForest(g) && !targetableUnit(g, u))) continue
+    if (u.warded || u.task === 'officer' || !targetableUnit(g, u)) continue
     if (u.structure && killer?.source === 'tower') continue
     if (u.arenaBoss && killer?.source === 'tower') continue
     if (u === target || (source.radius && exposed(g, origin, u, source.radius))) {

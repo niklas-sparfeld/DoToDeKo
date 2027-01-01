@@ -24,13 +24,13 @@ import { forkedPathWavePackets } from '../public/forked-path.js'
 import { ironwoodWavePackets, ironwoodRecipe, ironwoodRecipes, ironwoodRecipePreview, ironwoodSquareTiles, cleanupIronwoodProposals, isRecipeWorld, recipeState } from '../public/ironwood.js'
 import { tradeFor, towerTrade, deriveWatchAuras, isResonatorDetector, watchTowerAura } from '../public/watch-trades.js'
 import { detectorRange } from '../public/invisible.js'
-import { rebalancedForest, forestColumn, forestRow, FOREST_EYE_RANGE } from '../public/forest-layout.js'
+import { forestColumn, forestRow, FOREST_EYE_RANGE } from '../public/forest-layout.js'
 import { isVisible, isExplored } from '../public/explore.js'
 import { campOpen, topAt } from '../public/voxel-world.js'
 import { attackRay } from '../public/attack-ray.js'
 import {
   W, H, x, y, cell, buildableAt, specialAt, sectorStart, sectorEnd, sectorWidth, sectorOf, position, globalTile, boardHeight,
-  forestX, greatwoodKeepTile, greatwoodEntryTile, GREATWOOD_ENTRIES, mapAt, worldCell, fieldTile, boardTiles,
+  greatwoodKeepTile, greatwoodEntryTile, GREATWOOD_ENTRIES, mapAt, worldCell, fieldTile, boardTiles, isRouteBoard, discoveryStage,
 } from '../public/world.js'
 import { botMove } from '../public/camp-ai.js'
 import { isBuilderType } from '../public/builders.js'
@@ -84,7 +84,6 @@ export function defaultPolicy(overrides = {}) {
     // finishing a world rich a signal that the next one is undertuned.
     defenseMargin: 0,
     bankCap: 0,
-    liquidateOld: true,
     diversity: 0,
     // Greatwood-only controls. Null strategy means adaptive/mixed for live
     // companions; the dedicated harness sets explicit strategy overrides.
@@ -906,16 +905,16 @@ function gwRingFor(g, band) {
 function gwRingTile(g, ring) { return ring.b * g.width + ring.a }
 
 export function greatwoodRegion(g, tile) {
-  const col = x(tile, g.width) - forestX(g), row = y(tile, g.width)
-  if (row >= forestRow(g, 124)) return 'home'
-  if (col >= forestColumn(g, 40)) return 'north'
-  if (col >= forestColumn(g, 21)) return 'centre'
+  const col = x(tile, g.width), row = y(tile, g.width)
+  if (row >= forestRow(124)) return 'home'
+  if (col >= forestColumn(40)) return 'north'
+  if (col >= forestColumn(21)) return 'centre'
   return 'south'
 }
 
 function gwHomeZone(g, tile) {
-  const col = x(tile, g.width) - forestX(g), row = y(tile, g.width)
-  return row >= forestRow(g, 118) || (row >= forestRow(g, 108) && col >= forestColumn(g, 24) && col <= forestColumn(g, 38))
+  const col = x(tile, g.width), row = y(tile, g.width)
+  return row >= forestRow(118) || (row >= forestRow(108) && col >= forestColumn(24) && col <= forestColumn(38))
 }
 
 function gwExplored(g, i) { return isExplored(g, 1, i) }
@@ -977,9 +976,9 @@ function gwBandFrontierList(g, band, fallbackBand = null) {
   const cols = band ? (GW_BAND_COLS[band] ?? [1, GREATWOOD_WIDTH - 2]) : [1, GREATWOOD_WIDTH - 2]
   const centerBand = fallbackBand ?? band
   const centerCols = centerBand ? (GW_BAND_COLS[centerBand] ?? [1, GREATWOOD_WIDTH - 2]) : [1, GREATWOOD_WIDTH - 2]
-  const center = forestX(g) + (forestColumn(g, centerCols[0]) + forestColumn(g, centerCols[1])) / 2
+  const center = (forestColumn(centerCols[0]) + forestColumn(centerCols[1])) / 2
   const list = []
-  for (let col = forestX(g) + forestColumn(g, cols[0]); col <= forestX(g) + forestColumn(g, cols[1]); col++) {
+  for (let col = forestColumn(cols[0]); col <= forestColumn(cols[1]); col++) {
     for (let row = 1; row < boardHeight(g) - 1; row++) {
       const i = row * g.width + col
       if (!gwIsExploredCached(g, cache, i) || map.tree[i] || cache.towerSet.has(i)) continue
@@ -1142,7 +1141,7 @@ function gwInterceptPoint(g, h, bands, policy = {}) {
   const ring = gwDefensiveRing(g, h, bands)
   if (!ring || !ringKnown(g, ring)) return null
   const entry = GREATWOOD_ENTRIES.find(e => e.id === ring.band) ?? GREATWOOD_ENTRIES[0]
-  const dx = forestX(g) + entry.a - ring.a, dy = entry.b - ring.b
+  const dx = entry.a - ring.a, dy = entry.b - ring.b
   const len = Math.hypot(dx, dy)
   if (!(len > 0.01)) return null
   const distance = Math.min(20, len * 0.45)
@@ -1734,14 +1733,14 @@ function gwStrategyWeight(g, tile, policy, seat, context) {
   const home = gwHomeZone(g, tile)
   if (strategy === 'home' || strategy === 'unattended') {
     if (home) return 3.4
-    return row >= forestRow(g, 90) ? 0.42 : 0.08
+    return row >= forestRow(90) ? 0.42 : 0.08
   }
   const chosen = gwChosenForwardBands(g, policy, context, seat)
   const { distance, band } = gwBandDistance(context, tile)
   const near = distance <= 6.5
   if (strategy === 'split') {
     if (home) return 0.2
-    if (near && chosen.includes(band) && row < forestRow(g, 123)) return 3.5
+    if (near && chosen.includes(band) && row < forestRow(123)) return 3.5
     if (near) return 0.38
     return 0.12
   }
@@ -1749,7 +1748,7 @@ function gwStrategyWeight(g, tile, policy, seat, context) {
   // common fallback around the merge and keep.
   if (greatwoodPhase(g) === 'field') return home ? 1 : near ? 3 : 0.16
   const forwardBuilt = (g.towers ?? []).some(t => !t.fixed && !gwHomeZone(g, t.i))
-  if (!forwardBuilt && near && chosen.includes(band) && !home && row < forestRow(g, 123)) return 3.3
+  if (!forwardBuilt && near && chosen.includes(band) && !home && row < forestRow(123)) return 3.3
   if (forwardBuilt && home) return 2.7
   if (home) return 0.75
   if (near && chosen.includes(band)) return forwardBuilt ? 0.32 : 2.4
@@ -2053,7 +2052,6 @@ function threeWatchesBuildContext(g, entries = activeTowerEntries(g), next = g.n
 }
 
 function watchSupportChoices(g, player, blocked, failed) {
-  if (!rebalancedForest(g)) return []
   const waves = [g.wave, g.wave + 1]
   const packets = isThreeWatches(g) ? waves.flatMap(wave => threeWatchesWavePackets(g, wave))
     : isIronwood(g) ? waves.flatMap(wave => ironwoodWavePackets(g, wave))
@@ -3113,22 +3111,6 @@ function lightRangerAct(g, seat, h, bot, policy) {
   return true
 }
 
-// Planning sales refund the full investment. Towers left in earlier Journey
-// sectors cannot fire on the current frontier, so reclaim them for the new
-// sector's defenses like a competent player would.
-function liquidateObsolete(g, seat, policy) {
-  if (policy.liquidateOld === false || g.mode !== 'journey' || g.phase !== 'plan' || g.camp || isGreatwood(g) || isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) return
-  if (isAct1(g)) return
-  const h = g.party.find((p) => p.player === seat)
-  if (!h || h.respawn) return
-  const current = g.frontier
-  for (const t of [...g.towers]) {
-    if (sectorOf(g, t.i) === current) continue
-    if (distance(h.a, h.b, x(t.i, g.width), y(t.i, g.width)) > rules.wave.buildRange) continue
-    act(g, { kind: 'sell', i: t.i }, undefined, seat)
-  }
-}
-
 function buildingShareSignature(g, seat) {
   if (!usesBuildingShares(g)) return ''
   const usage = buildingSlotUsage(g)
@@ -3143,7 +3125,7 @@ function builderStructureKey(g, seat) {
     ? 'gw:' + (g.greatwood?.explored ?? '') + '|' + gwReservationSignature(g)
     : ''
   return [
-    g.phase, g.wave, g.epoch, g.frontier, g.discovered, g.area,
+    g.phase, g.wave, g.epoch, g.frontier, discoveryStage(g), g.area,
     seat, builtBuilds(g, seat), buildingCap(g, seat), sectorEnd(g),
     usage ? [usage.used, usage.queued, usage.cap].join(':') : '',
     buildingShareSignature(g, seat),
@@ -3163,7 +3145,7 @@ function macroStateKey(g, seat) {
         .map(u => u.id + ':' + u.ring).join(',')
     : ''
   return [
-    g.phase, g.wave, g.epoch, g.frontier, g.discovered, g.area,
+    g.phase, g.wave, g.epoch, g.frontier, discoveryStage(g), g.area,
     isGreatwood(g) ? '' : availableGold(g, seat),
     seat, builtBuilds(g, seat), buildingCap(g, seat), sectorEnd(g),
     usage ? [usage.used, usage.queued, usage.cap].join(':') : '',
@@ -3213,7 +3195,7 @@ function cheapestSpend(g, h, policy) {
 function roleForWorld(g, policy, forced, bot, h, seat) {
   const choices = availableCharacters(g)
   if (isRookArena(g) && policy.companions && h?.type !== undefined) return h.type
-  if (forced === undefined && g.mode === 'journey' && g.discovered != null) {
+  if (forced === undefined && g.mode === 'journey' && isRouteBoard(g)) {
     const heroes = choices.filter((type) => Number.isInteger(type) && type >= 0)
     const canBuild = choices.includes(-1)
     const wantsHero = g.area === 'ruins' || (g.light && [6, 9, 10].includes(g.depth))
@@ -3262,7 +3244,7 @@ function lightStation(g) {
 }
 
 function maybeStartLight(g, seat, role, h, bot, policy) {
-  if (policy.companions || g.phase !== 'plan' || !g.light || g.discovered == null) return
+  if (policy.companions || g.phase !== 'plan' || !g.light || discoveryStage(g) == null) return
   if (!h || h.type !== role || h.respawn || lightReady(g) !== undefined) return
   if (typeof role === 'number' && role >= 0) {
     const station = lightStation(g)
@@ -3305,7 +3287,6 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
       h = g.party.find((p) => p.player === seat)
     }
   } else if (!h) return
-  if (!policy.companions && g.phase === 'plan') liquidateObsolete(g, seat, policy)
   if (h && h.type >= 0) {
     learnSkills(g, seat, h, policy)
     if (isGreatwood(g)) gwHeroAct(g, seat, h, bot, policy)
@@ -3545,7 +3526,7 @@ export function createBot(policyOverrides = {}, options = {}) {
     failed: new Set(), macroKey: null, campPause: 0, campTicks: 0,
     act(g) {
       bot.loopTick = (bot.loopTick ?? 0) + 1
-      const scope = g.frontier + ':' + g.epoch + ':' + g.discovered +
+      const scope = g.frontier + ':' + g.epoch + ':' + discoveryStage(g) +
         (isGreatwood(g)
           ? ':' + (g.greatwood?.explored ?? '') + ':' + gwReservationSignature(g) +
             ':' + (g.towers?.length ?? 0) + ':' + availableGold(g, seat)

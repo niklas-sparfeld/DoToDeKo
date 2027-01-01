@@ -7,7 +7,7 @@ import { buildDetail, buildMedium, coarseTerrain, nearTerrain, terrainBytes, ter
 import { Vector3 } from './public/vendor/three.module.min.js'
 import { Batch, setClayEdges } from './public/voxels.js'
 import { lightTrails, terrainGround } from './public/land.js'
-import { sectorMap, areaAt, W, H } from './public/world.js'
+import { sectorMap, areaAt, W, H, routeRevision } from './public/world.js'
 import { ruinGeometry } from './public/ruins.js'
 import { fresh } from './public/game.js'
 import { ruinFootprint } from './public/expedition.js'
@@ -58,7 +58,7 @@ test('coarse campaign boards and trail buffers fit two MB per sector including s
   const g = fresh('journey', 1, 42)
   for (let depth = 1; depth <= 10; depth++) {
     const { board, trails, portal } = coarseTerrain({ seed: g.seed, depth, area: areaAt(depth, g),
-      version: g.routeVersion, footprint: ruinFootprint(g, depth) })
+      version: routeRevision(g), footprint: ruinFootprint(g, depth) })
     const children = [board, trails, portal].filter(b => b.vertexCount).map(b => ({ geometry: unpackMesh(b.packed()) }))
     lightTrails(children[1].geometry, g, depth)
     if (depth <= 3) {

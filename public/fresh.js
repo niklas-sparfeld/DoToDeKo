@@ -3,15 +3,14 @@ import { emptyExploration } from './explore.js'
 import { newCamp } from './camp.js'
 import { setupLight } from './light.js'
 import { setupLane } from './lane.js'
-import { W, H, randomSeed, areaAt, sectorOf, isForestBoard } from './world.js'
+import { W, H, randomSeed, areaAt, isForestBoard, isRouteBoard } from './world.js'
 import { refreshRaiderRoute } from './pathing.js'
 import { clearOrders } from './units.js'
-import { pushNotice } from './notices.js'
 import { heroesAvailable } from './expedition.js'
 import { isAct1 } from './act1.js'
 import { cancelTowerMove } from './relocate.js'
 import { saveCheckpoint } from './checkpoints.js'
-import { resolveMode, endlessAreas, worldDefFor, findWorld, legacyWorldForArea } from './modes.js'
+import { resolveMode, endlessAreas, worldDefFor, findWorld, practiceWorldForArea } from './modes.js'
 import { isTrenchworks } from './world-policy.js'
 import { normalizeTrenchState } from './trench-ground.js'
 import { DEEP_MOVEMENT_PROFILE, RAIDER_MOVEMENT_PROFILE } from './movement.js'
@@ -29,26 +28,22 @@ export function freshBase(mode = 'journey', depth = 1, seed = randomSeed(), diff
   const blueprintDef = local ? findWorld(local.id ?? local.area)
     : resolved.world ? findWorld(resolved.world)
       : mode === 'journey' ? findWorld('ravine')
-        : legacyWorldForArea(resolved.area)
+        : practiceWorldForArea(resolved.area)
   const blueprint = mode !== 'camp' && resolved.area !== 'camp' && blueprintDef?.blueprint === true
   const selectedEndless = mode === 'endless' && !!resolved.world
   area = local ? local.area : mode === 'journey' ? areaAt(1) : resolved.area
   if (local) {
     depth = local.depth ?? depth
   } else if (resolved.world && mode === 'endless') depth = resolved.depth
-  const routeVersion = mode === 'journey' || resolved.world ? 1 : undefined
   const g = {
     mode, area,
     depth: mode === 'journey' ? (local ? depth : 1) : depth,
     frontier: local ? local.frontier ?? depth : selectedEndless ? depth : 1,
     width: W,
     difficulty,
-    ...(mode === 'journey' ? { discovered: local ? local.discovered ?? 0 : 0 }
-      : selectedEndless ? { discovered: 4 } : {}),
     ...(local ? { standalone: local.id } : {}),
     ...(blueprint ? { blueprint: true } : {}),
     ...(mode === 'endless' && resolved.world ? { world: resolved.world } : {}),
-    ...(routeVersion ? { routeVersion } : {}),
     seed: seed >>> 0,
     party: [], heroProgress: {}, playerStats: {}, exploration: emptyExploration(), allies: [], serial: 0, towerSerial: 0, reviveAt: 0, cleared: false,
     phase: 'plan',
@@ -77,18 +72,13 @@ export function freshBase(mode = 'journey', depth = 1, seed = randomSeed(), diff
     towerMove: null,
     combatMoveUsed: false,
   }
-  if (mode === 'journey' || selectedEndless) {
-    g.firstCamp = 5
-    g.act1Economy = 1
-    g.buildingShares = 1
-  }
   if (area === 'camp') {
     g.blocks = local ? [depth, depth] : selectedEndless ? [depth, depth] : [1, 1]
     g.width = 2 * W
     g.camp = newCamp(g)
   }
   if (area === 'ruins') setupLane(g)
-  if (routeVersion && depth >= 6 && !g.camp) setupLight(g, { preserveGold: isAct1(g) })
+  if (isRouteBoard(g) && depth >= 6 && !g.camp) setupLight(g, { preserveGold: isAct1(g) })
   if (isAct1(g)) initializeAct1(g)
   if (isTrenchworks(g)) {
     normalizeTrenchState(g)
@@ -112,7 +102,6 @@ export function freshBase(mode = 'journey', depth = 1, seed = randomSeed(), diff
 
 export function freshForestBase(seed, difficulty, mode, world, standalone) {
   const g = freshBase('journey', 1, seed, difficulty)
-  g.discovered = 4
   g.frontier = 10
   g.depth = 5
   delete g.personalGold
@@ -133,78 +122,16 @@ export function freshCampaignBoard(local, seed, difficulty) {
   return freshBase('journey', local.depth ?? 1, seed, difficulty, local.area, undefined, { local })
 }
 
-function landTitle(title) {
-  return /^The /.test(title ?? '') ? title[0].toLowerCase() + title.slice(1) : title
-}
-
-function towerHandover(count, title) {
-  const name = landTitle(title ?? 'the last land')
-  if (!count) return 'No towers guard ' + name + '.'
-  return count + (count === 1 ? ' tower guards ' : ' towers guard ') + name + '.'
-}
-
-// Open the local treasury for the current Act I frontier. Called once on a
-// fresh Journey and once per onward reveal, never from wave or phase changes.
-export function initializeAct1(g, { notice = false } = {}) {
+// Open the local treasury for the focused destination. Called once when a
+// fresh board is created, never from wave or phase changes.
+export function initializeAct1(g) {
   for (const h of g.party ?? []) clearOrders(h)
   for (const t of g.towers ?? []) if (t.building) t.building = 0
   const index = g.frontier - 1
   const base = rules.wave.act1Gold?.[index] ?? 0
   delete g.personalGold
   g.gold = base
-  let bonus = 0
-  let deferred = 0
-  if (base > 0) {
-    bonus = buffTotal(g, 'coin') * 20
-    deferred = Number.isInteger(g.pendingFindGold) && g.pendingFindGold > 0 ? g.pendingFindGold : 0
-    g.gold += bonus + deferred
-    if (g.pendingFindGold !== undefined) delete g.pendingFindGold
-  }
-  if (notice) {
-    const previous = g.frontier - 1
-    const towers = g.towers.filter(t => !t.fixed && sectorOf(g, t.i) === previous).length
-    const previousTitle = rules.progression?.[previous - 1]?.title ?? 'the last land'
-    const title = rules.progression?.[index]?.title ?? 'This land'
-    let text = towerHandover(towers, previousTitle) + ' '
-    if (base > 0) text += title + ' supplies ' + base + ' gold.'
-    else if (g.area === 'camp' || g.frontier === 5) {
-      const next = rules.progression?.[5]?.title ?? 'Rime Cut'
-      const nextGold = rules.wave.act1Gold?.[5] ?? 0
-      text += title + ' is a ticket battle with no local gold. ' + next + ' opens after victory with ' + nextGold + ' gold.'
-    } else text += title + ' supplies no gold.'
-    pushNotice(g, {
-      kind: 'handover', text,
-      code: 'handover',
-      params: {
-        towers, previousTitle, title, gold: base, next: rules.progression?.[5]?.title ?? 'Rime Cut',
-        previousId: rules.progression?.[previous - 1]?.id ?? null,
-        currentId: rules.progression?.[index]?.id ?? null,
-        nextId: rules.progression?.[5]?.id ?? 'rime-cut',
-        nextGold: rules.wave.act1Gold?.[5] ?? 0,
-        ticketBattle: g.area === 'camp' || g.frontier === 5,
-      },
-    })
-    if (bonus > 0) pushNotice(g, {
-      kind: 'bonus', text: "Prospector's Purse adds " + bonus + ' gold.',
-      code: 'bonusProspector', params: { gold: bonus },
-    })
-    if (deferred > 0) pushNotice(g, {
-      kind: 'bonus', text: 'Carried finds add ' + deferred + ' gold.',
-      code: 'bonusCarried', params: { gold: deferred },
-    })
-  }
-}
-
-export function closeAct1Economy(g) {
-  if (!isAct1(g)) return
-  delete g.personalGold
-  g.gold = 0
-  cancelTowerMove(g)
-  g.towerMove = null
-  g.combatMoveUsed = false
-  for (const h of g.party ?? []) clearOrders(h)
-  g.blueprintJobs = []
-  for (const t of g.towers ?? []) if (t.building) t.building = 0
+  if (base > 0) g.gold += buffTotal(g, 'coin') * 20
 }
 
 export function onward(g) {

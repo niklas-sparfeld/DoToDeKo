@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { step, snapshotState, restoreState, act as rawAct } from './public/game.js'
 import { retreat, freshGreatwood } from './public/state.js'
 import { rules, waves } from './public/config.js'
-import { W, WOODS, x, y, worldCell, sectorOf, mapAt, treeAt, greatwoodKeepTile, greatwoodEntryTile, isGreatwood, GREATWOOD_WIDTH, GREATWOOD_HEIGHT, GREATWOOD_VERSION, GREATWOOD_ENTRIES } from './public/world.js'
+import { W, WOODS, x, y, worldCell, sectorOf, mapAt, treeAt, greatwoodKeepTile, greatwoodEntryTile, isGreatwood, GREATWOOD_VERSION, GREATWOOD_ENTRIES } from './public/world.js'
 import { greatwoodMaskBit, setGreatwoodMaskBits } from './public/greatwood-map.js'
 import { greatwoodDeath, greatwoodSeat } from './public/greatwood.js'
 import { isVisible, isHidden } from './public/explore.js'
@@ -26,7 +26,6 @@ test('Greatwood saves the active field and secures it in place', () => {
   assert.equal(isGreatwood(g), true)
   assert.equal(g.frontier, 10)
   assert.equal(g.depth, 5)
-  assert.equal(g.routeVersion, 1)
   assert.equal(g.light, undefined)
   assert.equal(g.camp, undefined)
   assert.equal(g.savedCamp, undefined)

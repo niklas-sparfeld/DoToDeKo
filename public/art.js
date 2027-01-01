@@ -27,7 +27,6 @@ import { worldMap, worldMapDetails, worldOverlay } from './mapart.js'
 import { SERIF, SANS, SELF_GREEN, healthBar, mix } from './labels.js'
 import { controllerName } from './roster.js'
 import { pingColor } from './ping.js'
-import { isAct1, act1OldTower } from './act1.js'
 import { isBuilderType } from './builders.js'
 import { targetableUnit } from './invisible.js'
 const worldCanvas = document.querySelector('#world')
@@ -588,12 +587,11 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
   }
   const tile = selected.length === 1 ? selected[0].i : hover
   const towerHere = !playingHero && tile != null && g.towers.find((t) => t.i === tile)
-  const oldTower = !!towerHere && isAct1(g) && act1OldTower(g, towerHere)
   if (towerHere || (hover != null && tool === 'build')) {
     const valid = towerHere || next !== g.next
     const shownType = towerHere ? towerHere.type : type
     const aura = isWatchWorld(g) && towerAura(shownType)
-    if (valid && !oldTower && !aura) {
+    if (valid && !aura) {
       ring([tx(tile), ty(tile)], range(towerHere || { type, level: 0, i: tile }, g), '#ffec982e', elev(tile))
       c.strokeStyle = cream
       c.lineWidth = 1

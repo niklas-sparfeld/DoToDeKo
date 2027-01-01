@@ -1,7 +1,7 @@
 import { STRUCTURE_META } from './structure-material.js'
 import { trailLight, woodlandLight } from './fog.js'
 import { Batch, gate, unit, paint } from './voxels.js'
-import { W, H, WOODS, x, y, pads, START, END, sectorMap, seededRandom, hashSeed, areaAt, fieldCell } from './world.js'
+import { W, H, WOODS, x, y, pads, START, END, sectorMap, seededRandom, hashSeed, areaAt, fieldCell, routeRevision } from './world.js'
 import { groundTheme, landForMap, terrainBase, flatGround, terrainGrid } from './terrain.js'
 import { pine, grove, sunkenVerge, roadside, trailMarker, trailBed, foundationModel, treeModel, mediumTree, mediumTreeModel, sunkenBoardwalk, sunkenPad } from './land-models.js'
 
@@ -27,7 +27,7 @@ function sunkenTrack(b, r, zStart, zDepth, count) {
 export function trailTerrain(g, depth) {
   const d = g.mode === 'journey' ? depth : (g.depth ?? depth)
   const area = g.mode === 'journey' ? areaAt(d, g) : g.area
-  const map = sectorMap(g.seed, area, d, g.savedLanes?.[d], g.routeVersion)
+  const map = sectorMap(g.seed, area, d, g.savedLanes?.[d], routeRevision(g))
   const batch = new Batch({ foliage: true })
   if (!map.explore) return batch
   const land = landForMap(map)
@@ -97,7 +97,7 @@ export function trailTerrain(g, depth) {
 export function mediumTrailTerrain(g, depth) {
   const d = g.mode === 'journey' ? depth : (g.depth ?? depth)
   const area = g.mode === 'journey' ? areaAt(d, g) : g.area
-  const map = sectorMap(g.seed, area, d, g.savedLanes?.[d], g.routeVersion)
+  const map = sectorMap(g.seed, area, d, g.savedLanes?.[d], routeRevision(g))
   const batch = new Batch({ foliage: true })
   if (!map.explore) return batch
   const land = landForMap(map)

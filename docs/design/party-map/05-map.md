@@ -1,5 +1,7 @@
 # 5 · Campaign geography and the Timberwatch reveal
 
+> **Historical implementation receipt.** Forward-only cleanup removed the unconverted placeholders, retired save flags, legacy save conversions and later connected travel described here. All campaign destinations are playable on isolated current-format boards; see [development](../../development.md) for the current contract.
+
 Read the [dispatch](README.md) and phases 3–4 receipts. Start with config/worlds.json, config/progression.json, public/modes.js, deep-wood.js, world-policy.js, state.js and the existing camera, picking and clay render owners in the development index.
 
 ## DeepSeek

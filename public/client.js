@@ -1,5 +1,5 @@
 import { graphicsSettings } from './graphics-settings.js'
-import { boardHeight, fieldMargin, worldCell, x, y, sectorStart, sectorEnd, regionX, sectorWidth, W, START, isForestBoard } from './world.js'
+import { boardHeight, fieldMargin, worldCell, x, y, sectorStart, sectorEnd, regionX, sectorWidth, W, START, isForestBoard, isRouteBoard } from './world.js'
 import { isGreatwood } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
 import { isForkedPath } from './forked-path-map.js'
@@ -761,7 +761,7 @@ function updateMapHover() {
     return
   }
   const region = worldRegion(g, [u, v])
-  const entry = g.routeVersion ? rules.progression[region.depth - 1] : null
+  const entry = isRouteBoard(g) ? rules.progression[region.depth - 1] : null
   const name = entry ? content('progression', entry.id, 'title', entry.title) : areas[region.area] ?? region.area
   const text = g.mode === 'journey'
     ? t('deploy.mapHover.journey', { depth: region.depth, name })

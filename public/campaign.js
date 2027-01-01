@@ -65,7 +65,7 @@ const destination = fields => Object.freeze({
 export const CAMPAIGN_DESTINATIONS = Object.freeze([
   destination({
     id: 'ravine', mode: 'journey', board: 'sector', objectiveKind: 'waves',
-    local: Object.freeze({ id: 'ravine', area: 'ravine', depth: 1, frontier: 1, discovered: 1 }),
+    local: Object.freeze({ id: 'ravine', area: 'ravine', depth: 1, frontier: 1 }),
     titleKey: 'party.destination.ravine', objectiveKey: 'party.objective.ravine',
     mechanicKey: 'party.mechanic.ravine',
     aliases: [], unlock: null, unlocks: ['mosswood-pass'], unavailable: null,
@@ -75,7 +75,7 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
   }),
   destination({
     id: 'mosswood-pass', mode: 'journey', board: 'sector', objectiveKind: 'waves',
-    local: Object.freeze({ id: 'mosswood-pass', area: 'forest', depth: 2, frontier: 2, discovered: 2 }),
+    local: Object.freeze({ id: 'mosswood-pass', area: 'forest', depth: 2, frontier: 2 }),
     titleKey: 'party.destination.mosswood-pass', objectiveKey: 'party.objective.mosswood-pass',
     mechanicKey: 'party.mechanic.mosswood-pass',
     aliases: ['forest', 'mosswood'], unlock: 'ravine', unlockReason: 'ravineVictory',
@@ -86,7 +86,7 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
   }),
   destination({
     id: 'old-foundry', mode: 'journey', board: 'sector', objectiveKind: 'waves',
-    local: Object.freeze({ id: 'old-foundry', area: 'ravine', depth: 3, frontier: 3, discovered: 3 }),
+    local: Object.freeze({ id: 'old-foundry', area: 'ravine', depth: 3, frontier: 3 }),
     titleKey: 'party.destination.old-foundry', objectiveKey: 'party.objective.old-foundry',
     mechanicKey: 'party.mechanic.old-foundry',
     aliases: ['foundry'], unlock: 'mosswood-pass', unlockReason: 'mosswoodPassVictory',
@@ -97,7 +97,7 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
   }),
   destination({
     id: 'sunken-road', mode: 'journey', board: 'sector', objectiveKind: 'nexus',
-    local: Object.freeze({ id: 'sunken-road', area: 'ruins', depth: 4, frontier: 4, discovered: 4 }),
+    local: Object.freeze({ id: 'sunken-road', area: 'ruins', depth: 4, frontier: 4 }),
     titleKey: 'party.destination.sunken-road', objectiveKey: 'party.objective.sunken-road',
     mechanicKey: 'party.mechanic.sunken-road',
     aliases: [], unlock: 'old-foundry', unlockReason: 'oldFoundryVictory',
@@ -109,7 +109,7 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
   }),
   destination({
     id: 'timberwatch', mode: 'camp', board: 'camp', objectiveKind: 'tickets',
-    local: Object.freeze({ id: 'timberwatch', area: 'camp', depth: 5, frontier: 5, discovered: 4 }),
+    local: Object.freeze({ id: 'timberwatch', area: 'camp', depth: 5, frontier: 5 }),
     titleKey: 'party.destination.timberwatch', objectiveKey: 'party.objective.timberwatch',
     mechanicKey: 'party.mechanic.timberwatch',
     aliases: ['camp'], unlock: 'sunken-road', unlockReason: 'sunkenRoadVictory',
@@ -123,7 +123,7 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
   }),
   destination({
     id: 'rime-cut', mode: 'journey', board: 'sector', objectiveKind: 'waves',
-    local: Object.freeze({ id: 'rime-cut', area: 'ravine', depth: 6, frontier: 6, discovered: 4 }),
+    local: Object.freeze({ id: 'rime-cut', area: 'ravine', depth: 6, frontier: 6 }),
     titleKey: 'party.destination.rime-cut', objectiveKey: 'party.objective.rime-cut',
     mechanicKey: 'party.mechanic.rime-cut',
     aliases: ['rime'], unlock: 'timberwatch', unlockReason: 'timberwatchVictory',
@@ -136,7 +136,7 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
   }),
   destination({
     id: 'halyards', mode: 'journey', board: 'sector', objectiveKind: 'waves',
-    local: Object.freeze({ id: 'halyards', area: 'forest', depth: 7, frontier: 7, discovered: 4 }),
+    local: Object.freeze({ id: 'halyards', area: 'forest', depth: 7, frontier: 7 }),
     titleKey: 'party.destination.halyards', objectiveKey: 'party.objective.halyards',
     mechanicKey: 'party.mechanic.halyards',
     aliases: [], unlock: 'rime-cut', unlockReason: 'rimeCutVictory',
@@ -149,7 +149,7 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
   }),
   destination({
     id: 'ferry-bell', mode: 'journey', board: 'sector', objectiveKind: 'nexus',
-    local: Object.freeze({ id: 'ferry-bell', area: 'ruins', depth: 8, frontier: 8, discovered: 4 }),
+    local: Object.freeze({ id: 'ferry-bell', area: 'ruins', depth: 8, frontier: 8 }),
     titleKey: 'party.destination.ferry-bell', objectiveKey: 'party.objective.ferry-bell',
     mechanicKey: 'party.mechanic.ferry-bell',
     aliases: ['ferry'], unlock: 'halyards', unlockReason: 'halyardsVictory',
@@ -162,7 +162,7 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
   }),
   destination({
     id: 'lamp-house', mode: 'journey', board: 'sector', objectiveKind: 'waves',
-    local: Object.freeze({ id: 'lamp-house', area: 'forest', depth: 9, frontier: 9, discovered: 4 }),
+    local: Object.freeze({ id: 'lamp-house', area: 'forest', depth: 9, frontier: 9 }),
     titleKey: 'party.destination.lamp-house', objectiveKey: 'party.objective.lamp-house',
     mechanicKey: 'party.mechanic.lamp-house',
     aliases: ['lamp'], unlock: 'ferry-bell', unlockReason: 'ferryBellVictory',
@@ -175,7 +175,7 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
   }),
   destination({
     id: 'blind-end', mode: 'journey', board: 'sector', objectiveKind: 'boss',
-    local: Object.freeze({ id: 'blind-end', area: 'ravine', depth: 10, frontier: 10, discovered: 4 }),
+    local: Object.freeze({ id: 'blind-end', area: 'ravine', depth: 10, frontier: 10 }),
     titleKey: 'party.destination.blind-end', objectiveKey: 'party.objective.blind-end',
     mechanicKey: 'party.mechanic.blind-end',
     aliases: ['rook'], unlock: 'lamp-house', unlockReason: 'lampHouseVictory',
@@ -552,7 +552,7 @@ export function campaignOptionalReveal(campaign) {
 
 // Unlocks and reveal events persist independently. Geography derives from the
 // authoritative victory record, so deleting or skipping a reveal event never
-// hides unlocked roads again; a legacy victory still yields a derived summary.
+// hides unlocked roads again; a saved victory still yields a derived summary.
 export function campaignRoadsRevealed(campaign) {
   return campaignHasVictory(campaign, 'timberwatch')
 }

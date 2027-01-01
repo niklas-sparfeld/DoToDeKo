@@ -12,9 +12,9 @@ export function enqueue(h, order) {
   h.orders.push(order)
 }
 
-// Legacy role handlers (camp/ranger) still read the broad execution details
-// object. Build the same shape from a command without exposing destructured
-// fields that were not present before.
+// Camp and Rifleman role handlers read the broad execution details object.
+// Build the same shape from a command without exposing destructured fields
+// that were not present before.
 export function commandDetails(command) {
   const {
     kind, mode, area, world, map, input, i, selection, type = 0, difficulty, a, b, id, slot = 0,

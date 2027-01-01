@@ -65,21 +65,12 @@ function expireHold(f, time) {
 export function ensureRangerKit(h, options = undefined) {
   if (!h) return
   ensureRangerWeapon(h, options)
-  if (Object.hasOwn(h, 'flareCool')) delete h.flareCool
-  if (Object.hasOwn(h, 'grenadeCool')) delete h.grenadeCool
-  // Retired Trip Mine state never survives a restore.
-  if (Object.hasOwn(h, 'mineCharges')) delete h.mineCharges
-  if (Object.hasOwn(h, 'mineCool')) delete h.mineCool
 }
 
 export function resetRangerKit(h, options = undefined) {
   if (!h) return
   starterRangerWeapon(h)
   ensureRangerWeapon(h, options)
-  if (Object.hasOwn(h, 'flareCool')) delete h.flareCool
-  if (Object.hasOwn(h, 'grenadeCool')) delete h.grenadeCool
-  if (Object.hasOwn(h, 'mineCharges')) delete h.mineCharges
-  if (Object.hasOwn(h, 'mineCool')) delete h.mineCool
 }
 
 export function refillRangerKit(h, options = undefined) {
@@ -114,10 +105,6 @@ export function rifleBattle(g) {
   if (!Array.isArray(store.fillers)) store.fillers = []
   if (!Array.isArray(store.buyOrders)) store.buyOrders = []
   if (!store.saved || typeof store.saved !== 'object' || Array.isArray(store.saved)) store.saved = {}
-  // Drop retired mine and flare state from older saves.
-  delete store.mines
-  delete store.flares
-  delete store.flareBursts
   if (!Number.isInteger(store.nextRifleId) || store.nextRifleId < 1) store.nextRifleId = 1
   if (!Number.isInteger(store.nextFillerId) || store.nextFillerId < 1) store.nextFillerId = 1
   if (g.camp) syncPurses(g.camp)

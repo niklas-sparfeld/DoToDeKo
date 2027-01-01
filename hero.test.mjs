@@ -491,7 +491,7 @@ test('hero progress and inventory are shared per character across seats, roles a
   assert.deepEqual(otherVela.inventory, slots(2, 3))
 })
 
-test('shared hero progress follows XP, learning, inventory, snapshots and old saves', () => {
+test('shared hero progress follows XP, learning, inventory and snapshots', () => {
   const g = heroWorld('forest')
   assert.equal(act(g, { kind: 'deploy', type: 0 }, 1), undefined)
   const h = g.party[0]
@@ -511,22 +511,6 @@ test('shared hero progress follows XP, learning, inventory, snapshots and old sa
     { level: 2, xp: 0, points: 1, learned: { pin: 1 }, inventory: slots(1, 4) },
   )
 
-  const legacy = heroWorld('forest')
-  assert.equal(act(legacy, { kind: 'deploy', type: 0 }, 1), undefined)
-  Object.assign(legacy.party[0], { level: 4, xp: 12, points: 1, learned: { pin: 2 }, item: 2 })
-  delete legacy.party[0].inventory
-  delete legacy.heroProgress
-  const migrated = heroWorld('forest')
-  assert.equal(restoreState(migrated, { game: legacy, checkpoint: null }), true)
-  assert.equal(act(migrated, { kind: 'redeploy' }, 1), undefined)
-  assert.equal(act(migrated, { kind: 'deploy', type: 1 }, 1), undefined)
-  depart(migrated, 1)
-  assert.equal(act(migrated, { kind: 'deploy', type: 0 }, 2), undefined)
-  const oldRowan = migrated.party.find(p => p.player === 2)
-  assert.deepEqual(
-    { level: oldRowan.level, xp: oldRowan.xp, points: oldRowan.points, learned: oldRowan.learned, inventory: oldRowan.inventory },
-    { level: 4, xp: 12, points: 1, learned: { pin: 2 }, inventory: slots(2) },
-  )
 })
 
 test('unused heroes keep pace through passive bench XP', () => {
@@ -621,7 +605,8 @@ test('XP gain soft-caps above the area expected level without a hard cap', () =>
   assert.equal(xpScale(g, h), 1)
   Object.assign(h, { level: 2 * levelsPerArea, xp: 0 })
   assert.equal(xpScale(g, h), overLevelScale)
-  g.mode = 'ruins'
+  g.mode = 'endless'
+  g.area = 'ruins'
   g.depth = 3
   assert.equal(areasRevealed(g), 3)
 })
@@ -629,7 +614,6 @@ test('XP gain soft-caps above the area expected level without a hard cap', () =>
 test('new Journeys expect level 4 at the first hero-siege on the Sunken Road', () => {
   const { levelsPerArea } = rules.loadouts.leveling
   const g = fresh('journey', 1, 1)
-  assert.equal(g.discovered, 1)
   for (const frontier of [1, 2, 3, 4]) {
     g.frontier = frontier
     assert.equal(areasRevealed(g), 1)
@@ -642,7 +626,6 @@ test('new Journeys expect level 4 at the first hero-siege on the Sunken Road', (
 
 test('restoring a save repairs ultimate ranks above the level requirement and refunds points', () => {
   const g = fresh('journey', 1, 1)
-  g.discovered = 4
   g.frontier = 4
   assert.equal(act(g, { kind: 'deploy', type: 0 }), undefined)
   const h = g.party[0]
@@ -653,7 +636,6 @@ test('restoring a save repairs ultimate ranks above the level requirement and re
   depart(g, 1)
   const saved = JSON.parse(JSON.stringify(snapshotState(g)))
   const restored = fresh('journey', 1, 1)
-  restored.discovered = 4
   assert.equal(restoreState(restored, saved), true)
   assert.equal(act(restored, { kind: 'deploy', type: 0 }), undefined)
   const repaired = restored.party[0]

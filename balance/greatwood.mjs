@@ -1619,7 +1619,7 @@ export function runGreatwoodMatch(options = {}) {
       bots.push(createBot(botPolicy, { seat: entry.seat, role: entry.role }))
     }
     // Match the server's human/bot party weights when an explicit roster is
-    // supplied. Legacy fixed rosters have no bot flags and keep all-human scale.
+    // supplied. Fixed rosters have no bot flags and keep all-human scale.
     g.seats = {
       humans: roster.filter(entry => entry.human !== false).map(entry => entry.seat).sort((a, b) => a - b),
       bots: roster.filter(entry => entry.human === false).map(entry => entry.seat).sort((a, b) => a - b),
@@ -1893,7 +1893,7 @@ export function runGreatwoodMatch(options = {}) {
     boardSeed: g.seed, status: 'ready',
   })
   return {
-    // legacy-compatible top-level fields
+    // top-level report fields
     scenario: scenario.id ?? options.scenarioId ?? 'greatwood',
     id: scenario.id ?? options.scenarioId ?? 'greatwood',
     seed,
@@ -2480,11 +2480,6 @@ export function compareGreatwoodReports(base, current) {
   }
 }
 
-// Legacy alias used by smoke checks.
-export function runGreatwoodSuiteLegacy(options = {}) {
-  return runGreatwoodSuite({ ...options, scenarios: GREATWOOD_SCENARIOS })
-}
-
 // ---------- CLI ----------
 
 function parseSeedList(value) {
@@ -2672,7 +2667,7 @@ async function main() {
     : args.seeds ?? [1, 2, 3, 4]
   const roster = args.roster ?? (args.mode === 'fixed' && !args.strategy ? null : null)
   let scenarios = null
-  if (args.suite === 'legacy') scenarios = GREATWOOD_SCENARIOS.map(scenario => ({ ...scenario, mode: 'fixed' }))
+  if (args.suite === 'fixed') scenarios = GREATWOOD_SCENARIOS.map(scenario => ({ ...scenario, mode: 'fixed' }))
   else if (args.suite === 'strategies') scenarios = GREATWOOD_STRATEGIES.map(s => ({
     id: `greatwood-${s}`, strategy: s,
     roster: roster ?? parseRosterSpec('core-builder'),

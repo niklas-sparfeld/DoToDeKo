@@ -1,9 +1,8 @@
-import { FOREST_REVISION, rebalancedForest } from './forest-layout.js'
-import { forestWidth, forestDepth } from './world.js'
+import { forestWidth, forestDepth, isRouteBoard, hasCampaignEconomy } from './world.js'
 import { sharedGold } from './gold.js'
 import { rules } from './config.js'
 import {
-  W, H, boardHeight, boardTiles, GREATWOOD_WIDTH, GREATWOOD_HEIGHT,
+  W, H, boardHeight, boardTiles,
   GREATWOOD_ID, GREATWOOD_VERSION, THREE_WATCHES_ID, THREE_WATCHES_VERSION,
   FORKED_PATH_ID, FORKED_PATH_VERSION,
   IRONWOOD_ID, IRONWOOD_VERSION, GATHERING_STORM_ID, GATHERING_STORM_VERSION, isGreatwood,
@@ -37,6 +36,8 @@ function validTower(t, tiles) {
   if (t.max !== undefined && !(Number.isFinite(t.max) && t.max > 0)) return false
   if (t.id !== undefined && (!Number.isInteger(t.id) || t.id <= 0)) return false
   if (t.robot !== undefined && typeof t.robot !== 'boolean') return false
+  if (t.fixed !== undefined && typeof t.fixed !== 'boolean') return false
+  if (t.signal !== undefined) return false
   if (t.focusId !== undefined && !Number.isInteger(t.focusId)) return false
   if (t.branch !== undefined) {
     if (typeof t.branch !== 'string' || !Number.isInteger(t.type)) return false
@@ -90,20 +91,13 @@ function validCamp(c) {
   if (!Array.isArray(c.bots) || !c.bots.every(isRecord)) return false
   if (!Array.isArray(c.tickets) || c.tickets.length !== 2 ||
       !c.tickets.every(v => Number.isFinite(v) && v >= 0)) return false
-  if (c.bleed !== undefined &&
-      (!Array.isArray(c.bleed) || c.bleed.length !== 2 ||
-       !c.bleed.every(v => Number.isFinite(v) && v >= 0))) return false
-  for (const key of ['captures', 'eliminations'])
-    if (c[key] !== undefined &&
-        (!Array.isArray(c[key]) || c[key].length !== 2 ||
-         !c[key].every(v => Number.isInteger(v) && v >= 0))) return false
+  for (const key of ['bleed', 'captures', 'eliminations'])
+    if (!Array.isArray(c[key]) || c[key].length !== 2 ||
+        !c[key].every(v => Number.isFinite(v) && v >= 0)) return false
   if (!Number.isFinite(c.time)) return false
-  if (Array.isArray(c.shots) && !c.shots.every(isRecord)) return false
-  if (c.shots !== undefined && !Array.isArray(c.shots)) return false
-  if (Array.isArray(c.intel) && !c.intel.every(isRecord)) return false
-  if (c.intel !== undefined && !Array.isArray(c.intel)) return false
-  if (Array.isArray(c.deaths) && !c.deaths.every(isRecord)) return false
-  if (c.deaths !== undefined && !Array.isArray(c.deaths)) return false
+  if (!Array.isArray(c.shots) || !c.shots.every(isRecord)) return false
+  if (!Array.isArray(c.intel) || !c.intel.every(isRecord)) return false
+  if (!Array.isArray(c.deaths) || !c.deaths.every(isRecord)) return false
   return true
 }
 
@@ -116,18 +110,17 @@ function validGreatwoodMask(value) {
   return typeof value === 'string' && value.length === GREATWOOD_MASK_CHARS && /^[0-9a-f]+$/.test(value)
 }
 
-const validForestBounds = state => state.width === forestWidth(state)
+const validForestBounds = state => state.width === forestWidth()
 const validForestParent = state => state.savedCamp === undefined && typeof state.standalone === 'string'
 
 export function validGreatwoodState(state) {
-  if (state.branch !== GREATWOOD_ID || state.branchVersion !== GREATWOOD_VERSION) return false
+  if (state.branch !== GREATWOOD_ID) return false
   if ((state.mode !== 'journey' && state.mode !== 'endless') ||
       (state.mode === 'endless' && state.world !== GREATWOOD_ID) ||
       state.area !== 'forest' || !validForestBounds(state)) return false
   if (state.height !== undefined && state.height !== boardHeight(state)) return false
   if (!Number.isInteger(state.depth) || state.depth < 1 || !Number.isInteger(state.frontier) ||
       state.frontier < 1 || state.frontier > 10) return false
-  if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
   if (!validForestParent(state)) return false
   const gw = state.greatwood
@@ -141,13 +134,13 @@ export function validGreatwoodState(state) {
   for (const ring of gw.rings) {
     if (!isRecord(ring) || typeof ring.id !== 'string' || typeof ring.name !== 'string' ||
         typeof ring.band !== 'string') return false
-    if (!isTile(ring.a, state.width) || !isTile(ring.b, forestDepth(state))) return false
+    if (!isTile(ring.a, state.width) || !isTile(ring.b, forestDepth())) return false
     if (!Number.isFinite(ring.progress) || ring.progress < -60 || ring.progress > 60) return false
     if (typeof ring.powered !== 'boolean') return false
     if (!Array.isArray(ring.inside) || ring.inside.length !== 2 ||
         !ring.inside.every(v => Number.isFinite(v) && v >= 0)) return false
   }
-  if (!Array.isArray(gw.waves) || gw.waves.length < 1 || gw.waves.length > (rebalancedForest(state) ? 20 : 26)) return false
+  if (!Array.isArray(gw.waves) || gw.waves.length < 1 || gw.waves.length > 20) return false
   if (!Array.isArray(gw.schedule) || !gw.schedule.every(s => isRecord(s) &&
       Number.isFinite(s.at) && typeof s.type === 'string' && ['north', 'centre', 'south'].includes(s.band) &&
       (s.role === 'column' || s.role === 'bearer'))) return false
@@ -183,14 +176,13 @@ export function validGreatwoodState(state) {
 
 
 export function validThreeWatchesState(state) {
-  if (state.branch !== THREE_WATCHES_ID || state.branchVersion !== THREE_WATCHES_VERSION) return false
+  if (state.branch !== THREE_WATCHES_ID) return false
   if ((state.mode !== 'journey' && state.mode !== 'endless') ||
       (state.mode === 'endless' && state.world !== THREE_WATCHES_ID) ||
       state.area !== 'forest' || !validForestBounds(state)) return false
   if (state.height !== undefined && state.height !== boardHeight(state)) return false
   if (!Number.isInteger(state.depth) || state.depth < 1 || !Number.isInteger(state.frontier) ||
       state.frontier < 1 || state.frontier > 10) return false
-  if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
   if (!validForestParent(state)) return false
   const tw = state.threeWatches
@@ -207,7 +199,7 @@ export function validThreeWatchesState(state) {
         !/^[1-9][0-9]*$/.test(key) || (value !== null && !WATCH_TRADE_IDS.includes(value))))) return false
   if (tw.lockedTrades !== undefined && (!isRecord(tw.lockedTrades) ||
       Object.entries(tw.lockedTrades).some(([key, value]) => !/^[1-9][0-9]*$/.test(key) || typeof value !== 'boolean'))) return false
-  if (!Array.isArray(tw.waves) || tw.waves.length < 1 || tw.waves.length > (rebalancedForest(state) ? 20 : 8)) return false
+  if (!Array.isArray(tw.waves) || tw.waves.length < 1 || tw.waves.length > 20) return false
   if (!Array.isArray(tw.schedule) || !tw.schedule.every(item => isRecord(item) &&
       Number.isFinite(item.at) && typeof item.type === 'string' &&
       ['north', 'middle', 'south'].includes(item.road))) return false
@@ -224,14 +216,13 @@ export function validThreeWatchesState(state) {
 
 
 export function validForkedPathState(state) {
-  if (state.branch !== FORKED_PATH_ID || state.branchVersion !== FORKED_PATH_VERSION) return false
+  if (state.branch !== FORKED_PATH_ID) return false
   if ((state.mode !== 'journey' && state.mode !== 'endless') ||
       (state.mode === 'endless' && state.world !== FORKED_PATH_ID) ||
       state.area !== 'forest' || !validForestBounds(state)) return false
   if (state.height !== undefined && state.height !== boardHeight(state)) return false
   if (!Number.isInteger(state.depth) || state.depth < 1 || !Number.isInteger(state.frontier) ||
       state.frontier < 1 || state.frontier > 10) return false
-  if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
   if (!validForestParent(state)) return false
   const fp = state.forkedPath
@@ -248,7 +239,7 @@ export function validForkedPathState(state) {
         !/^[1-9][0-9]*$/.test(key) || (value !== null && !WATCH_TRADE_IDS.includes(value))))) return false
   if (fp.lockedTrades !== undefined && (!isRecord(fp.lockedTrades) ||
       Object.entries(fp.lockedTrades).some(([key, value]) => !/^[1-9][0-9]*$/.test(key) || typeof value !== 'boolean'))) return false
-  if (!Array.isArray(fp.waves) || fp.waves.length < 1 || fp.waves.length > (rebalancedForest(state) ? 20 : 8)) return false
+  if (!Array.isArray(fp.waves) || fp.waves.length < 1 || fp.waves.length > 20) return false
   if (!Array.isArray(fp.schedule) || !fp.schedule.every(item => isRecord(item) &&
       Number.isFinite(item.at) && typeof item.type === 'string' &&
       ['north', 'middle', 'south'].includes(item.road))) return false
@@ -268,14 +259,13 @@ export function validForkedPathState(state) {
 }
 
 export function validIronwoodState(state) {
-  if (state.branch !== IRONWOOD_ID || state.branchVersion !== IRONWOOD_VERSION) return false
+  if (state.branch !== IRONWOOD_ID) return false
   if ((state.mode !== 'journey' && state.mode !== 'endless') ||
       (state.mode === 'endless' && state.world !== IRONWOOD_ID) ||
       state.area !== 'forest' || !validForestBounds(state)) return false
   if (state.height !== undefined && state.height !== boardHeight(state)) return false
   if (!Number.isInteger(state.depth) || state.depth < 1 || !Number.isInteger(state.frontier) ||
       state.frontier < 1 || state.frontier > 10) return false
-  if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
   if (!validForestParent(state)) return false
   const iw = state.ironwood
@@ -297,7 +287,7 @@ export function validIronwoodState(state) {
         !/^[1-9][0-9]*$/.test(key) || (value !== null && !WATCH_TRADE_IDS.includes(value))))) return false
   if (iw.lockedTrades !== undefined && (!isRecord(iw.lockedTrades) ||
       Object.entries(iw.lockedTrades).some(([key, value]) => !/^[1-9][0-9]*$/.test(key) || typeof value !== 'boolean'))) return false
-  if (!Array.isArray(iw.waves) || iw.waves.length < 1 || iw.waves.length > (rebalancedForest(state) ? 20 : 8)) return false
+  if (!Array.isArray(iw.waves) || iw.waves.length < 1 || iw.waves.length > 20) return false
   if (!Array.isArray(iw.schedule) || !iw.schedule.every(item => isRecord(item) &&
       Number.isFinite(item.at) && typeof item.type === 'string' &&
       ['north', 'middle', 'south'].includes(item.road))) return false
@@ -351,14 +341,13 @@ function validGatheringStormGroup(group, state) {
 }
 
 export function validGatheringStormState(state) {
-  if (state.branch !== GATHERING_STORM_ID || state.branchVersion !== GATHERING_STORM_VERSION) return false
+  if (state.branch !== GATHERING_STORM_ID) return false
   if ((state.mode !== 'journey' && state.mode !== 'endless') ||
       (state.mode === 'endless' && state.world !== GATHERING_STORM_ID) ||
       state.area !== 'forest' || !validForestBounds(state)) return false
   if (state.height !== undefined && state.height !== boardHeight(state)) return false
   if (!Number.isInteger(state.depth) || state.depth < 1 || !Number.isInteger(state.frontier) ||
       state.frontier < 1 || state.frontier > 10) return false
-  if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
   if (!validForestParent(state)) return false
   const gs = state.gatheringStorm
@@ -429,8 +418,7 @@ export function validGatheringStormState(state) {
 }
 
 export function storedGame(state) {
-  if (state?.forestRevision !== undefined && state.forestRevision !== FOREST_REVISION) return false
-  if (!isRecord(state)) return false
+    if (!isRecord(state)) return false
   if (state.savedCamp !== undefined || state.continuation !== undefined) return false
   const branch = state.branch !== undefined
   if (branch && state.branch === GREATWOOD_ID) {
@@ -445,14 +433,14 @@ export function storedGame(state) {
     if (!validGatheringStormState(state)) return false
   } else if (branch) return false
   const resolved = resolveMode(state.mode, state.area, state.world)
-  if (!resolved) return false
+  if (!resolved || state.mode !== resolved.mode || state.area !== resolved.area ||
+      (state.world ?? null) !== (resolved.world ?? null)) return false
   if (resolved.world !== SPRENGLPATZ_ID && state.range !== undefined) return false
   if (resolved.world !== TRENCHWORKS_ID && state.trench !== undefined) return false
   if (resolved.world === TRENCHWORKS_ID && !validateTrenchState(state)) return false
   if (resolved.world === SPRENGLPATZ_ID) {
     if (state.mode !== 'endless' || state.world !== SPRENGLPATZ_ID ||
         state.area !== 'range' || state.width !== W || state.depth !== 1 || state.frontier !== 1) return false
-    if (state.routeVersion !== undefined && state.routeVersion !== 1) return false
     if (state.camp !== undefined || state.light !== undefined || state.branch !== undefined) return false
     if (!validRangeState(state)) return false
   } else if (!branch && (resolved.world || state.world !== undefined)) {
@@ -464,9 +452,12 @@ export function storedGame(state) {
   if (state.standalone !== undefined &&
       (typeof state.standalone !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(state.standalone) ||
        state.standalone.length > 64)) return false
-  if (!branch && state.mode !== 'maul' && (!Number.isInteger(state.width) || state.width < W || state.width % W !== 0)) return false
+  if (!branch && state.mode !== 'maul') {
+    const expectedWidth = state.area === 'camp' || state.mode === 'camp' ? 2 * W : W
+    if (state.width !== expectedWidth) return false
+  }
   if (!['plan', 'play', 'lost'].includes(state.phase)) return false
-  if (!branch && state.mode === 'endless' && state.act1Economy === 1 &&
+  if (!branch && state.mode === 'endless' && hasCampaignEconomy(state) &&
       state.frontier !== state.depth) return false
   const tiles = state.width * (branch ? boardHeight(state) : H)
   if (![state.frontier, state.depth, state.tick, state.wave].every(Number.isInteger)) return false
@@ -477,14 +468,12 @@ export function storedGame(state) {
         Number.isFinite(amount) && amount >= 0 && Number.isSafeInteger(amount * 2)) ||
       sharedGold(state) < 0)) return false
   if (!Number.isFinite(state.gold) || !Number.isFinite(state.hp)) return false
-  if (state.difficulty !== undefined && !rules.wave.difficulties?.[state.difficulty]) return false
+  if (typeof state.difficulty !== 'string' || !rules.wave.difficulties?.[state.difficulty]) return false
   if (!Number.isFinite(state.countdown)) return false
   if (state.itemSerial !== undefined && (!Number.isInteger(state.itemSerial) || state.itemSerial < 0)) return false
   if (state.towerSerial !== undefined && (!Number.isInteger(state.towerSerial) || state.towerSerial < 0)) return false
   if (!validGroundItems(state.groundItems)) return false
-  if (state.relics !== undefined &&
-      (!Array.isArray(state.relics) || state.relics.length !== 3 ||
-       !state.relics.every(v => Number.isInteger(v) && v >= 0))) return false
+  if (state.relics !== undefined) return false
   if (state.exploration !== undefined && !validExploration(state.exploration)) return false
   if (!Array.isArray(state.party) || !state.party.every(h => validParty(h, state))) return false
   if (!Array.isArray(state.towers) || !state.towers.every(t => validTower(t, tiles))) return false
@@ -500,35 +489,18 @@ export function storedGame(state) {
   if (!validCamp(state.camp)) return false
   if (branch && (state.camp !== undefined || state.savedLanes !== undefined || state.blocks !== undefined)) return false
   const stage = state.mode === 'journey' ? state.frontier : state.depth
-  if (state.routeVersion !== undefined &&
-      (state.routeVersion !== 1 || (state.mode === 'journey' ? state.frontier > 10 : !state.world))) return false
-  const sharedEconomy = state.mode === 'journey' || branch ||
-    (state.mode === 'endless' && state.routeVersion === 1 && !!state.world)
-  if (state.act1Economy !== undefined &&
-      (state.act1Economy !== 1 || !sharedEconomy || state.routeVersion !== 1 ||
-       state.frontier > 10)) return false
-  if (state.buildingShares !== undefined &&
-      (state.buildingShares !== 1 || state.act1Economy !== 1 || !sharedEconomy ||
-       state.routeVersion !== 1 || state.frontier > 10)) return false
-  if (state.pendingFindGold !== undefined &&
-      (!Number.isInteger(state.pendingFindGold) || state.pendingFindGold < 0 || state.act1Economy !== 1)) return false
-  if (!branch && state.routeVersion && stage >= 6) {
+  if (!branch && isRouteBoard(state) && stage >= 6) {
     const l = state.light
-    if (!isRecord(l) || !Array.isArray(l.sites) ||
+    if (!isRecord(l) || l.location !== ['rime', 'yard', 'ferry', 'lamp', 'rook'][stage - 6] ||
+        !Array.isArray(l.sites) ||
         !l.sites.every(s => isRecord(s) && Number.isInteger(s.a) && Number.isInteger(s.b))) return false
     if (l.deaths !== undefined && (!Array.isArray(l.deaths) || !l.deaths.every(isRecord))) return false
     if (stage === 10) {
-      if (l.location === 'rook') {
-        if (!isRecord(state.rook) || !Number.isInteger(state.rook.bossId) || state.rook.bossId <= 0) return false
-        if (!Number.isInteger(state.rook.phase) || state.rook.phase < 0 || state.rook.phase > 3) return false
-        if (!Array.isArray(state.rook.bolts)) return false
-      } else if (l.location !== 'blind' && !['timberwatch', 'west', 'east'].includes(l.location)) return false
-      // Old Blind End saves are accepted only so restoreWorld can reset them to Rook.
+      if (!isRecord(state.rook) || !Number.isInteger(state.rook.bossId) || state.rook.bossId <= 0) return false
+      if (!Number.isInteger(state.rook.phase) || state.rook.phase < 0 || state.rook.phase > 3) return false
+      if (!Array.isArray(state.rook.bolts)) return false
     }
   }
-  if (state.discovered !== undefined &&
-      (!Number.isInteger(state.discovered) || state.discovered < 0 || state.discovered > 4)) return false
-  if (state.firstCamp !== undefined && (!Number.isInteger(state.firstCamp) || state.firstCamp < 1)) return false
   if (state.laneStart !== undefined && (!Number.isInteger(state.laneStart) || state.laneStart < 0)) return false
   if (!branch && state.blocks !== undefined) {
     if (!Array.isArray(state.blocks) || state.blocks.length !== state.width / W ||

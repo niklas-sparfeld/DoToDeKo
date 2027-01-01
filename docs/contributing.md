@@ -44,16 +44,16 @@ and save contract are described below.
 - Optional roads (Maul War, Endless, Sprengplatz, Feldstellung) share the
   Timberwatch unlock but never gate main progress. Practice and survival
   results never advance the campaign or invent victories.
-- The connected Journey expansion, gate walking, garrison transition and
-  nested parent snapshots are intentionally retained only for existing legacy
-  saves, tests and balance fixtures. The format 4 -> 5
-  converter flattens legacy runs and parked forests into campaign runs with a
-  scoped `compatibility: "legacy"` reader; new board creation must not use
-  those paths.
-- New runs enter the map. On format 4 startup the server validates and converts
-  every run and nested checkpoint, writes an untouched `.v4.bak` and atomically replaces the file
-  with format 5. Reject corrupt, partial, older than 4 or future envelopes;
-  never reset or downgrade them.
+- The connected Journey expansion, gate walking, garrison transition,
+  nested parent snapshots and manual discovery commands are retired. Do not
+  restore them, predecessor sector growth, coordinate remapping or fixtures
+  that depend on them. Keep each destination self-contained on its isolated
+  local board.
+- New runs enter the map with format 5 as the only current envelope. The
+  server validates the whole file, every run and every nested checkpoint before
+  writing. Reject corrupt, partial, incompatible, older or future files with a
+  diagnostic; never reset, migrate, convert, back up or overwrite rejected
+  state automatically.
 - Write new branches as design notes in `docs/design/` first. They become
   playable only when they enter the campaign destination catalog and
   progression data.
@@ -71,11 +71,11 @@ and save contract are described below.
   before generalizing a system.
 - Check how a change plays with the unlocks available at that land. Do not make
   earlier lands harder or new lands trivial by leaning on late-game tools.
-- Preserve old saves: keep campaign facts, seats, difficulty, character
+- Preserve current saves: keep campaign facts, seats, difficulty, character
   progress, unlocks and unfinished attempts when adding destinations or fields.
-  Keep the current save envelope and its one predecessor converter; normalize
-  older copied game shapes on load instead of adding per-version readers.
-  Records are earned only from route evidence or a real encounter outcome.
+  Keep one current save format and validate it strictly; update all readers,
+  callers and fixtures together instead of adding migration or per-version
+  readers. Records are earned only from a real encounter outcome.
 - Validate content with `node catalog.mjs`, run the focused tests and regular publication
   checks with `node tools/check.mjs`, and follow
   [balance simulation](balance-simulation.md) for pacing or balance changes.

@@ -13,7 +13,6 @@ import {
   W, x, y, cell, fieldCell, fieldTile, worldCell, position, isGreatwood,
 } from './world.js'
 import { isVisible } from './explore.js'
-import { isAct1, act1Battlefield, act1TowerActive } from './act1.js'
 import { WORKER, isBlueprintType, isBuilderType } from './builders.js'
 import { cancelTowerMove } from './relocate.js'
 import { walkRoute, closestGround, displaceMarcher } from './pathing.js'

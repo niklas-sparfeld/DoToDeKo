@@ -38,8 +38,7 @@ the lane and keep that the choice feels like an investment.
   walking over them; see [inventory](inventory.md). Optional treasure `weight`
   makes lesser finds more frequent than rare buffs and items.
 - Found caches and explored fog are saved in `g.exploration` and included in
-  journey checkpoints. Old saves that still have `relics` migrate their counts
-  into equivalent exploration buffs and lose the old modal reward.
+  destination checkpoints.
 
 ## Later iteration: jungle monsters
 
@@ -54,9 +53,9 @@ about timing and attention, not another mandatory fight.
 - `public/world.js`: deterministic trail/glade carving, which wooded sectors
   carry side trails, and the wild fog mask.
 - `public/explore.js`: fog bitsets, vision reveals, cache selection, buffs and
-  item unlocking, legacy relic migration.
+  item unlocking.
 - `public/sim.js`: one exploration update per tick after walking.
-- `public/checkpoints.js`, `public/save-validation.js`, `public/save-normalize.js`: checkpoint storage, save validation and old-save normalization; `public/state.js` orchestrates snapshot restore.
+- `public/checkpoints.js`, `public/save-validation.js`, `public/save-normalize.js`: checkpoint storage, save validation and restoration normalization; `public/state.js` orchestrates snapshot restore.
 - `public/art.js`, `public/mapart.js`: fog canopies and hidden minimap tiles.
 - `config/exploration.json`: tune sight radius, buffs and hidden items.
 - Tests: `explore.test.mjs`, `worldgen.test.mjs`, `content.test.mjs`.

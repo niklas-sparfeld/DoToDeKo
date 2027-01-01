@@ -37,8 +37,7 @@ import { checkpoints, install, saveCheckpoint } from './checkpoints.js'
 export { checkpoints, install, saveCheckpoint, snapshotState } from './checkpoints.js'
 import { endlessAreas, resolveMode } from './modes.js'
 export {
-  modes, endlessAreas, worldAllowsBlueprint, endlessWorlds, endlessWorldName,
-  worldDefFor, resolveMode,
+  endlessWorlds, endlessWorldName, worldDefFor, resolveMode,
 } from './modes.js'
 import { isRecord, storedGame, validGreatwoodState, validThreeWatchesState, validForkedPathState, validIronwoodState, validGatheringStormState } from './save-validation.js'
 import {
@@ -65,9 +64,6 @@ export const builtBuilds = (g, player) => usesBuildingShares(g)
     : isAct1(g)
       ? act1LocalTowers(g).filter(t => t.owner === player).length
       : g.towers.filter(t => t.owner === player).length
-
-// Retained for callers that still use the old charge names.
-export const usedBuilds = builtBuilds
 
 function restoreWorld(saved) {
   const world = structuredClone(saved)
@@ -103,7 +99,6 @@ function restoreWorld(saved) {
   world.area = resolved.area
   if (resolved.world) {
     world.depth = resolved.depth
-    world.routeVersion = 1
     world.world = resolved.world
   }
   const rangeWorld = isSprengplatz(world)
@@ -113,30 +108,20 @@ function restoreWorld(saved) {
     world.depth = 1
     world.frontier = 1
     world.world = SPRENGLPATZ_ID
-    world.routeVersion = 1
     world.phase = 'play'
     world.countdown = 0
     world.wave = 0
   }
   if (!rangeWorld && world.camp) {
     const c = world.camp
-    if (!Array.isArray(c.bleed) || c.bleed.length !== 2 || !c.bleed.every(Number.isFinite))
-      c.bleed = [0, 0]
     c.bleed = c.bleed.map(v => Math.max(0, Math.min(bleedTicks - 1, Math.floor(v))))
     c.tickets = c.tickets.map(v => Math.max(0, Math.min(ticketStart, Math.round(v))))
     if (c.winner === 0) c.tickets[1] = 0
     else if (c.winner === 1) c.tickets[0] = 0
-    c.intel ??= []
-    c.deaths ??= []
-    if (!Array.isArray(c.captures) || c.captures.length !== 2)
-      c.captures = [0, 0]
-    if (!Array.isArray(c.eliminations) || c.eliminations.length !== 2)
-      c.eliminations = [0, 0]
   }
   world.pings = Array.isArray(world.pings)
     ? world.pings.filter(p => validPing(p, world))
     : []
-  if (!rules.wave.difficulties?.[world.difficulty]) world.difficulty = 'normal'
   if (world.area === 'ruins' && !Number.isInteger(world.laneStart)) world.laneStart = world.tick
   if (!Number.isFinite(world.reviveAt)) world.reviveAt = 0
   sanitizeCatalogState(world)
@@ -177,9 +162,6 @@ export function restoreState(g, snapshot) {
       saved.seed !== game.seed)) return false
   if (!storedGame(game)) return false
   if (saved != null && !storedGame(saved)) return false
-  if (saved != null &&
-      (game.act1Economy !== saved.act1Economy ||
-       game.buildingShares !== saved.buildingShares)) return false
   let world, checkpoint
   try {
     world = restoreWorld(game)
@@ -229,7 +211,7 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
   mode = resolved.mode
   if (resolved.world === SPRENGLPATZ_ID) return freshRangeState(seed, difficulty)
   const forest = forestBoards.get(resolved.world)
-  if (forest) return forest(seed, difficulty, mode, undefined, { standalone: extra.standalone })
+  if (forest) return forest(seed, difficulty, mode, { standalone: extra.standalone })
   if (mode === 'journey' && !extra.local) {
     const destination = findCampaignDestination(resolved.world ?? 'ravine')
     if (destination?.local) return freshCampaignBoard(destination.local, seed, difficulty)
@@ -446,9 +428,7 @@ export function restoreCheckpoint(g) {
   if (isForestBoard(g)) checkpoints.set(g, structuredClone(saved))
 }
 
-// All players share one world. These helpers remain for callers that used
-// the old per-area queries.
-export const location = g => g
+// All players share one world; these helpers route each mode's retreat path.
 export function retreat(g, player) {
   if (isMaulMatch(g)) return retreatMaul(g, player)
   if (isSprengplatz(g)) return retreatRange(g, player)
@@ -511,9 +491,9 @@ function partyPlayers(g) {
     if (Number.isInteger(h?.player) && h.player > 0) players.add(h.player)
   return [...players].sort((a, b) => a - b)
 }
-// Split each world's team total evenly among deployed seats. New-version Act I
-// and Greatwood runs enforce both the seat share and the world total; older
-// modes keep their unrestricted pool or cumulative personal budget.
+// Split each world's team total evenly among deployed seats. Campaign and
+// Greatwood runs enforce both the seat share and the world total; area-practice
+// boards keep their unrestricted pool or cumulative personal budget.
 export function buildingCap(g, player) {
   if (usesBuildingShares(g)) return buildingShareCap(g, player)
   const total = partyBuildingCap(g)
@@ -526,8 +506,6 @@ export function buildingCap(g, player) {
   if (index < 0) return base + (extra > 0 ? 1 : 0)
   return base + (index < extra ? 1 : 0)
 }
-// Older callers asked for the per-wave placement allowance; slots replaced it.
-export const allowance = buildingCap
 export const buildTime = g => Math.max(5, Math.round(rules.wave.buildTicks / (1 + buffTotal(g, 'build') * 0.5)))
 
 export { isThreeWatches, threeWatchesUnlocked } from './three-watches-map.js'

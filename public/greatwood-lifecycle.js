@@ -1,4 +1,3 @@
-import { FOREST_REVISION, rebalancedForest } from './forest-layout.js'
 import { forestWidth, forestDepth } from './world.js'
 import { rules, heroStats, saveHeroProgress, normalizeHeroProgress, meetHeroes } from './config.js'
 import { x, y, hashSeed, randomSeed, boardTiles, greatwoodKeepTile, isGreatwood } from './world.js'
@@ -15,7 +14,7 @@ import { normalizePlayerStats } from './stats.js'
 import { refreshRaiderRoute } from './pathing.js'
 import { validPing } from './ping.js'
 import { station, clearOrders, clearStatus, clearBuffs } from './units.js'
-import { GREATWOOD_ID, GREATWOOD_VERSION, GREATWOOD_WIDTH, GREATWOOD_HEIGHT } from './greatwood-map.js'
+import { GREATWOOD_ID, GREATWOOD_VERSION } from './greatwood-map.js'
 import {
   newGreatwoodState, updateGreatwoodVision, greatwoodTuning, greatwoodOpeningStartTiles,
 } from './greatwood.js'
@@ -37,8 +36,6 @@ export function restoreGreatwoodWorld(world) {
   world.width = forestWidth(world)
   world.height = forestDepth(world)
   world.branch = GREATWOOD_ID
-  world.branchVersion = GREATWOOD_VERSION
-  world.routeVersion = 1
   delete world.light
   delete world.camp
   delete world.blocks
@@ -116,23 +113,19 @@ function surfaceGround(g, a, b) {
   return 0
 }
 
-export function enterGreatwood(g, { seed, revision = FOREST_REVISION, standalone = null } = {}) {
+export function enterGreatwood(g, { seed, standalone = null } = {}) {
   if (isGreatwood(g)) return g
   const branchMeta = g.greatwood && typeof g.greatwood === 'object' ? g.greatwood : null
   const completed = !!(branchMeta && Number(branchMeta.version) === GREATWOOD_VERSION && branchMeta.completed)
   const chosenSeed = Number.isInteger(seed) ? seed >>> 0 : hashSeed((g.seed ?? 0) >>> 0, 0x6777)
-  const layout = { forestRevision: revision }
-  const tuning = greatwoodTuning(layout)
-  if (revision) g.forestRevision = revision
-  else delete g.forestRevision
+  const tuning = greatwoodTuning()
   g.branch = GREATWOOD_ID
-  g.branchVersion = GREATWOOD_VERSION
   g.mode = g.mode === 'endless' ? 'endless' : 'journey'
   if (g.mode === 'endless') g.world = GREATWOOD_ID
   else delete g.world
   g.area = 'forest'
-  g.width = forestWidth(layout)
-  g.height = forestDepth(layout)
+  g.width = forestWidth()
+  g.height = forestDepth()
   g.seed = chosenSeed
   g.standalone = standalone ?? GREATWOOD_ID
   delete g.light
@@ -149,16 +142,11 @@ export function enterGreatwood(g, { seed, revision = FOREST_REVISION, standalone
   g.greatwood.completed = completed
   g.depth = 5
   g.frontier = 10
-  g.routeVersion = 1
-  g.discovered = 4
-  g.firstCamp = 5
   if (!rules.wave.difficulties?.[g.difficulty]) g.difficulty = 'normal'
   if (!Number.isInteger(g.aiLevel)) g.aiLevel = 1
   if (!Number.isFinite(g.aiXp)) g.aiXp = 0
   if (!Number.isFinite(g.laneGold)) g.laneGold = 0
   if (!Number.isFinite(g.laneStart)) g.laneStart = 0
-  g.act1Economy = 1
-  g.buildingShares = 1
   g.blueprint = true
   delete g.personalGold
   g.gold = tuning.gold ?? 380
@@ -212,7 +200,7 @@ export function enterGreatwood(g, { seed, revision = FOREST_REVISION, standalone
   return g
 }
 
-export function freshGreatwood(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION, { standalone = null } = {}) {
+export function freshGreatwood(seed = randomSeed(), difficulty = 'normal', mode = 'journey', { standalone = null } = {}) {
   const g = freshForestBase(seed, difficulty, mode, GREATWOOD_ID, standalone)
-  return enterGreatwood(g, { seed: seed >>> 0, revision, standalone })
+  return enterGreatwood(g, { seed: seed >>> 0, standalone })
 }

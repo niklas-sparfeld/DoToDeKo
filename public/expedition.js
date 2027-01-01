@@ -1,5 +1,5 @@
 import { rules } from './config.js'
-import { areaAt, globalTile, sectorMap, W, H, y, isForestBoard, isWatchBranch } from './world.js'
+import { areaAt, globalTile, sectorMap, W, H, y, isForestBoard, isWatchBranch, isRouteBoard, hasCampaignEconomy } from './world.js'
 import { BLUEPRINT, WORKER, isBuilderType } from './builders.js'
 import { isGreatwood } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
@@ -45,31 +45,25 @@ export function availableCharacters(g) {
   if (isSprengplatz(g)) return [RANGER]
   if (isTrenchworks(g)) return [BUILDER, RANGER]
   if (isWatchBranch(g)) return withBlueprint(g, [BUILDER])
-  if (g.mode === 'journey' && g.discovered == null) {
-    if (g.camp) return expandCharacters(rules.progression[4]?.characters)
-    return withBlueprint(g, [BUILDER, ...heroTypes()])
-  }
+  if (g.mode === 'journey' && !isRouteBoard(g)) return withBlueprint(g, [BUILDER, ...heroTypes()])
   if (g.camp) return expandCharacters(rules.progression[4]?.characters)
   const entry = worldProgressionIndex(g)
   const choices = entry == null ? [BUILDER, ...heroTypes()]
     : expandCharacters(rules.progression[entry]?.characters)
-  // Heroes join during the Sunken Road discovery in new Journeys.
-  if (g.mode === 'journey' && g.discovered != null && g.discovered < 4)
-    return withBlueprint(g, choices.filter(type => !isHeroChoice(type)))
   return withBlueprint(g, choices)
 }
 export const characterAvailable = (g, type) => availableCharacters(g).includes(type)
 export const heroesAvailable = g => availableCharacters(g).some(isHeroChoice)
 
-const learning = g => g.discovered != null && g.discovered < 4
+const learning = g => isRouteBoard(g) && g?.mode === 'journey' && (g.frontier ?? 1) < 4
 export function towerLimit(g) {
   if (g?.mode === 'maul') return 4
   if (isSprengplatz(g)) return 0
-  if (learning(g)) return rules.progression[g.discovered - 1]?.towers ?? 0
+  if (learning(g)) return rules.progression[(g.frontier ?? 1) - 1]?.towers ?? 0
   if (isWatchBranch(g)) return rules.towers.length
   const ordinary = ordinaryTowerCount()
-  const legacyEndless = g?.mode !== 'journey' && !(g?.mode === 'endless' && g?.act1Economy === 1)
-  return isForestBoard(g) || g.light || legacyEndless ? ordinary : Math.min(3, ordinary)
+  const areaPractice = g?.mode !== 'journey' && !hasCampaignEconomy(g)
+  return isForestBoard(g) || g.light || areaPractice ? ordinary : Math.min(3, ordinary)
 }
 export function towerAllowed(g, type, player) {
   if (g?.mode === 'maul') return availableTowerIndices(g, player).includes(type)
@@ -122,7 +116,7 @@ export function availableTowerIndices(g, player) {
   return (rules.towers ?? []).flatMap((tower, index) =>
     (!tower.trade && towerAllowed(g, index, player)) || chosen.has(index) || supportTowerIndices(g).includes(index) ? [index] : [])
 }
-export const levelLimit = g => isSprengplatz(g) ? 0 : learning(g) ? rules.progression[g.discovered - 1]?.levels ?? 0 : Infinity
+export const levelLimit = g => isSprengplatz(g) ? 0 : learning(g) ? rules.progression[(g.frontier ?? 1) - 1]?.levels ?? 0 : Infinity
 export const areaName = g => {
   if (!g) return null
   if (g.mode === 'maul') return content('area', 'maul', 'name', 'Maul War')
@@ -141,7 +135,7 @@ export const areaName = g => {
   }
   if (g.mode === 'endless' && g.world) return entryAt(g.depth - 1)
   if (g.light) return entryAt(g.depth - 1)
-  return g.mode === 'journey' && g.discovered != null && g.frontier <= 4
+  return isRouteBoard(g) && g.mode === 'journey' && g.frontier <= 4
     ? entryAt(g.frontier - 1) : null
 }
 
@@ -149,8 +143,8 @@ export const areaName = g => {
 // it, entirely on blocked ground and outside the hidden exploration bands.
 const sites = new WeakMap()
 export function ruinFootprint(g, depth) {
-  if (g.discovered == null || depth > 3) return []
-  const map = sectorMap(g.seed, areaAt(depth, g), depth, g.savedLanes?.[depth], g.routeVersion)
+  if (!isRouteBoard(g) || depth > 3) return []
+  const map = sectorMap(g.seed, areaAt(depth, g), depth, g.savedLanes?.[depth], isRouteBoard(g) ? 1 : undefined)
   if (sites.has(map)) return sites.get(map)
   const tree = map.tree
   // Forest trailheads cut into the inner edge groves. Ravine trails only

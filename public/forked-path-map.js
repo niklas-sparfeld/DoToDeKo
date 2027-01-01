@@ -41,8 +41,7 @@ export const FORKED_PATH_GLADE_DEFS = Object.freeze([
   }),
 ])
 
-export const isForkedPath = g => g?.branch === FORKED_PATH_ID &&
-  Number(g.branchVersion) === FORKED_PATH_VERSION
+export const isForkedPath = g => g?.branch === FORKED_PATH_ID
 
 // A recorded win in the Three Watches opens this trail from Camp. Visiting or
 // scouting does not. Earlier wins in existing saves count.

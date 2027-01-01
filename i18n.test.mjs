@@ -76,31 +76,6 @@ test('the initial menu and help labels are German', () => {
   assert.match(html, /id="openHowTo"[^>]*>[\s\S]*?So wird gespielt<\/span>/)
 })
 
-test('old language preferences are ignored without clearing profile or storage', async () => {
-  const values = new Map([
-    ['bramblewatch.language', 'en'],
-    ['bramblewatch.profile', JSON.stringify({ nickname: 'Ada', skin: 'frost' })],
-  ])
-  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
-  try {
-    Object.defineProperty(globalThis, 'localStorage', {
-      configurable: true,
-      value: {
-        getItem: key => values.get(key) ?? null,
-        setItem: (key, value) => values.set(key, value),
-        removeItem: key => values.delete(key),
-      },
-    })
-    assert.equal(t('settings.title'), 'Einstellungen')
-    assert.equal(tn('common.players', 2), '2 Spieler')
-    assert.equal(values.get('bramblewatch.language'), 'en')
-    assert.equal(values.get('bramblewatch.profile'), JSON.stringify({ nickname: 'Ada', skin: 'frost' }))
-  } finally {
-    if (original) Object.defineProperty(globalThis, 'localStorage', original)
-    else delete globalThis.localStorage
-  }
-})
-
 test('the German dictionary covers every authored catalog field', () => {
   const worlds = readJson('worlds')
   const towers = readJson('towers')
@@ -143,7 +118,8 @@ test('the German dictionary covers every authored catalog field', () => {
     expected.push(`content.style.${style.id}.name`)
     if (style.hint !== undefined) expected.push(`content.style.${style.id}.hint`)
   }
-  for (const forest of Object.values(wave.forestRebalance)) {
+  for (const key of ['greatwood', 'threeWatches', 'forkedPath', 'ironwood', 'gatheringStorm']) {
+    const forest = wave[key]
     for (const entry of forest.waves ?? []) expected.push(`content.wave.${entry.id}.name`)
     for (const entry of forest.rounds ?? []) expected.push(`content.round.${entry.id}.name`)
   }
@@ -176,16 +152,16 @@ test('placeholders are substituted safely and missing params stay visible', () =
   assert.equal(missingPlaceholders('{a} {b}').size, 2)
 })
 
-test('shared server errors keep legacy English and render German codes at the display boundary', () => {
+test('shared server errors keep English fallbacks and render German codes at the display boundary', () => {
   const payload = serverErrorPayload('Keep Winch reachable')
   assert.equal(payload.error, 'Keep Winch reachable')
   assert.equal(payload.code, 'keepReachable')
   assert.deepEqual(payload.params, { name: 'Winch' })
   assert.equal(reasonText(payload), 'Halte Winde erreichbar')
   assert.equal(reasonText('Keep Winch reachable'), 'Halte Winde erreichbar')
-  const legacy = noticeView({ kind: 'breach', text: 'Legacy warning from an old save' }, { roster: [], seat: 1 })
-  assert.equal(legacy.text, 'Legacy warning from an old save')
-  const coded = noticeView({ kind: 'buy', code: 'buy', params: { itemId: 'awp', amount: 90 }, text: 'legacy' }, { roster: [], seat: 1 })
+  const fallback = noticeView({ kind: 'breach', text: 'Barricade warning' }, { roster: [], seat: 1 })
+  assert.equal(fallback.text, 'Barricade warning')
+  const coded = noticeView({ kind: 'buy', code: 'buy', params: { itemId: 'awp', amount: 90 }, text: 'fallback' }, { roster: [], seat: 1 })
   assert.equal(coded.text, 'Schütze kaufte AWP · −90G')
 })
 

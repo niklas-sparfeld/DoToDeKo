@@ -414,20 +414,6 @@ test('minimap intel is shared by teammates, fades to lost contact and marks deat
   assert.equal(c.deaths.length, 0)
 })
 
-test('old three-flag camp saves gain empty intel and death lists', () => {
-  const before = battle(1)
-  const raw = JSON.parse(JSON.stringify(snapshotState(before).game))
-  delete raw.camp.intel
-  delete raw.camp.deaths
-  delete raw.camp.bots[0].crouch
-  const restored = fresh()
-  assert.equal(restoreState(restored, { game: raw, checkpoint: null }), true)
-  assert.deepEqual(restored.camp.intel, [])
-  assert.deepEqual(restored.camp.deaths, [])
-  step(restored)
-  assert.ok(Array.isArray(restored.camp.intel))
-})
-
 test('camp minimap draws spectator teammates and uses the viewer team enemy colour', () => {
   const canvas = () => {
     const draws = []
@@ -519,7 +505,7 @@ test('a Rifleman can jump onto the stepped tent roof but cannot walk through its
   assert.ok(f.z > 0.6 && f.z < 1.5)
 })
 
-test('Rifleman deaths record their pose and old camp saves gain the fields', () => {
+test('Rifleman deaths record their pose', () => {
   const g = battle(10), c = g.camp
   const [me, enemy] = g.party
   Object.assign(me, { a: 20, b: 10 })
@@ -537,12 +523,6 @@ test('Rifleman deaths record their pose and old camp saves gain the fields', () 
   assert.ok(Math.abs(death.z - enemy.z) < 1e-9)
   assert.ok(Number.isFinite(death.yaw))
   assert.ok(Number.isFinite(death.a) && Number.isFinite(death.b))
-  // Old records without the extra pose fields still read safely.
-  const raw = JSON.parse(JSON.stringify(snapshotState(g).game))
-  raw.camp.deaths = [{ a: 3, b: 4, team: 1, slot: 2, time: 1 }]
-  const restored = fresh()
-  assert.equal(restoreState(restored, { game: raw, checkpoint: null }), true)
-  assert.deepEqual(restored.camp.deaths, raw.camp.deaths)
 })
 
 test('releasing crouch under a low branch waits for standing clearance', () => {

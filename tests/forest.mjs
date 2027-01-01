@@ -58,7 +58,7 @@ export const play = (g, command, player = 1) => rawAct(g, command, undefined, pl
 // are explicit; campaign destinations use the same isolated boards.
 export function freshEncounter(branch, { seed = 7, difficulty = 'normal', mode = 'journey', seats = [] } = {}) {
   const spec = forestSpec(branch)
-  const g = spec.fresh(seed, difficulty, mode, undefined, { standalone: spec.id })
+  const g = spec.fresh(seed, difficulty, mode, { standalone: spec.id })
   assert.equal(g.branch, spec.id)
   assert.equal(g.seed, seed >>> 0)
   assert.equal(g.difficulty, difficulty)

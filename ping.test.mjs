@@ -47,19 +47,13 @@ test('pings expire after five seconds of simulation, including planning and camp
   assert.equal(c.pings[0].ttl, PING_TICKS - 1)
 })
 
-test('pings save, restore, accept old saves without them and remap with revealed land', () => {
+test('pings save, restore and stay local to the isolated board', () => {
   const g = fresh('journey')
   act(g, { kind: 'ping', a: 12.5, b: 9.5 })
   const saved = snapshotState(g)
   const restored = fresh('journey')
   assert.equal(restoreState(restored, saved), true)
   assert.deepEqual(restored.pings, g.pings)
-
-  const legacy = structuredClone(saved)
-  delete legacy.game.pings
-  const old = fresh('journey')
-  assert.equal(restoreState(old, legacy), true)
-  assert.deepEqual(old.pings, [])
 
   const broken = structuredClone(saved)
   broken.game.pings[0].a = 9999

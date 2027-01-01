@@ -15,7 +15,7 @@ import {
 } from './public/campaign.js'
 import { addPartyMember, createPartyRecord } from './public/party.js'
 import { availableCharacters, levelLimit, ruinTile, towerLimit } from './public/expedition.js'
-import { mapAt, sectorMap, sectorEnd, sectorOf, W, H } from './public/world.js'
+import { mapAt, sectorMap, sectorEnd, sectorOf, W, H, discoveryStage } from './public/world.js'
 import {
   startServer, stopServer, login, api, connect, action, readState, savedRun, waitFor,
 } from './tests/server.mjs'
@@ -53,9 +53,7 @@ test('slice boards are independent Ravine and Mosswood sectors with real local o
   assert.equal(standRavine.mode, 'journey')
   assert.equal(standRavine.area, 'ravine')
   for (const [key, value] of Object.entries({
-    depth: 1, frontier: 1, width: W, gold: 40, hp: 5, firstCamp: 5,
-    act1Economy: 1, buildingShares: 1, routeVersion: 1, blueprint: true,
-    countdown: 300, discovered: 1,
+    depth: 1, frontier: 1, width: W, gold: 40, hp: 5, blueprint: true, countdown: 300,
   })) assert.equal(standRavine[key], value, 'Ravine ' + key)
   assert.equal(standRavine.savedCamp, undefined)
   assert.equal(standRavine.continuation, undefined)
@@ -75,8 +73,7 @@ test('slice boards are independent Ravine and Mosswood sectors with real local o
     assert.equal(sectorOf(standMosswood, row * W + col), 2)
   for (const [key, value] of Object.entries({
     mode: 'journey', area: 'forest', depth: 2, frontier: 2, gold: 65, hp: 5,
-    firstCamp: 5, act1Economy: 1, buildingShares: 1, routeVersion: 1,
-    blueprint: true, countdown: 300, discovered: 2,
+    blueprint: true, countdown: 300,
   })) assert.equal(standMosswood[key], value, 'Mosswood ' + key)
   assert.equal(standMosswood.savedCamp, undefined)
   assert.equal(standMosswood.continuation, undefined)
@@ -97,8 +94,8 @@ test('slice boards are independent Ravine and Mosswood sectors with real local o
   const resumed = restoreCampaignSnapshot(mosswood, oldSnapshot, 'easy')
   assert.equal(resumed.standalone, 'mosswood-pass')
   assert.equal(levelLimit(resumed), 2)
+  assert.equal(discoveryStage(resumed), 2)
   assert.equal(resumed.gold, standMosswood.gold)
-  assert.equal(snapshotState(resumed).checkpoint.discovered, 2)
 })
 test('slice victory completes in place while defeat does not advance the campaign', () => {
   const campaign = createPartyRecord({ difficulty: 'easy' }).campaign
@@ -300,7 +297,6 @@ test('two-client campaign slice wins Ravine, suspends Mosswood, replays Ravine a
     assert.equal(a.snapshot.frontier, 1)
     assert.equal(a.snapshot.width, W)
     assert.equal(a.snapshot.standalone, 'ravine')
-    assert.equal(a.snapshot.discovered, 1)
     assert.equal(a.snapshot.gold, 40)
     assert.equal(a.snapshot.hp, 5)
     assert.equal(towerLimit(a.snapshot), 2)
@@ -338,7 +334,6 @@ test('two-client campaign slice wins Ravine, suspends Mosswood, replays Ravine a
     assert.equal(a.snapshot.frontier, 2)
     assert.equal(a.snapshot.width, W)
     assert.equal(a.snapshot.standalone, 'mosswood-pass')
-    assert.equal(a.snapshot.discovered, 2)
     assert.equal(a.snapshot.gold, 65)
     assert.equal(towerLimit(a.snapshot), 3)
     assert.equal(levelLimit(a.snapshot), 2)
@@ -358,7 +353,6 @@ test('two-client campaign slice wins Ravine, suspends Mosswood, replays Ravine a
     assert.equal(a.snapshot.standalone, 'ravine')
     assert.equal(a.snapshot.frontier, 1)
     assert.equal(a.snapshot.width, W)
-    assert.equal(a.snapshot.discovered, 1)
     assert.equal(a.snapshot.gold, 40)
     assert.equal(towerLimit(a.snapshot), 2)
     assert.equal(savedRun(stateFile, run.id).party.campaign.records['ravine:standard:easy'].wins, 1)
@@ -374,7 +368,6 @@ test('two-client campaign slice wins Ravine, suspends Mosswood, replays Ravine a
     assert.equal(a.snapshot.area, 'forest')
     assert.equal(a.snapshot.frontier, 2)
     assert.equal(a.snapshot.width, W)
-    assert.equal(a.snapshot.discovered, 2)
     await waitFor(() => b.snapshot.stage === 'active' && b.snapshot.seed === 7)
     assert.equal(b.snapshot.width, W)
   } finally {

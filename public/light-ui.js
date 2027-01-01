@@ -1,12 +1,12 @@
 import { supportTowerIndices } from './watch-trades.js'
-import { forestColumn, forestRow, rebalancedForest } from './forest-layout.js'
+import { forestColumn, forestRow } from './forest-layout.js'
 import { rules, waves, currentWave } from './config.js'
 import {
   winchTicks, lightReady, crankHeld, shutterGoal, yardTarget, poweredSignals, waveStep,
   lampShutter, rimeBank,
 } from './light.js'
 import { roadRoute } from './pathing.js'
-import { regionX, x, y, position, elevationAt, cell, yardBarricades, mapAt, forestX } from './world.js'
+import { regionX, x, y, position, elevationAt, cell, yardBarricades, mapAt } from './world.js'
 import { radius, capture } from './camp-map.js'
 import { chip } from './labels.js'
 import {
@@ -181,14 +181,11 @@ function threeWatchesHud(g, start, phase, count, threats) {
   const total = Math.max(1, threeWatchesWaves(g).length)
   if (watchSecured(g, tw, start, phase, count, threats, 'light.threeWatchesSecure')) return
   const grantText = grantLabel(threeWatchesNextGrant(g))
-  const roads = THREE_WATCHES_ROADS.map(road => tr('light.forkedRoad.' + road.id)).join(' · ')
   if (plan) {
     count.textContent = tr('hud.waveHold', { wave: g.wave + 1, total }) +
       ' · ' + tr('light.threeWatchesPlan', { seconds: Math.ceil((g.countdown ?? 0) / 20) })
     const packets = threeWatchesNextTwo(g).current?.packets ?? []
-    threats.textContent = g.paused ? tr('light.paused') : rebalancedForest(g)
-      ? packets.map(p => forestPacketLabel(g, p, 'light.forkedRoad.')).join(', ') + ' · ' + grantText
-      : roads + ' · ' + grantText
+    threats.textContent = g.paused ? tr('light.paused') : packets.map(p => forestPacketLabel(g, p, 'light.forkedRoad.')).join(', ') + ' · ' + grantText
     return
   }
   const upcoming = threeWatchesNextTwo(g)
@@ -404,7 +401,7 @@ function drawThreeWatchesRoads(c, g, view, ring, z) {
   const map = mapAt(g, 0)
   const gold = '#ffdb83'
   for (const road of THREE_WATCHES_ROADS) {
-    const [u, v] = view.project(forestX(g) + forestColumn(g, road.entry.a), forestRow(g, road.entry.b), 0.8)
+    const [u, v] = view.project(forestColumn(road.entry.a), forestRow(road.entry.b), 0.8)
     c.save()
     c.translate(u, v)
     const scale = Math.min(2, 1 / z)
@@ -433,7 +430,7 @@ function drawTradeRoads(c, g, view, ring, z, roads, prefix) {
   const map = mapAt(g, 0)
   const gold = '#ffdb83'
   for (const road of roads) {
-    const [u, v] = view.project(forestX(g) + forestColumn(g, road.entry.a), forestRow(g, road.entry.b), 0.8)
+    const [u, v] = view.project(forestColumn(road.entry.a), forestRow(road.entry.b), 0.8)
     c.save()
     c.translate(u, v)
     const scale = Math.min(2, 1 / z)
@@ -462,7 +459,7 @@ function drawGatheringStormRoads(c, g, view, ring, z) {
   const map = mapAt(g, 0)
   const gold = '#ffdb83'
   for (const road of GATHERING_STORM_ROADS) {
-    const [u, v] = view.project(forestColumn(g, road.entry.a), forestRow(g, road.entry.b), 0.8)
+    const [u, v] = view.project(forestColumn(road.entry.a), forestRow(road.entry.b), 0.8)
     c.save()
     c.translate(u, v)
     const scale = Math.min(2, 1 / z)

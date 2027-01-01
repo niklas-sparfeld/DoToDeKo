@@ -1,4 +1,3 @@
-import { FOREST_REVISION, rebalancedForest } from './forest-layout.js'
 import { forestWidth, forestDepth } from './world.js'
 import { rules, heroStats, normalizeHeroProgress, meetHeroes } from './config.js'
 import {
@@ -323,8 +322,6 @@ export function restoreGatheringStormWorld(world) {
   world.width = forestWidth(world)
   world.height = forestDepth(world)
   world.branch = GATHERING_STORM_ID
-  world.branchVersion = GATHERING_STORM_VERSION
-  world.routeVersion = 1
   delete world.light
   delete world.camp
   delete world.blocks
@@ -487,17 +484,14 @@ function clearOtherBranchStates(g) {
   delete g.laneStart
 }
 
-export function enterGatheringStorm(g, { seed, party = g.party, revision = FOREST_REVISION, standalone = null } = {}) {
+export function enterGatheringStorm(g, { seed, party = g.party, standalone = null } = {}) {
   if (isGatheringStorm(g)) return g
   const camp = g
   const branchMeta = g.gatheringStorm && typeof g.gatheringStorm === 'object' ? g.gatheringStorm : null
   const completed = !!(branchMeta && Number(branchMeta.version) === GATHERING_STORM_VERSION && branchMeta.completed)
   const campSeed = (camp.seed ?? 0) >>> 0
   const chosenSeed = Number.isInteger(seed) ? seed >>> 0 : hashSeed(campSeed, 0x5374)
-  if (revision) g.forestRevision = revision
-  else delete g.forestRevision
   g.branch = GATHERING_STORM_ID
-  g.branchVersion = GATHERING_STORM_VERSION
   g.mode = camp.mode === 'endless' ? 'endless' : 'journey'
   if (g.mode === 'endless') g.world = GATHERING_STORM_ID
   else delete g.world
@@ -509,16 +503,11 @@ export function enterGatheringStorm(g, { seed, party = g.party, revision = FORES
   clearOtherBranchStates(g)
   g.depth = camp.depth ?? g.depth ?? 5
   g.frontier = camp.frontier ?? g.frontier ?? 10
-  g.routeVersion = 1
-  g.discovered = 4
-  g.firstCamp = 5
   g.difficulty = camp.difficulty ?? g.difficulty ?? 'normal'
   if (!Number.isInteger(g.aiLevel)) g.aiLevel = 1
   if (!Number.isFinite(g.aiXp)) g.aiXp = 0
   if (!Number.isFinite(g.laneGold)) g.laneGold = 0
   if (!Number.isFinite(g.laneStart)) g.laneStart = 0
-  g.act1Economy = 1
-  g.buildingShares = 1
   g.blueprint = true
   g.gatheringStorm = newGatheringStormState(g, { completed })
   g.gatheringStorm.secured = false
@@ -587,11 +576,11 @@ export function enterGatheringStorm(g, { seed, party = g.party, revision = FORES
   return g
 }
 
-export function freshGatheringStorm(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION, { standalone = null } = {}) {
+export function freshGatheringStorm(seed = randomSeed(), difficulty = 'normal', mode = 'journey', { standalone = null } = {}) {
   if (!Number.isInteger(seed)) throw new Error('Invalid seed')
   if (!rules.wave.difficulties?.[difficulty]) throw new Error('Unknown difficulty')
   const g = freshForestBase(seed, difficulty, mode, GATHERING_STORM_ID, standalone)
-  return enterGatheringStorm(g, { seed: seed >>> 0, revision, standalone })
+  return enterGatheringStorm(g, { seed: seed >>> 0, standalone })
 }
 
 export function beginGatheringStorm(g) {
