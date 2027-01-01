@@ -14,15 +14,16 @@ prepare route progress between isolated server restarts. The client and
 remote runners convert retained workloads to campaign saves before timing.
 Raw predecessor files are reserved for migration tests.
 
+Use `freshConnectedJourney` for historical test and balance runs.
+`public/connected-journey.js` owns sector expansion and predecessor progress.
+Only fixtures retain a return Camp. Converted attempts keep their coordinate
+system and checkpoint, including continuation geometry where present. They
+finish in place and cannot reveal another sector. Keep the remapping code
+for connected fixtures and older save normalization.
+
 ## Follow-up work
 
-1. **Separate connected Journey fixtures from live simulation.** Audit
-   `fresh.js`, `state.js`, `continuation.js` and the forest lifecycle modules
-   together with `tests/journey.mjs` and the balance runners. Decide how to
-   handle converted attempts before deleting coordinate remapping and Camp
-   snapshots. Verify current and parked attempts, retries and rejection of
-   unsupported files without writes.
-2. **Compare the three timed forest wave loops.** `three-watches.js`,
+1. **Compare the three timed forest wave loops.** `three-watches.js`,
    `forked-path.js` and `ironwood.js` now share grants. Before sharing packet
    scheduling and wave advancement, compare fixed-seed spawn ticks, roads,
    warnings and checkpoint replay for solo and multiplayer. Keep solo packet

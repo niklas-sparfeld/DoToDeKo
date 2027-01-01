@@ -6,9 +6,6 @@ import {
   greatwoodKeepTile, isGatheringStorm,
 } from './world.js'
 import { GREATWOOD_WIDTH, GREATWOOD_HEIGHT, GREATWOOD_MASK_CHARS } from './greatwood-map.js'
-import { THREE_WATCHES_VERSION } from './three-watches-map.js'
-import { FORKED_PATH_VERSION } from './forked-path-map.js'
-import { IRONWOOD_VERSION } from './ironwood-map.js'
 import {
   GATHERING_STORM_ID, GATHERING_STORM_VERSION, GATHERING_STORM_ROADS,
 } from './gathering-storm-map.js'
@@ -35,8 +32,8 @@ import {
   normalizeMoveState, restoreWalkers,
 } from './save-normalize.js'
 import { saveCheckpoint } from './checkpoints.js'
-import { freshBase } from './fresh.js'
-import { suspendCamp, campSnapshotWithoutBranch, completeForestBranch } from './forest-state.js'
+import { freshForestBase } from './fresh.js'
+import { suspendCamp, forestOrigin, completeForestBranch } from './forest-state.js'
 
 const ROAD_IDS = GATHERING_STORM_ROADS.map(road => road.id)
 
@@ -497,7 +494,7 @@ function clearOtherBranchStates(g) {
 
 export function enterGatheringStorm(g, { seed, party = g.party, revision = FOREST_REVISION, standalone = null } = {}) {
   if (isGatheringStorm(g)) return g
-  const camp = campSnapshotWithoutBranch(g, 'gatheringStorm')
+  const camp = forestOrigin(g, 'gatheringStorm', standalone)
   const branchMeta = g.gatheringStorm && typeof g.gatheringStorm === 'object' ? g.gatheringStorm : null
   const completed = !!(branchMeta && Number(branchMeta.version) === GATHERING_STORM_VERSION && branchMeta.completed)
   const campSeed = (camp.seed ?? 0) >>> 0
@@ -606,26 +603,7 @@ export function leaveGatheringStorm(g) {
 export function freshGatheringStorm(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION, { standalone = null } = {}) {
   if (!Number.isInteger(seed)) throw new Error('Invalid seed')
   if (!rules.wave.difficulties?.[difficulty]) throw new Error('Unknown difficulty')
-  const g = freshBase('journey', 1, seed, difficulty)
-  g.discovered = 4
-  g.frontier = 10
-  g.depth = 5
-  g.area = 'camp'
-  g.phase = 'plan'
-  g.cleared = true
-  if (!standalone) g.gates = true
-  g.light = { sites: [], location: 'timberwatch', deaths: [] }
-  delete g.personalGold
-  g.gold = 0
-  g.towers = []
-  g.greatwood = { version: 2, completed: true }
-  g.threeWatches = { version: THREE_WATCHES_VERSION, completed: true }
-  g.forkedPath = { version: FORKED_PATH_VERSION, completed: true }
-  g.ironwood = { version: IRONWOOD_VERSION, completed: true }
-  if (mode === 'endless') {
-    g.mode = 'endless'
-    g.world = GATHERING_STORM_ID
-  }
+  const g = freshForestBase(seed, difficulty, mode, GATHERING_STORM_ID, standalone)
   return enterGatheringStorm(g, { seed: seed >>> 0, revision, standalone })
 }
 

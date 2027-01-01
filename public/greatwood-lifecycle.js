@@ -26,8 +26,8 @@ import {
   normalizeMoveState, restoreWalkers,
 } from './save-normalize.js'
 import { saveCheckpoint } from './checkpoints.js'
-import { freshBase } from './fresh.js'
-import { suspendCamp, campSnapshotWithoutBranch, completeForestBranch } from './forest-state.js'
+import { freshForestBase } from './fresh.js'
+import { suspendCamp, forestOrigin, completeForestBranch } from './forest-state.js'
 
 export function restoreGreatwoodWorld(world) {
   const saved = world.greatwood ?? {}
@@ -215,7 +215,7 @@ export function unfoldGreatwoodApproach(g) {
 
 export function enterGreatwood(g, { seed, revision = FOREST_REVISION, standalone = null } = {}) {
   if (isGreatwood(g)) return g
-  const camp = campSnapshotWithoutBranch(g, 'greatwood')
+  const camp = forestOrigin(g, 'greatwood', standalone)
   const branchMeta = g.greatwood && typeof g.greatwood === 'object' ? g.greatwood : null
   const completed = !!(branchMeta && Number(branchMeta.version) === GREATWOOD_VERSION && branchMeta.completed)
   const campSeed = (camp.seed ?? 0) >>> 0
@@ -223,7 +223,7 @@ export function enterGreatwood(g, { seed, revision = FOREST_REVISION, standalone
   const layout = { forestRevision: revision }
   const tuning = greatwoodTuning(layout)
   const parent = camp
-  const continuous = camp.mode === 'journey' && camp.width > W && camp.frontier >= 10
+  const continuous = !standalone && camp.mode === 'journey' && camp.width > W && camp.frontier >= 10
   const oldMeta = continuous ? continuationOld(camp) : null
   const left = continuous ? northOrigin(oldMeta, layout) : 0
   const yOffset = forestDepth(layout) + WOODS
@@ -359,22 +359,6 @@ export function leaveGreatwood(g) {
 }
 
 export function freshGreatwood(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION, { standalone = null } = {}) {
-  const g = freshBase('journey', 1, seed, difficulty)
-  // A compact, valid Camp snapshot for the standalone branch fixture.
-  g.discovered = 4
-  g.frontier = 10
-  g.depth = 5
-  g.area = 'camp'
-  g.phase = 'plan'
-  g.cleared = true
-  if (!standalone) g.gates = true
-  g.light = { sites: [], location: 'timberwatch', deaths: [] }
-  delete g.personalGold
-  g.gold = 0
-  g.towers = []
-  if (mode === 'endless') {
-    g.mode = 'endless'
-    g.world = GREATWOOD_ID
-  }
+  const g = freshForestBase(seed, difficulty, mode, GREATWOOD_ID, standalone)
   return enterGreatwood(g, { seed: seed >>> 0, revision, standalone })
 }

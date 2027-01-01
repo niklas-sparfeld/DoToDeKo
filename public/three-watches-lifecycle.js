@@ -28,8 +28,8 @@ import {
 } from './save-normalize.js'
 import { validContinuation, continuationOld, northOrigin, remapToContinuation } from './continuation.js'
 import { saveCheckpoint } from './checkpoints.js'
-import { freshBase } from './fresh.js'
-import { suspendCamp, campSnapshotWithoutBranch, completeForestBranch } from './forest-state.js'
+import { freshForestBase } from './fresh.js'
+import { suspendCamp, forestOrigin, completeForestBranch } from './forest-state.js'
 
 function normalizeWatchTrades(raw) {
   const out = {}
@@ -155,15 +155,15 @@ function seatPartyAtKeep(g) {
 
 export function enterThreeWatches(g, { seed, party = g.party, revision = FOREST_REVISION, standalone = null } = {}) {
   if (isThreeWatches(g)) return g
-  const expanding = isGreatwood(g) && !!g.continuation && g.greatwood.secured
-  const camp = campSnapshotWithoutBranch(expanding ? g.savedCamp : g, 'threeWatches')
+  const expanding = !standalone && isGreatwood(g) && !!g.continuation && g.greatwood.secured
+  const camp = forestOrigin(expanding ? g.savedCamp : g, 'threeWatches', standalone)
   if (expanding) camp.greatwood = { version: GREATWOOD_VERSION, completed: true }
   const branchMeta = g.threeWatches && typeof g.threeWatches === 'object' ? g.threeWatches : null
   const completed = !!(branchMeta && Number(branchMeta.version) === THREE_WATCHES_VERSION && branchMeta.completed)
   const campSeed = (camp.seed ?? 0) >>> 0
   const chosenSeed = Number.isInteger(seed) ? seed >>> 0 : hashSeed(campSeed, 0x7457)
   const parent = camp
-  const continuous = camp.mode === 'journey' && camp.width > W && camp.frontier >= 10
+  const continuous = !standalone && camp.mode === 'journey' && camp.width > W && camp.frontier >= 10
   const oldMeta = expanding ? g.continuation.old : continuous ? continuationOld(camp) : null
   const legacy = expanding && g.continuation.version === 1
   if (legacy) revision = undefined
@@ -321,23 +321,7 @@ export function leaveThreeWatches(g) {
 }
 
 export function freshThreeWatches(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION, { standalone = null } = {}) {
-  const g = freshBase('journey', 1, seed, difficulty)
-  g.discovered = 4
-  g.frontier = 10
-  g.depth = 5
-  g.area = 'camp'
-  g.phase = 'plan'
-  g.cleared = true
-  if (!standalone) g.gates = true
-  g.light = { sites: [], location: 'timberwatch', deaths: [] }
-  delete g.personalGold
-  g.gold = 0
-  g.towers = []
-  g.greatwood = { version: GREATWOOD_VERSION, completed: true }
-  if (mode === 'endless') {
-    g.mode = 'endless'
-    g.world = THREE_WATCHES_ID
-  }
+  const g = freshForestBase(seed, difficulty, mode, THREE_WATCHES_ID, standalone)
   return enterThreeWatches(g, { seed: seed >>> 0, revision, standalone })
 }
 

@@ -5,7 +5,7 @@ import {
   W, x, y, hashSeed, randomSeed, boardHeight, boardTiles,
   greatwoodKeepTile, isForkedPath,
 } from './world.js'
-import { GREATWOOD_WIDTH, GREATWOOD_HEIGHT, GREATWOOD_VERSION } from './greatwood-map.js'
+import { GREATWOOD_WIDTH, GREATWOOD_HEIGHT } from './greatwood-map.js'
 import { FORKED_PATH_ID, FORKED_PATH_VERSION } from './forked-path-map.js'
 import { newForkedPathState, prepareForkedPathStart } from './forked-path.js'
 import { WATCH_TRADE_IDS } from './watch-trades.js'
@@ -27,8 +27,8 @@ import {
   normalizeMoveState, restoreWalkers,
 } from './save-normalize.js'
 import { saveCheckpoint } from './checkpoints.js'
-import { freshBase } from './fresh.js'
-import { suspendCamp, campSnapshotWithoutBranch, completeForestBranch } from './forest-state.js'
+import { freshForestBase } from './fresh.js'
+import { suspendCamp, forestOrigin, completeForestBranch } from './forest-state.js'
 
 function normalizeTrades(raw) {
   const out = {}
@@ -167,7 +167,7 @@ function seatPartyAtKeep(g) {
 
 export function enterForkedPath(g, { seed, party = g.party, revision = FOREST_REVISION, standalone = null } = {}) {
   if (isForkedPath(g)) return g
-  const camp = campSnapshotWithoutBranch(g, 'forkedPath')
+  const camp = forestOrigin(g, 'forkedPath', standalone)
   const branchMeta = g.forkedPath && typeof g.forkedPath === 'object' ? g.forkedPath : null
   const completed = !!(branchMeta && Number(branchMeta.version) === FORKED_PATH_VERSION && branchMeta.completed)
   const campSeed = (camp.seed ?? 0) >>> 0
@@ -281,24 +281,7 @@ export function leaveForkedPath(g) {
 export function freshForkedPath(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION, { standalone = null } = {}) {
   if (!Number.isInteger(seed)) throw new Error('Invalid seed')
   if (!rules.wave.difficulties?.[difficulty]) throw new Error('Unknown difficulty')
-  const g = freshBase('journey', 1, seed, difficulty)
-  g.discovered = 4
-  g.frontier = 10
-  g.depth = 5
-  g.area = 'camp'
-  g.phase = 'plan'
-  g.cleared = true
-  if (!standalone) g.gates = true
-  g.light = { sites: [], location: 'timberwatch', deaths: [] }
-  delete g.personalGold
-  g.gold = 0
-  g.towers = []
-  g.greatwood = { version: GREATWOOD_VERSION, completed: true }
-  g.threeWatches = { version: 1, completed: true }
-  if (mode === 'endless') {
-    g.mode = 'endless'
-    g.world = FORKED_PATH_ID
-  }
+  const g = freshForestBase(seed, difficulty, mode, FORKED_PATH_ID, standalone)
   return enterForkedPath(g, { seed: seed >>> 0, revision, standalone })
 }
 

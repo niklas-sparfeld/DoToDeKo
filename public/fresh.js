@@ -1,18 +1,18 @@
-import { rules, heroStats, saveHeroProgress, meetHeroes, buffTotal } from './config.js'
-import { emptyExploration, ensureExploration } from './explore.js'
+import { rules, meetHeroes, buffTotal } from './config.js'
+import { emptyExploration } from './explore.js'
 import { newCamp } from './camp.js'
 import { setupLight } from './light.js'
 import { setupLane } from './lane.js'
 import { W, H, randomSeed, areaAt, sectorOf, isForestBoard } from './world.js'
 import { refreshRaiderRoute } from './pathing.js'
-import { clearOrders, clearStatus, clearBuffs } from './units.js'
+import { clearOrders } from './units.js'
 import { pushNotice } from './notices.js'
 import { heroesAvailable } from './expedition.js'
 import { isAct1 } from './act1.js'
 import { cancelTowerMove } from './relocate.js'
 import { saveCheckpoint } from './checkpoints.js'
 import { resolveMode, endlessAreas, worldDefFor, findWorld, legacyWorldForArea } from './modes.js'
-import { remapTiles } from './continuation.js'
+import { advanceConnectedJourney, markEarlierForests } from './connected-journey.js'
 import { isTrenchworks } from './world-policy.js'
 import { normalizeTrenchState } from './trench-ground.js'
 import { DEEP_MOVEMENT_PROFILE, RAIDER_MOVEMENT_PROFILE } from './movement.js'
@@ -32,8 +32,6 @@ export function freshBase(mode = 'journey', depth = 1, seed = randomSeed(), diff
       : mode === 'journey' ? findWorld('ravine')
         : legacyWorldForArea(resolved.area)
   const blueprint = mode !== 'camp' && resolved.area !== 'camp' && blueprintDef?.blueprint === true
-  const startDepth = local ? 1
-    : mode === 'journey' && resolved.startWorld ? findWorld(resolved.startWorld)?.depth ?? 1 : 1
   const selectedEndless = mode === 'endless' && !!resolved.world
   area = local ? local.area : mode === 'journey' ? areaAt(1) : resolved.area
   if (local) {
@@ -110,11 +108,38 @@ export function freshBase(mode = 'journey', depth = 1, seed = randomSeed(), diff
   }
   refreshRaiderRoute(g)
   if (heroesAvailable(g)) meetHeroes(g)
-  if (mode === 'journey') {
-    if (startDepth > 1) g.discovered = 4
-    while (g.frontier < startDepth) onward(g)
-    saveCheckpoint(g)
+  if (mode === 'journey') saveCheckpoint(g)
+  return g
+}
+
+// Historical test and balance fixtures can start at any Act I reveal.
+export function freshConnectedJourney(seed, difficulty, world) {
+  const g = freshBase('journey', 1, seed, difficulty, undefined, world)
+  const startDepth = world ? findWorld(world)?.depth ?? 1 : 1
+  if (startDepth > 1) g.discovered = 4
+  while (g.frontier < startDepth) onward(g)
+  return g
+}
+
+export function freshForestBase(seed, difficulty, mode, world, standalone) {
+  const g = freshBase('journey', 1, seed, difficulty)
+  g.discovered = 4
+  g.frontier = 10
+  g.depth = 5
+  delete g.personalGold
+  g.gold = 0
+  g.towers = []
+  if (mode === 'endless') {
+    g.mode = 'endless'
+    g.world = world
   }
+  if (standalone) return g
+  // Only connected fixtures can return to Timberwatch.
+  markEarlierForests(g, world)
+  g.area = 'camp'
+  g.cleared = true
+  g.gates = true
+  g.light = { sites: [], location: 'timberwatch', deaths: [] }
   return g
 }
 
@@ -200,7 +225,7 @@ export function closeAct1Economy(g) {
 }
 
 export function onward(g) {
-  if (isForestBoard(g)) return
+  if (isForestBoard(g) || (g.standalone && g.mode === 'journey')) return
   cancelTowerMove(g)
   g.towerMove = null
   g.combatMoveUsed = false
@@ -219,58 +244,5 @@ export function onward(g) {
     if (carried.battleStats) g.battleStats = carried.battleStats
     return
   }
-  const depth = g.frontier + 1
-  delete g.worldScaling
-  if (g.camp && depth !== 5) delete g.camp
-  g.party = g.party.filter(h => h.type !== 'ranger')
-  const wide = areaAt(depth, g) === 'camp'
-  if (wide) g.blocks ??= Array.from({ length: g.frontier }, (_, i) => g.frontier - i)
-  if (g.blocks) g.blocks.unshift(depth)
-  if (wide) g.blocks.unshift(depth)
-  const oldWidth = g.width, newWidth = oldWidth + (wide ? 2 * W : W)
-  remapTiles(g, oldWidth, newWidth)
-  g.width = newWidth
-  g.frontier++
-  g.depth = g.frontier
-  g.area = areaAt(g.frontier, g)
-  g.cleared = false
-  ensureExploration(g)
-  g.phase = 'plan'
-  g.countdown = rules.wave.countdown
-  g.wave = 0
-  g.epoch++
-  g.spawned = 0
-  g.waveStart = 0
-  g.units = []
-  g.shots = []
-  g.blueprintJobs = []
-  for (const t of g.towers ?? []) delete t.focusId
-  g.allies = g.allies.filter(u => u.structure)
-  for (const u of g.allies) clearStatus(u)
-  g.reviveAt = 0
-  for (const h of g.party) {
-    clearOrders(h)
-    h.respawn = 0
-    h.cool.fill(0)
-    if (Array.isArray(h.itemCool)) h.itemCool.fill(0)
-    h.ready = g.tick
-    h.hp = heroStats(h).hp
-    clearBuffs(h)
-  }
-  if (g.area === 'camp') {
-    for (const h of g.party) saveHeroProgress(g, h)
-    g.party = []
-    g.camp = newCamp(g)
-  }
-  const act1 = isAct1(g)
-  if (!act1) {
-    const prospecting = buffTotal(g, 'coin')
-    if (prospecting > 0) g.gold += prospecting * 20
-  }
-  if (g.routeVersion && g.frontier >= 6) setupLight(g, { preserveGold: act1 })
-  if (g.area === 'ruins') setupLane(g)
-  if (act1) initializeAct1(g, { notice: true })
-  refreshRaiderRoute(g)
-  if (heroesAvailable(g)) meetHeroes(g)
-  saveCheckpoint(g)
+  advanceConnectedJourney(g, initializeAct1)
 }

@@ -1,4 +1,5 @@
 // Deterministic headless match runner and aggregation for balancing.
+import { freshConnectedJourney } from '../public/fresh.js'
 import { fresh } from '../public/state.js'
 import { step } from '../public/sim.js'
 import { rules } from '../public/config.js'
@@ -105,7 +106,7 @@ export function runMatch(job) {
   const frontiersTarget = job.frontiers ?? 5
   const policy = defaultPolicy({ ...(job.policy ?? {}), hero: job.hero ?? job.policy?.hero ?? 0 })
   const difficulty = job.difficulty ?? 'normal'
-  const g = fresh(mode, 1, seed, difficulty)
+  const g = mode === 'journey' ? freshConnectedJourney(seed, difficulty) : fresh(mode, 1, seed, difficulty)
   const bots = makeBots(job, policy)
   const maxTicks = defaultTicks(job)
   const startDepth = g.depth

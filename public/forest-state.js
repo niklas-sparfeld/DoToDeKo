@@ -1,7 +1,10 @@
 import { deepWood } from './deep-wood.js'
 import { checkpoints, install } from './checkpoints.js'
 
-export function campSnapshotWithoutBranch(g, branch = 'greatwood') {
+// Local forests only read the starting roster and progression. A connected
+// fixture needs an independent parent to return to after victory.
+export function forestOrigin(g, branch, standalone) {
+  if (standalone) return g
   const snap = structuredClone(g)
   delete snap[branch]
   delete snap.savedCamp

@@ -274,8 +274,9 @@ export function restoreCompatibilitySnapshot(snapshot, difficulty) {
   if (!isPlainRecord(saved)) throw new Error('Legacy attempt has no board')
   const resolved = resolveMode(saved.mode, saved.area, saved.world)
   if (!resolved) throw new Error('Unknown legacy mode')
-  const game = fresh(resolved.mode, 1, undefined, difficulty, resolved.area, resolved.world,
-    saved.blueprint === true ? { blueprint: true } : {})
+  // restoreState installs the entire board. Building a throwaway Journey here
+  // would replay reveals and could construct a second Camp during conversion.
+  const game = {}
   if (!restoreState(game, { game: saved, checkpoint: snapshot.checkpoint ?? null }))
     throw new Error('Could not restore attempt')
   game.difficulty = difficulty
@@ -297,6 +298,10 @@ function unlockCampaignBoard(game) {
 
 export function restoreCampaignSnapshot(destination, snapshot, difficulty, { compatibility = null } = {}) {
   if (compatibility === 'legacy') {
+    for (const board of [snapshot.game, snapshot.checkpoint]) {
+      if (board != null && (board.standalone !== destination.id || board.savedCamp !== undefined))
+        throw new Error('Converted board does not match destination')
+    }
     const game = restoreCompatibilitySnapshot(snapshot, difficulty)
     unlockCampaignBoard(game)
     return game

@@ -5,9 +5,7 @@ import {
   W, x, y, hashSeed, randomSeed, boardHeight, boardTiles,
   greatwoodKeepTile, isIronwood,
 } from './world.js'
-import { GREATWOOD_WIDTH, GREATWOOD_HEIGHT, GREATWOOD_VERSION } from './greatwood-map.js'
-import { THREE_WATCHES_VERSION } from './three-watches-map.js'
-import { FORKED_PATH_VERSION } from './forked-path-map.js'
+import { GREATWOOD_WIDTH, GREATWOOD_HEIGHT } from './greatwood-map.js'
 import { IRONWOOD_ID, IRONWOOD_VERSION } from './ironwood-map.js'
 import {
   newIronwoodState, prepareIronwoodStart, ironwoodRecipe, ironwoodRecipes,
@@ -32,8 +30,8 @@ import {
   normalizeMoveState, restoreWalkers,
 } from './save-normalize.js'
 import { saveCheckpoint } from './checkpoints.js'
-import { freshBase } from './fresh.js'
-import { suspendCamp, campSnapshotWithoutBranch, completeForestBranch } from './forest-state.js'
+import { freshForestBase } from './fresh.js'
+import { suspendCamp, forestOrigin, completeForestBranch } from './forest-state.js'
 
 function normalizeTrades(raw) {
   const out = {}
@@ -362,7 +360,7 @@ function seatPartyAtKeep(g) {
 
 export function enterIronwood(g, { seed, party = g.party, revision = FOREST_REVISION, standalone = null } = {}) {
   if (isIronwood(g)) return g
-  const camp = campSnapshotWithoutBranch(g, 'ironwood')
+  const camp = forestOrigin(g, 'ironwood', standalone)
   const branchMeta = g.ironwood && typeof g.ironwood === 'object' ? g.ironwood : null
   const completed = !!(branchMeta && Number(branchMeta.version) === IRONWOOD_VERSION && branchMeta.completed)
   const campSeed = (camp.seed ?? 0) >>> 0
@@ -476,25 +474,7 @@ export function leaveIronwood(g) {
 export function freshIronwood(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION, { standalone = null } = {}) {
   if (!Number.isInteger(seed)) throw new Error('Invalid seed')
   if (!rules.wave.difficulties?.[difficulty]) throw new Error('Unknown difficulty')
-  const g = freshBase('journey', 1, seed, difficulty)
-  g.discovered = 4
-  g.frontier = 10
-  g.depth = 5
-  g.area = 'camp'
-  g.phase = 'plan'
-  g.cleared = true
-  if (!standalone) g.gates = true
-  g.light = { sites: [], location: 'timberwatch', deaths: [] }
-  delete g.personalGold
-  g.gold = 0
-  g.towers = []
-  g.greatwood = { version: GREATWOOD_VERSION, completed: true }
-  g.threeWatches = { version: THREE_WATCHES_VERSION, completed: true }
-  g.forkedPath = { version: FORKED_PATH_VERSION, completed: true }
-  if (mode === 'endless') {
-    g.mode = 'endless'
-    g.world = IRONWOOD_ID
-  }
+  const g = freshForestBase(seed, difficulty, mode, IRONWOOD_ID, standalone)
   return enterIronwood(g, { seed: seed >>> 0, revision, standalone })
 }
 

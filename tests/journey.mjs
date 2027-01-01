@@ -1,3 +1,4 @@
+import { freshConnectedJourney } from '../public/fresh.js'
 import assert from 'node:assert/strict'
 import { fresh, step, W, restoreState } from '../public/game.js'
 import { onward } from '../public/state.js'
@@ -8,7 +9,7 @@ import { ruinTile } from '../public/expedition.js'
 
 // Skip encounters for tests that need a later site. Use real progression to test unlocks.
 export function reach(depth, seed = 7) {
-  const g = fresh('journey', 1, seed)
+  const g = freshConnectedJourney(seed)
   g.discovered = 4
   while (g.frontier < depth) {
     delete g.camp

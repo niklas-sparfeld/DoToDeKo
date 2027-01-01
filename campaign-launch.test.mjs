@@ -10,9 +10,10 @@ import { freshMaul } from './public/maul.js'
 import { savePlayerInventory } from './public/rifle-skills.js'
 import { ensureBattlePlayers, ensureBattleStats } from './public/battle-stats.js'
 import { convertSavedRun } from './campaign-migrate.mjs'
-import { restoreCompatibilitySnapshot } from './campaign.mjs'
+import { onward, restoreCheckpoint, extendWest } from './public/state.js'
+import { restoreCampaignSnapshot, restoreCompatibilitySnapshot } from './campaign.mjs'
 import { createPartyRecord, normalizePartyRecord } from './public/party.js'
-import { recordCampaignReveal, unlockCampaignVictory } from './public/campaign.js'
+import { findCampaignDestination, recordCampaignReveal, unlockCampaignVictory } from './public/campaign.js'
 import { campDeparture, legalCamp } from './tests/forest.mjs'
 import { deployAt } from './tests/helpers.mjs'
 import {
@@ -316,6 +317,20 @@ test('parked forests flatten into attempts, keep sibling checkpoints and drop pa
     assert.equal(parked.game.savedCamp, undefined, 'flattened board has no parent copy')
     assert.equal(parked.game.standalone, 'three-watches')
     assert.equal(parked.checkpoint.tick, 4321, 'sibling checkpoint is retained')
+    for (const attempt of [saved, parked]) {
+      const destination = findCampaignDestination(attempt.game.standalone)
+      const restore = input => restoreCampaignSnapshot(destination, input, 'normal', { compatibility: 'legacy' })
+      const g = restore(attempt)
+      g.tick += 100
+      restoreCheckpoint(g)
+      assert.equal(g.tick, attempt.checkpoint.tick)
+      assert.equal(g.standalone, destination.id)
+      assert.equal(g.savedCamp, undefined)
+      assert.deepEqual(g.continuation, attempt.checkpoint.continuation)
+      assert.equal(extendWest(g), false)
+      assert.throws(() => restore({ ...attempt, checkpoint: { ...attempt.checkpoint, savedCamp: {} } }),
+        /Converted board/)
+    }
     assert.equal(saved.party.campaign.attempts['forked-path:standard'], undefined)
   } finally {
     if (server) await stopServer(server)
@@ -347,6 +362,9 @@ test('compatibility reader preserves a live connected board and lets it finish i
     const original = fresh('journey', 1, 42, 'normal', undefined, 'old-foundry')
     assert.ok(restoreState(original, source))
     original.standalone = 'old-foundry'
+    const before = structuredClone(original)
+    onward(original)
+    assert.deepEqual(original, before)
     original.paused = false
     ensureBattleStats(original)
     ensureBattlePlayers(original, [1])

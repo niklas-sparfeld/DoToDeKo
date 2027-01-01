@@ -40,13 +40,14 @@ export {
   modes, endlessAreas, worldAllowsBlueprint, endlessWorlds, endlessWorldName,
   worldDefFor, resolveMode,
 } from './modes.js'
+import { prepareConnectedCamp } from './connected-journey.js'
 import { remapTiles } from './continuation.js'
 import { isRecord, storedGame, validSavedCamp, validGreatwoodState, validThreeWatchesState, validForkedPathState, validIronwoodState, validGatheringStormState } from './save-validation.js'
 import {
   sanitizeCatalogState, normalizeBlueprintState, clearLegacyBuilds, migrateLegacyRelics,
   restoreRavines, migrateLegacyLoot, normalizeMoveState, restoreWalkers, stripLegacySaveFields,
 } from './save-normalize.js'
-import { freshBase, onward, initializeAct1, closeAct1Economy } from './fresh.js'
+import { freshBase, freshConnectedJourney, onward, initializeAct1, closeAct1Economy } from './fresh.js'
 export { onward, closeAct1Economy } from './fresh.js'
 import {
   restoreGreatwoodWorld, unfoldGreatwoodApproach, isLegacyGreatwoodSave,
@@ -336,36 +337,6 @@ export function restoreState(g, snapshot) {
 }
 
 
-// A Journey started directly at a Camp branch still owns every earlier
-// world on the route. Build the full Act I route, finish Rook into Camp, and
-// keep the saved Camp snapshot as the parent of the outing.
-function journeyCampBefore(worldId, seed, difficulty) {
-  const g = fresh('journey', 1, seed, difficulty, undefined, 'blind-end')
-  completeRookArena(g)
-  g.area = 'camp'
-  g.depth = 5
-  g.light.location = 'timberwatch'
-  if (worldId === THREE_WATCHES_ID)
-    g.greatwood = { version: GREATWOOD_VERSION, completed: true }
-  if (worldId === FORKED_PATH_ID) {
-    g.greatwood = { version: GREATWOOD_VERSION, completed: true }
-    g.threeWatches = { version: THREE_WATCHES_VERSION, completed: true }
-  }
-  if (worldId === IRONWOOD_ID) {
-    g.greatwood = { version: GREATWOOD_VERSION, completed: true }
-    g.threeWatches = { version: THREE_WATCHES_VERSION, completed: true }
-    g.forkedPath = { version: FORKED_PATH_VERSION, completed: true }
-  }
-  if (worldId === GATHERING_STORM_ID) {
-    g.greatwood = { version: GREATWOOD_VERSION, completed: true }
-    g.threeWatches = { version: THREE_WATCHES_VERSION, completed: true }
-    g.forkedPath = { version: FORKED_PATH_VERSION, completed: true }
-    g.ironwood = { version: IRONWOOD_VERSION, completed: true }
-  }
-  saveCheckpoint(g)
-  return g
-}
-
 const forestBoards = new Map([
   [GREATWOOD_ID, { fresh: freshGreatwood, enter: enterGreatwood }],
   [THREE_WATCHES_ID, { fresh: freshThreeWatches, enter: enterThreeWatches }],
@@ -401,10 +372,14 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
   if (resolved.world === SPRENGLPATZ_ID) return freshRangeState(seed, difficulty)
   const forest = forestBoards.get(resolved.world)
   if (forest) {
-    if (mode === 'journey' && !extra.standalone)
-      return forest.enter(journeyCampBefore(resolved.world, seed, difficulty), { seed: seed >>> 0 })
+    if (mode === 'journey' && !extra.standalone) {
+      const g = freshConnectedJourney(seed, difficulty, 'blind-end')
+      completeRookArena(g)
+      return forest.enter(prepareConnectedCamp(g, resolved.world), { seed: seed >>> 0 })
+    }
     return forest.fresh(seed, difficulty, mode, undefined, { standalone: extra.standalone })
   }
+  if (mode === 'journey' && !extra.local) return freshConnectedJourney(seed, difficulty, resolved.world)
   return freshBase(mode, depth, seed, difficulty, resolved.area, resolved.world, extra)
 }
 

@@ -1,9 +1,10 @@
 // Dedicated Greatwood simulation runner. Fixed seats remain available as a
 // diagnostic mode; live mode mirrors the server's party/companion tick order.
+import { freshConnectedJourney } from '../public/fresh.js'
 import { createHash } from 'node:crypto'
 import { execSync } from 'node:child_process'
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs'
-import { freshGreatwood, fresh, snapshotState, restoreState } from '../public/state.js'
+import { freshGreatwood, snapshotState, restoreState } from '../public/state.js'
 import { walkRoute } from '../public/pathing.js'
 import { act } from '../public/actions.js'
 import { step } from '../public/sim.js'
@@ -90,7 +91,7 @@ function journeyToCamp(seed, difficulty, hero) {
   }
   let g
   try {
-    g = fresh('journey', 1, seed, difficulty)
+    g = freshConnectedJourney(seed, difficulty)
     const bot = createBot({
       hero, towerWeights: [1, 1, 1], diversity: 0.6,
       skillOrder: [3, 0, 1, 2], castOrder: [3, 2, 1, 0],
@@ -119,7 +120,7 @@ function journeyToCamp(seed, difficulty, hero) {
 
 export function campDeparture({ seed = 1, difficulty = 'normal', hero = 0, roster = null } = {}) {
   const saved = journeyToCamp(seed, difficulty, hero)
-  const g = fresh('journey', 1, seed, difficulty)
+  const g = freshConnectedJourney(seed, difficulty)
   if (!restoreState(g, saved)) throw new Error('Invalid Camp fixture snapshot')
   if (Array.isArray(roster)) configureRosterOnCamp(g, roster)
   return g
