@@ -12,7 +12,7 @@ import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt, boardTile
 import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath, refreshRaiderRoute, towerAt } from './pathing.js'
 import { blueprintOrder, ghostBlocked, inBuildRange, preview, placeTower, castSkill, castOutOfRange, attackError, waitingError, dropItemAt, busyEngineerRobots, heroDown, relocatePreview } from './actions.js'
-import { halt, clearOrders, revive, distance, clearBuffs, clearStatus } from './units.js'
+import { halt, clearOrders, revive, distance, clearBuffs, clearStatus, tickStatus } from './units.js'
 import { reap } from './rewards.js'
 import { stepCamp, stepRifles } from './camp.js'
 import { stepRange } from './range.js'
@@ -711,12 +711,8 @@ function tickTimers(g) {
   }
   tickItemCooldowns(g)
   tickRoots(g)
-  for (const side of [g.units, g.allies])
-    for (const u of side) {
-      if (u.stun > 0) u.stun--
-      if (u.slowTicks > 0 && --u.slowTicks <= 0) u.slowTicks = u.slow = 0
-      if (u.vulnTicks > 0 && --u.vulnTicks <= 0) u.vulnTicks = u.vuln = 0
-    }
+  for (const u of g.units) tickStatus(u)
+  for (const u of g.allies) tickStatus(u)
 }
 
 export function step(g) {

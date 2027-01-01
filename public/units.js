@@ -37,6 +37,13 @@ export function replaceOrders(h) {
   halt(h)
 }
 
+// Age combat effects once after attacks and removals, including newly applied effects.
+export function tickStatus(u) {
+  if (u.stun > 0) u.stun--
+  if (u.slowTicks > 0 && --u.slowTicks <= 0) u.slowTicks = u.slow = 0
+  if (u.vulnTicks > 0 && --u.vulnTicks <= 0) u.vulnTicks = u.vuln = 0
+}
+
 export function clearStatus(u) {
   u.stun = u.slow = u.slowTicks = u.vuln = u.vulnTicks = 0
 }

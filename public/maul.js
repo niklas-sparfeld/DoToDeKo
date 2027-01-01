@@ -15,7 +15,7 @@ import { routeFor, refreshRaiderRoute } from './pathing.js'
 import { beginMarch } from './march.js'
 import { fireStandardTower } from './tower-fire.js'
 import { WORKER, isBuilderType } from './builders.js'
-import { clearOrders, station } from './units.js'
+import { clearOrders, station, tickStatus } from './units.js'
 import { tickPings } from './ping.js'
 import { freshBase } from './fresh.js'
 import {
@@ -418,8 +418,6 @@ function moveMaulRaiders(board) {
   for (const u of board.units) {
     if (u.structure || !(u.hp > 0) || u.reachedKeep) continue
     if (march(u, board.next, end, enemy(u).speed)) u.reachedKeep = true
-    // Maul consumes stun before firing. A new stun lasts until the next movement pass.
-    if (u.stun > 0) u.stun--
   }
 }
 
@@ -507,16 +505,7 @@ function tickMaulBoard(g, board, side, tick) {
   resolveMaulLeaks(g, board, side, tick)
   fireMaulTowers(g, board, side, tick)
   reapMaulUnits(g, board, side, tick)
-  for (const u of board.units) {
-    if (u.slowTicks > 0 && --u.slowTicks <= 0) {
-      u.slowTicks = 0
-      u.slow = 0
-    }
-    if (u.vulnTicks > 0 && --u.vulnTicks <= 0) {
-      u.vulnTicks = 0
-      u.vuln = 0
-    }
-  }
+  for (const u of board.units) tickStatus(u)
 }
 
 function maulTimelinePush(g, entry) {

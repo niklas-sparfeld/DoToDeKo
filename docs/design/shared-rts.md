@@ -29,7 +29,7 @@ Make the cheapest way for an agent to add a scenario the one that reuses the sim
 
 Prove this with two existing families. Maul War must run on one battlefield with two defended objectives. The timed forests must share the same ordinary movement and combat machinery while retaining their different clocks, weapons and outcomes. Keep one isolated board per campaign attempt. Never join campaign destinations together.
 
-**Scope** — Preserve player behavior, balance, controls, visuals, progression and deterministic 20 Hz replay. Keep the dividing forest closed in live Maul. No new playable mode, bridge, siege, PvP rollout, bot strategy, scripting language, ECS conversion or plugin framework. Keep distinct mechanics such as Rifleman movement and soil simulation where they belong. Require two real uses before adding a general interface.
+**Scope** — Preserve the defining rules of each scenario, controls, visuals, progression and deterministic 20 Hz replay. When nearly identical mechanics differ incidentally, choose one coherent rule if that simplifies the engine. Explain the player impact and verify it. Exact parity with the previous revision is a diagnostic, not a goal. Keep the dividing forest closed in live Maul. No new playable mode, bridge, siege, PvP rollout, bot strategy, scripting language, ECS conversion or plugin framework. Keep distinct mechanics such as Rifleman movement and soil simulation where they belong. Require two real uses before adding a general interface.
 
 ## Why start here
 
@@ -83,7 +83,7 @@ Use these checks for each affected system. Capture behavior before changing it. 
 - Compare `moveRaiders` with `moveMaulRaiders`, `fireTowers` with `fireMaulTowers`, and the two breach, timer and death paths. Extract the common work into owning modules used by both callers. Remove the `sim.js` ↔ `maul.js` dependency for walking. Keep movement edge costs, blockage, progress, facing and status timing in one implementation.
 - Share ordinary firing, focus fallback, line of sight, cooldown, shot creation and impact. Audit [combat.js](../../public/combat.js) since splash currently scans the unit list. Keep special weapons explicit. Preserve deterministic tie breaking when two candidates are equally eligible.
 - Let movement report who reached which objective. Apply scenario consequences once. Let death processing report killer, issuer and victim before removal. Keep campaign loot, XP, rewards and battle counters distinct from Maul group accounting. No normal kill reward in Maul.
-- Preserve the observed timing differences deliberately. For example, check stun decrement during movement versus later timer processing. Do not silently normalize them or tick an effect twice.
+- Use one end-of-combat status pass. Maul now ages stun alongside slow and vulnerability after firing, removing the old movement-only decrement. Check that each effect ages once.
 
 **Exit check** — Compare phase 1 runs. Exercise blocked movement, slow, stun, focus, splash, a lethal hit and an arrival on a firing tick. A shared mechanic fix must now reach ordinary TD and Maul through the same code.
 
