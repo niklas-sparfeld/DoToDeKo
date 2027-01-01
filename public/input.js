@@ -284,7 +284,7 @@ export function createInput(app, api) {
     if (hKey && draft.open) {
       e.preventDefault()
       e.stopImmediatePropagation()
-      draft.close()
+      if (!app.draftLocked) draft.close()
       return
     }
     const g = app.g, hero = app.hero

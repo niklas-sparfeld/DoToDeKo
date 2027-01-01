@@ -150,6 +150,7 @@ export default {
   "deploy.downedAs": "Besiegt als",
   "deploy.down": "Besiegt",
   "deploy.choose": "Wählen",
+  "deploy.chooseCharacterHint": "Wähle einen Charakter. Ab jetzt kannst du auch Helden spielen.",
   "deploy.chooseRespawn": "Wählen",
   "deploy.respawnPaused": "Respawn-Timer pausiert",
   "deploy.respawnText": "Respawn als {name} in {seconds} s",

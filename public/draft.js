@@ -1,4 +1,4 @@
-import { availableCharacters, areaName } from './expedition.js'
+import { availableCharacters, areaName, characterChoicePending } from './expedition.js'
 import { rules, heroStats, ranger, itemTint, INVENTORY_SIZE } from './config.js'
 import { statGrid } from './statView.js'
 import { playerName, renderPlayerList, displayRole, heroDisplayName, itemDisplayName } from './roster.js'
@@ -11,8 +11,16 @@ import { deathProgressTotal, greatwoodSpawnOptions } from './greatwood.js'
 import { t, content, tn } from './i18n.js'
 import { isSprengplatz, isTrenchworks } from './world-policy.js'
 import { discoveryStage } from './world.js'
+import { browserStorage } from './browser-storage.js'
 
 const $ = (id) => document.getElementById(id)
+const heroSpotlightKey = 'bramblewatch.deployHeroSpotlight.v1'
+function heroSpotlightSeen() {
+  try { return !!browserStorage()?.getItem(heroSpotlightKey) } catch { return false }
+}
+function markHeroSpotlightSeen() {
+  try { browserStorage()?.setItem(heroSpotlightKey, '1') } catch {}
+}
 
 const modeFallback = { journey: 'Journey', endless: 'Endless', camp: 'Flag practice', maul: 'Maul War' }
 const areaFallback = { camp: 'Timberwatch', forest: 'Mosswood Pass', ruins: 'The Sunken Road', ravine: 'The Ravine', range: 'Sprengplatz', maul: 'Maul War' }
@@ -68,6 +76,17 @@ export function renderSpawnSites(parent, id, app, send) {
 export function createDraft(app, { send, onDeploy }) {
   const draft = $('deploy')
   let draftKey, draftRules
+  let heroSpotlight = false
+  let heroSpotlightShown = false
+  const mustChoose = () => !!app.g && characterChoicePending(app.g, app.seat)
+  draft.addEventListener?.('cancel', event => {
+    if (!mustChoose()) return
+    event.preventDefault()
+  })
+  draft.addEventListener?.('close', () => {
+    heroSpotlight = false
+    app.draftLocked = false
+  })
   const deployAs = type => {
     onDeploy?.(type)
     send('deploy', null, { type })
@@ -84,6 +103,18 @@ export function createDraft(app, { send, onDeploy }) {
     const stats = heroStats(h)
     const statsName = heroDisplayName(h.type, stats.name)
     const choices = availableCharacters(g)
+    const mustPick = characterChoicePending(g, app.seat)
+    app.draftLocked = mustPick
+    if (mustPick && !heroSpotlightShown) {
+      heroSpotlightShown = true
+      if (!heroSpotlightSeen()) {
+        heroSpotlight = true
+        markHeroSpotlightSeen()
+      }
+    }
+    if (!mustPick) heroSpotlight = false
+    draft.classList.toggle('choose-character', mustPick)
+    draft.classList.toggle('hero-highlight', mustPick && heroSpotlight)
     const rangerRoom = isSprengplatz(g) || !g.camp || g.camp.bots.some(f => g.mode !== 'journey' || !f.team)
     $('deploy').classList.toggle('single-role', choices.length === 1)
     const status = down ? 'chooseCharacter' : wait ? 'respawning' : 'deployment'
@@ -113,7 +144,9 @@ export function createDraft(app, { send, onDeploy }) {
     $('zone').textContent = areaName(g) ?? areas[g.area]
     $('deployPoolCount').textContent = tn('deploy.characters', choices.length)
     $('deployPoolHint').textContent = t(g.camp ? 'deploy.emptySpotsBots' : 'deploy.oneWardenEach')
-    $('deployHint').textContent = isSprengplatz(g)
+    $('deployHint').textContent = mustPick
+      ? t('deploy.chooseCharacterHint')
+      : isSprengplatz(g)
       ? t('deploy.rangeHint')
       : g.camp
       ? t(g.phase === 'plan' ? 'deploy.campPlanHint' : 'deploy.campPlayHint')
@@ -123,6 +156,8 @@ export function createDraft(app, { send, onDeploy }) {
       ? t('deploy.waitHint', { name: statsName })
       : ''
     $('watch').textContent = h.active ? t('deploy.close') : t('deploy.watch')
+    $('watch').disabled = mustPick
+    $('watch').title = mustPick ? t('deploy.chooseCharacterHint') : ''
     const members = g.run?.roster ?? []
     const heroProgress = rules.loadouts.heroes.map((_, type) => {
       const active = g.party.find(p => p.type === type)
@@ -139,6 +174,7 @@ export function createDraft(app, { send, onDeploy }) {
       ]),
       isWatchWorld(g) ? [watchTradeState(g)?.trades, watchTradeState(g)?.lockedTrades, watchTrades(g)] : null,
       rules.loadouts.heroes, choices, heroProgress,
+      mustPick, heroSpotlight,
     ])
     if (draftKey === key) return
     draftKey = key
@@ -287,9 +323,17 @@ export function createDraft(app, { send, onDeploy }) {
       }
       const label = document.createElement('strong')
       label.textContent = title
-      head.append(label, mark)
+      head.append(label)
+      if (kind === 'warden' && heroSpotlight) {
+        const spotlight = document.createElement('span')
+        spotlight.className = 'group-new'
+        spotlight.textContent = t('draft.heroSpotlight')
+        head.append(spotlight)
+      }
+      head.append(mark)
       const cards = document.createElement('div')
       cards.className = 'group-cards'
+      if (kind === 'warden' && heroSpotlight) box.classList.add('hero-spotlight')
       box.append(head, cards)
       list.append(box)
       return cards
@@ -297,7 +341,8 @@ export function createDraft(app, { send, onDeploy }) {
     function card({ kind, name, detail, color, action, statList = [], state = '', headRight, owners = [], progress = null, hint = '' }) {
       const button = document.createElement('button')
       button.type = 'button'
-      button.className = 'deploy-card ' + kind + (state ? ' ' + state : '')
+      button.className = 'deploy-card ' + kind + (state ? ' ' + state : '') +
+        (kind === 'warden' && heroSpotlight ? ' hero-spotlight' : '')
       button.disabled = !action
       button.style.setProperty('--accent', color)
       if (hint) button.title = hint
@@ -568,6 +613,7 @@ export function createDraft(app, { send, onDeploy }) {
     drafting()
   }
   $('watch').onclick = () => {
+    if (app.draftLocked) return
     if (app.g?.hero?.active) draft.close()
   }
   $('role').onclick = () => {

@@ -108,6 +108,7 @@ export default {
   "error.builderLockedWave": "Baumeisterwahl ist während einer Welle gesperrt",
   "error.alreadyTaken": "Bereits besetzt",
   "error.chooseAvailableChar": "Wähle einen verfügbaren Charakter",
+  "error.chooseCharacterFirst": "Wähle zuerst einen Charakter",
   "error.unknownTower": "Unbekannter Turm",
   "error.chooseBlueprint": "Wähle einen Bauplan",
   "error.batchTooLarge": "Stapel zu groß (max. {max} Zellen)",

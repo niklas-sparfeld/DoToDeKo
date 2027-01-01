@@ -45,6 +45,7 @@ import { markBuilderCombat, clearBuilderCombat, tickBuilderHealth } from './buil
 import { towerSilenced, towerMoving, cancelTowerMove, cancelRushForTower } from './relocate.js'
 import { isMaulMatch, stepMaul } from './maul.js'
 import { recordBattleDespawn, recordBattleLeak } from './battle-stats.js'
+import { characterChoicePending } from './expedition.js'
 
 // Both builders approach the nearest reachable tile within construction range.
 function buildGoal(g, h, i, previous, stepAside = false) {
@@ -774,6 +775,7 @@ function tickPlanPhase(g) {
   if (isGreatwood(g)) return tickGreatwoodPlan(g)
   for (const h of g.party) if (h.respawn > 0 && !--h.respawn) revive(g, h)
   if (g.light) return captureLight(g)
+  if (characterChoicePending(g)) return
   if (g.countdown > 0) g.countdown--
   if (!g.countdown) beginWave(g)
 }

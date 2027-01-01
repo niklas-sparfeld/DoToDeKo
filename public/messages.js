@@ -115,6 +115,7 @@ const exact = new Map([
   ['Already taken', 'alreadyTaken'],
   ['Unlock heroes first', 'unlockHeroesFirst'],
   ['Choose an available character', 'chooseAvailableChar'],
+  ['Choose a character first', 'chooseCharacterFirst'],
   ['Unlock this tower first', 'unlockTowerFirst'],
   ['Unknown tower', 'unknownTower'],
   ['Choose a blueprint', 'chooseBlueprint'],

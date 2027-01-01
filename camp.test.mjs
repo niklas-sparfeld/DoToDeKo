@@ -111,6 +111,75 @@ test('deployment buttons stay stable while another player fights in Timberwatch'
     'deploying another player refreshes the party owners')
 })
 
+test('Nexus Push forces a character pick and highlights Wardens on the first dialog', t => {
+  const g = fresh('journey', 1, 7, 'normal', undefined, 'sunken-road')
+  g.seats = { humans: [1], bots: [] }
+  const nodes = new Map()
+  const element = () => {
+    const classes = new Set()
+    return {
+      children: [], dataset: {}, style: { setProperty() {} }, disabled: false, hidden: false,
+      classList: {
+        toggle(name, on) { if (on) classes.add(name); else classes.delete(name) },
+        add(name) { classes.add(name) }, remove(name) { classes.delete(name) },
+        contains(name) { return classes.has(name) },
+      },
+      setAttribute() {}, append(...items) { this.children.push(...items) },
+      replaceChildren() { this.children = [] },
+    }
+  }
+  const memory = new Map()
+  const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  globalThis.document = {
+    createElement: element,
+    createTextNode: textContent => ({ textContent }),
+    getElementById: id => {
+      if (!nodes.has(id)) nodes.set(id, element())
+      return nodes.get(id)
+    },
+  }
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: key => memory.get(key) ?? null,
+      setItem: (key, value) => memory.set(key, value),
+    },
+  })
+  t.after(() => {
+    if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument)
+    else delete globalThis.document
+    if (previousStorage) Object.defineProperty(globalThis, 'localStorage', previousStorage)
+    else delete globalThis.localStorage
+  })
+  const app = {
+    g: { ...structuredClone(g), hero: { active: false, respawn: 0, type: 0 } },
+    seat: 1, online: true,
+  }
+  const { draft, drafting } = createDraft(app, { send() {} })
+  draft.open = true
+  drafting()
+  assert.equal(app.draftLocked, true)
+  assert.equal(nodes.get('deploy').classList.contains('choose-character'), true)
+  assert.equal(nodes.get('deploy').classList.contains('hero-highlight'), true)
+  assert.equal(nodes.get('watch').disabled, true)
+  const cards = node => {
+    if (/\bdeploy-card\b/.test(node.className ?? '')) return [node]
+    return (node.children ?? []).flatMap(cards)
+  }
+  assert.ok(cards(nodes.get('roster')).some(card => card.className.includes('hero-spotlight')))
+  assert.equal(memory.get('bramblewatch.deployHeroSpotlight.v1'), '1')
+
+  app.g.party.push({
+    player: 1, active: true, type: -1, respawn: 0, level: 1, xp: 0, points: 1, learned: {}, cool: [0, 0, 0, 0],
+  })
+  app.g.hero = app.g.party[0]
+  drafting()
+  assert.equal(app.draftLocked, false)
+  assert.equal(nodes.get('deploy').classList.contains('hero-highlight'), false)
+  assert.equal(nodes.get('watch').disabled, false)
+})
+
 test('idle rangers retreat to their team spawn point', () => {
   const g = battle(2)
   const [a, b] = g.party

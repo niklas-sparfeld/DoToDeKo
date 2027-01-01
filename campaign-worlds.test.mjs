@@ -95,6 +95,26 @@ test('later main-route boards contain only their isolated destination sector', (
   assert.deepEqual(availableCharacters(road).filter(type => Number.isInteger(type) && type >= 0), [0, 1, 2])
 })
 
+test('Nexus Push waits for every fresh seat to pick a character before starting', () => {
+  const destination = findCampaignDestination('sunken-road')
+  const party = createPartyRecord({ difficulty: 'easy' })
+  addPartyMember(party, { seat: 1, bot: false, name: 'Alice', skin: '', color: '#51f8d6', inventory: null })
+  addPartyMember(party, { seat: 2, bot: true, name: '', skin: '', color: '#ffda83', inventory: null })
+  const { game } = prepareCampaignAttempt({ party }, destination, {
+    seed: 11, difficulty: 'easy', id: 'nexus-pick',
+  })
+  assert.equal(game.standalone, 'sunken-road')
+  assert.deepEqual(game.party.map(actor => actor.player), [2], 'only the bot is pre-deployed')
+  assert.equal(game.party[0].type, -1)
+  game.seats = { humans: [1], bots: [2] }
+  assert.equal(act(game, { kind: 'start' }), 'Choose a character first')
+  const countdown = game.countdown
+  step(game)
+  assert.equal(game.countdown, countdown, 'the countdown waits for the character pick')
+  assert.equal(act(game, { kind: 'deploy', type: 0 }), undefined)
+  assert.equal(act(game, { kind: 'start' }), undefined)
+})
+
 test('Timberwatch tracks tickets, flag captures and eliminations and finishes in place', () => {
   const destination = findCampaignDestination('timberwatch')
   const g = campaignBoardFor(destination, 42, 'easy')

@@ -178,7 +178,6 @@ function roleSummary(entry) {
   const world = endlessWorlds().find(item => item.id === (entry.worldId ?? id))
   const roles = new Set(world?.characters)
   if (world?.blueprint) roles.add('blueprint')
-  if (id === 'sunken-road' && entry.mode === 'journey') roles.delete('heroes')
   return [...roles].map(role => t('party.role.' + role)).join(' · ')
 }
 
@@ -1189,6 +1188,7 @@ export function createPartyMap(app, { drawLandscape, send, onMenu, releaseGamepl
       : localizedReason(snapshot, 'suspend', online)
     controlsReason.textContent = reason
     controlsReason.hidden = !reason
+    controls.hidden = false
   }
 
   function update(snapshot) {
@@ -1261,7 +1261,6 @@ export function createPartyMap(app, { drawLandscape, send, onMenu, releaseGamepl
   }
   function closeControls() {
     controls.hidden = true
-    helpToggle.hidden = true
     latestActive = null
     lastActiveKey = null
   }

@@ -55,6 +55,25 @@ export function availableCharacters(g) {
 export const characterAvailable = (g, type) => availableCharacters(g).includes(type)
 export const heroesAvailable = g => availableCharacters(g).some(isHeroChoice)
 
+// Nexus Push introduces the shared Warden roster. Every fresh entry must pick
+// a character explicitly instead of spawning as a Builder by default.
+export const requiresCharacterChoice = g =>
+  g?.mode === 'journey' && g?.standalone === 'sunken-road'
+export function characterChoicePending(g, seat = null) {
+  if (!requiresCharacterChoice(g) || g?.phase === 'lost') return false
+  const party = Array.isArray(g?.party) ? g.party : []
+  const deployed = new Set(party
+    .filter(h => h && h.active !== false && Number.isInteger(h.player))
+    .map(h => h.player))
+  const humans = Array.isArray(g?.seats?.humans) ? g.seats.humans : []
+  if (Number.isInteger(seat) && (humans.length ? humans.includes(seat) : true)) {
+    if (humans.length) return !deployed.has(seat)
+    return deployed.size === 0
+  }
+  if (humans.length) return humans.some(id => !deployed.has(id))
+  return deployed.size === 0
+}
+
 const learning = g => isRouteBoard(g) && g?.mode === 'journey' && (g.frontier ?? 1) < 4
 export function towerLimit(g) {
   if (g?.mode === 'maul') return 4

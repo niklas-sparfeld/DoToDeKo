@@ -4,7 +4,7 @@
 import {
   rules, heroStats, saveHeroProgress, loadHeroProgress, meetHeroes, difficultyAvailable,
 } from './config.js'
-import { availableCharacters, isHeroChoice } from './expedition.js'
+import { availableCharacters, isHeroChoice, characterChoicePending } from './expedition.js'
 import { lightReady } from './light.js'
 import { newCamp, campAction } from './camp.js'
 import { resetRangerKit, clearPlayerRangerSkills, savePlayerInventory, restorePlayerInventory } from './rifle-skills.js'
@@ -180,6 +180,7 @@ export function runWorldCommand(g, command, player, receipt) {
   }
   if (kind === 'start') {
     if (g.phase === 'lost' || (g.standalone && g.mode !== 'endless' && g.cleared)) return 'Round over'
+    if (characterChoicePending(g)) return 'Choose a character first'
     if (isGatheringStorm(g)) return markGatheringStormReady(g, player, true)
     if (isForestBoard(g) && (g.greatwood?.secured || g.threeWatches?.secured || g.forkedPath?.secured || g.ironwood?.secured || g.gatheringStorm?.secured)) return 'Patrol secured'
     if (g.camp) return 'No wave to start'

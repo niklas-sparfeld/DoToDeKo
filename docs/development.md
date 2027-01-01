@@ -390,7 +390,10 @@ reuse [hero fixtures](../tests/hero.mjs). The Ironwood adds recipe previews,
   entry. Current destination entry limits are derived from the board's
   frontier. Players in Three Watches choose their own trade during the
   briefing. The server requires a choice before readiness and saves picks to
-  the battle checkpoint when the party starts.
+  the battle checkpoint when the party starts. Fresh Sunken Road seats stay
+  undeployed until they pick a character; its countdown and first wave wait
+  for every connected human, and the first deployment dialog highlights the
+  new Warden cards.
 - **Browser assets** — The server discovers non-hidden JS, CSS and HTML at startup, refreshes the
   set when the page or an unknown asset is requested, and versions linked stylesheets and the JS
   entry. New modules need no allowlist. Check the HTML replacements in `server.mjs` when changing

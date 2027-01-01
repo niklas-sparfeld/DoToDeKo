@@ -1,4 +1,4 @@
-import { confirmationValid, renderPartyStrip } from './public/party-map.js'
+import { confirmationValid, createPartyMap, renderPartyStrip } from './public/party-map.js'
 import test from 'node:test'
 import { createHud, resourceSlots } from './public/hud.js'
 import { fresh, step } from './public/game.js'
@@ -265,6 +265,36 @@ test('party strip follows leadership, disconnected seats and bot replacement', t
   assert.equal(strip.children[1].className, 'leader')
   renderPartyStrip(strip, [{ seat: 2, bot: true }], 1)
   assert.equal(strip.children[0].children[0].textContent, 'KI 2')
+})
+
+test('active campaign exposes the suspend controls and closes them cleanly', t => {
+  fakeDom(t)
+  const controls = document.getElementById('campaignControls')
+  controls.hidden = true
+  const sent = []
+  const app = { online: true, seat: 1 }
+  const map = createPartyMap(app, {
+    drawLandscape() {},
+    send: (...args) => sent.push(args),
+    onMenu() {},
+    releaseGameplayInput() {},
+  })
+  const encounter = {
+    id: 'attempt-1', destination: 'ravine', variant: 'standard', mode: 'journey', difficulty: 'easy',
+    objectives: [{ kind: 'waves', progress: 0, target: 4 }],
+  }
+  const snapshot = {
+    stage: 'active', revision: 7, encounter,
+    allowed: { suspend: true, abandon: true, endSession: false }, reasons: {},
+  }
+  map.updateActive(snapshot)
+  assert.equal(controls.hidden, false)
+  const suspend = document.getElementById('campaignControlsSuspend')
+  assert.equal(suspend.disabled, false)
+  suspend.onclick()
+  assert.deepEqual(sent, [['suspend', null, { destination: 'ravine', variant: 'standard', attemptId: 'attempt-1' }]])
+  map.closeControls()
+  assert.equal(controls.hidden, true)
 })
 
 test('discard consent expires with the leader, revision or selected attempt', () => {

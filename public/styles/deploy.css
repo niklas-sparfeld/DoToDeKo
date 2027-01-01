@@ -113,6 +113,30 @@
 }
 .group-head strong { color: inherit; font: inherit; }
 .deploy-group.warden .group-head { color: #bfe2f0; }
+.group-new {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #9ad7ff;
+  color: #0b1a22;
+  font: bold 10px/1.3 system-ui;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.deploy-group.warden.hero-spotlight,
+.deploy-card.warden.hero-spotlight {
+  animation: hero-spotlight 1.5s ease-in-out 2;
+}
+.deploy-group.warden.hero-spotlight {
+  box-shadow: 0 0 0 1px #9ad7ff66, 0 0 20px #9ad7ff33;
+}
+@keyframes hero-spotlight {
+  0%, 100% { outline: 2px solid transparent; outline-offset: 2px; }
+  50% { outline: 2px solid #9ad7ff; outline-offset: 4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .deploy-group.warden.hero-spotlight,
+  .deploy-card.warden.hero-spotlight { animation: none; outline: 2px solid #9ad7ff; outline-offset: 2px; }
+}
 .group-glyph {
   display: inline-flex;
   flex: none;

@@ -5,7 +5,9 @@ import { act, fresh, restoreState, snapshotState } from './public/game.js'
 import { freshCampaignBoard } from './public/fresh.js'
 import { freshMaul, isMaulMatch, refundMaulDrafts } from './public/maul.js'
 import { checkpoints, saveCheckpoint } from './public/checkpoints.js'
-import { availableCharacters, heroesAvailable, isHeroChoice, BUILDER } from './public/expedition.js'
+import {
+  availableCharacters, heroesAvailable, isHeroChoice, requiresCharacterChoice, BUILDER,
+} from './public/expedition.js'
 import {
   defaultHeroProgress, meetHeroes, normalizeHeroProgress, normalizeInventory, rules, waves,
 } from './public/config.js'
@@ -226,19 +228,24 @@ export function reconcileCampaignBoard(run, game, { clearAllOrders = false } = {
     game.blueprintJobs = game.blueprintJobs.filter(job => live.has(job?.player))
   if (game.towerMove && !live.has(game.towerMove.player)) game.towerMove = null
   const choices = availableCharacters(game)
+  const pickRequired = requiresCharacterChoice(game)
   const usedHeroes = new Set()
   for (const member of run.party.members.slice().sort((a, b) => a.seat - b.seat)) {
     let actor = game.party.find(h => h.player === member.seat)
     const legal = !!actor && choices.includes(actor.type) &&
       !(isHeroChoice(actor.type) && usedHeroes.has(actor.type))
     if (!legal) {
+      // Nexus Push humans choose their own role through the deployment dialog.
+      const waitingForPick = pickRequired && !actor && !member.bot
       if (actor) {
         if (!actor.respawn) act(game, { kind: 'redeploy' }, undefined, member.seat)
         else depart(game, member.seat)
       }
-      const type = choices.includes(BUILDER) ? BUILDER
-        : choices.find(choice => !usedHeroes.has(choice))
-      if (type !== undefined) act(game, { kind: 'deploy', type }, undefined, member.seat)
+      if (!waitingForPick) {
+        const type = choices.includes(BUILDER) ? BUILDER
+          : choices.find(choice => !usedHeroes.has(choice))
+        if (type !== undefined) act(game, { kind: 'deploy', type }, undefined, member.seat)
+      }
     }
     actor = game.party.find(h => h.player === member.seat)
     if (actor && isHeroChoice(actor.type)) usedHeroes.add(actor.type)

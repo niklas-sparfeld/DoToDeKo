@@ -218,6 +218,7 @@ export default {
   "draft.full": "Voll",
   "draft.roleFull": "{name} ist schon vergeben",
   "draft.sharedWardens": "Gemeinsame Helden",
+  "draft.heroSpotlight": "Jetzt verfügbar",
   "draft.sharedWardensOne": "Jeder Held ist nur einmal verfügbar und behält Level, Skills und Items.",
   "draft.sharedWardensGroup": "Jeder Held ist nur einmal verfügbar und behält Level, Skills und Items.",
   "draft.takeOverFrom": "{name} von {owner} übernehmen",
