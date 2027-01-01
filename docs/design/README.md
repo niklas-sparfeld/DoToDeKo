@@ -8,6 +8,8 @@
 
 ## Pending plans and sign-off
 
+- [Forward-only cleanup · DeepSeek handoff](forward-only.md) sequences the retirement of save migration, connected Journey and legacy fixtures.
+
 - [Continuous party and campaign map](party-map/README.md) tracks current ownership, follow-up work and the original implementation receipts.
 
 - [Destructible worlds](destruction.md) links the four integrated handoffs for terrain movement, rigid destruction, the Endless Sprengplatz and excavation.
