@@ -11,6 +11,7 @@ import {
   greatwoodKeepTile, greatwoodEntryTile, isIronwood, isGatheringStorm,
   IRONWOOD_ID, IRONWOOD_VERSION, IRONWOOD_ROADS, IRONWOOD_ENTRIES,
 } from './world.js'
+import { advanceWatchWave, spawnDueUnits, watchSchedule } from './watch-waves.js'
 import { nextWatchGrant, payWatchGrants } from './watch-grants.js'
 import { pushNotice } from './notices.js'
 import { stepLength } from './pathing.js'
@@ -148,30 +149,7 @@ export function ironwoodWavePackets(g, waveIndex) {
 }
 
 export function ironwoodSchedule(g) {
-  const list = ironwoodWaves(g)
-  const schedule = []
-  let order = 0
-  for (let waveIndex = 0; waveIndex < list.length; waveIndex++) {
-    for (const packet of ironwoodWavePackets(g, waveIndex)) {
-      for (let n = 0; n < packet.count; n++) {
-        schedule.push({
-          at: packet.startTick + n * packet.intervalTicks,
-          type: packet.type,
-          road: packet.road,
-          entryId: packet.road,
-          wave: waveIndex,
-          leak: packet.leak,
-          ...(packet.immune ? { immune: packet.immune } : {}),
-          intervalTicks: packet.intervalTicks,
-          cycle: 0,
-          order: order++,
-          packet: packet.order,
-        })
-      }
-    }
-  }
-  schedule.sort((a, b) => a.at - b.at || a.order - b.order)
-  return schedule
+  return watchSchedule(ironwoodWaves(g), wave => ironwoodWavePackets(g, wave))
 }
 
 export function prepareIronwoodStart(g) {
@@ -237,34 +215,13 @@ export function spawnIronwoodUnit(g, spawn) {
 
 export function spawnScheduledIronwood(g) {
   if (!isIronwood(g) || g.phase !== 'play' || !g.ironwood?.waveStarted) return 0
-  const state = g.ironwood
-  const schedule = state.schedule ?? []
-  let spawned = 0
-  while (schedule.length && schedule[0].at <= state.combatTicks) {
-    spawnIronwoodUnit(g, schedule.shift())
-    spawned++
-  }
-  return spawned
+  return spawnDueUnits(g, g.ironwood, spawnIronwoodUnit)
 }
 
 export function tickIronwoodClock(g) {
   const state = g?.ironwood
   if (!state || !isIronwood(g) || g.phase !== 'play' || !state.waveStarted) return false
-  const list = ironwoodWaves(g)
-  const interval = Math.max(1, state.tuning.waveIntervalTicks ?? 900)
-  const targetWave = Math.min(Math.max(0, list.length - 1), Math.floor((state.combatTicks ?? 0) / interval))
-  let advanced = false
-  if (targetWave > (g.wave ?? 0)) {
-    g.wave = targetWave
-    state.waveAdvancedAt = g.tick
-    advanced = true
-    const wave = list[targetWave]
-    pushNotice(g, {
-      kind: 'breach',
-      text: 'Wave ' + (targetWave + 1) + ' begins' + (wave?.name ? ' · ' + wave.name : ''),
-      code: 'waveBegins', params: { wave: targetWave + 1, name: wave?.name ?? '' },
-    })
-  }
+  const advanced = advanceWatchWave(g, state, ironwoodWaves(g))
   payWatchGrants(g, state, 20)
   spawnScheduledIronwood(g)
   return advanced

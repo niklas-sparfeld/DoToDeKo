@@ -21,14 +21,11 @@ system and checkpoint, including continuation geometry where present. They
 finish in place and cannot reveal another sector. Keep the remapping code
 for connected fixtures and older save normalization.
 
-## Follow-up work
-
-1. **Compare the three timed forest wave loops.** `three-watches.js`,
-   `forked-path.js` and `ironwood.js` now share grants. Before sharing packet
-   scheduling and wave advancement, compare fixed-seed spawn ticks, roads,
-   warnings and checkpoint replay for solo and multiplayer. Keep solo packet
-   selection, splits, recipes and the separate Gathering Storm ready rounds
-   with their owners.
+Three Watches, Forked Path and Ironwood share timed packet expansion, spawn
+dispatch and wave advancement in `watch-waves.js`. Each forest selects its
+packets and handles warnings, unit behavior and special mechanics. Gathering
+Storm owns its ready rounds. See [wave and retry tests](../../../watch-waves.test.mjs)
+for fixed-seed solo and multiplayer coverage.
 
 ## Historical implementation receipts
 

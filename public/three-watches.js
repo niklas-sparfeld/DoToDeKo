@@ -10,6 +10,7 @@ import {
   greatwoodKeepTile, greatwoodEntryTile, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm,
   THREE_WATCHES_ID, THREE_WATCHES_VERSION, THREE_WATCHES_ROADS, THREE_WATCHES_ENTRIES,
 } from './world.js'
+import { advanceWatchWave, spawnDueUnits, watchSchedule } from './watch-waves.js'
 import { nextWatchGrant, payWatchGrants } from './watch-grants.js'
 import { pushNotice } from './notices.js'
 import { stepLength } from './pathing.js'
@@ -139,32 +140,7 @@ export function threeWatchesWavePackets(g, waveIndex, { solo = threeWatchesIsSol
 }
 
 export function threeWatchesSchedule(g, { solo = threeWatchesIsSolo(g) } = {}) {
-  const list = threeWatchesWaves(g)
-  const tuning = g?.threeWatches?.tuning ?? threeWatchesTuning()
-  const schedule = []
-  let order = 0
-  for (let waveIndex = 0; waveIndex < list.length; waveIndex++) {
-    for (const packet of threeWatchesWavePackets(g, waveIndex, { solo })) {
-      for (let n = 0; n < packet.count; n++) {
-        schedule.push({
-          at: packet.startTick + n * packet.intervalTicks,
-          type: packet.type,
-          road: packet.road,
-          entryId: packet.road,
-          wave: waveIndex,
-          immune: packet.immune,
-          ...(packet.protection ? { protection: true } : {}),
-          leak: packet.leak,
-          intervalTicks: packet.intervalTicks,
-          cycle: 0,
-          order: order++,
-          packet: packet.order,
-        })
-      }
-    }
-  }
-  schedule.sort((a, b) => a.at - b.at || a.order - b.order)
-  return schedule
+  return watchSchedule(threeWatchesWaves(g), wave => threeWatchesWavePackets(g, wave, { solo }))
 }
 
 export function prepareThreeWatchesStart(g) {
@@ -224,14 +200,7 @@ function spawnThreeWatchesUnit(g, spawn) {
 
 export function spawnScheduledThreeWatches(g) {
   if (!isThreeWatches(g) || g.phase !== 'play' || !g.threeWatches?.waveStarted) return 0
-  const tw = g.threeWatches
-  const schedule = tw.schedule ?? []
-  let spawned = 0
-  while (schedule.length && schedule[0].at <= tw.combatTicks) {
-    spawnThreeWatchesUnit(g, schedule.shift())
-    spawned++
-  }
-  return spawned
+  return spawnDueUnits(g, g.threeWatches, spawnThreeWatchesUnit)
 }
 
 // Advance wave cursors, timed grants and spawns for the current combat tick.
@@ -239,22 +208,8 @@ export function spawnScheduledThreeWatches(g) {
 export function tickThreeWatchesClock(g) {
   const tw = g?.threeWatches
   if (!tw || !isThreeWatches(g) || g.phase !== 'play' || !tw.waveStarted) return false
-  const list = threeWatchesWaves(g)
-  const interval = Math.max(1, tw.tuning.waveIntervalTicks ?? 900)
-  const targetWave = Math.min(Math.max(0, list.length - 1), Math.floor((tw.combatTicks ?? 0) / interval))
-  let advanced = false
-  if (targetWave > (g.wave ?? 0)) {
-    g.wave = targetWave
-    tw.waveAdvancedAt = g.tick
-    advanced = true
-    const wave = list[targetWave]
-    pushNotice(g, {
-      kind: 'breach',
-      text: 'Wave ' + (targetWave + 1) + ' begins' + (wave?.name ? ' · ' + wave.name : ''),
-      code: 'waveBegins', params: { wave: targetWave + 1, name: wave?.name ?? '' },
-    })
-  }
-  if (advanced && targetWave === 3 && rebalancedForest(g))
+  const advanced = advanceWatchWave(g, tw, threeWatchesWaves(g))
+  if (advanced && g.wave === 3 && rebalancedForest(g))
     pushNotice(g, { kind: 'breach', text: 'Wave 5 · Trade shields and invisible scouts', code: 'watchShieldWarning' })
   // Gold and slots arrive on the local combat clock regardless of leaks.
   payWatchGrants(g, tw, 18)

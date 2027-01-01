@@ -11,6 +11,7 @@ import {
   FORKED_PATH_ID, FORKED_PATH_VERSION, FORKED_PATH_ROADS, FORKED_PATH_ENTRIES,
   IRONWOOD_ENTRIES, IRONWOOD_ROADS, GATHERING_STORM_ENTRIES, GATHERING_STORM_ROADS,
 } from './world.js'
+import { advanceWatchWave, spawnDueUnits, watchSchedule } from './watch-waves.js'
 import { nextWatchGrant, payWatchGrants } from './watch-grants.js'
 import { pushNotice } from './notices.js'
 import { stepLength } from './pathing.js'
@@ -128,30 +129,7 @@ export function forkedPathWavePackets(g, waveIndex) {
 }
 
 export function forkedPathSchedule(g) {
-  const list = forkedPathWaves(g)
-  const schedule = []
-  let order = 0
-  for (let waveIndex = 0; waveIndex < list.length; waveIndex++) {
-    for (const packet of forkedPathWavePackets(g, waveIndex)) {
-      for (let n = 0; n < packet.count; n++) {
-        schedule.push({
-          at: packet.startTick + n * packet.intervalTicks,
-          type: packet.type,
-          road: packet.road,
-          entryId: packet.road,
-          wave: waveIndex,
-          leak: packet.leak,
-          ...(packet.immune ? { immune: packet.immune } : {}),
-          intervalTicks: packet.intervalTicks,
-          cycle: 0,
-          order: order++,
-          packet: packet.order,
-        })
-      }
-    }
-  }
-  schedule.sort((a, b) => a.at - b.at || a.order - b.order)
-  return schedule
+  return watchSchedule(forkedPathWaves(g), wave => forkedPathWavePackets(g, wave))
 }
 
 export function prepareForkedPathStart(g) {
@@ -217,34 +195,13 @@ function difficultyAttack(g) {
 
 export function spawnScheduledForkedPath(g) {
   if (!isForkedPath(g) || g.phase !== 'play' || !g.forkedPath?.waveStarted) return 0
-  const state = g.forkedPath
-  const schedule = state.schedule ?? []
-  let spawned = 0
-  while (schedule.length && schedule[0].at <= state.combatTicks) {
-    spawnForkedUnit(g, schedule.shift())
-    spawned++
-  }
-  return spawned
+  return spawnDueUnits(g, g.forkedPath, spawnForkedUnit)
 }
 
 export function tickForkedPathClock(g) {
   const state = g?.forkedPath
   if (!state || !isForkedPath(g) || g.phase !== 'play' || !state.waveStarted) return false
-  const list = forkedPathWaves(g)
-  const interval = Math.max(1, state.tuning.waveIntervalTicks ?? 900)
-  const targetWave = Math.min(Math.max(0, list.length - 1), Math.floor((state.combatTicks ?? 0) / interval))
-  let advanced = false
-  if (targetWave > (g.wave ?? 0)) {
-    g.wave = targetWave
-    state.waveAdvancedAt = g.tick
-    advanced = true
-    const wave = list[targetWave]
-    pushNotice(g, {
-      kind: 'breach',
-      text: 'Wave ' + (targetWave + 1) + ' begins' + (wave?.name ? ' · ' + wave.name : ''),
-      code: 'waveBegins', params: { wave: targetWave + 1, name: wave?.name ?? '' },
-    })
-  }
+  const advanced = advanceWatchWave(g, state, forkedPathWaves(g))
   payWatchGrants(g, state, 18)
   spawnScheduledForkedPath(g)
   return advanced
