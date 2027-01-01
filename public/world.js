@@ -890,19 +890,19 @@ export const greatwoodKeepTile = g =>
   forestRow(GREATWOOD_KEEP.row) * (g.width ?? FOREST_WIDTH) + forestColumn(GREATWOOD_KEEP.col)
 export const greatwoodEntryTile = (g, entry) =>
   forestRow(entry.b) * (g.width ?? FOREST_WIDTH) + forestColumn(entry.a)
-export const sectorStart = (g, depth = g.frontier) =>
-  g.maulBoard ? 10 * g.width + maulOffset(g.maulBoard.side) :
-  isThreeWatches(g)
-    ? greatwoodEntryTile(g, THREE_WATCHES_ENTRIES[1])
-    : isForkedPath(g)
-      ? greatwoodEntryTile(g, FORKED_PATH_ENTRIES[1])
-      : isIronwood(g)
-        ? greatwoodEntryTile(g, IRONWOOD_ENTRIES[1])
-        : isGatheringStorm(g)
-          ? greatwoodEntryTile(g, GATHERING_STORM_ENTRIES[1])
-          : isGreatwood(g)
-            ? greatwoodEntryTile(g, GREATWOOD_ENTRIES[1])
-            : 10 * (g.width ?? W) + regionX(depth, Number.isInteger(g.frontier) ? g.frontier : 1, g)
+export const forestEntries = g =>
+  isThreeWatches(g) ? THREE_WATCHES_ENTRIES :
+  isForkedPath(g) ? FORKED_PATH_ENTRIES :
+  isIronwood(g) ? IRONWOOD_ENTRIES :
+  isGatheringStorm(g) ? GATHERING_STORM_ENTRIES :
+  isGreatwood(g) ? GREATWOOD_ENTRIES : null
+
+export function sectorStart(g, depth = g.frontier) {
+  if (g.maulBoard) return 10 * g.width + maulOffset(g.maulBoard.side)
+  const entries = forestEntries(g)
+  if (entries) return greatwoodEntryTile(g, entries[1])
+  return 10 * (g.width ?? W) + regionX(depth, Number.isInteger(g.frontier) ? g.frontier : 1, g)
+}
 export const sectorEnd = (g, depth = g.frontier) =>
   isForestBoard(g)
     ? greatwoodKeepTile(g)

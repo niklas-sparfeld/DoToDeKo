@@ -3,14 +3,16 @@
 // building slots through these helpers. Previews never mutate state.
 import { availableGold } from './gold.js'
 import { rules, heroStats } from './config.js'
-import { boardTiles, buildableAt, laneAt, isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, x, y, sectorEnd, GREATWOOD_ENTRIES, FORKED_PATH_ENTRIES, greatwoodEntryTile, mapAt } from './world.js'
+import { boardTiles, buildableAt, laneAt, isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, x, y, isForestBoard, greatwoodEntryTile, mapAt, worldCell } from './world.js'
 import { isAct1, act1Battlefield, act1TeamUsage } from './act1.js'
 import { usesBuildingShares, hasBuildingSlot } from './building-slots.js'
 import { builtBuilds, buildingCap } from './state.js'
 import { towerAllowed } from './expedition.js'
 import { tradePlanError } from './watch-trades.js'
 import { overlapsSite } from './navigation.js'
-import { stepLength, routeFor, walkRoute } from './pathing.js'
+import { defenseObjective, planDefenseRoutes } from './defense-routes.js'
+import { blockedSite } from './light.js'
+import { stepLength, walkRoute } from './pathing.js'
 import { GREATWOOD_MIDPOINT } from './greatwood-map.js'
 import { greatwoodExplored } from './greatwood-vision.js'
 import { near } from './combat.js'
@@ -113,21 +115,33 @@ export function inBuildRange(g, h, i) {
   return near(h, x(i, g.width), y(i, g.width), rules.wave.buildRange, g.width)
 }
 
-export function greatwoodPlacementError(g, towers, paths, next) {
-  if (!isGreatwood(g)) return null
-  const route = next ?? routeFor(g, towers, sectorEnd(g), false)
-  for (const entry of GREATWOOD_ENTRIES) {
-    const tile = greatwoodEntryTile(g, entry)
-    if (!(route[tile] >= 0)) return 'Keep a path open'
+// All construction paths test the same proposed terrain and tower layout.
+// Keep terrain-specific access constraints separate from raider routing.
+export function placementRoutes(g, towers, waiting) {
+  const objective = defenseObjective(g)
+  const forest = isForestBoard(g)
+  const { columns, error } = planDefenseRoutes(g, towers, [objective], forest ? null : waiting)
+  const { next } = columns[0]
+  if (error) return { next, error }
+  const paths = walkRoute(g, objective.goal, towers, forest)
+  const access = isGreatwood(g) ? clearingAccess(g, next, paths)
+    : forest ? forestAccess(g, objective.entrances, paths) : blockedSite(g, paths)
+  return { next, paths, error: access }
+}
+
+function forestAccess(g, entrances, paths) {
+  if (entrances.some(i => !(paths[i] >= 0))) return 'Keep a path open'
+  for (const h of g.party) {
+    if (!h.active || h.respawn) continue
+    const tile = h.destination && worldCell(g, ...h.destination)
+    if (paths[h.i] < 0 || paths[h.to] < 0 || (tile != null && paths[tile] < 0))
+      return 'Keep ' + heroStats(h).name + ' connected'
   }
+}
+
+function clearingAccess(g, route, walk) {
   const mid = greatwoodEntryTile(g, GREATWOOD_MIDPOINT)
   if (!(route[mid] >= 0)) return 'Keep the clearing road open'
-  for (const u of g.units ?? []) {
-    if (!(u.hp > 0) || u.task === 'bearer' || u.structure) continue
-    if (Number.isInteger(u.i) && !(route[u.i] >= 0)) return 'Keep a path open'
-    if (Number.isInteger(u.to) && u.to !== u.i && !(route[u.to] >= 0)) return 'Keep a path open'
-  }
-  const walk = paths ?? walkRoute(g, sectorEnd(g), towers, true)
   for (const ring of g.greatwood?.rings ?? []) {
     const tile = ring.b * g.width + ring.a
     if (!(route[tile] >= 0) || !(walk[tile] >= 0)) return 'Keep ' + ring.name + ' reachable'

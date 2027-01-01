@@ -2,13 +2,13 @@ import { targetableUnit } from './invisible.js'
 // World 13 · The Forked Path simulation module: open forest waves, explicit
 // level IV tower branches, targeting priorities and three tactical enemies.
 import {
-  rules, waves, currentWave, enemy, towerStats, range, heroStats,
+  rules, waves, currentWave, enemy, towerStats, range,
 } from './config.js'
 import {
-  x, y, position, boardTiles, sectorEnd, mapAt, worldCell,
+  x, y, position, boardTiles, sectorEnd, mapAt,
   greatwoodKeepTile, greatwoodEntryTile, isForkedPath, isIronwood, isGatheringStorm,
-  FORKED_PATH_ID, FORKED_PATH_VERSION, FORKED_PATH_ROADS, FORKED_PATH_ENTRIES,
-  IRONWOOD_ENTRIES, IRONWOOD_ROADS, GATHERING_STORM_ENTRIES, GATHERING_STORM_ROADS,
+  FORKED_PATH_ID, FORKED_PATH_VERSION, FORKED_PATH_ROADS,
+  IRONWOOD_ROADS, GATHERING_STORM_ROADS,
 } from './world.js'
 import { advanceWatchWave, spawnDueUnits, watchSchedule } from './watch-waves.js'
 import { nextWatchGrant, payWatchGrants } from './watch-grants.js'
@@ -34,8 +34,6 @@ import {
 export const forkedPathTuning = g => rules.wave.forkedPath
 export const isForkWorld = g => isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)
 export const forkState = g => isIronwood(g) ? g?.ironwood : isGatheringStorm(g) ? g?.gatheringStorm : g?.forkedPath
-const forkEntries = g => isIronwood(g) ? IRONWOOD_ENTRIES
-  : isGatheringStorm(g) ? GATHERING_STORM_ENTRIES : FORKED_PATH_ENTRIES
 const forkRoads = g => isIronwood(g)
   ? (rules.wave.ironwood?.roads ?? FORKED_PATH_ROADS)
   : isGatheringStorm(g) ? GATHERING_STORM_ROADS : FORKED_PATH_ROADS
@@ -214,37 +212,6 @@ export function forkedPathRemaining(g) {
 }
 
 // ---------- placement validation ----------
-
-export function forkedPathPlacementError(g, towers, paths, next) {
-  if (!isForkWorld(g)) return null
-  const route = next ?? null
-  if (route) {
-    for (const entry of forkEntries(g)) {
-      const tile = greatwoodEntryTile(g, entry)
-      if (!(route[tile] >= 0)) return 'Keep a path open'
-    }
-    for (const u of g.units ?? []) {
-      if (!(u.hp > 0) || u.structure) continue
-      if (Number.isInteger(u.i) && !(route[u.i] >= 0)) return 'Keep a path open'
-      if (Number.isInteger(u.to) && u.to !== u.i && !(route[u.to] >= 0)) return 'Keep a path open'
-    }
-  }
-  if (paths) {
-    for (const entry of forkEntries(g)) {
-      const tile = greatwoodEntryTile(g, entry)
-      if (!(paths[tile] >= 0)) return 'Keep a path open'
-    }
-    for (const h of g.party ?? []) {
-      if (!h.active || h.respawn) continue
-      if (paths[h.i] < 0 || paths[h.to] < 0) return 'Keep ' + heroStats(h).name + ' connected'
-      if (h.destination) {
-        const tile = worldCell(g, h.destination[0], h.destination[1])
-        if (tile != null && paths[tile] < 0) return 'Keep ' + heroStats(h).name + ' connected'
-      }
-    }
-  }
-  return null
-}
 
 export function forkedPathPlacementWarning(g, tile, type) {
   if (!isForkWorld(g) || !Number.isInteger(tile)) return null

@@ -14,6 +14,7 @@ import { sectorStart, sectorEnd, x, y, MAUL_WIDTH as W, H, maulOffset } from './
 configure(readCatalog())
 
 import { station } from './public/units.js'
+import { defenseObjective, planDefenseRoutes } from './public/defense-routes.js'
 import { walk } from './public/sim.js'
 const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
 const T = (col, row = 10) => row * W + col
@@ -116,6 +117,37 @@ test('whole-map building: separate routes in one world; build, upgrade, route pr
   assert.ok(unit)
   const crossError = act(crossing, { kind: 'build', i: unit.to, type: 0 }, 2)
   assert.match(crossError, /crossing/i)
+})
+
+test('one proposed layout protects both keeps and the column between entrance and goal', () => {
+  const g = freshDuel()
+  const rival = g.maul.rival
+  const west = defenseObjective(g)
+  const east = defenseObjective(rival)
+  const tower = i => ({ i, type: 0 })
+  const detour = tower(T(15))
+  const plan = planDefenseRoutes(g, [detour], [west, east])
+  assert.equal(plan.error, null)
+  assert.notDeepEqual(plan.columns[0].next, g.next)
+  assert.deepEqual(plan.columns[1].next, rival.next)
+  const entrance = sectorStart(rival)
+  const blocked = [detour, tower(entrance + 1), tower(entrance + 1 - W)]
+  assert.equal(planDefenseRoutes(g, blocked, [west, east]).error, 'Keep a path open')
+
+  // Closing this pocket leaves the entrance connected but strands a live send.
+  const pocket = []
+  for (let x = 10; x <= 16; x++) {
+    pocket.push(tower(entrance + x - W), tower(entrance + x + W))
+  }
+  pocket.push(tower(entrance + 10), tower(entrance + 16))
+  assert.equal(planDefenseRoutes(g, pocket, [west, east]).error, null)
+  assert.equal(act(g, { kind: 'send', orderId: 'patrol' }), undefined)
+  while (g.tick < 1200 && rival.units[0]?.i !== entrance + 12) step(g)
+  assert.equal(rival.units[0]?.i, entrance + 12)
+  const before = snapshotState(g)
+  const result = planDefenseRoutes(g, pocket, [west, defenseObjective(rival)])
+  assert.equal(result.error, 'Keep a path open')
+  assert.deepEqual(snapshotState(g), before)
 })
 
 test('orders reserve and refund gold, reorder and cancel before lock, commit once, pay income before new bonuses and reveal', () => {

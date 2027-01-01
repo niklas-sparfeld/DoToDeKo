@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import { act, fresh, START, step, depart, playerRoute } from './public/game.js'
 import { rules } from './public/config.js'
 import { W, cell, sectorStart, sectorEnd } from './public/world.js'
-import { beginMarch } from './public/march.js'
-import { clearPath, routeFor } from './public/pathing.js'
+import { marchRaiders } from './public/march.js'
+import { planDefenseRoutes } from './public/defense-routes.js'
+import { clearPath } from './public/pathing.js'
 import { validate } from './catalog.mjs'
 
 test('all defenses block raiders, but players can walk across runes', () => {
@@ -89,16 +90,18 @@ test('unknown tower structures are rejected', () => {
 test('marchers on the same field can pass each other toward opposite goals', () => {
   const g = fresh('forest', 1, 42)
   const west = sectorStart(g), east = sectorEnd(g)
-  const westbound = routeFor(g, g.towers, west)
-  const a = { i: west, to: g.next[west], p: 0 }
-  const b = { i: east, to: westbound[east], p: 0 }
-  let arrivedEast = false, arrivedWest = false
-  for (let tick = 0; tick < 1000 && !(arrivedEast && arrivedWest); tick++) {
-    const march = beginMarch(g)
-    arrivedEast ||= march(a, g.next, east, 0.1)
-    arrivedWest ||= march(b, westbound, west, 0.1)
-  }
-  assert.ok(arrivedEast && arrivedWest)
+  const a = { type: 'raider', i: west, hp: 1, p: 0 }
+  const b = { type: 'raider', i: east, hp: 1, p: 0 }
+  const { columns, error } = planDefenseRoutes(g, g.towers, [
+    { goal: east, entrances: [west], marchers: [a] },
+    { goal: west, entrances: [east], marchers: [b] },
+  ])
+  assert.equal(error, null)
+  a.to = columns[0].next[west]
+  b.to = columns[1].next[east]
+  for (let tick = 0; tick < 2000 && !(a.reachedKeep && b.reachedKeep); tick++)
+    marchRaiders(g, columns)
+  assert.ok(a.reachedKeep && b.reachedKeep)
   assert.equal(a.i, east)
   assert.equal(b.i, west)
 })

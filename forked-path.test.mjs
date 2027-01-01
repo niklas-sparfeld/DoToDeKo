@@ -5,10 +5,11 @@ import { freshForkedPath, freshThreeWatches } from './public/state.js'
 import { rules, towerStats, range } from './public/config.js'
 import { mapAt, buildableAt, boardTiles, sectorEnd, x, y, greatwoodEntryTile, FORKED_PATH_ENTRIES } from './public/world.js'
 import {
-  fireForkedTower, spawnSplitOnDeath, tickForkedPathEffects, forkedPathPlacementError,
+  fireForkedTower, spawnSplitOnDeath, tickForkedPathEffects,
   forkedPathPlacementWarning,
 } from './public/forked-path.js'
 import { towerPriority, orderTowerCandidates, towerAimed, remainingRoute } from './public/tower-targeting.js'
+import { placementRoutes } from './public/construction.js'
 import { damage } from './public/combat.js'
 import { enemyInfo } from './public/enemyInfo.js'
 import { reap } from './public/rewards.js'
@@ -621,16 +622,21 @@ test('placement rules keep every entry, moving enemy and glade limit intact with
   const outside = [...Array(boardTiles(g)).keys()].find(i => !map.gladeMask[i] && !map.tree[i])
   stand(g, 1, outside + 1)
   assert.equal(preview(g, outside, 0, g.party[0]), 'No construction here')
-  // Every entry stays connected when a legal tower is placed elsewhere.
-  assert.equal(forkedPathPlacementError(g, [{ i: site, type: watch }], null, next), null)
-  const broken = next.slice()
-  const entry = greatwoodEntryTile(g, FORKED_PATH_ENTRIES[0])
-  broken[entry] = -1
-  assert.equal(forkedPathPlacementError(g, [{ i: site, type: watch }], null, broken), 'Keep a path open')
-  // A moving enemy on a tile losing its route rejects the edit too.
-  const enemy = spawnEnemy(g, 'raider', entry, { a: x(entry, g.width), b: y(entry, g.width) })
-  g.units = [enemy]
-  assert.equal(forkedPathPlacementError(g, [], null, broken), 'Keep a path open')
+  for (const entry of FORKED_PATH_ENTRIES) {
+    const i = greatwoodEntryTile(g, entry)
+    assert.ok(next[i] >= 0)
+    assert.equal(placementRoutes(g, [{ i, type: watch }]).error, 'Keep a path open')
+  }
+  // Choose a legal site with a real incoming edge that can still reroute.
+  const approach = g.next.findIndex((to, i) => {
+    if (to < 0 || to === i || !buildableAt(g, to)) return false
+    const plan = placementRoutes(g, [{ i: to, type: watch }])
+    return !plan.error && plan.next[i] >= 0
+  })
+  assert.ok(approach >= 0)
+  const to = g.next[approach]
+  spawnEnemy(g, 'raider', approach, { to })
+  assert.equal(placementRoutes(g, [{ i: to, type: watch }]).error, 'Keep a path open')
   g.units = []
   // Warnings advise about roads and allied aura coverage without rejecting.
   const farInGlade = map.glades.length

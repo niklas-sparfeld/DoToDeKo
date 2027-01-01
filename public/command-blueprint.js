@@ -4,19 +4,17 @@
 import { availableGold, spendGold } from './gold.js'
 import { rules, heroStats } from './config.js'
 import {
-  isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, isForestBoard, sectorStart, sectorEnd, fieldCell, boardHeight,
+  isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, fieldCell, boardHeight,
 } from './world.js'
 import { isBlueprintType } from './builders.js'
 import { MAX_BLUEPRINT_CELLS } from './blueprint.js'
 import {
   plannedBuilds, constructionBoundsError, constructionCellError, constructionTowerError,
-  constructionSlotError, crossingError, inBuildRange, greatwoodPlacementError,
+  constructionSlotError, crossingError, inBuildRange, placementRoutes,
 } from './construction.js'
-import { routeFor, walkRoute } from './pathing.js'
 import { pointOpen } from './navigation.js'
-import { blockedSite } from './light.js'
-import { threeWatchesPlacementError, threeWatchesPlacementWarning } from './three-watches.js'
-import { forkedPathPlacementError, forkedPathPlacementWarning, forkedPathRoutePreview } from './forked-path.js'
+import { threeWatchesPlacementWarning } from './three-watches.js'
+import { forkedPathPlacementWarning, forkedPathRoutePreview } from './forked-path.js'
 import { reserveWatchTrade, watchAuraCoverage } from './watch-trades.js'
 import { engineerRobotUsage } from './blueprint-jobs.js'
 import { moveDestination } from './relocate.js'
@@ -95,28 +93,7 @@ export function evaluateBlueprint(g, h, rawCells) {
     ...plans.map(p => ({ i: p.i, type: p.type })),
     ...result.newCells.map(c => ({ i: c.i, type: c.type })),
   ]
-  const next = routeFor(g, towers, sectorEnd(g), false)
-  if (isForestBoard(g)) {
-    const paths = walkRoute(g, sectorEnd(g), towers, true)
-    reserved.delete(undefined)
-    const blocked = isThreeWatches(g)
-      ? threeWatchesPlacementError(g, towers, paths, next)
-      : isBranchWorld(g)
-        ? forkedPathPlacementError(g, towers, paths, next)
-        : greatwoodPlacementError(g, towers, paths, next)
-    if (blocked) {
-      for (const cell of result.newCells) cell.state = 'blocked'
-      return blueprintError(result, blocked)
-    }
-  } else if (next[sectorStart(g)] < 0 ||
-      g.units.some(u => !u.task && !u.structure && Number.isInteger(u.i) &&
-        !reserved.has(u.i) && !reserved.has(u.to) &&
-        ((Number.isInteger(u.to) && next[u.to] < 0) || next[u.i] < 0))) {
-    for (const cell of result.newCells) cell.state = 'blocked'
-    return blueprintError(result, 'Keep a path open')
-  }
-  const paths = walkRoute(g, sectorEnd(g), towers, isForestBoard(g))
-  const blocked = isForestBoard(g) ? null : blockedSite(g, paths)
+  const { next, paths, error: blocked } = placementRoutes(g, towers, reserved)
   if (blocked) {
     for (const cell of result.newCells) cell.state = 'blocked'
     return blueprintError(result, blocked)

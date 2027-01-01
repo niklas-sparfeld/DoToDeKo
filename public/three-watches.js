@@ -1,12 +1,12 @@
 // The Three Watches simulation module: trade seating, wave packets, local
 // economy grants, automatic watch towers and aura-derived combat helpers.
 import {
-  rules, waves, currentWave, enemy, towerStats, range, heroStats,
+  rules, waves, currentWave, enemy, towerStats, range,
 } from './config.js'
 import {
-  x, y, position, boardTiles, sectorEnd, mapAt, worldCell,
+  x, y, position, boardTiles, sectorEnd, mapAt,
   greatwoodKeepTile, greatwoodEntryTile, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm,
-  THREE_WATCHES_ID, THREE_WATCHES_VERSION, THREE_WATCHES_ROADS, THREE_WATCHES_ENTRIES,
+  THREE_WATCHES_ID, THREE_WATCHES_VERSION, THREE_WATCHES_ROADS,
 } from './world.js'
 import { advanceWatchWave, spawnDueUnits, watchSchedule } from './watch-waves.js'
 import { nextWatchGrant, payWatchGrants } from './watch-grants.js'
@@ -222,40 +222,6 @@ export function threeWatchesRemaining(g) {
     left++
   }
   return left
-}
-
-// ---------- placement validation ----------
-
-export function threeWatchesPlacementError(g, towers, paths, next) {
-  if (!isThreeWatches(g)) return null
-  const route = next ?? null
-  const checkRoute = route
-  if (checkRoute) {
-    for (const entry of THREE_WATCHES_ENTRIES) {
-      const tile = greatwoodEntryTile(g, entry)
-      if (!(checkRoute[tile] >= 0)) return 'Keep a path open'
-    }
-    for (const u of g.units ?? []) {
-      if (!(u.hp > 0) || u.structure) continue
-      if (Number.isInteger(u.i) && !(checkRoute[u.i] >= 0)) return 'Keep a path open'
-      if (Number.isInteger(u.to) && u.to !== u.i && !(checkRoute[u.to] >= 0)) return 'Keep a path open'
-    }
-  }
-  if (paths) {
-    for (const entry of THREE_WATCHES_ENTRIES) {
-      const tile = greatwoodEntryTile(g, entry)
-      if (!(paths[tile] >= 0)) return 'Keep a path open'
-    }
-    for (const h of g.party ?? []) {
-      if (!h.active || h.respawn) continue
-      if (paths[h.i] < 0 || paths[h.to] < 0) return 'Keep ' + heroStats(h).name + ' connected'
-      if (h.destination) {
-        const tile = worldCell(g, h.destination[0], h.destination[1])
-        if (tile != null && paths[tile] < 0) return 'Keep ' + heroStats(h).name + ' connected'
-      }
-    }
-  }
-  return null
 }
 
 // ---------- timing / scripts / warnings ----------

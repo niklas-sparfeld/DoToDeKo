@@ -19,13 +19,15 @@ A unit's owner, controller, available actions and current order answer different
 
 ## Current implementation boundary
 
-The first slice takes the movement and ordinary firing work from phase 4 early. Both are independently testable without a save change. [March](../../public/march.js) takes a route and goal per unit and returns arrival. [Tower fire](../../public/tower-fire.js) takes a ready tower and encounter targeting and friendly-fire rules. Both ordinary defense and Maul use them. The opposite-goal case in [traversal](../../traversal.test.mjs) exercises two routes on the same terrain.
+[March](../../public/march.js) advances groups of units toward assigned goals and marks arrivals. [Tower fire](../../public/tower-fire.js) takes a ready tower and encounter targeting and friendly-fire rules. Both ordinary defense and Maul use them. The opposite-goal case in [traversal](../../traversal.test.mjs) exercises two routes on the same terrain.
 
 [Watch defense](../../public/watch-defense.js) now selects the rules for the four trade forests. Three Watches, Forked Path and Ironwood share the timed schedule lifecycle. Gathering Storm owns its votes, reveal and round resolution. The common simulation has no individual branches for those four worlds. Greatwood, Rook, Last Light and the other distinct encounters still have their own integration points.
 
 [Standard tower fire](../../public/tower-fire.js) takes a firing side separately from the builder credited for damage. Focus orders, acquisition and splash use the same [hostility rule](../../public/combat.js). Ordinary defense defaults to defenders against untagged marchers. Maul supplies the defending side from the current territory and each marcher's side from its committed launch. The launch order retains the issuer through disconnects and side changes. Human commands enter through the seat dispatcher. The captain and seat dispatcher both call the same private executor. Never accept a command field as proof of authority.
 
-**Next** — Finish phase 3 with explicit objective and route assignment. Tower allegiance still comes from the territory's board. Give buildings stable team ownership at the single-board cutover, independent of coordinates and the builder's current team. Check mixed-team selection, construction, focus and damage together. The mixed-occupancy test in [maul.test.mjs](../../maul.test.mjs) currently exercises combat only. Keep the two boards until placement, routes, death processing, persistence and private observations work together. Collect relevant phase 1 comparisons before each change.
+[Defense routes](../../public/defense-routes.js) computes one route per distinct goal and checks entrances and in-flight tiles against the proposed layout. Both Maul keeps use one plan at creation. The closed divider allows each board to validate only its own affected objective during play. Construction, blueprint, relocation, recipe and captain evaluations use the same raider checks. Actual placement rechecks access after waiting on occupied sites. [Traversal](../../traversal.test.mjs) exercises two opposing columns through the live movement pass.
+
+**Next** — Separate team resources and building ownership from board identity before the Maul cutover. Resolve building authority independently of the builder's current team. Keep per-seat shares, order reservations and private observations. The active rosters, route storage, builder navigation and breach accounting still belong to separate boards. Use both objectives for all affected edits when the divider can open. Collect relevant phase 1 comparisons before each change.
 
 ## Outcome
 
@@ -84,7 +86,7 @@ A timed defense checks due work before movement and after advancing combat time.
 
 ### 4. Share the mechanics that Maul copied
 
-- Compare `moveRaiders` with `moveMaulRaiders`, `fireTowers` with `fireMaulTowers`, and the two breach, timer and death paths. Extract the common work into owning modules used by both callers. Remove the `sim.js` ↔ `maul.js` dependency for walking. Keep movement edge costs, blockage, progress, facing and status timing in one implementation.
+- Movement and status aging are shared. Compare the remaining breach and death paths and extract common work into owning modules. Remove the `sim.js` ↔ `maul.js` dependency for walking. Keep movement edge costs, blockage, progress, facing and status timing in one implementation.
 - Share ordinary firing, focus fallback, line of sight, cooldown, shot creation and impact. Audit [combat.js](../../public/combat.js) since splash currently scans the unit list. Keep special weapons explicit. Preserve deterministic tie breaking when two candidates are equally eligible.
 - Let movement report who reached which objective. Apply scenario consequences once. Let death processing report killer, issuer and victim before removal. Keep campaign loot, XP, rewards and battle counters distinct from Maul group accounting. No normal kill reward in Maul.
 - Use one end-of-combat status pass. Maul now ages stun alongside slow and vulnerability after firing, removing the old movement-only decrement. Check that each effect ages once.

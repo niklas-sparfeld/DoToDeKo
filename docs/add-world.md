@@ -6,10 +6,18 @@ in [docs/design](design/README.md) before making a branch playable. Start from
 [The Three Watches](design/three-watches.md) for a trade-based variation.
 
 Before writing a tick loop, check the [shared RTS operations and their current limits](design/shared-rts.md).
-For example, build a route with `routeFor`, create one `beginMarch(g)` pass
-after terrain changes, and use its returned function for each marcher.
-Pass the unit's own route, goal and speed. The scenario decides how to handle
-arrival. See [opposing routes on one field](../traversal.test.mjs).
+For a single keep, use the normal `g.next` and `marchRaiders(g)` path. For
+several goals, group each entrance and its marchers by assigned destination.
+[Route planning](../public/defense-routes.js) accepts the entire candidate
+tower layout and a list of these objectives. Reject the proposal on any
+error. Use [placementRoutes](../public/construction.js) for the existing
+single-keep construction flow, which checks walker access as well.
+
+Pass accepted columns to `marchRaiders(g, columns)`. Keep rosters disjoint
+and refresh references after replacing a roster. Replan on terrain or
+layout changes. Never save transient plans. The scenario decides how to
+handle arrival. See [opposing routes on one field](../traversal.test.mjs)
+and [protecting both keeps during construction](../maul.test.mjs).
 
 For a timed trade forest, start with the Forked Path entry in
 [watch-defense.js](../public/watch-defense.js). Supply the local state,

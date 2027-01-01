@@ -5,7 +5,7 @@ import { availableGold, spendGold } from './gold.js'
 import { rules, heroStats, refund } from './config.js'
 import { levelLimit } from './expedition.js'
 import {
-  isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, isForestBoard, boardTiles, specialAt, sectorStart, sectorEnd,
+  isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, boardTiles, specialAt, sectorStart, sectorEnd,
   fieldCell, boardHeight, x, y,
 } from './world.js'
 import { isAct1, act1Battlefield } from './act1.js'
@@ -16,17 +16,16 @@ import {
 } from './relocate.js'
 import { routeFor, refreshRaiderRoute, walkRoute } from './pathing.js'
 import { pointOpen } from './navigation.js'
-import { blockedSite } from './light.js'
 import { hostileMarcher, near } from './combat.js'
 import { isVisible } from './explore.js'
 import {
   plannedBuilds, constructionCellError, constructionSlotError, constructionTowerError,
-  constructionLandError, crossingError, inBuildRange, greatwoodPlacementError,
+  constructionLandError, crossingError, inBuildRange, placementRoutes,
   soilLeveling, withLeveledSite, attachSoilLeveling, commitLevelSite,
   snapshotGround, restoreGroundSnapshot,
 } from './construction.js'
-import { threeWatchesPlacementError, threeWatchesPlacementWarning } from './three-watches.js'
-import { forkedPathPlacementError, forkedPathPlacementWarning, forkedPathRoutePreview } from './forked-path.js'
+import { threeWatchesPlacementWarning } from './three-watches.js'
+import { forkedPathPlacementWarning, forkedPathRoutePreview } from './forked-path.js'
 import { TOWER_PRIORITIES, towerAimed, towerPriority } from './tower-targeting.js'
 import { reserveWatchTrade, towerTrade, watchAuraCoverage } from './watch-trades.js'
 import { buildTime } from './state.js'
@@ -55,52 +54,39 @@ export function preview(g, i, type = 0, builder, ignoreOrder) {
   if (crossing) return crossing
   return withLeveledSite(g, i, leveling => {
     const towers = [...g.towers, { i, type }]
-    const next = routeFor(g, towers, sectorEnd(g), false)
-    if (isForestBoard(g)) {
-      const paths = walkRoute(g, sectorEnd(g), towers, true)
-      const blocked = isThreeWatches(g)
-        ? threeWatchesPlacementError(g, towers, paths, next)
-        : isBranchWorld(g)
-          ? forkedPathPlacementError(g, towers, paths, next)
-          : greatwoodPlacementError(g, towers, paths, next)
-      if (blocked) return blocked
-      for (const h of g.party) if (h.active && !h.respawn) {
-        if (h.type !== 'ranger' && Number.isFinite(h.a) && !pointOpen(g, paths, h.a, h.b))
-          return heroStats(h).name + ' crossing'
-        if (paths[h.i] < 0 || paths[h.to] < 0 || (h.destination && !pointOpen(g, paths, ...h.destination)))
-          return 'Keep ' + heroStats(h).name + ' connected'
-      }
-      if (isThreeWatches(g) || isBranchWorld(g)) {
-        const warning = isBranchWorld(g)
-          ? forkedPathPlacementWarning(g, i, type)
-          : threeWatchesPlacementWarning(g, i, type)
-        if (warning) Object.defineProperty(next, 'warning', { value: warning, enumerable: false, configurable: true })
-        const coverage = watchAuraCoverage(g, i, type)
-        if (coverage) Object.defineProperty(next, 'coverage', { value: coverage, enumerable: false, configurable: true })
-        if (isBranchWorld(g)) {
-          const routePreview = forkedPathRoutePreview(g, next, i, type)
-          if (routePreview) {
-            Object.defineProperty(next, 'routePreview', { value: routePreview, enumerable: false, configurable: true })
-            Object.defineProperty(next, 'routes', { value: routePreview.routes, enumerable: false, configurable: true })
-            Object.defineProperty(next, 'covered', { value: routePreview.covered, enumerable: false, configurable: true })
-          }
-        }
-      }
-      return attachSoilLeveling(next, { ...leveling, durationTicks: buildTime(g) + leveling.extraTicks })
-    }
-    const start = sectorStart(g)
-    if (next[start] < 0 || g.units.some((u) => !u.task && !u.structure && next[u.to] < 0)) return 'Keep a path open'
-    const paths = walkRoute(g, sectorEnd(g), towers)
-    const blocked = blockedSite(g, paths)
-    if (blocked) return blocked
-    for (const h of g.party) if (h.active && !h.respawn) {
-      if (h.type !== 'ranger' && Number.isFinite(h.a) && !pointOpen(g, paths, h.a, h.b))
-        return heroStats(h).name + ' crossing'
-      if (paths[h.i] < 0 || paths[h.to] < 0 || (h.destination && !pointOpen(g, paths, ...h.destination)))
-        return 'Keep ' + heroStats(h).name + ' connected'
-    }
-    return attachSoilLeveling(next, { ...leveling, durationTicks: buildTime(g) + leveling.extraTicks })
+    return sitePreview(g, towers, i, type, leveling)
   })
+}
+
+function sitePreview(g, towers, i, type, leveling, reserved) {
+  const { next, paths, error } = placementRoutes(g, towers, reserved)
+  if (error) return error
+  for (const h of g.party) if (h.active && !h.respawn) {
+    if (reserved?.has(h.i) || reserved?.has(h.to)) continue
+    if (!reserved && h.type !== 'ranger' && Number.isFinite(h.a) && !pointOpen(g, paths, h.a, h.b))
+      return heroStats(h).name + ' crossing'
+    const goal = h.destination && fieldCell(...h.destination, g.width, boardHeight(g))
+    if (paths[h.i] < 0 || paths[h.to] < 0 ||
+        (h.destination && !reserved?.has(goal) && !pointOpen(g, paths, ...h.destination)))
+      return 'Keep ' + heroStats(h).name + ' connected'
+  }
+  if (isThreeWatches(g) || isBranchWorld(g)) {
+    const warning = isBranchWorld(g)
+      ? forkedPathPlacementWarning(g, i, type)
+      : threeWatchesPlacementWarning(g, i, type)
+    if (warning) Object.defineProperty(next, 'warning', { value: warning, enumerable: false, configurable: true })
+    const coverage = watchAuraCoverage(g, i, type)
+    if (coverage) Object.defineProperty(next, 'coverage', { value: coverage, enumerable: false, configurable: true })
+    if (isBranchWorld(g)) {
+      const routePreview = forkedPathRoutePreview(g, next, i, type)
+      if (routePreview) {
+        Object.defineProperty(next, 'routePreview', { value: routePreview, enumerable: false, configurable: true })
+        Object.defineProperty(next, 'routes', { value: routePreview.routes, enumerable: false, configurable: true })
+        Object.defineProperty(next, 'covered', { value: routePreview.covered, enumerable: false, configurable: true })
+      }
+    }
+  }
+  return attachSoilLeveling(next, { ...leveling, durationTicks: buildTime(g) + leveling.extraTicks })
 }
 
 // Shift-queued plans skip gold and crossing checks: the ghost waits instead.
@@ -118,50 +104,7 @@ export function planPreview(g, i, type = 0, builder) {
   return withLeveledSite(g, i, leveling => {
     const reserved = new Set([...plans.map((o) => o.i), i])
     const towers = [...g.towers, ...plans.map((o) => ({ i: o.i, type: o.type })), { i, type }]
-    const next = routeFor(g, towers, sectorEnd(g), false)
-    if (isForestBoard(g)) {
-      const paths = walkRoute(g, sectorEnd(g), towers, true)
-      const blocked = isThreeWatches(g)
-        ? threeWatchesPlacementError(g, towers, paths, next)
-        : isBranchWorld(g)
-          ? forkedPathPlacementError(g, towers, paths, next)
-          : greatwoodPlacementError(g, towers, paths, next)
-      if (blocked) return blocked
-      for (const h of g.party) if (h.active && !h.respawn) {
-        if (reserved.has(h.i) || reserved.has(h.to)) continue
-        const goal = h.destination && fieldCell(...h.destination, g.width, boardHeight(g))
-        if (paths[h.i] < 0 || paths[h.to] < 0 || (h.destination && !reserved.has(goal) && !pointOpen(g, paths, ...h.destination)))
-          return 'Keep ' + heroStats(h).name + ' connected'
-      }
-      if (isThreeWatches(g) || isBranchWorld(g)) {
-        const warning = isBranchWorld(g)
-          ? forkedPathPlacementWarning(g, i, type)
-          : threeWatchesPlacementWarning(g, i, type)
-        if (warning) Object.defineProperty(next, 'warning', { value: warning, enumerable: false, configurable: true })
-        const coverage = watchAuraCoverage(g, i, type)
-        if (coverage) Object.defineProperty(next, 'coverage', { value: coverage, enumerable: false, configurable: true })
-        if (isBranchWorld(g)) {
-          const routePreview = forkedPathRoutePreview(g, next, i, type)
-          if (routePreview) {
-            Object.defineProperty(next, 'routePreview', { value: routePreview, enumerable: false, configurable: true })
-            Object.defineProperty(next, 'routes', { value: routePreview.routes, enumerable: false, configurable: true })
-            Object.defineProperty(next, 'covered', { value: routePreview.covered, enumerable: false, configurable: true })
-          }
-        }
-      }
-      return attachSoilLeveling(next, { ...leveling, durationTicks: buildTime(g) + leveling.extraTicks })
-    }
-    if (next[sectorStart(g)] < 0) return 'Keep a path open'
-    const paths = walkRoute(g, sectorEnd(g), towers)
-    const blocked = blockedSite(g, paths)
-    if (blocked) return blocked
-    for (const h of g.party) if (h.active && !h.respawn) {
-      if (reserved.has(h.i) || reserved.has(h.to)) continue
-      const goal = h.destination && fieldCell(...h.destination, g.width)
-      if (paths[h.i] < 0 || paths[h.to] < 0 || (h.destination && !reserved.has(goal) && !pointOpen(g, paths, ...h.destination)))
-        return 'Keep ' + heroStats(h).name + ' connected'
-    }
-    return attachSoilLeveling(next, { ...leveling, durationTicks: buildTime(g) + leveling.extraTicks })
+    return sitePreview(g, towers, i, type, leveling, reserved)
   })
 }
 
@@ -266,29 +209,13 @@ export function relocatePreview(g, h, towerId, to, { arrival = false, pending = 
     const towersForRoute = [...proposed, ...plannedTowers]
     const beforeNext = Array.isArray(g.next) && g.next.length === boardTiles(g) ? g.next
       : routeFor(g, g.towers, sectorEnd(g), false)
-    const afterNext = routeFor(g, towersForRoute, sectorEnd(g), false)
+    const { next: afterNext, paths, error: blocked } = placementRoutes(g, towersForRoute, new Set([to]))
     const start = sectorStart(g), end = sectorEnd(g)
     result.routeBefore = pathTiles(beforeNext, start, end)
     result.routeAfter = pathTiles(afterNext, start, end)
     result.routeLengthBefore = result.routeBefore.length
     result.routeLengthAfter = result.routeAfter.length
     result.routeChanged = result.routeBefore.join(',') !== result.routeAfter.join(',')
-    if (isForestBoard(g)) {
-      const paths = walkRoute(g, end, towersForRoute, true)
-      const blocked = isThreeWatches(g)
-        ? threeWatchesPlacementError(g, towersForRoute, paths, afterNext)
-        : isBranchWorld(g)
-          ? forkedPathPlacementError(g, towersForRoute, paths, afterNext)
-          : greatwoodPlacementError(g, towersForRoute, paths, afterNext)
-      if (blocked) return { ...result, error: blocked }
-    } else if (afterNext[start] < 0 ||
-        g.units.some(u => !u.task && !u.structure && Number.isInteger(u.i) &&
-          ((Number.isInteger(u.to) && afterNext[u.to] < 0) || afterNext[u.i] < 0) &&
-          u.i !== to && u.to !== to)) {
-      return { ...result, error: 'Keep a path open' }
-    }
-    const paths = walkRoute(g, end, towersForRoute, isForestBoard(g))
-    const blocked = isForestBoard(g) ? null : blockedSite(g, paths)
     if (blocked) return { ...result, error: blocked }
     const reserved = new Set(plans.map(p => p.i))
     for (const p of g.party) {

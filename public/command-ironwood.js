@@ -3,10 +3,7 @@
 import { availableGold, spendGold } from './gold.js'
 import { rules } from './config.js'
 import { pushNotice } from './notices.js'
-import { sectorEnd } from './world.js'
-import { routeFor, walkRoute } from './pathing.js'
-import { forkedPathPlacementError } from './forked-path.js'
-import { constructionSlotError } from './construction.js'
+import { placementRoutes, constructionSlotError } from './construction.js'
 import {
   ironwoodRecipe, ironwoodRecipePreview, ironwoodSquareTiles, ironwoodTowerInWeapon,
   formIronwoodWeapon, dismantleIronwoodWeapon, recipePlanBySquare, ironwoodWeaponFee,
@@ -163,10 +160,8 @@ function proposeCombine(g, command, h, player) {
     ...preview.existing.filter(entry => entry.planned && Number.isInteger(entry.towerType))
       .map(entry => ({ i: entry.tile, type: entry.towerType })),
   ]
-  const next = routeFor(g, previewTowers, sectorEnd(g), false)
-  const paths = walkRoute(g, sectorEnd(g), previewTowers, true)
-  const blocked = forkedPathPlacementError(g, previewTowers, paths, next)
-  if (blocked) return blocked
+  const { error } = placementRoutes(g, previewTowers)
+  if (error) return error
   const owners = [...preview.owners]
   if (!owners.length) owners.push(player)
   const key = tiles.slice().sort((a, b) => a - b).join(',')

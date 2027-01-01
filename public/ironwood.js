@@ -30,7 +30,7 @@ import {
   chooseTowerCandidate, orderTowerCandidates, towerPriority, towerAimed, branchFor,
 } from './tower-targeting.js'
 import {
-  forkedPathPlacementError, forkedPathPlacementWarning, forkedPathRoutePreview,
+  forkedPathPlacementWarning, forkedPathRoutePreview,
   forkedPathRoutes, spawnSplitOnDeath, tickForkedPathEffects,
 } from './forked-path.js'
 import { blankGreatwoodMask, GREATWOOD_MASK_CHARS } from './greatwood-map.js'
@@ -236,7 +236,6 @@ export function ironwoodRemaining(g) {
 
 // ---------- placement validation and route previews ----------
 
-export const ironwoodPlacementError = forkedPathPlacementError
 export const ironwoodPlacementWarning = forkedPathPlacementWarning
 export const ironwoodRoutePreview = forkedPathRoutePreview
 export const ironwoodRoutes = forkedPathRoutes

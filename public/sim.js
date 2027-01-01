@@ -1,14 +1,14 @@
 import { grantGreatwoodGold } from './greatwood.js'
 import { attackRay, aimPoint, endpoints, exposed } from './attack-ray.js'
 import { pointOpen, slide, overlapsSite, reachablePoint } from './navigation.js'
-import { beginMarch } from './march.js'
+import { marchRaiders } from './march.js'
 import { fireStandardTower } from './tower-fire.js'
 import {
   rules, currentWave, waves, waveSize, waveScale, difficultyAttack, heroStats, heroSpeed, heroDamageScale,
   skill, enemy, item, buffTotal, attackTiming,
 } from './config.js'
 import { characterDamage, near, absorb, hurtHeroWithTower, applySlow, friendlyHeroes } from './combat.js'
-import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt, boardTiles, boardHeight, isForestBoard, isGreatwood } from './world.js'
+import { x, y, fieldCell, position, sectorStart, specialAt, boardTiles, boardHeight, isForestBoard, isGreatwood } from './world.js'
 import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath, refreshRaiderRoute, towerAt } from './pathing.js'
 import { blueprintOrder, ghostBlocked, inBuildRange, preview, placeTower, castSkill, castOutOfRange, attackError, waitingError, dropItemAt, busyEngineerRobots, heroDown, relocatePreview } from './actions.js'
@@ -734,7 +734,7 @@ export function step(g) {
   if (g.area === 'ruins') return stepRuins(g)
   if (defense) defense.beforeMovement?.(g)
   else spawnWave(g, currentWave(g), sectorStart(g))
-  moveRaiders(g, sectorEnd(g))
+  marchRaiders(g)
   resolveBreaches(g, defense)
   if (flagBattle(g) || isGreatwood(g) || isTrenchworks(g)) stepRifleSkills(g)
   if (isTrenchworks(g)) stepSoilWorld(g)
@@ -833,14 +833,6 @@ function spawnWave(g, wave, start) {
       g.units.push(unit)
       g.spawned++
     }
-  }
-}
-
-function moveRaiders(g, end) {
-  const march = beginMarch(g)
-  for (const u of g.units) {
-    if (u.task || u.structure || !(u.hp > 0)) continue
-    if (march(u, g.next, end, enemy(u).speed)) u.reachedKeep = true
   }
 }
 

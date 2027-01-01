@@ -11,8 +11,8 @@ import {
   W, H, boardTiles, buildableAt, treeAt, sectorStart, sectorEnd, x, y, position, specialAt, hashSeed,
 } from './world.js'
 import { spendGold } from './gold.js'
-import { routeFor, refreshRaiderRoute } from './pathing.js'
-import { beginMarch } from './march.js'
+import { defenseObjective, planDefenseRoutes } from './defense-routes.js'
+import { marchRaiders } from './march.js'
 import { fireStandardTower } from './tower-fire.js'
 import { WORKER, isBuilderType } from './builders.js'
 import { clearOrders, station, tickStatus } from './units.js'
@@ -172,7 +172,6 @@ function initMaulBoard(board, side, seed, difficulty) {
   board.serial = 0
   board.cleared = false
   board.maulBoard = { version: MAUL_VERSION, side, nextUnitId: 1 }
-  board.next = routeFor(board, board.towers, sectorEnd(board), false)
   return board
 }
 
@@ -199,6 +198,12 @@ export function freshMaul(seed = 1, difficulty = 'normal', extra = {}) {
   if (!rules.wave.difficulties?.[difficulty]) throw new Error('Unknown difficulty')
   const board0 = initMaulBoard(freshBase('maul', 1, seed, difficulty), 0, seed, difficulty)
   const board1 = initMaulBoard(freshBase('maul', 1, seed, difficulty), 1, seed, difficulty)
+  // Both keeps share terrain. A closed divider makes later edits local.
+  const west = defenseObjective(board0), east = defenseObjective(board1)
+  const { columns, error } = planDefenseRoutes(board0, [], [west, east])
+  if (error) throw new Error(error)
+  board0.next = columns[0].next
+  board1.next = columns[1].next
   delete board1.maul
   const captainEnabled = extra.captain !== false && extra.opponent !== 'human'
   const captainSide = extra.captainSide === 0 ? 0 : 1
@@ -412,15 +417,6 @@ function advanceMaulLaunches(g, tick) {
   }
 }
 
-function moveMaulRaiders(board) {
-  const march = beginMarch(board)
-  const end = sectorEnd(board)
-  for (const u of board.units) {
-    if (u.structure || !(u.hp > 0) || u.reachedKeep) continue
-    if (march(u, board.next, end, enemy(u).speed)) u.reachedKeep = true
-  }
-}
-
 // A committed send belongs to its launch. Its issuer need not still be
 // controlling a builder, or even be connected, when the group arrives.
 function recordGroupResult(g, board, u, outcome) {
@@ -495,7 +491,7 @@ function tickMaulBoard(g, board, tick) {
     if (tower.building > 0) tower.building--
   }
   walk(board)
-  moveMaulRaiders(board)
+  marchRaiders(board)
   resolveMaulLeaks(g, board)
   fireMaulTowers(g, board, tick)
   reapMaulUnits(g, board)
@@ -1053,7 +1049,6 @@ export function normalizeMaulState(g) {
     board.shots ??= []
     board.pings ??= []
     board.notices ??= []
-    board.next ??= routeFor(board, board.towers, sectorEnd(board), false)
     for (const h of board.party) {
       h.cool ??= [0, 0, 0, 0]
       h.orders ??= []
@@ -1688,14 +1683,9 @@ function buildCaptainThreats(g, side, obs, tick, params) {
 
 function layoutLegal(g, side, towers) {
   const board = boardForSide(g, side)
-  const next = routeFor(board, towers, sectorEnd(board), false)
-  const start = sectorStart(board)
-  if (!(next[start] >= 0)) return null
-  for (const u of board.units ?? []) {
-    if (!(u.hp > 0) || u.reachedKeep || u.structure) continue
-    if (!(next[u.i] >= 0) || !(next[u.to] >= 0)) return null
-  }
-  return next
+  const objective = defenseObjective(board)
+  const { columns, error } = planDefenseRoutes(board, towers, [objective])
+  return error ? null : columns[0].next
 }
 
 function captainTileScore(mapBoard, tile, path, pathSet) {
