@@ -1,5 +1,5 @@
 // Both territories use the same battlefield coordinates and clock. Each keeps
-// its own route to the keep, combatants, treasury and private reservations.
+// its own route and combatants. Teams own the treasury and private orders.
 import { walk } from './sim.js'
 import { runHeroControlCommand, runHeroActionCommand } from './command-hero.js'
 import { buildTime } from './state.js'
@@ -10,11 +10,13 @@ import { rules, heroSpeed, enemy, towerStats, range } from './config.js'
 import {
   W, H, boardTiles, buildableAt, treeAt, sectorStart, sectorEnd, x, y, position, specialAt, hashSeed,
 } from './world.js'
+import { buildingSlotUsage } from './building-slots.js'
 import { spendGold } from './gold.js'
 import { defenseObjective, planDefenseRoutes } from './defense-routes.js'
 import { marchRaiders } from './march.js'
 import { fireStandardTower } from './tower-fire.js'
 import { WORKER, isBuilderType } from './builders.js'
+import { cancelTowerMove } from './relocate.js'
 import { clearOrders, station, tickStatus } from './units.js'
 import { tickPings } from './ping.js'
 import { freshBase } from './fresh.js'
@@ -23,7 +25,7 @@ import {
   recordBattleLeak, recordBattleLivesTaken, recordBattleSend,
 } from './battle-stats.js'
 
-export const MAUL_VERSION = 1
+export const MAUL_VERSION = 2
 const MAUL_AREA = 'maul'
 const MAUL_TOWER_IDS = ['watchtower', 'ember', 'spire', 'frost']
 const MAUL_STYLES = ['saver', 'raider', 'mason']
@@ -99,26 +101,6 @@ function buildDelay(board, builder, tile) {
   return buildTime(board) + Math.ceil(Math.max(0, distance - rules.wave.buildRange) / heroSpeed(builder))
 }
 
-export function maulSlotUsage(board) {
-  const tuning = cfg()
-  const seats = [...new Set((board.party ?? [])
-    .filter(h => h && Number.isInteger(h.player) && h.player > 0 && h.active !== false)
-    .map(h => h.player))].sort((a, b) => a - b)
-  const total = tuning.buildingSlots
-  const count = seats.length || 1
-  const base = Math.floor(total / count)
-  const extra = total % count
-  const rows = new Map()
-  for (const [index, seat] of seats.entries()) {
-    rows.set(seat, { seat, cap: base + (index < extra ? 1 : 0), built: 0 })
-  }
-  for (const tower of board.towers ?? []) {
-    const row = rows.get(tower.owner)
-    if (row) row.built++
-  }
-  return { total, used: (board.towers ?? []).length, seats, rows, capFor: seat => rows.get(seat)?.cap ?? 0 }
-}
-
 function addMaulBuilder(board, player) {
   let h = board.party.find(p => p.player === player)
   if (h) return h
@@ -126,7 +108,7 @@ function addMaulBuilder(board, player) {
   const end = sectorEnd(board)
   const tile = Math.max(sectorStart(board) + 2, end - 2 - board.party.length)
   h = {
-    player, active: true, respawn: 0, cool: [0, 0, 0, 0], ready: board.tick,
+    player, side: board.maulBoard.side, active: true, respawn: 0, cool: [0, 0, 0, 0], ready: board.tick,
     level: 1, xp: 0, points: 0, learned: {}, type: WORKER, hp: stats.hp,
     ...station(tile, board.width),
   }
@@ -152,7 +134,7 @@ function initMaulBoard(board, side, seed, difficulty) {
   board.waveStart = 0
   board.spawned = 0
   board.epoch = 1
-  board.gold = tuning.openingGold
+  delete board.gold
   board.hp = tuning.lives
   delete board.personalGold
   board.party = []
@@ -177,7 +159,7 @@ function initMaulBoard(board, side, seed, difficulty) {
 
 function newSideState(side, seat, tuning, controller = 'human') {
   return {
-    side, seat, seats: [seat], controller,
+    side, seat, seats: [seat], controller, gold: tuning.openingGold,
     income: 0, orders: [], orderSerial: 0, requestIds: [],
     launches: [], latestLaunchId: 0, launchesCount: 0, sendsLocked: 0,
     lastPayout: 0, lastIncomeGain: 0, payouts: 0, totalPayout: 0,
@@ -457,11 +439,12 @@ function resolveMaulLeaks(g, board) {
 }
 
 function fireMaulTowers(g, board, tick) {
-  const side = board.maulBoard.side
-  const fire = { side, canTarget: (_, u) => !u.reachedKeep, statsGame: side === 0 ? g : null }
   for (const tower of board.towers) {
     if (tower.building > 0 || tower.ready > tick) continue
-    fireStandardTower(board, tower, fire)
+    fireStandardTower(board, tower, {
+      side: tower.side, canTarget: (_, u) => !u.reachedKeep,
+      statsGame: tower.side === 0 ? g : null,
+    })
   }
 }
 
@@ -490,7 +473,7 @@ function tickMaulBoard(g, board, tick) {
   for (const tower of board.towers) {
     if (tower.building > 0) tower.building--
   }
-  walk(board)
+  walk(board, g.maul.sides)
   marchRaiders(board)
   resolveMaulLeaks(g, board)
   fireMaulTowers(g, board, tick)
@@ -515,9 +498,8 @@ function lockMaulOrders(g, tick) {
   }
   for (const side of [0, 1]) {
     const state = m.sides[side]
-    const board = boardForSide(g, side)
     const payout = tuning.baseIncome + (state.income ?? 0)
-    board.gold += payout
+    state.gold += payout
     state.lastPayout = payout
     state.nextPayout = tuning.baseIncome + (state.income ?? 0)
     state.payouts = (state.payouts ?? 0) + 1
@@ -582,17 +564,19 @@ function lockMaulOrders(g, tick) {
   }
 }
 
+export function refundMaulDrafts(g) {
+  for (const team of g.maul.sides) {
+    for (const entry of team.orders) team.gold += entry.cost
+    team.orders = []
+    team.requestIds = []
+  }
+}
+
 function closeMaulOrders(g, tick) {
   const m = g.maul
   if (m.ordersClosed) return
   m.ordersClosed = true
-  for (const side of [0, 1]) {
-    const state = m.sides[side]
-    const board = boardForSide(g, side)
-    for (const entry of state.orders) board.gold += entry.cost
-    state.orders = []
-    state.requestIds = []
-  }
+  refundMaulDrafts(g)
   maulTimelinePush(g, { tick, kind: 'ordersClosed', reason: 'cutoff' })
 }
 
@@ -690,8 +674,7 @@ function maulOrderEntryInput(g, side, player, command) {
     if (state.requestIds?.includes(key)) return { ok: true, duplicate: true }
   }
   if (state.orders.length >= cap) return { error: 'Send queue full' }
-  const board = boardForSide(g, side)
-  if (!spendGold(board, player, def.cost)) return { error: 'Need more gold' }
+  if (!spendGold(state, player, def.cost)) return { error: 'Need more gold' }
   const entry = {
     id: ++state.orderSerial,
     key: def.key,
@@ -752,7 +735,7 @@ function maulCancelOrder(g, side, player, entryId) {
   if (index < 0) return { error: 'Choose an order' }
   const entry = state.orders[index]
   if (!canEditOrder(board, state, entry, player)) return { error: 'Not your order' }
-  board.gold += entry.cost
+  state.gold += entry.cost
   state.orders.splice(index, 1)
   return { ok: true }
 }
@@ -784,7 +767,7 @@ function maulClearOrders(g, side, player) {
       keep.push(entry)
       continue
     }
-    board.gold += entry.cost
+    state.gold += entry.cost
   }
   state.orders = keep
   return { ok: true }
@@ -793,9 +776,9 @@ function maulClearOrders(g, side, player) {
 export function maulPreviewBuild(g, side, player, i, type) {
   const board = boardForSide(g, side)
   if (!board || board.mode !== 'maul') return { error: 'Unknown land' }
-  const builder = board.party.find(h => h.player === player && h.active)
+  const builder = board.party.find(h => h.player === player && h.active && h.side === side)
   if (!builder) return { error: 'Deploy first' }
-  const next = preview(board, i, type, builder)
+  const next = preview(board, i, type, builder, null, g.maul.sides[side])
   if (typeof next === 'string') return { error: next }
   return {
     error: null, next, cost: rules.towers[type].levels[0].cost,
@@ -821,14 +804,14 @@ function routeTiles(next, board) {
   return route
 }
 
-function builderCommand(board, player, command) {
-  const h = board.party.find(p => p.player === player && p.active)
+function builderCommand(board, team, player, command) {
+  const h = board.party.find(p => p.player === player && p.active && p.side === team.side)
   if (!h) return 'Deploy first'
   if (command.kind === 'build' && !maulTowerIndices().includes(command.type ?? 0)) return 'Tower unavailable'
   if (['sell', 'upgrade'].includes(command.kind) && command.i == null && command.id != null)
     command = { ...command, i: board.towers.find(t => t.id === command.id)?.i }
   for (const run of [runHeroControlCommand, runWorkerCommand, runHeroActionCommand]) {
-    const result = run(board, command, h, player)
+    const result = run(board, command, h, team)
     if (result !== UNHANDLED) return result
   }
   return 'Action unavailable'
@@ -861,7 +844,7 @@ function executeMaulCommand(g, side, player, command, receipt) {
   if (kind === 'start') return m.result ? 'Round over' : undefined
   if (m.result) return 'Round over'
   if (['build', 'move', 'stop', 'upgrade', 'sell', 'rush', 'hold', 'patrol', 'follow', 'focus', 'focusFire', 'clearFocus', 'relocate', 'moveTower', 'relocateTower'].includes(kind))
-    return builderCommand(board, player, command)
+    return builderCommand(board, m.sides[side], player, command)
   const sendKinds = ['send', 'queueSend', 'cancelSend', 'moveSend', 'reorderSend', 'clearSend', 'maulOrder']
   if (sendKinds.includes(kind)) {
     let action = command.action
@@ -918,8 +901,10 @@ function executeMaulCommand(g, side, player, command, receipt) {
       const newBoard = boardForSide(g, wanted)
       const index = oldBoard.party.findIndex(h => h.player === player)
       if (index >= 0) {
+        cancelTowerMove(oldBoard, player)
         const [h] = oldBoard.party.splice(index, 1)
-        Object.assign(h, station(sectorEnd(newBoard) - 2, newBoard.width), { orders: [] })
+        clearOrders(h)
+        Object.assign(h, station(sectorEnd(newBoard) - 2, newBoard.width), { side: wanted })
         newBoard.party.push(h)
       }
       m.sides[oldSide].seats = m.sides[oldSide].seats.filter(seat => seat !== player)
@@ -936,6 +921,7 @@ export function departMaul(g, player) {
   for (const side of [0, 1]) {
     const board = boardForSide(g, side)
     const before = board.party.length
+    cancelTowerMove(board, player)
     board.party = board.party.filter(h => h.player !== player)
     if (board.party.length !== before) return true
   }
@@ -963,7 +949,7 @@ function validBoard(state) {
   if (state.mode !== 'maul' || state.area !== MAUL_AREA || state.width !== MAUL_WIDTH) return false
   if (!Number.isInteger(state.seed) || state.seed < 0 || state.seed > 0xffffffff) return false
   if (!['play', 'lost', 'plan'].includes(state.phase)) return false
-  if (!Number.isFinite(state.gold) || !Number.isFinite(state.hp)) return false
+  if ('gold' in state || 'personalGold' in state || !Number.isFinite(state.hp)) return false
   if (!['frontier', 'depth', 'tick', 'wave'].every(key => Number.isInteger(state[key]))) return false
   if (!Array.isArray(state.party) || !Array.isArray(state.towers) || !Array.isArray(state.units) ||
       !Array.isArray(state.allies) || !Array.isArray(state.shots) || !Array.isArray(state.next)) return false
@@ -976,6 +962,8 @@ function validBoard(state) {
       (u.side === 0 || u.side === 1) && typeof u.type === 'string' && !!rules.wave.enemies[u.type])) return false
   if (!isRecord(state.maulBoard) || state.maulBoard.version !== MAUL_VERSION ||
       !Number.isInteger(state.maulBoard.side)) return false
+  if (!state.party.every(h => isRecord(h) && h.side === state.maulBoard.side) ||
+      !state.towers.every(t => t.side === state.maulBoard.side && Number.isInteger(t.owner) && t.owner > 0)) return false
   return true
 }
 
@@ -997,10 +985,17 @@ export function validMaulState(state) {
   if (!m.rival.maulBoard || m.rival.maulBoard.side !== 1) return false
   if (!state.maulBoard || state.maulBoard.side !== 0) return false
   if (!Number.isInteger(state.tick) || state.tick < 0) return false
-  if (!Array.isArray(m.sides) || m.sides.length !== 2) return false
+  if (!Array.isArray(m.sides) || m.sides.length !== 2 || !isRecord(m.seatSides)) return false
+  const members = new Set()
   const launches = new Map()
   for (const [index, side] of m.sides.entries()) {
     if (!isRecord(side) || side.side !== index) return false
+    if (!Array.isArray(side.seats) || !Array.isArray(side.requestIds)) return false
+    for (const seat of side.seats) {
+      if (!Number.isInteger(seat) || seat <= 0 || members.has(seat) || m.seatSides[seat] !== index) return false
+      members.add(seat)
+    }
+    if (!Number.isFinite(side.gold) || side.gold < 0 || 'personalGold' in side) return false
     if (!Number.isFinite(side.income) || side.income < 0) return false
     if (!Array.isArray(side.orders) || !side.orders.every(entry => validOrderEntry(entry, index))) return false
     if (!Array.isArray(side.launches)) return false
@@ -1016,7 +1011,9 @@ export function validMaulState(state) {
       }
     }
   }
+  if (Object.keys(m.seatSides).length !== members.size) return false
   for (const board of [state, m.rival]) {
+    if (board.party.some(h => !Number.isInteger(h.player) || m.seatSides[h.player] !== h.side)) return false
     for (const u of board.units) {
       const launch = launches.get(u.launchId)
       if (!launch || launch.side !== u.side || !Number.isInteger(u.groupIndex) ||
@@ -1040,8 +1037,6 @@ export function normalizeMaulState(g) {
   for (const board of [g, m.rival]) {
     board.mode = 'maul'
     board.area = MAUL_AREA
-    board.maulBoard ??= { version: MAUL_VERSION, side: board === g ? 0 : 1, nextUnitId: 1 }
-    board.maulBoard.version = MAUL_VERSION
     board.party ??= []
     board.towers ??= []
     board.units ??= []
@@ -1064,20 +1059,11 @@ export function normalizeMaulState(g) {
   delete m.rival.maul
   const tuning = cfg()
   m.clock ??= g.tick
-  m.seatSides ??= { 1: 0, 2: 1 }
   m.timeline ??= []
   m.launchSerial ??= m.sides.reduce((max, side) =>
     Math.max(max, ...side.launches.map(launch => launch.id), 0), 0)
-  m.sides ??= []
-  for (const index of [0, 1]) {
-    const side = m.sides[index] ?? newSideState(index, index + 1, tuning)
-    side.side = index
-    side.seats ??= [side.seat ?? index + 1]
-    side.income ??= 0
-    side.orders ??= []
+  for (const side of m.sides) {
     side.orderSerial ??= 0
-    side.requestIds ??= []
-    side.launches ??= []
     side.latestLaunchId ??= 0
     side.launchesCount ??= side.launches.length
     side.sendsLocked ??= side.launches.reduce((sum, l) => sum + l.orders.length, 0)
@@ -1088,12 +1074,6 @@ export function normalizeMaulState(g) {
     side.lastPayoutToNew ??= tuning.baseIncome + side.income
     side.nextPayout ??= tuning.baseIncome + side.income
     side.rejected ??= 0
-    side.controller ??= index === 1 && m.captain?.enabled ? 'captain' : 'human'
-    for (const entry of side.orders) {
-      entry.requestId ??= null
-      entry.issuer ??= side.seat ?? index + 1
-    }
-    m.sides[index] = side
   }
   m.captain ??= { enabled: false, side: 1, style: 'mason', difficulty: 'normal' }
   m.captain.enabled = m.captain.enabled === true
@@ -1129,7 +1109,7 @@ function publicTower(tower) {
     id: tower.id, i: tower.i, type: tower.type, level: tower.level ?? 0,
     branch: tower.branch ?? null, hp: tower.hp, max: tower.max,
     building: Math.max(0, tower.building ?? 0),
-    spent: tower.spent ?? 0, owner: tower.owner ?? null,
+    spent: tower.spent ?? 0, owner: tower.owner ?? null, side: tower.side,
     priority: tower.priority ?? null,
   }
 }
@@ -1173,7 +1153,7 @@ export function maulObservation(g, viewerSide) {
     towers: board.towers.map(publicTower),
     units: board.units.filter(u => u.hp > 0).map(publicUnit),
     next: [...board.next],
-    gold: ownBoard ? board.gold : undefined,
+    gold: ownBoard ? m.sides[viewerSide].gold : undefined,
     party: board.party.map(h => ({
       player: h.player, type: h.type, i: h.i, to: h.to, a: round(h.a, 3), b: round(h.b, 3),
     })),
@@ -1760,7 +1740,7 @@ function generateDefenseOptions(g, side, obs, tick, params, forecast, modelCache
     kind: 'none',
   }]
   const gold = obs.own.gold ?? 0
-  const slots = maulSlotUsage(board).total
+  const slots = buildingSlotUsage(board).total
   if (currentTowers.length < slots) {
     const occupied = new Set(currentTowers.map(t => t.i))
     const pathSet = new Set(basePath)

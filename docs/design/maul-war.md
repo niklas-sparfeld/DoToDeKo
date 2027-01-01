@@ -40,6 +40,22 @@ differ and the accounts do not establish a popularity ranking.
   income and lives display also suggests how little information you need to
   decide when to push.
 
+## Team economy and authority
+
+The [shared RTS work](shared-rts.md) supersedes the original board design below.
+Each entry in `maul.sides` owns its gold, send reservations, income and seats.
+Pass that account to construction and resolve it again for queued work.
+Both teams use the ordinary building share calculation. A tower's `side`
+controls allegiance and authorization. Its `owner` is the credited seat.
+Changing sides cancels the builder's pending work and leaves standing
+buildings with their team. Committed sends retain their issuer.
+
+The save stores each purse once. The server exposes the viewer's balance
+through the standard HUD gold field and removes both balances from the
+shared team records. The captain sees only its own purse. Changing this
+contract requires updating validation, the headless runner, campaign
+reconciliation and both observation paths together.
+
 ## First playable duel
 
 Two equally sized, fully visible forest clearings separated by an impassable forest. Each

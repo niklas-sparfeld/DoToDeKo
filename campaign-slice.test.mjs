@@ -201,16 +201,16 @@ test('campaign Maul uses the real duel, shared side, reserved captain and isolat
   assert.deepEqual(g.party.map(h => h.player), [1, 2])
   assert.deepEqual(g.maul.sides[0].seats, [1, 2])
   assert.deepEqual(g.maul.rival.party.map(h => h.player), [captainSeat])
-  assert.equal(g.gold, 45)
-  const opening = g.gold
+  assert.equal(g.maul.sides[0].gold, 45)
+  const opening = g.maul.sides[0].gold
   assert.equal(act(g, { kind: 'send', orderId: 'patrol' }, 2), undefined)
-  assert.equal(g.gold, opening - 15)
+  assert.equal(g.maul.sides[0].gold, opening - 15)
   assert.equal(g.maul.sides[0].orders[0].issuer, 2)
   const site = 10 * g.width + 15
   assert.equal(act(g, { kind: 'build', i: site, type: 0 }, 1), undefined)
   assert.equal(g.towers.length, 0, 'a distant site requires walking')
-  assert.equal(g.gold, opening - 15)
-  assert.equal(g.maul.rival.gold, 45, 'rival captain keeps its own purse')
+  assert.equal(g.maul.sides[0].gold, opening - 15)
+  assert.equal(g.maul.sides[1].gold, 45, 'rival captain keeps its own purse')
   for (let tick = 0; tick < 100 && !g.towers.length; tick++) step(g)
   assert.equal(g.towers.length, 1)
   assert.equal(g.towers[0].i, site)
@@ -223,7 +223,7 @@ test('campaign Maul uses the real duel, shared side, reserved captain and isolat
   assert.equal(restored.maul.sides[1].seat, captainSeat)
   assert.deepEqual(restored.maul.sides[0].seats, [1, 2])
   assert.equal(restored.maul.sides[0].orders[0].issuer, 2)
-  assert.equal(restored.gold, opening - 25)
+  assert.equal(restored.maul.sides[0].gold, opening - 25)
   assert.equal(restoreState(fresh('maul', 1, 11, 'hard'), snapshotState(g)), true)
 
   g.maul.result = { winner: 0, draw: false, reason: 'breach', tick: g.tick }

@@ -1390,14 +1390,11 @@ function maulWireFilter(game, seat, snapshot) {
   if (!m) return snapshot
   const viewerSide = Number.isInteger(seat) ? maulSeatSide(game, seat) : 0
   const rival = { ...m.rival }
-  if (viewerSide === 1) {
-    snapshot.gold = 0
-    delete snapshot.personalGold
-  } else {
-    rival.gold = 0
-    delete rival.personalGold
-  }
-  const sides = m.sides.map((state, side) => ({
+  // Project only the viewer's funds into the normal HUD wallet. Team
+  // records on the wire never include a second copy of either balance.
+  snapshot.gold = viewerSide === 0 ? m.sides[0].gold : 0
+  rival.gold = viewerSide === 1 ? m.sides[1].gold : 0
+  const sides = m.sides.map(({ gold, ...state }, side) => ({
     ...state,
     orderSerial: side === viewerSide ? state.orderSerial : 0,
     orders: side === viewerSide ? state.orders.map(order => ({ ...order })) : [],

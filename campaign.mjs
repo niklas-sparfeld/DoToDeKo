@@ -3,7 +3,7 @@
 // result detection. Wire snapshots and commands stay in server.mjs.
 import { act, fresh, restoreState, snapshotState } from './public/game.js'
 import { freshCampaignBoard } from './public/fresh.js'
-import { freshMaul, isMaulMatch } from './public/maul.js'
+import { freshMaul, isMaulMatch, refundMaulDrafts } from './public/maul.js'
 import { checkpoints, saveCheckpoint } from './public/checkpoints.js'
 import { availableCharacters, heroesAvailable, isHeroChoice, BUILDER } from './public/expedition.js'
 import {
@@ -183,13 +183,7 @@ export function reconcileCampaignMaul(party, game, { clearAllOrders = false } = 
   }
   if (clearAllOrders) {
     for (const h of game.party) clearOrders(h)
-    for (const side of [0, 1]) {
-      const state = m.sides[side]
-      const board = side === 0 ? game : m.rival
-      for (const entry of state.orders ?? []) board.gold += entry.cost
-      state.orders = []
-      state.requestIds = []
-    }
+    refundMaulDrafts(game)
   }
 }
 

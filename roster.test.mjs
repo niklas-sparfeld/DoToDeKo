@@ -1,7 +1,8 @@
 import { confirmationValid, renderPartyStrip } from './public/party-map.js'
 import test from 'node:test'
 import { createHud, resourceSlots } from './public/hud.js'
-import { fresh } from './public/game.js'
+import { fresh, step } from './public/game.js'
+import { maulOffset } from './public/world.js'
 import { act } from './tests/helpers.mjs'
 import { noneSelection } from './public/selection.js'
 import { readFileSync } from 'node:fs'
@@ -120,6 +121,29 @@ test('team building counter stays visible in every shared building mode', t => {
     }
     assert.equal(elements.get('buildsTeam').hidden, false, `${g.mode} ${g.branch ?? g.area}`)
   }
+})
+
+test('Maul counts pending builds and completed towers only for the local team', () => {
+  const g = fresh('maul', 1, 42, 'normal', undefined, undefined, { captain: false })
+  assert.equal(act(g, { kind: 'deploy', type: -1 }, 3), undefined)
+  const tile = 10 * g.width + 12
+  assert.equal(act(g, { kind: 'build', i: tile, type: 0 }), undefined)
+  const rival = g.maul.rival
+  assert.equal(act(g, { kind: 'build', i: tile + maulOffset(1), type: 0 }, 2), undefined)
+  const combined = () => resourceSlots({
+    ...g, party: [...g.party, ...rival.party], towers: [...g.towers, ...rival.towers],
+  })
+  const pending = combined()
+  assert.deepEqual(pending.seats, [1, 3])
+  assert.equal(pending.team.reserved, 1)
+  for (let n = 0; n < 200 && (!g.towers.length || !rival.towers.length); n++) step(g)
+  assert.equal(rival.towers.length, 1)
+  const usage = combined()
+  assert.equal(usage.team.built, 1)
+  assert.equal(usage.team.reserved, 0)
+  assert.equal(usage.bySeat.get(1).used, 1)
+  assert.equal(usage.bySeat.get(3).used, 0)
+  assert.equal(usage.bySeat.get(1).cap + usage.bySeat.get(3).cap, usage.team.cap)
 })
 
 test('the practice range hides building resources and wave controls', t => {

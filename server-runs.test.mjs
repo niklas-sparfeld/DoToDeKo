@@ -821,6 +821,7 @@ test('Maul War teammates share orders without taking over the captain on join or
     for (const tab of [a, b, c]) {
       assert.equal(tab.snapshot.maul.captain.enabled, true)
       assert.equal(tab.snapshot.maul.rival.gold, 0)
+      for (const team of tab.snapshot.maul.sides) assert.equal(Object.hasOwn(team, 'gold'), false)
       assert.deepEqual(tab.snapshot.maul.sides[1].orders, [])
       assert.equal(tab.snapshot.maul.sides[0].orders[0].issuer, b.seat)
     }

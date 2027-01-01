@@ -49,14 +49,21 @@ export const gatheringStormSlotTotal = g =>
     ? g.gatheringStorm.tuning.slots
     : rules.wave.gatheringStorm?.slots ?? 36)
 
+// Shared control follows team membership. The builder's seat only assigns
+// credit and personal slot usage, including after a seat change.
+export function controlsTower(g, actor, tower) {
+  return g.mode !== 'maul' || (Number.isInteger(actor?.side) && tower.side === actor.side)
+}
+
 export function buildingSlotScope(g) {
   if (!usesBuildingShares(g)) return null
   if (g?.mode === 'maul') {
     return {
       kind: 'maul',
+      side: g.maulBoard.side,
       total: Math.max(0, rules.wave.maul?.buildingSlots ?? 12),
       active: true,
-      towers: (g.towers ?? []).filter(t => t && !t.fixed),
+      towers: (g.towers ?? []).filter(t => t && !t.fixed && t.side === g.maulBoard.side),
       local: () => true,
     }
   }
@@ -116,10 +123,10 @@ export function buildingSlotScope(g) {
   }
 }
 
-export function deployedSeatList(g) {
+export function deployedSeatList(g, side = g.maulBoard?.side) {
   const seats = new Set()
   for (const h of g.party ?? [])
-    if (Number.isInteger(h?.player) && h.player > 0) seats.add(h.player)
+    if (Number.isInteger(h?.player) && h.player > 0 && (side == null || h.side === side)) seats.add(h.player)
   return [...seats].sort((a, b) => a - b)
 }
 
@@ -143,7 +150,7 @@ export function buildingSlotUsage(g, ignore = null) {
 // The HUD also shows the same breakdown for cumulative personal budgets.
 // Those saves still use their original placement rules.
 export function slotUsageForScope(g, scope, ignore = null) {
-  const seats = deployedSeatList(g)
+  const seats = deployedSeatList(g, scope.side)
   const caps = allocateShares(seats, scope.total)
   const rows = seats.map(seat => ({
     seat, cap: caps.get(seat) ?? 0, built: 0, reserved: 0, used: 0, free: 0, excess: 0,
@@ -166,9 +173,11 @@ export function slotUsageForScope(g, scope, ignore = null) {
     const row = bySeat.get(player)
     if (row) row.reserved++
   }
-  for (const h of g.party ?? [])
+  for (const h of g.party ?? []) {
+    if (scope.side != null && h.side !== scope.side) continue
     for (const order of h.orders ?? [])
       if (order?.kind === 'build') reserve(order, h.player)
+  }
   for (const job of g.blueprintJobs ?? [])
     if (Number.isInteger(job?.player)) reserve(job, job.player)
   team.used = team.built + team.reserved

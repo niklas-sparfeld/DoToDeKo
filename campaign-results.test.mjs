@@ -163,7 +163,7 @@ test('Maul counters attribute sends, income, defended kills, friendly losses and
   })
   const prepared = prepareCampaignAttempt({ party }, maul, { seed: 11, difficulty: 'easy', id: 'maul-stats' })
   const g = prepared.game
-  g.gold = 200
+  g.maul.sides[0].gold = 200
   assert.equal(act(g, { kind: 'send', orderId: 'patrol' }, 2), undefined)
   assert.equal(act(g, { kind: 'send', orderId: 'skitters' }, 1), undefined)
   const extra = g.maul.sides[0].orders.find(order => order.issuer === 1)

@@ -425,7 +425,7 @@ export function storedGame(state) {
         /^[1-9]\d*$/.test(seat) && Number.isSafeInteger(Number(seat)) &&
         Number.isFinite(amount) && amount >= 0 && Number.isSafeInteger(amount * 2)) ||
       sharedGold(state) < 0)) return false
-  if (!Number.isFinite(state.gold) || !Number.isFinite(state.hp)) return false
+  if ((state.mode !== 'maul' && !Number.isFinite(state.gold)) || !Number.isFinite(state.hp)) return false
   if (typeof state.difficulty !== 'string' || !Object.hasOwn(rules.wave.difficulties, state.difficulty)) return false
   if (!Number.isFinite(state.countdown)) return false
   if (!Number.isInteger(state.itemSerial) || state.itemSerial < 0) return false

@@ -1,6 +1,7 @@
 import { grantGreatwoodGold } from './greatwood.js'
 import { attackRay, aimPoint, endpoints, exposed } from './attack-ray.js'
 import { pointOpen, slide, overlapsSite, reachablePoint } from './navigation.js'
+import { controlsTower } from './building-slots.js'
 import { marchRaiders } from './march.js'
 import { fireStandardTower } from './tower-fire.js'
 import {
@@ -66,7 +67,7 @@ function onBuildSite(g, h, i) {
   return i === h.i || i === h.to || overlapsSite(h, i, g.width)
 }
 
-function runOrder(g, h) {
+function runOrder(g, h, account) {
   const order = h.orders[0]
   const { i, kind, type } = order
   let error
@@ -136,13 +137,13 @@ function runOrder(g, h) {
     error = 'No route to build site'
   } else if (inBuildRange(g, h, i)) {
     halt(h)
-    const next = preview(g, i, type, h, order)
+    const next = preview(g, i, type, h, order, account)
     if (typeof next === 'string') {
       if (order.planned && waitingError(next)) return
       error = next
     } else {
       const tower = placeTower(g, h, i, type, next, {
-        prepaid: order.prepaid === true,
+        account, prepaid: order.prepaid === true,
         borrowed: order.borrowed === true,
         spent: order.spent,
       })
@@ -258,7 +259,7 @@ function tickRush(g, h) {
     return false
   }
   const tower = g.towers.find(t => t.id === id)
-  if (!tower) return finish()
+  if (!tower || !controlsTower(g, h, tower)) return finish()
   if (h.type !== WORKER || !h.active || h.respawn) return finish()
   if (isAct1(g) && !act1TowerActive(g, tower)) return finish()
   if (towerMoving(g, tower)) return finish('Tower is relocating')
@@ -325,7 +326,7 @@ function tickRelocate(g, h, order) {
     return false
   }
   const tower = g.towers.find(t => t.id === move.id)
-  if (!tower || tower.i !== move.from || h.type !== WORKER || !h.active || h.respawn ||
+  if (!tower || !controlsTower(g, h, tower) || tower.i !== move.from || h.type !== WORKER || !h.active || h.respawn ||
       (isAct1(g) && !act1TowerActive(g, tower))) {
     cancelTowerMove(g, move.player)
     return false
@@ -407,7 +408,7 @@ function tickRelocate(g, h, order) {
   return true
 }
 
-export function walk(g) {
+export function walk(g, teams) {
   for (const h of g.party) {
     if (!h.active || h.respawn) continue
     if (isBlueprintType(h.type) && h.blueprintMove) {
@@ -515,7 +516,7 @@ export function walk(g) {
       continue
     }
     if (h.destination) travel(g, h, h.destination, heroSpeed(h))
-    else if (h.orders?.length) runOrder(g, h)
+    else if (h.orders?.length) runOrder(g, h, teams ? teams[h.side] : g)
     else if (isBlueprintType(h.type)) approachBlueprint(g, h)
   }
 }

@@ -75,5 +75,5 @@ function dispatchAct(g, command, _role, player, receipt) {
   if (result !== UNHANDLED) return result
   result = runWorkerCommand(g, command, h)
   if (result !== UNHANDLED) return result
-  return runHeroActionCommand(g, command, h, player)
+  return runHeroActionCommand(g, command, h)
 }

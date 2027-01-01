@@ -111,7 +111,7 @@ function opponentAct(g, side, seat, strategyName, tick, state) {
         const tile = local + maulOffset(side)
         if (board.towers.some(t => t.i === tile)) continue
         const cost = rules.towers[type].levels[0].cost
-        if (board.gold < cost) break
+        if (sideState.gold < cost) break
         const error = act(g, { kind: 'build', i: tile, type }, undefined, seat)
         if (error) continue
         break
@@ -127,7 +127,7 @@ function opponentAct(g, side, seat, strategyName, tick, state) {
     const index = countOrders() % plan.orders.length
     const priorities = [...plan.orders.slice(index), ...plan.orders.slice(0, index)]
     const orderId = priorities.find(id => catalog.some(order =>
-      order.orderId === id && order.tier === 0 && !order.locked && order.cost <= board.gold - reserved))
+      order.orderId === id && order.tier === 0 && !order.locked && order.cost <= sideState.gold - reserved))
     if (!orderId) break
     if (act(g, { kind: 'send', action: 'queue', orderId }, undefined, seat)) {
       state.failedOrders++

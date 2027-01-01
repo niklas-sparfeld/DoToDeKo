@@ -1,6 +1,7 @@
 // Construction command family: Foreman build/repair/rush/relocate previews and
 // execution, tower upgrade/sale quotes and Engineer Focus Fire. act stays the
 // public dispatcher; placement rules live in construction.js.
+import { controlsTower } from './building-slots.js'
 import { availableGold, spendGold } from './gold.js'
 import { rules, heroStats, refund } from './config.js'
 import { levelLimit } from './expedition.js'
@@ -35,7 +36,7 @@ import { cleanupIronwoodProposals } from './command-ironwood.js'
 import { isRecipeWorld } from './ironwood.js'
 const isBranchWorld = g => isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)
 
-export function preview(g, i, type = 0, builder, ignoreOrder) {
+export function preview(g, i, type = 0, builder, ignoreOrder, account = g) {
   const prepaid = ignoreOrder?.prepaid === true
   const cellError = constructionCellError(g, i)
   if (cellError) return cellError
@@ -49,7 +50,7 @@ export function preview(g, i, type = 0, builder, ignoreOrder) {
   const plans = plannedBuilds(g, ignoreOrder)
   if (g.towers.some((t) => t.i === i) || plans.some((o) => o.i === i) || moveDestination(g) === i)
     return 'Occupied tile'
-  if (!prepaid && availableGold(g, builder.player) < rules.towers[type].levels[0].cost) return 'Need more gold'
+  if (!prepaid && availableGold(account, builder.player) < rules.towers[type].levels[0].cost) return 'Need more gold'
   const crossing = crossingError(g, i)
   if (crossing) return crossing
   return withLeveledSite(g, i, leveling => {
@@ -168,6 +169,7 @@ export function relocatePreview(g, h, towerId, to, { arrival = false, pending = 
   if (!tower || !Number.isInteger(tower.id) || !Number.isInteger(tower.owner)) {
     return { ...result, error: 'Choose a tower' }
   }
+  if (!controlsTower(g, h, tower)) return { ...result, error: 'Not your tower' }
   const oldTerrain = specialAt(g, tower.i)
   const oldBonus = oldTerrain?.range ?? 0
   result.oldTerrain = oldTerrain?.name ?? null
@@ -244,7 +246,7 @@ export function relocatePreview(g, h, towerId, to, { arrival = false, pending = 
   })
 }
 
-function manage(g, kind, i, selection, details = {}, h = null) {
+function manage(g, kind, i, selection, details = {}, h = null, account = g) {
   const requestedBranch = details.branch ?? null
   const strict = details.planner === true || details.towers !== undefined ||
     details.amount !== undefined || details.loss !== undefined ||
@@ -282,6 +284,7 @@ function manage(g, kind, i, selection, details = {}, h = null) {
     const t = id !== undefined ? byId.get(id) : remaining.get(tile)
     if (!t || t.i !== tile || t.type !== type || (t.level ?? 0) !== (level ?? 0)) return 'Selection changed'
     if (branch !== undefined && (t.branch ?? null) !== branch) return 'Selection changed'
+    if (!controlsTower(g, h, t)) return 'Not your tower'
     if (seen.has(t)) return 'Selection changed'
     if (t.fixed) return 'Fixed device'
     if (isRecipeWorld(g) && t.weapon != null) return 'Combined in a weapon'
@@ -319,7 +322,7 @@ function manage(g, kind, i, selection, details = {}, h = null) {
       cost += branch.cost
     }
     if (details.amount !== undefined && details.amount !== cost) return 'Price changed'
-    if (!spendGold(g, h.player, cost)) return 'Need more gold'
+    if (!spendGold(account, h.player, cost)) return 'Need more gold'
     for (const t of towers) {
       const branch = rules.towers[t.type].branches.find(item => item.id === requestedBranch)
       t.spent += branch.cost
@@ -333,7 +336,7 @@ function manage(g, kind, i, selection, details = {}, h = null) {
   if (kind === 'sell') {
     if (details.amount !== undefined && details.amount !== sale) return 'Price changed'
     if (details.loss !== undefined && details.loss !== loss) return 'Price changed'
-    g.gold += sale
+    account.gold += sale
     for (const t of towers) cancelRushForTower(g, t.id)
     g.towers = g.towers.filter(t => !seen.has(t))
     refreshRaiderRoute(g)
@@ -348,7 +351,7 @@ function manage(g, kind, i, selection, details = {}, h = null) {
     return 'Maximum level'
   }
   if (details.amount !== undefined && details.amount !== cost) return 'Price changed'
-  if (!spendGold(g, h.player, cost)) return 'Need more gold'
+  if (!spendGold(account, h.player, cost)) return 'Need more gold'
   for (const t of towers) {
     const next = rules.towers[t.type].levels[(t.level ?? 0) + 1]
     if (!next || (t.level ?? 0) + 1 >= levelLimit(g)) continue
@@ -362,6 +365,7 @@ function rushTargetError(g, h, id) {
   if (!Number.isInteger(id)) return 'Choose an unfinished tower'
   const tower = g.towers.find(t => t.id === id)
   if (!tower || !Number.isInteger(tower.owner)) return 'Choose an unfinished tower'
+  if (!controlsTower(g, h, tower)) return 'Not your tower'
   if (tower.fixed) return 'Fixed device'
   if (towerMoving(g, tower)) return 'Tower is relocating'
   if (!(tower.building > 0)) return 'Tower is already complete'
@@ -374,7 +378,7 @@ function rushTargetError(g, h, id) {
 }
 
 export function placeTower(g, h, i, type, next, {
-  robot = false, prepaid = false, borrowed = false, spent: paidCost = null,
+  account = g, robot = false, prepaid = false, borrowed = false, spent: paidCost = null,
 } = {}) {
   if (constructionLandError(g, i)) return
   const spent = Number.isFinite(paidCost) ? paidCost : rules.towers[type].levels[0].cost
@@ -411,7 +415,7 @@ export function placeTower(g, h, i, type, next, {
       return
     }
   }
-  if (!prepaid && !spendGold(g, h.player, spent)) {
+  if (!prepaid && !spendGold(account, h.player, spent)) {
     if (leveling.mode === 'shallow') {
       g.towers.pop()
       restoreGroundSnapshot(g, shallowSnap)
@@ -421,6 +425,7 @@ export function placeTower(g, h, i, type, next, {
     return
   }
   Object.assign(tower, {
+    ...(g.mode === 'maul' ? { side: h.side } : {}),
     owner: h.player, epoch: g.epoch,
     building: buildTicks + (leveling.mode === 'deep' ? leveling.extraTicks : 0),
     ...(leveling.mode === 'deep' ? { levelExtra: leveling.extraTicks } : {}),
@@ -432,14 +437,14 @@ export function placeTower(g, h, i, type, next, {
 }
 
 // Worker orders before hero movement/casting: repair, relocate, rush and focus.
-export function runWorkerCommand(g, command, h) {
+export function runWorkerCommand(g, command, h, account = g) {
   const { kind, id, target, i, to, queue, action, clear, enemyId } = command
   if (kind === 'repair' && isBuilderType(h.type)) {
     const target = g.allies.find(u => u.structure && u.id === id)
     if (!target || target.hp >= target.max) return 'Choose a damaged allied structure'
     if (isAct1(g) && !act1Battlefield(g)) return 'No construction in this land'
     if (!near(target, h.a, h.b, rules.wave.buildRange, g.width)) return 'Move closer to repair'
-    if (!spendGold(g, h.player, 5)) return 'Need 5 gold'
+    if (!spendGold(account, h.player, 5)) return 'Need 5 gold'
     cancelTowerMove(g, h.player)
     if (h.rush != null) cancelRushForTower(g, h.rush)
     target.hp = Math.min(target.max, target.hp + 35)
@@ -517,6 +522,7 @@ export function runWorkerCommand(g, command, h) {
       if (!t || t.i !== entry.i || t.type !== entry.type || (t.level ?? 0) !== entry.level) return 'Selection changed'
       if (entry.branch !== undefined && (t.branch ?? null) !== entry.branch) return 'Selection changed'
       if (seen.has(t)) continue
+      if (!controlsTower(g, h, t)) return 'Not your tower'
       if (t.fixed || towerMoving(g, t)) return 'Action unavailable'
       if (!towerAimed(g, t)) return 'Action unavailable'
       seen.add(t)
@@ -572,7 +578,8 @@ export function runWorkerCommand(g, command, h) {
       if (!t || t.i !== entry.i || t.type !== entry.type || (t.level ?? 0) !== entry.level)
         return 'Selection changed'
       if (seen.has(t)) continue
-        if (t.fixed) return 'Fixed device'
+      if (!controlsTower(g, h, t)) return 'Not your tower'
+      if (t.fixed) return 'Fixed device'
       if (towerMoving(g, t)) return 'Tower is relocating'
       if (t.building > 0) return 'Tower is still building'
       seen.add(t)
@@ -582,7 +589,7 @@ export function runWorkerCommand(g, command, h) {
       if (!Number.isInteger(targetId)) return 'Choose an enemy'
       const unit = g.units.find(u => u.id === targetId && u.hp > 0)
       if (!unit || unit.reachedKeep || unit.structure || !isVisible(g, unit.i) ||
-          !hostileMarcher(g.maulBoard?.side ?? 0, unit)) return 'Target unavailable'
+          !hostileMarcher(h.side ?? 0, unit)) return 'Target unavailable'
       for (const t of selected) t.focusId = targetId
     } else {
       for (const t of selected) delete t.focusId
@@ -593,7 +600,7 @@ export function runWorkerCommand(g, command, h) {
 }
 
 // Upgrade and sale commands run before hero movement handling.
-export function runTowerUpgradeCommand(g, command, h) {
+export function runTowerUpgradeCommand(g, command, h, account = g) {
   const { kind } = command
   if (kind !== 'upgrade' && kind !== 'sell') return UNHANDLED
   const { i, selection, towers, amount, loss, phase, planner } = command
@@ -603,11 +610,11 @@ export function runTowerUpgradeCommand(g, command, h) {
       towers.some(t => !Number.isInteger(t?.id)) || phase == null ||
       !Number.isFinite(amount) || (kind === 'sell' && !Number.isFinite(loss))))
     return 'Use the tower planner'
-  return manage(g, kind, i, selection, { towers, amount, loss, phase, planner, branch }, h)
+  return manage(g, kind, i, selection, { towers, amount, loss, phase, planner, branch }, h, account)
 }
 
 // Build command runs after hero movement/casting handling.
-export function runBuildCommand(g, command, h) {
+export function runBuildCommand(g, command, h, account = g) {
   const { kind, i, type = 0, queue, rush } = command
   if (kind !== 'build') return UNHANDLED
   if (isBlueprintType(h.type)) return 'Use the blueprint tool'
@@ -619,7 +626,7 @@ export function runBuildCommand(g, command, h) {
     if (tradeError) return tradeError
     return enqueue(h, { kind, i, type, planned: true, ...(rush === true ? { rush: true } : {}) })
   }
-  const next = preview(g, i, type, h)
+  const next = preview(g, i, type, h, null, account)
   if (typeof next === 'string') return next
   const tradeError = reserveWatchTrade(g, h.player, type)
   if (tradeError) return tradeError
@@ -627,7 +634,7 @@ export function runBuildCommand(g, command, h) {
   replaceOrders(h)
   if (!inBuildRange(g, h, i))
     return enqueue(h, { kind, i, type, ...(rush === true ? { rush: true } : {}) })
-  const tower = placeTower(g, h, i, type, next)
+  const tower = placeTower(g, h, i, type, next, { account })
   if (rush === true && tower) {
     h.orders.push({ kind: 'rush', id: tower.id })
     h.rush = tower.id
