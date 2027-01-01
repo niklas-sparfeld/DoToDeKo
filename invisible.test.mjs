@@ -40,13 +40,13 @@ test('an eighth wave spawns a shade on a TD map', () => {
   assert.equal(isInvisibleUnit(g.units[0]), true)
 })
 
-test('an Eye Tower is selectable and reveals invisible creeps for every tower', () => {
+test('an Eye Tower is a trade support plan and reveals invisible creeps for every tower', () => {
   const eye = rules.towers.findIndex(tower => tower.id === 'eye')
   assert.ok(eye > 0)
   const g0 = fresh('endless', 1, 7, 'normal', undefined, 'old-foundry')
-  assert.equal(towerAllowed(g0, eye, 1), true)
-  assert.ok(simpleTowerIndices().includes(eye))
-  assert.ok(blueprintQuickbarSlots(g0, 1).some(slot => slot?.kind === 'tower' && slot.index === eye))
+  assert.equal(towerAllowed(g0, eye, 1), false)
+  assert.ok(!simpleTowerIndices().includes(eye))
+  assert.ok(!blueprintQuickbarSlots(g0, 1).some(slot => slot?.kind === 'tower' && slot.index === eye))
 
   let site = null, lane = null, best = Infinity
   for (let i = 0; i < g0.width * H; i++) {

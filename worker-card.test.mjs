@@ -63,16 +63,16 @@ function hudFor(t, g, onOpen) {
   return { app, hud, elements }
 }
 
-test('the worker card has an empty ASDF trade row and a YXCVT simple row', t => {
+test('the worker card has an empty ASDF trade row and a YXCV simple row', t => {
   const g = fresh('forest', 1, 6)
   assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
   g.hero = g.party[0]
   const { hud, elements } = hudFor(t, g)
   hud.refreshCatalog()
   const simple = elements.get('towers').children
-  assert.deepEqual(simple.map(button => button.dataset.index), ['0', '1', '2', '3', '10'])
-  assert.deepEqual(simple.map(button => button.dataset.simpleSlot), ['0', '1', '2', '3', '4'])
-  for (const [slot, key] of [...'YXCVT'].entries()) {
+  assert.deepEqual(simple.map(button => button.dataset.index), ['0', '1', '2', '3'])
+  assert.deepEqual(simple.map(button => button.dataset.simpleSlot), ['0', '1', '2', '3'])
+  for (const [slot, key] of [...'YXCV'].entries()) {
     assert.match(simple[slot].dataset.description, new RegExp('\\((' + key + ')\\)'))
   }
   const trade = elements.get('tradeTowers').children
@@ -107,5 +107,5 @@ test('The Three Watches trade row offers trade selection until a trade is picked
   assert.deepEqual(trade.slice(2).map(button => button.children[0]?.textContent), ['D', 'F'])
   assert.ok(trade.slice(2).every(button => button.disabled && button.className === 'empty'))
   const simple = elements.get('towers').children
-  assert.deepEqual(simple.map(button => button.dataset.index), ['0', '1', '2', '3', '10'])
+  assert.deepEqual(simple.map(button => button.dataset.index), ['0', '1', '2', '3'])
 })

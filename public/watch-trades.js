@@ -49,7 +49,7 @@ export function watchTowerAura(g, type) {
 }
 
 export function ordinaryTowerCount() {
-  return (rules.towers ?? []).filter(tower => !tower.trade).length
+  return (rules.towers ?? []).filter(tower => !tower.trade && !tower.detect).length
 }
 
 export function towerTrade(type) {

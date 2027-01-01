@@ -68,6 +68,8 @@ test('the worker card routes E Rush, R Repair and YXCV simple towers while Q/W a
   assert.equal(app.tool, null)
   for (const key of 'cv') press(key)
   assert.deepEqual(slots, [0, 1, 2, 3])
+  assert.equal(press('t'), false, 'the removed Eye Tower shortcut stays unbound')
+  assert.deepEqual(slots, [0, 1, 2, 3])
   assert.ok(!app.menu)
 })
 

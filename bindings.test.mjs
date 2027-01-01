@@ -13,6 +13,7 @@ test('bindings merge defaults, normalize physical codes and persist locally', ()
     setItem: (key, value) => memory.set(key, value),
   }
   const defaults = defaultBindings()
+  assert.equal(defaults.builder.tower4, undefined)
   const stored = normalizeBindings({ builder: {
     tower0: 'KeyQ', tower1: 'KeyW', tower2: 'KeyE', tower3: 'KeyR',
     repair: 'KeyA', rush: 'KeyT', alerts: 'Space', queueToggle: 'KeyD', stop: 'KeyS',

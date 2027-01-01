@@ -70,13 +70,13 @@ export function towerAllowed(g, type, player) {
   if (isSprengplatz(g)) return false
   if (!Number.isInteger(type) || !rules.towers?.[type]) return false
   if (!isWatchBranch(g)) {
-    if (rules.towers[type]?.detect) return towerLimit(g) > 0
+    if (rules.towers[type]?.detect) return false
     return simpleTowerIndices().slice(0, towerLimit(g)).includes(type)
   }
   return tradeTowerAllowed(g, player, type)
 }
 export function simpleTowerIndices() {
-  return (rules.towers ?? []).flatMap((tower, index) => tower.trade ? [] : [index])
+  return (rules.towers ?? []).flatMap((tower, index) => tower.trade || tower.detect ? [] : [index])
 }
 export { tradeTowerIndices }
 // Six fixed Blueprint quickbar slots: 1-4 ordinary towers, 5-6 the chosen
@@ -89,10 +89,7 @@ export function blueprintQuickbarSlots(g, player) {
     return slot < 4 && index != null && rules.towers?.[index]
       ? { kind: 'tower', index } : null
   })
-  if (!isWatchBranch(g)) {
-    if (simple[4] != null && rules.towers?.[simple[4]]) slots[4] = { kind: 'tower', index: simple[4] }
-    return slots
-  }
+  if (!isWatchBranch(g)) return slots
   if (watchTrades(g).length && !tradeFor(g, player) && !tradeLocked(g, player)) {
     slots[4] = { kind: 'chooseTrade' }
     return slots
@@ -106,12 +103,7 @@ export function blueprintQuickbarSlots(g, player) {
 }
 export function availableTowerIndices(g, player) {
   if (g?.mode === 'maul') return simpleTowerIndices().slice(0, 4)
-  if (!isWatchBranch(g)) {
-    const list = simpleTowerIndices().slice(0, towerLimit(g))
-    const eye = rules.towers.findIndex(tower => tower.detect)
-    if (eye >= 0 && towerLimit(g) > 0 && !list.includes(eye)) list.push(eye)
-    return list
-  }
+  if (!isWatchBranch(g)) return simpleTowerIndices().slice(0, towerLimit(g))
   const chosen = new Set(tradeTowerIndices(g, player))
   return (rules.towers ?? []).flatMap((tower, index) =>
     (!tower.trade && towerAllowed(g, index, player)) || chosen.has(index) || supportTowerIndices(g).includes(index) ? [index] : [])

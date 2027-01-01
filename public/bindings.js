@@ -12,7 +12,6 @@ export const BINDING_GROUPS = [
       { id: 'tower1', label: 'Build Ember', key: 'KeyX' },
       { id: 'tower2', label: 'Build Spire', key: 'KeyC' },
       { id: 'tower3', label: 'Build Frost', key: 'KeyV' },
-      { id: 'tower4', label: 'Build Eye Tower', key: 'KeyT' },
       { id: 'trade0', label: 'Build trade attack tower', key: 'KeyA' },
       { id: 'trade1', label: 'Build trade aura tower', key: 'KeyS' },
       { id: 'repair', label: 'Repair', key: 'KeyR' },

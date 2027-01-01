@@ -33,7 +33,8 @@ set; there is no alternate playable layout or mixed-revision save path.
   second trade's support plan for the outing.
 - **Three Watches, Forked Path, Ironwood and Gathering Storm** use the
   Resonator for continuous detection. Parties with no Bellfounder get a
-  short-range Eye after trade lock. Three Watches announces its first
+  short-range Eye support plan after trade lock; it is not an ordinary
+  builder command. Three Watches announces its first
   scouts in the wave preview. Gathering Storm reveals its scouts during
   planning so the team can prepare before committing. A Resonator used as
   a weapon component loses its detection coverage.

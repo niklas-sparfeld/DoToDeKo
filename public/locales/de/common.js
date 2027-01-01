@@ -232,7 +232,6 @@ export default {
   "bindings.item.tower1": "Splash-Turm bauen",
   "bindings.item.tower2": "Sniper-Turm bauen",
   "bindings.item.tower3": "Slow-Turm bauen",
-  "bindings.item.tower4": "Auge bauen",
   "bindings.item.trade0": "Element-Angriffsturm bauen",
   "bindings.item.trade1": "Element-Aura bauen",
   "bindings.item.repair": "Reparieren",

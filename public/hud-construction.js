@@ -77,8 +77,8 @@ export function createConstructionHud(app, {
     if (simpleHost) {
       simpleHost.replaceChildren()
       const simple = simpleTowerIndices()
-      for (let slot = 0; slot < 5; slot++) {
-        const key = app.bindingLabel?.('builder', 'tower' + slot) ?? (slot === 4 ? 'T' : 'yxcv'[slot].toUpperCase())
+      for (let slot = 0; slot < 4; slot++) {
+        const key = app.bindingLabel?.('builder', 'tower' + slot) ?? 'yxcv'[slot].toUpperCase()
         const index = simple[slot]
         if (index == null || !rules.towers[index]) simpleHost.append(emptyCommandButton(key))
         else appendTowerButton(simpleHost, index, key, 'simple', slot)

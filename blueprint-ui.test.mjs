@@ -100,9 +100,11 @@ test('blueprint quickbar always has six slots and reacts to the Watch trade choi
   blueprintHud(g)
   let buttons = elements.get('blueprintQuickbar').children
   assert.equal(buttons.length, 6)
-  assert.deepEqual(buttons.slice(0, 5).map(button => button.dataset.index), ['0', '1', '2', '3', '10'])
-  assert.deepEqual(buttons.slice(0, 5).map(button => /<kbd>(\d+)<\/kbd>/.exec(button.innerHTML)?.[1]),
-    ['1', '2', '3', '4', '5'])
+  assert.deepEqual(buttons.slice(0, 4).map(button => button.dataset.index), ['0', '1', '2', '3'])
+  assert.deepEqual(buttons.slice(0, 4).map(button => /<kbd>(\d+)<\/kbd>/.exec(button.innerHTML)?.[1]),
+    ['1', '2', '3', '4'])
+  assert.ok(buttons[4].disabled && buttons[4].className === 'empty')
+  assert.equal(buttons[4].children[0]?.textContent, '5')
   assert.ok(buttons[5].disabled && buttons[5].className === 'empty')
   assert.equal(buttons[5].children[0]?.textContent, '6')
 

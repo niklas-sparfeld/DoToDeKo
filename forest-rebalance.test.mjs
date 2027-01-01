@@ -173,6 +173,7 @@ test('locked solo and duplicate trades get a support plan and Eye while a mixed 
     const expected = picks.includes('bellfounder') ? [] : [knot, eye].sort((a, b) => a - b)
     assert.deepEqual(supportTowerIndices(g), expected)
     assert.equal(towerAllowed(g, knot, 1), expected.includes(knot))
+    assert.equal(towerAllowed(g, eye, 1), expected.includes(eye))
     const restored = {}
     assert.ok(restoreState(restored, snapshotState(g)))
     assert.deepEqual(supportTowerIndices(restored), expected)

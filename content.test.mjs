@@ -193,7 +193,7 @@ test('buildingSlots caps standing personal buildings and sales free a slot', () 
 })
 test('upgrade cost, caps and refund apply to the entire tower investment', () => {
   for (const [type, t] of rules.towers.entries()) {
-    if (t.trade) continue
+    if (t.trade || t.detect) continue
     const g = deployed()
     let i
     for (const tile of [...Array(W * 21).keys()])

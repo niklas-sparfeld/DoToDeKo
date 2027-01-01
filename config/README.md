@@ -71,7 +71,9 @@ Copy a tower and its `levels` (up to nine). Optional `description` is hover text
 - `structure` selects model and traversal. Use `rune` for walkable ground,
   `deck` for a raised tower or `solid` for full cover. All block raiders.
 - Optional `detect: true` marks a support tower that reveals invisible enemies
-  within its `range`, letting every other tower target them there.
+  within its `range`, letting every other tower target them there. Detect
+  towers are not ordinary builder plans; trade forests offer the Eye Tower
+  only through their support plan.
 - Each level's `cost` is incremental. Zero `radius` hits one enemy, positive values add splash.
 - Frost sets `slow` in percent and `slowTicks` per level.
 - Optional trade fields `trade` and `role` define Watch trade plans; `bounces`,
