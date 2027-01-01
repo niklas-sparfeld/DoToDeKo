@@ -21,7 +21,7 @@ const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
 const T = (col, row = 10) => row * W + col
 
 function finishOrder(g, board = g) {
-  for (let i = 0; i < 1000 && board.party[0].orders.length; i++) walk(board, g.maul.sides)
+  for (let i = 0; i < 1000 && board.party[0].orders.length; i++) walk(board, g.maul)
   assert.equal(board.party[0].orders.length, 0)
 }
 
@@ -420,6 +420,42 @@ test('a mixed roster cannot sell, upgrade, rush or focus a foreign tower using i
   assert.deepEqual(g.maul.sides.map(team => team.gold), balances)
   assert.equal(tower.level, 0)
   assert.equal(g.maul.rival.towers.length, 1)
+})
+
+test('both armies share stable tower and marcher IDs through commands and combat restore', () => {
+  const g = freshDuel()
+  const rival = g.maul.rival
+  for (const side of [0, 1]) {
+    const i = T(15) + maulOffset(side)
+    assert.equal(act(g, { kind: 'build', i, type: 0 }, side + 1), undefined)
+    assert.equal(act(g, { kind: 'send', orderId: 'patrol' }, side + 1), undefined)
+  }
+  advanceTo(g, rules.wave.maul.openingTicks + rules.wave.maul.musterTicks + 1)
+  const ids = game => maulBoards(game).flatMap(b => [...b.towers, ...b.units].map(e => e.id))
+  const live = ids(g)
+  assert.ok(live.every(id => Number.isSafeInteger(id) && id > 0))
+  assert.equal(new Set(live).size, live.length)
+  const tower = g.towers[0]
+  assert.ok(act(g, { kind: 'sell', id: rival.towers[0].id }))
+  assert.equal(g.towers[0], tower)
+  const focus = { kind: 'focus', i: tower.i }
+  assert.equal(act(g, { ...focus, target: rival.units[0].id }), 'Target unavailable')
+  assert.equal(act(g, { ...focus, target: g.units[0].id }), undefined)
+  const saved = snapshotState(g)
+  const copy = freshDuel()
+  assert.ok(restoreState(copy, saved))
+  assert.equal(copy.towers[0].focusId, copy.units[0].id)
+  const later = g.tick + rules.wave.maul.unitGapTicks + 1
+  advanceTo(g, later)
+  advanceTo(copy, later)
+  assert.ok(ids(copy).some(id => id > Math.max(...live)))
+  assert.deepEqual(ids(copy), ids(g))
+
+  const collision = structuredClone(saved)
+  collision.game.maul.rival.units[0].id = tower.id
+  assert.equal(restoreState(freshDuel(), collision), false)
+  saved.game.maul.entitySerial = Math.max(...live) - 1
+  assert.equal(restoreState(freshDuel(), saved), false)
 })
 
 test('snapshots restore during muster and combat with identical deterministic replay and reject corrupt maul state', () => {

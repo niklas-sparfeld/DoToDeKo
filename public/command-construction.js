@@ -378,7 +378,7 @@ function rushTargetError(g, h, id) {
 }
 
 export function placeTower(g, h, i, type, next, {
-  account = g, robot = false, prepaid = false, borrowed = false, spent: paidCost = null,
+  account = g, match, robot = false, prepaid = false, borrowed = false, spent: paidCost = null,
 } = {}) {
   if (constructionLandError(g, i)) return
   const spent = Number.isFinite(paidCost) ? paidCost : rules.towers[type].levels[0].cost
@@ -386,7 +386,6 @@ export function placeTower(g, h, i, type, next, {
   const special = specialAt(g, i)
   const health = rules.wave.towerHealth
   const tower = {
-    id: (g.towerSerial = (g.towerSerial ?? 0) + 1),
     i, type, hp: health, max: health, level: 0, spent, ready: g.tick,
     rangeBonus: special?.range ?? 0,
     ...(robot ? { robot: true } : {}),
@@ -399,7 +398,6 @@ export function placeTower(g, h, i, type, next, {
   const buildTicks = (isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) && towerTrade(type)
     ? (watchTuning?.newPlanBuildTicks ?? 40)
     : buildTime(g)
-  const oldSerial = g.towerSerial
   // Shallow damage levels at reservation; deep cuts stay until the extra five
   // seconds elapse, then level under the reserved tower.
   let shallowSnap = null
@@ -409,7 +407,6 @@ export function placeTower(g, h, i, type, next, {
     const leveled = commitLevelSite(g, i)
     if (!leveled.changed && !leveled.already) {
       g.towers.pop()
-      g.towerSerial = oldSerial
       restoreGroundSnapshot(g, shallowSnap)
       refreshRaiderRoute(g)
       return
@@ -421,11 +418,11 @@ export function placeTower(g, h, i, type, next, {
       restoreGroundSnapshot(g, shallowSnap)
       refreshRaiderRoute(g)
     }
-    g.towerSerial = oldSerial
     return
   }
   Object.assign(tower, {
-    ...(g.mode === 'maul' ? { side: h.side } : {}),
+    id: match ? ++match.entitySerial : ++g.towerSerial,
+    ...(match ? { side: h.side } : {}),
     owner: h.player, epoch: g.epoch,
     building: buildTicks + (leveling.mode === 'deep' ? leveling.extraTicks : 0),
     ...(leveling.mode === 'deep' ? { levelExtra: leveling.extraTicks } : {}),
@@ -437,7 +434,7 @@ export function placeTower(g, h, i, type, next, {
 }
 
 // Worker orders before hero movement/casting: repair, relocate, rush and focus.
-export function runWorkerCommand(g, command, h, account = g) {
+export function runWorkerCommand(g, command, h, { account = g } = {}) {
   const { kind, id, target, i, to, queue, action, clear, enemyId } = command
   if (kind === 'repair' && isBuilderType(h.type)) {
     const target = g.allies.find(u => u.structure && u.id === id)
@@ -614,7 +611,7 @@ export function runTowerUpgradeCommand(g, command, h, account = g) {
 }
 
 // Build command runs after hero movement/casting handling.
-export function runBuildCommand(g, command, h, account = g) {
+export function runBuildCommand(g, command, h, { account = g, match } = {}) {
   const { kind, i, type = 0, queue, rush } = command
   if (kind !== 'build') return UNHANDLED
   if (isBlueprintType(h.type)) return 'Use the blueprint tool'
@@ -634,7 +631,7 @@ export function runBuildCommand(g, command, h, account = g) {
   replaceOrders(h)
   if (!inBuildRange(g, h, i))
     return enqueue(h, { kind, i, type, ...(rush === true ? { rush: true } : {}) })
-  const tower = placeTower(g, h, i, type, next, { account })
+  const tower = placeTower(g, h, i, type, next, { account, match })
   if (rush === true && tower) {
     h.orders.push({ kind: 'rush', id: tower.id })
     h.rush = tower.id

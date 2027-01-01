@@ -429,7 +429,7 @@ export function storedGame(state) {
   if (typeof state.difficulty !== 'string' || !Object.hasOwn(rules.wave.difficulties, state.difficulty)) return false
   if (!Number.isFinite(state.countdown)) return false
   if (!Number.isInteger(state.itemSerial) || state.itemSerial < 0) return false
-  if (!Number.isInteger(state.towerSerial) || state.towerSerial < 0) return false
+  if (state.mode !== 'maul' && (!Number.isInteger(state.towerSerial) || state.towerSerial < 0)) return false
   if (!validGroundItems(state.groundItems)) return false
   if (state.relics !== undefined) return false
   if (!validExploration(state.exploration)) return false

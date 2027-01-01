@@ -67,7 +67,8 @@ function onBuildSite(g, h, i) {
   return i === h.i || i === h.to || overlapsSite(h, i, g.width)
 }
 
-function runOrder(g, h, account) {
+function runOrder(g, h, match) {
+  const account = match ? match.sides[h.side] : g
   const order = h.orders[0]
   const { i, kind, type } = order
   let error
@@ -143,7 +144,7 @@ function runOrder(g, h, account) {
       error = next
     } else {
       const tower = placeTower(g, h, i, type, next, {
-        account, prepaid: order.prepaid === true,
+        account, match, prepaid: order.prepaid === true,
         borrowed: order.borrowed === true,
         spent: order.spent,
       })
@@ -408,7 +409,7 @@ function tickRelocate(g, h, order) {
   return true
 }
 
-export function walk(g, teams) {
+export function walk(g, match) {
   for (const h of g.party) {
     if (!h.active || h.respawn) continue
     if (isBlueprintType(h.type) && h.blueprintMove) {
@@ -516,7 +517,7 @@ export function walk(g, teams) {
       continue
     }
     if (h.destination) travel(g, h, h.destination, heroSpeed(h))
-    else if (h.orders?.length) runOrder(g, h, teams ? teams[h.side] : g)
+    else if (h.orders?.length) runOrder(g, h, match)
     else if (isBlueprintType(h.type)) approachBlueprint(g, h)
   }
 }

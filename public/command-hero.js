@@ -460,7 +460,7 @@ export function aim(h, point, slot) {
 }
 
 // Hero attack, casting, movement and building commands after worker orders.
-export function runHeroActionCommand(g, command, h, account = g) {
+export function runHeroActionCommand(g, command, h, context = {}) {
   const {
     kind, slot = 0, to, target, type = 0, id, queue = false, nearest = false,
     self: selfCast = false, approach: approachCast = false,
@@ -490,7 +490,7 @@ export function runHeroActionCommand(g, command, h, account = g) {
     return
   }
   if (kind === 'upgrade' || kind === 'sell') {
-    return runTowerUpgradeCommand(g, command, h, account)
+    return runTowerUpgradeCommand(g, command, h, context.account)
   }
   const approach = kind === 'move' && nearest === true
   const outside = approach && i === null && Number.isFinite(a) && Number.isFinite(b)
@@ -540,5 +540,5 @@ export function runHeroActionCommand(g, command, h, account = g) {
     return 'Action unavailable'
   }
   if (kind !== 'build') return 'Action unavailable'
-  return runBuildCommand(g, command, h, account)
+  return runBuildCommand(g, command, h, context)
 }

@@ -25,7 +25,7 @@ import {
   recordBattleLeak, recordBattleLivesTaken, recordBattleSend,
 } from './battle-stats.js'
 
-export const MAUL_VERSION = 2
+export const MAUL_VERSION = 3
 const MAUL_AREA = 'maul'
 const MAUL_TOWER_IDS = ['watchtower', 'ember', 'spire', 'frost']
 const MAUL_STYLES = ['saver', 'raider', 'mason']
@@ -150,10 +150,10 @@ function initMaulBoard(board, side, seed, difficulty) {
   board.blueprintRequests = []
   board.towerMove = null
   board.combatMoveUsed = false
-  board.towerSerial = 0
-  board.serial = 0
+  delete board.towerSerial
+  delete board.serial
   board.cleared = false
-  board.maulBoard = { version: MAUL_VERSION, side, nextUnitId: 1 }
+  board.maulBoard = { version: MAUL_VERSION, side }
   return board
 }
 
@@ -200,6 +200,7 @@ export function freshMaul(seed = 1, difficulty = 'normal', extra = {}) {
     finalStretchAnnounced: false,
     ordersClosed: false,
     stretchStep: 0,
+    entitySerial: 0,
     launchSerial: 0,
     timeline: [],
     seatSides: { 1: 0, 2: 1 },
@@ -346,7 +347,7 @@ function maulProgress(board, tile) {
   return clamp((x(tile, board.width) - maulOffset(board.maulBoard.side)) / (W - 1), 0, 1)
 }
 
-function spawnMaulUnit(board, launch, group, groupIndex, tick) {
+function spawnMaulUnit(board, id, launch, group, groupIndex, tick) {
   const tuning = cfg()
   const stats = rules.wave.enemies[group.type]
   const healthScale = Number.isFinite(launch.healthScale) ? launch.healthScale : 1
@@ -356,12 +357,11 @@ function spawnMaulUnit(board, launch, group, groupIndex, tick) {
   const step = board.next[start] >= 0 ? board.next[start] : start
   const leak = Math.max(1, stats.leak ?? (group.type === 'ox' ? 4 : 1))
   const unit = {
-    id: board.maulBoard.nextUnitId++,
+    id,
     type: group.type, i: start, to: step, p: 0, hp, max: hp, attack,
     side: launch.side, launchId: launch.id, groupIndex,
     leak, spawnedAt: tick,
   }
-  board.serial = Math.max(board.serial ?? 0, unit.id)
   board.units.push(unit)
   group.lastSpawnTick = tick
   return unit
@@ -386,7 +386,7 @@ function advanceMaulLaunches(g, tick) {
         const group = launch.orders[index]
         while ((group.spawned ?? 0) < group.count &&
                tick >= (group.nextSpawnTick ?? group.releasedAt ?? tick)) {
-          spawnMaulUnit(target, launch, group, index, tick)
+          spawnMaulUnit(target, ++m.entitySerial, launch, group, index, tick)
           group.spawned = (group.spawned ?? 0) + 1
           group.nextSpawnTick = (group.nextSpawnTick ?? tick) + (group.unitGapTicks ?? tuning.unitGapTicks)
         }
@@ -473,7 +473,7 @@ function tickMaulBoard(g, board, tick) {
   for (const tower of board.towers) {
     if (tower.building > 0) tower.building--
   }
-  walk(board, g.maul.sides)
+  walk(board, g.maul)
   marchRaiders(board)
   resolveMaulLeaks(g, board)
   fireMaulTowers(g, board, tick)
@@ -804,14 +804,15 @@ function routeTiles(next, board) {
   return route
 }
 
-function builderCommand(board, team, player, command) {
-  const h = board.party.find(p => p.player === player && p.active && p.side === team.side)
+function builderCommand(board, match, side, player, command) {
+  const h = board.party.find(p => p.player === player && p.active && p.side === side)
   if (!h) return 'Deploy first'
   if (command.kind === 'build' && !maulTowerIndices().includes(command.type ?? 0)) return 'Tower unavailable'
   if (['sell', 'upgrade'].includes(command.kind) && command.i == null && command.id != null)
     command = { ...command, i: board.towers.find(t => t.id === command.id)?.i }
+  const context = { match, account: match.sides[side] }
   for (const run of [runHeroControlCommand, runWorkerCommand, runHeroActionCommand]) {
-    const result = run(board, command, h, team)
+    const result = run(board, command, h, context)
     if (result !== UNHANDLED) return result
   }
   return 'Action unavailable'
@@ -844,7 +845,7 @@ function executeMaulCommand(g, side, player, command, receipt) {
   if (kind === 'start') return m.result ? 'Round over' : undefined
   if (m.result) return 'Round over'
   if (['build', 'move', 'stop', 'upgrade', 'sell', 'rush', 'hold', 'patrol', 'follow', 'focus', 'focusFire', 'clearFocus', 'relocate', 'moveTower', 'relocateTower'].includes(kind))
-    return builderCommand(board, m.sides[side], player, command)
+    return builderCommand(board, m, side, player, command)
   const sendKinds = ['send', 'queueSend', 'cancelSend', 'moveSend', 'reorderSend', 'clearSend', 'maulOrder']
   if (sendKinds.includes(kind)) {
     let action = command.action
@@ -1012,7 +1013,14 @@ export function validMaulState(state) {
     }
   }
   if (Object.keys(m.seatSides).length !== members.size) return false
+  if (!Number.isSafeInteger(m.entitySerial) || m.entitySerial < 0 || m.entitySerial >= Number.MAX_SAFE_INTEGER) return false
+  const ids = new Set()
   for (const board of [state, m.rival]) {
+    if ('towerSerial' in board || 'serial' in board || 'nextUnitId' in board.maulBoard) return false
+    for (const { id } of [...board.towers, ...board.units]) {
+      if (!Number.isSafeInteger(id) || id <= 0 || id > m.entitySerial || ids.has(id)) return false
+      ids.add(id)
+    }
     if (board.party.some(h => !Number.isInteger(h.player) || m.seatSides[h.player] !== h.side)) return false
     for (const u of board.units) {
       const launch = launches.get(u.launchId)
@@ -1049,12 +1057,6 @@ export function normalizeMaulState(g) {
       h.orders ??= []
       h.learned ??= {}
     }
-    if (!Number.isInteger(board.towerSerial)) board.towerSerial = 0
-    if (!Number.isInteger(board.serial)) board.serial = 0
-    let maxUnit = board.serial
-    for (const u of board.units) if (Number.isInteger(u.id)) maxUnit = Math.max(maxUnit, u.id)
-    board.serial = maxUnit
-    board.maulBoard.nextUnitId = Math.max(board.maulBoard.nextUnitId ?? 1, maxUnit + 1)
   }
   delete m.rival.maul
   const tuning = cfg()

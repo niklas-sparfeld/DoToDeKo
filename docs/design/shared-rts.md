@@ -29,7 +29,9 @@ A unit's owner, controller, available actions and current order answer different
 
 [Maul teams](maul-war.md) own gold and orders. Each builder and tower has a side. Standing towers keep their side when the credited builder changes teams. Human orders and the captain pass the authorized team account to shared construction. Walking orders resolve the account from the acting builder on execution. [Building slots](../../public/building-slots.js) count local towers and reservations together. The server projects the viewer's funds into the normal HUD wallet and strips balances from shared side records.
 
-**Next** — Give Maul entities unique IDs across both armies. Audit selection, follow, focus, rush, relocation, shot references, captain plans and presentation together. Remove negative opponent IDs once identities are unambiguous. The active rosters, route storage, builder navigation, lives and breach accounting still belong to separate boards. Use both objectives for all affected edits when the divider can open. Collect relevant phase 1 comparisons before each change.
+Maul towers and marchers draw from one saved match counter. Both viewers see the same positive IDs. [The two-army regression](../../maul.test.mjs) covers construction, simultaneous sends, foreign sell and focus commands, and continued allocation after restore.
+
+**Next** — Bring marchers into one roster. Give each launch a defending objective, route all marchers in one pass, and charge arrivals to the right keep. Keep side-specific observation and captain evaluation filtered by objective. Towers, builder navigation and the client home-board swap still depend on the split. Use both objectives for all affected edits when the divider can open. Collect relevant phase 1 comparisons before each change.
 
 ## Outcome
 

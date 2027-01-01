@@ -50,6 +50,12 @@ controls allegiance and authorization. Its `owner` is the credited seat.
 Changing sides cancels the builder's pending work and leaves standing
 buildings with their team. Committed sends retain their issuer.
 
+Both armies share `maul.entitySerial`. Allocate a positive ID at tower
+placement or marcher spawn. Preserve it in observations, commands, control
+groups and rendering. Builders use their player seat. Shots carry endpoints.
+The counter survives sales and deaths so a stale reference cannot acquire
+another entity after restore.
+
 The save stores each purse once. The server exposes the viewer's balance
 through the standard HUD gold field and removes both balances from the
 shared team records. The captain sees only its own purse. Changing this
