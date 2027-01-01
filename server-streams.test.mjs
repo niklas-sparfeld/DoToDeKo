@@ -5,18 +5,19 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { START } from './public/game.js'
-import { startLegacyServer, startServer, stopServer, login, api, createRun, connect, action, beginRun, readState, readHistory, waitFor } from './tests/server.mjs'
+import { startServer, stopServer, login, api, seedMap, createRun, connect, action, beginRun, readState, readHistory, waitFor } from './tests/server.mjs'
 
 test('server broadcasts pings to every player in the run', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server, tabA, tabB
   try {
-    server = await startLegacyServer(stateFile)
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
-    const run = await createRun(server.port, cookie, 'endless', 'Pings', 'forest')
+    const run = await createRun(server.port, cookie, 'Pings')
     tabA = await connect(server.port, { cookie, run: run.id })
     tabB = await connect(server.port, { cookie, run: run.id })
+    await beginRun(server.port, [tabA, tabB])
     assert.equal(await action(server.port, tabA, { kind: 'ping', a: 12.5, b: 9.5 }), 204)
     assert.equal(await action(server.port, tabA, { kind: 'ping', a: -1, b: 9 }), 409)
     await waitFor(() => tabA.snapshot.pings?.length === 1 && tabB.snapshot.pings?.length === 1)
@@ -37,14 +38,12 @@ test('server streams compact patches and full snapshots for joining tabs', async
   const stateFile = join(dir, 'world.json')
   let server, tabA, tabB
   try {
-    server = await startLegacyServer(stateFile)
+    const run = seedMap(stateFile)
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
-    const run = await createRun(server.port, cookie)
     tabA = await connect(server.port, { cookie, run: run.id })
     assert.equal(tabA.frames[0].patch, false)
-    assert.equal(await action(server.port, tabA, { kind: 'mode', mode: 'camp' }), 204)
-    await beginRun(server.port, tabA)
-    assert.equal(await action(server.port, tabA, { kind: 'deploy', type: 'ranger' }), 204)
+    await beginRun(server.port, tabA, 'timberwatch')
     await waitFor(() => tabA.snapshot.party.some(p => p.player === 1 && p.type === 'ranger') &&
       tabA.snapshot.camp?.bots?.length === 9)
     const beforeA = tabA.frames.length
@@ -76,20 +75,18 @@ test('large forest snapshots continue as patches instead of resending every tick
   const stateFile = join(dir, 'world.json')
   let server, tab
   try {
-    server = await startLegacyServer(stateFile)
+    const run = seedMap(stateFile)
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
-    const run = (await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'journey', world: 'greatwood', name: 'Forest patches' },
-    })).data
     tab = await connect(server.port, { cookie, run: run.id })
-    assert.equal(tab.frames[0].patch, false)
-    assert.ok(tab.frames[0].bytes > 20000, 'forest full snapshots exceed the socket buffer threshold')
-    assert.equal(await action(server.port, tab, { kind: 'startRun' }), 204)
-    await waitFor(() => tab.frames.length >= 12)
-    const afterJoin = tab.frames.slice(1)
+    await beginRun(server.port, tab, 'greatwood')
+    const baseline = tab.frames.findLastIndex(frame => !frame.patch)
+    assert.ok(tab.frames[baseline].bytes > 20000)
+    await waitFor(() => tab.frames.length >= baseline + 12)
+    const afterJoin = tab.frames.slice(baseline + 1)
     assert.ok(afterJoin.every(frame => frame.patch), 'forest updates should stay patches after the initial snapshot')
     assert.ok(afterJoin.every(frame => frame.bytes < 5000), 'forest patches stay tiny next to full snapshots')
-    assert.ok(Array.isArray(tab.snapshot.next) && tab.snapshot.next.length > 10000)
+    assert.ok(Array.isArray(tab.snapshot.next) && tab.snapshot.next.length === tab.snapshot.width * tab.snapshot.height)
   } finally {
     tab?.close()
     if (server) await stopServer(server)
@@ -120,12 +117,13 @@ test('global history streams chat, run notices and validated skill info across r
     }
   }
   try {
-    server = await startLegacyServer(stateFile)
+    const run = seedMap(stateFile, 'Pines')
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     assert.equal((await api(server.port, '', '/messages')).status, 401)
     const lobby = await subscribe(cookie)
     assert.deepEqual(await lobby(), [])
-    const run = await createRun(server.port, cookie, 'endless', 'Pines', 'ruins')
+    await createRun(server.port, cookie, 'Pines')
     const notice = await lobby()
     assert.equal(notice.kind, 'system')
     assert.match(notice.text, /Pines/)
@@ -142,8 +140,10 @@ test('global history streams chat, run notices and validated skill info across r
     assert.equal(message.player, 'Alice')
     assert.equal(message.text, 'Hi Bob!')
     assert.deepEqual(await playing(), message)
+    await beginRun(server.port, tab, 'endless', 'sunken-road')
     const ping = { kind: 'skillInfo', slot: 0 }
     assert.equal(await action(server.port, tab, ping), 409)
+    assert.equal(await action(server.port, tab, { kind: 'redeploy' }), 204)
     assert.equal(await action(server.port, tab, { kind: 'deploy', type: 0 }), 204)
     assert.equal(await action(server.port, tab, { kind: 'learn', slot: 0 }), 204)
     assert.equal(await action(server.port, tab, ping), 204)
@@ -158,7 +158,7 @@ test('global history streams chat, run notices and validated skill info across r
     assert.match(cooldown.text, /ready in [1-4]s/)
     tab.close()
     await stopServer(server)
-    server = await startLegacyServer(stateFile)
+    server = await startServer(stateFile)
     const restored = await subscribe((await login(server.port)).cookie)
     assert.deepEqual(await restored(), [notice, message, info, cooldown])
   } finally {
@@ -201,7 +201,7 @@ test('global chat announces named readers joining and leaving once per nickname'
   }
   let cookie
   try {
-    server = await startLegacyServer(stateFile, {
+    server = await startServer(stateFile, {
       BRAMBLEWATCH_RETREAT_MS: '150', BRAMBLEWATCH_RELEASE_MS: String(awayMs - 150),
     })
     ;({ cookie } = await login(server.port))
@@ -280,7 +280,7 @@ test('idle chat and run streams keep alive with SSE comments', async () => {
   const stateFile = join(dir, 'world.json')
   let server, chatReq, gameReq, chatRes, gameRes
   try {
-    server = await startLegacyServer(stateFile, { BRAMBLEWATCH_HEARTBEAT_MS: '40' })
+    server = await startServer(stateFile, { BRAMBLEWATCH_HEARTBEAT_MS: '40' })
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
     const open = path => new Promise((resolve, reject) => {

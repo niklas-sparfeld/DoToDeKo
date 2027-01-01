@@ -8,99 +8,31 @@ import { join } from 'node:path'
 import { START, W } from './public/game.js'
 import { heroStats } from './public/config.js'
 import { x, y } from './public/world.js'
-import { startLegacyServer, startServer, stopServer, login, api, createRun, listRuns, connect, action, beginRun, readState, savedRun, waitFor } from './tests/server.mjs'
+import { startServer, stopServer, login, api, seedMap, createRun, listRuns, connect, action, beginRun, readState, savedRun, waitFor } from './tests/server.mjs'
 
 test('server creates runs at the selected difficulty and rejects unknown levels', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server
   try {
-    server = await startLegacyServer(stateFile)
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const list = await api(server.port, cookie, '/runs')
     assert.equal(list.status, 200)
     assert.deepEqual(Object.keys(list.data.difficulties), ['easy', 'normal', 'hard', 'brutal', 'nightmare'])
     const created = await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'endless', area: 'forest', difficulty: 'easy' },
+      method: 'POST', body: { mode: 'campaign', difficulty: 'easy' },
     })
     assert.equal(created.status, 201, created.text)
     assert.equal(created.data.difficulty, 'easy')
     const bad = await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'endless', area: 'forest', difficulty: 'impossible' },
+      method: 'POST', body: { mode: 'campaign', difficulty: 'impossible' },
     })
     assert.equal(bad.status, 400)
-    const blueprint = await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'endless', area: 'forest', blueprint: true },
-    })
-    assert.equal(blueprint.status, 201, blueprint.text)
-    assert.equal(blueprint.data.blueprint, true)
-    const journey = await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'journey' },
-    })
-    assert.equal(journey.status, 201, journey.text)
-    assert.equal(journey.data.blueprint, true)
-    const badBlueprint = await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'camp', blueprint: true },
-    })
-    assert.equal(badBlueprint.status, 400)
-    assert.match(badBlueprint.text, /Rifleman/)
+    for (const body of [{ mode: 'journey' }, { mode: 'campaign', world: 'old-foundry' }]) {
+      assert.equal((await api(server.port, cookie, '/runs', { method: 'POST', body })).status, 400)
+    }
   } finally {
-    if (server) await stopServer(server)
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-test('server starts Journey on the chosen world and applies world-config blueprint access', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
-  const stateFile = join(dir, 'world.json')
-  let server, tab
-  try {
-    server = await startLegacyServer(stateFile)
-    const { cookie } = await login(server.port)
-    const journey = await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'journey', world: 'old-foundry', name: 'Foundry start' },
-    })
-    assert.equal(journey.status, 201, journey.text)
-    assert.equal(journey.data.mode, 'journey')
-    assert.equal(journey.data.worldId, 'old-foundry')
-    assert.equal(journey.data.worldName, 'Hügel-TD')
-    assert.equal(journey.data.blueprint, true)
-    tab = await connect(server.port, { cookie, run: journey.data.id })
-    assert.equal(tab.snapshot.mode, 'journey')
-    assert.equal(tab.snapshot.frontier, 3)
-    assert.equal(tab.snapshot.area, 'ravine')
-    assert.equal(tab.snapshot.discovered, 4)
-    tab.close()
-
-    const greatwood = await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'journey', world: 'greatwood' },
-    })
-    assert.equal(greatwood.status, 201, greatwood.text)
-    assert.equal(greatwood.data.worldId, 'greatwood')
-    assert.equal(greatwood.data.worldName, '3-Lane-TD')
-    assert.equal(greatwood.data.name, 'Kampagne · 3-Lane-TD')
-
-    const endlessGreatwood = await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'endless', world: 'greatwood' },
-    })
-    assert.equal(endlessGreatwood.status, 201, endlessGreatwood.text)
-    assert.equal(endlessGreatwood.data.mode, 'endless')
-    assert.equal(endlessGreatwood.data.worldId, 'greatwood')
-    assert.equal(endlessGreatwood.data.blueprint, true)
-
-    const timberwatch = await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'endless', world: 'timberwatch' },
-    })
-    assert.equal(timberwatch.status, 201, timberwatch.text)
-    assert.equal(timberwatch.data.blueprint, false)
-
-    const rejected = await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'endless', world: 'timberwatch', blueprint: true },
-    })
-    assert.equal(rejected.status, 400)
-    assert.match(rejected.text, /Rifleman|Blueprint/)
-  } finally {
-    tab?.close()
     if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })
   }
@@ -111,21 +43,21 @@ test('server batches player commands even when simulation ticks are paused', asy
   const stateFile = join(dir, 'world.json')
   let server, a, b
   try {
-    server = await startLegacyServer(stateFile)
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
     a = await connect(server.port, { cookie, run: run.id })
     b = await connect(server.port, { cookie, run: run.id })
+    await beginRun(server.port, [a, b])
     const savedGame = () => savedRun(stateFile, run.id).game
     assert.equal(await action(server.port, a, { kind: 'pause', paused: true }), 204)
     assert.equal(savedGame().paused, true)
-    const deploy = tab => action(server.port, tab, { kind: 'deploy', type: -1 })
-    assert.deepEqual(await Promise.all([deploy(a), deploy(b)]), [204, 204])
-    assert.equal(savedGame().party.length, 0)
-    await waitFor(() => savedGame().party.length === 2)
+    const move = tab => action(server.port, tab, { kind: 'move', i: START + 10 })
+    assert.deepEqual(await Promise.all([move(a), move(b)]), [204, 204])
+    assert.ok(savedGame().party.every(h => !h.destination))
+    await waitFor(() => savedGame().party.every(h => h.destination))
     for (const tab of [a, b]) {
-      await waitFor(() => tab.snapshot.party.length === 2)
-      assert.deepEqual(tab.snapshot.party.map(h => h.orders), [[], []])
+      await waitFor(() => tab.snapshot.party.every(h => h.destination))
     }
   } finally {
     a?.close()
@@ -140,13 +72,11 @@ test('server ignores stale sequenced controls but keeps unsequenced commands wor
   const stateFile = join(dir, 'world.json')
   let server, tab, moveTab
   try {
-    server = await startLegacyServer(stateFile)
+    const run = seedMap(stateFile)
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
-    const run = await createRun(server.port, cookie)
     tab = await connect(server.port, { cookie, run: run.id })
-    assert.equal(await action(server.port, tab, { kind: 'mode', mode: 'camp' }), 204)
-    await beginRun(server.port, tab)
-    assert.equal(await action(server.port, tab, { kind: 'deploy', type: 'ranger' }), 204)
+    await beginRun(server.port, tab, 'timberwatch')
     const input = { pitch: 0, forward: 0, right: 0, fire: false, reload: false, jump: false, crouch: false, slow: false }
     assert.equal(await action(server.port, tab, { kind: 'campInput', input: { ...input, yaw: 1 }, seq: 2 }), 204)
     assert.equal(await action(server.port, tab, { kind: 'campInput', input: { ...input, yaw: -1 }, seq: 1 }), 204)
@@ -156,7 +86,7 @@ test('server ignores stale sequenced controls but keeps unsequenced commands wor
 
     const moveRun = await createRun(server.port, cookie)
     moveTab = await connect(server.port, { cookie, run: moveRun.id })
-    assert.equal(await action(server.port, moveTab, { kind: 'deploy', type: -1 }), 204)
+    await beginRun(server.port, moveTab)
     const first = START + 10, second = START + 14
     assert.equal(await action(server.port, moveTab, { kind: 'move', i: first, seq: 2 }), 204)
     const width = moveTab.snapshot.width
@@ -178,32 +108,35 @@ test('server lists players with names, roles and presence in run rosters', async
   const stateFile = join(dir, 'world.json')
   let server, tabA, tabB
   try {
-    server = await startLegacyServer(stateFile)
+    const run = seedMap(stateFile, 'Roster')
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
-    const run = await createRun(server.port, cookie, 'endless', 'Roster', 'ruins')
-    assert.equal(run.world, 1)
-    assert.deepEqual(run.roster, [])
-    tabA = await connect(server.port, { cookie, run: run.id, name: '  Alice   Smith  ' })
+    assert.deepEqual((await listRuns(server.port, cookie))[0].roster, [])
+    tabA = await connect(server.port, { cookie, run: run.id, name: '  Alice   Smith  ', skin: 'santa' })
+    assert.equal(tabA.snapshot.run.roster[0].skin, 'santa')
+    assert.equal(await action(server.port, tabA, { kind: 'skin', skin: 'frost' }), 204)
     tabB = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
     let roster = (await listRuns(server.port, cookie)).find(r => r.id === run.id).roster
     assert.deepEqual(roster.map(p => [p.seat, p.name, p.online, p.role, p.deployed, p.kind]), [
       [1, 'Alice Smith', true, 'Watching', false, null],
       [2, 'Bob', true, 'Watching', false, null],
     ])
-    assert.equal(await action(server.port, tabA, { kind: 'deploy', type: -1 }), 204)
+    await beginRun(server.port, [tabA, tabB], 'endless', 'sunken-road')
+    assert.equal(await action(server.port, tabB, { kind: 'redeploy' }), 204)
     assert.equal(await action(server.port, tabB, { kind: 'deploy', type: 0 }), 204)
     roster = (await listRuns(server.port, cookie)).find(r => r.id === run.id).roster
     assert.deepEqual(roster.map(p => [p.seat, p.name, p.online, p.role, p.level, p.deployed, p.kind]), [
       [1, 'Alice Smith', true, 'Builder', null, true, 'crew'],
       [2, 'Bob', true, 'Rowan', 1, true, 'warden'],
     ])
-    assert.equal(roster[1].color, heroStats({ type: 0 }).color)
-    assert.equal(roster[0].world, 1)
+    assert.equal(roster[0].skin, 'frost')
+    assert.equal(roster[1].color, tabB.snapshot.run.roster[1].color)
+    assert.equal(roster[0].world, 4)
     assert.equal(roster[0].dead, false)
     assert.equal(roster[0].respawn, 0)
-    assert.deepEqual(roster[0].slots, { used: 0, cap: 10 })
+    assert.deepEqual(roster[0].slots, { used: 0, cap: 1 })
     assert.equal(roster[0].inventory, null)
-    assert.deepEqual(roster[1].slots, { used: 0, cap: 10 })
+    assert.deepEqual(roster[1].slots, { used: 0, cap: 1 })
     assert.deepEqual(roster[1].inventory, [1, null, null, null])
     assert.deepEqual(roster[0].stats, { minionKills: 0, heroKills: 0, towerMinionKills: 0, towerHeroKills: 0 })
     assert.equal(await action(server.port, tabA, { kind: 'redeploy' }), 204)
@@ -226,12 +159,13 @@ test('server lists players with names, roles and presence in run rosters', async
     assert.equal(away.role, 'Rowan')
     await stopServer(server)
     tabA.close()
-    server = await startLegacyServer(stateFile)
+    server = await startServer(stateFile)
     const restored = (await listRuns(server.port, cookie)).find(r => r.id === run.id)
     const alice = restored.roster.find(p => p.seat === 1)
     assert.equal(alice.name, 'Alice Smith')
     assert.equal(alice.online, false)
     assert.equal(alice.role, 'Builder')
+    assert.equal(alice.skin, 'frost')
   } finally {
     tabA?.close()
     tabB?.close()
@@ -245,24 +179,23 @@ test('server records who created a run and who last played it', async () => {
   const stateFile = join(dir, 'world.json')
   let server, tabAlice, tabBob
   try {
-    server = await startLegacyServer(stateFile)
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const created = await api(server.port, cookie, '/runs', {
       method: 'POST',
-      body: { mode: 'endless', area: 'forest', name: 'History', player: '  Alice   Smith  ' },
+      body: { mode: 'campaign', name: 'History', player: '  Alice   Smith  ' },
     })
     assert.equal(created.status, 201, created.text)
     assert.equal(created.data.createdBy, 'Alice Smith')
     assert.equal(created.data.lastPlayedBy, '')
     const run = created.data
     tabAlice = await connect(server.port, { cookie, run: run.id, name: 'Alice Smith' })
-    assert.equal(await action(server.port, tabAlice, { kind: 'deploy', type: -1 }), 204)
+    await beginRun(server.port, tabAlice)
     tabBob = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
-    assert.equal(await action(server.port, tabBob, { kind: 'deploy', type: -1 }), 204)
     let info = (await listRuns(server.port, cookie)).find(r => r.id === run.id)
     assert.equal(info.createdBy, 'Alice Smith')
     assert.equal(info.lastPlayedBy, 'Bob')
-    assert.equal(await action(server.port, tabAlice, { kind: 'build', i: START + 25 }), 204)
+    assert.equal(await action(server.port, tabAlice, { kind: 'pause', paused: true }), 204)
     info = (await listRuns(server.port, cookie)).find(r => r.id === run.id)
     assert.equal(info.lastPlayedBy, 'Alice Smith')
     assert.equal(await action(server.port, tabBob, { kind: 'camera', x: 1, y: 1 }), 204)
@@ -271,7 +204,7 @@ test('server records who created a run and who last played it', async () => {
     await stopServer(server)
     tabAlice.close()
     tabBob.close()
-    server = await startLegacyServer(stateFile)
+    server = await startServer(stateFile)
     info = (await listRuns(server.port, cookie)).find(r => r.id === run.id)
     assert.equal(info.createdBy, 'Alice Smith')
     assert.equal(info.lastPlayedBy, 'Alice Smith')
@@ -288,14 +221,14 @@ test('server keeps runs independent and supports listing, renaming and deleting'
   const stateFile = join(dir, 'world.json')
   let server, tabA, tabB
   try {
-    server = await startLegacyServer(stateFile)
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
-    const run1 = await createRun(server.port, cookie, 'journey')
-    const run2 = await createRun(server.port, cookie, 'endless', undefined, 'forest')
-    const run3 = await createRun(server.port, cookie, 'journey')
+    const run1 = await createRun(server.port, cookie)
+    const run2 = await createRun(server.port, cookie)
+    const run3 = await createRun(server.port, cookie)
     assert.equal(run1.name, 'Kampagne')
-    assert.equal(run3.name, 'Kampagne 2')
-    assert.equal(run2.name, 'Endlos · Wald-Maze-TD')
+    assert.equal(run3.name, 'Kampagne 3')
+    assert.equal(run2.name, 'Kampagne 2')
     const listed = await listRuns(server.port, cookie)
     assert.equal(listed.length, 3)
     for (const run of listed) {
@@ -309,11 +242,10 @@ test('server keeps runs independent and supports listing, renaming and deleting'
     tabB = await connect(server.port, { cookie, run: run2.id })
     assert.equal(tabA.seat, 1)
     assert.equal(tabB.seat, 1)
+    await beginRun(server.port, tabA)
+    await beginRun(server.port, tabB)
     assert.equal(tabA.snapshot.mode, 'journey')
-    assert.equal(tabB.snapshot.mode, 'endless')
-    assert.equal(tabB.snapshot.area, 'forest')
-    assert.equal(await action(server.port, tabA, { kind: 'deploy', type: -1 }), 204)
-    assert.equal(await action(server.port, tabB, { kind: 'deploy', type: -1 }), 204)
+    assert.notEqual(tabA.snapshot.encounter.id, tabB.snapshot.encounter.id)
     const running = await listRuns(server.port, cookie)
     assert.equal(running.find(run => run.id === run1.id).players, 1)
     assert.equal(running.find(run => run.id === run2.id).players, 1)
@@ -360,18 +292,15 @@ test('server simulates a run only while at least one player is connected', async
   const env = { BRAMBLEWATCH_RETREAT_MS: '60000', BRAMBLEWATCH_RELEASE_MS: '60000' }
   let server, tab
   try {
-    server = await startLegacyServer(stateFile, env)
+    server = await startServer(stateFile, env)
     const { cookie } = await login(server.port)
-    const active = await createRun(server.port, cookie, 'endless', 'Active', 'forest')
-    const idle = await createRun(server.port, cookie, 'endless', 'Idle', 'forest')
+    const active = await createRun(server.port, cookie, 'Active')
+    const idle = await createRun(server.port, cookie, 'Idle')
     tab = await connect(server.port, { cookie, run: active.id })
-    const initialCountdown = tab.snapshot.countdown
-    assert.equal(tab.snapshot.party.length, 0)
-    assert.equal(await action(server.port, tab, { kind: 'startRun' }), 204)
-    await waitFor(() => savedRun(stateFile, active.id).game.countdown < initialCountdown)
-    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
+    await beginRun(server.port, tab)
+    await waitFor(() => savedRun(stateFile, active.id).playedMs > 0)
     assert.ok(savedRun(stateFile, active.id).playedMs > 0)
-    assert.equal(savedRun(stateFile, idle.id).game.countdown, initialCountdown)
+    assert.equal(savedRun(stateFile, idle.id).game, null)
     assert.equal(savedRun(stateFile, idle.id).playedMs, 0)
     const activeInfo = (await listRuns(server.port, cookie)).find(run => run.id === active.id)
     assert.equal(activeInfo.players, 1)
@@ -379,16 +308,12 @@ test('server simulates a run only while at least one player is connected', async
 
     tab.close()
     await new Promise(resolve => setTimeout(resolve, 120))
-    const stoppedCountdown = savedRun(stateFile, active.id).game.countdown
     const stoppedPlayed = savedRun(stateFile, active.id).playedMs
     await new Promise(resolve => setTimeout(resolve, 220))
-    assert.equal(savedRun(stateFile, active.id).game.countdown, stoppedCountdown)
     assert.equal(savedRun(stateFile, active.id).playedMs, stoppedPlayed)
     tab = await connect(server.port, { cookie, run: active.id, seat: 1 })
-    assert.equal(tab.snapshot.run.active, false)
-    await waitFor(() => savedRun(stateFile, active.id).game.countdown === stoppedCountdown)
-    await beginRun(server.port, tab)
-    await waitFor(() => savedRun(stateFile, active.id).game.countdown < stoppedCountdown)
+    assert.equal(tab.snapshot.run.active, true)
+    await waitFor(() => savedRun(stateFile, active.id).playedMs > stoppedPlayed)
   } finally {
     tab?.close()
     if (server) await stopServer(server)
@@ -396,35 +321,31 @@ test('server simulates a run only while at least one player is connected', async
   }
 })
 
-test('waiting room gates starting on ready and exposes open AI slots', async () => {
+test('briefing requires every connected human and exposes AI slots', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server, a, b
   try {
-    server = await startLegacyServer(stateFile)
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
-    const run = await createRun(server.port, cookie, 'endless', 'Ready room', 'forest')
+    const run = await createRun(server.port, cookie, 'Ready room')
     assert.equal(run.active, false)
-    assert.equal(run.started, false)
     assert.equal(run.players, 0)
     a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
     b = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
     assert.equal(a.snapshot.run.active, false)
     await waitFor(() => a.snapshot.run.roster.length === 2)
-    assert.deepEqual(a.snapshot.run.roster.map(p => [p.seat, p.name, p.online, p.bot, p.ready, p.waiting]), [
-      [1, 'Alice', true, false, true, false],
-      [2, 'Bob', true, false, true, false],
-    ])
-    assert.equal(await action(server.port, a, { kind: 'ready', ready: false }), 204)
-    await waitFor(() => a.snapshot.run.roster[0].ready === false)
     assert.equal(await action(server.port, b, { kind: 'startRun' }), 409)
     assert.equal(await action(server.port, a, { kind: 'addBot', target: 1 }), 409)
     assert.equal(await action(server.port, a, { kind: 'addBot' }), 204)
     await waitFor(() => a.snapshot.run.roster.some(p => p.seat === 3 && p.bot))
-    assert.equal(await action(server.port, a, { kind: 'startRun' }), 409)
+    assert.equal(await action(server.port, a, { kind: 'launch', destination: 'ravine' }), 204)
+    await waitFor(() => b.snapshot.stage === 'briefing' && a.snapshot.stage === 'briefing')
     assert.equal(await action(server.port, a, { kind: 'ready', ready: true }), 204)
-    await waitFor(() => a.snapshot.run.roster[0].ready === true)
-    await beginRun(server.port, a)
+    await waitFor(() => b.snapshot.ready.includes(a.seat))
+    assert.equal(b.snapshot.run.active, false)
+    assert.equal(await action(server.port, b, { kind: 'ready' }), 204)
+    await waitFor(() => b.snapshot.stage === 'active')
     assert.equal(b.snapshot.run.active, true)
     assert.equal(b.snapshot.run.started, true)
   } finally {
@@ -435,28 +356,26 @@ test('waiting room gates starting on ready and exposes open AI slots', async () 
   }
 })
 
-test('continue opens a room with waiting humans and lets AI fill their seats', async () => {
+test('reconnecting party can hand an absent human seat to AI', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server, a, b
   try {
-    server = await startLegacyServer(stateFile)
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
-    const run = await createRun(server.port, cookie, 'endless', 'Continue room', 'forest')
+    const run = await createRun(server.port, cookie, 'Continue room')
     a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
     b = await connect(server.port, { cookie, run: run.id, name: 'Timon' })
-    assert.equal(await action(server.port, a, { kind: 'deploy', type: -1 }), 204)
-    assert.equal(await action(server.port, b, { kind: 'deploy', type: -1 }), 204)
-    await beginRun(server.port, a)
+    await beginRun(server.port, [a, b])
     a.close()
     b.close()
-    await waitFor(() => savedRun(stateFile, run.id)?.active === false)
+    await waitFor(() => savedRun(stateFile, run.id).game.seats.humans.length === 0)
     const stopped = (await listRuns(server.port, cookie)).find(item => item.id === run.id)
     assert.equal(stopped.players, 0)
-    assert.equal(stopped.active, false)
+    assert.equal(stopped.active, true)
 
     a = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
-    assert.equal(a.snapshot.run.active, false)
+    assert.equal(a.snapshot.run.active, true)
     assert.equal(a.snapshot.run.started, true)
     const waiting = a.snapshot.run.roster.find(p => p.seat === 2)
     assert.equal(waiting.name, 'Timon')
@@ -468,12 +387,12 @@ test('continue opens a room with waiting humans and lets AI fill their seats', a
       const ai = a.snapshot.run.roster.find(p => p.seat === 2)
       return ai?.bot && ai.role === 'Builder' && ai.name === 'AI 2'
     })
+    assert.equal(a.snapshot.run.roster.find(p => p.seat === 2).skin, '')
     assert.ok(!a.snapshot.run.roster.some(p => p.waiting))
 
     b = await connect(server.port, { cookie, run: run.id, seat: 2, name: 'Timon' })
     assert.notEqual(b.seat, 2)
     await waitFor(() => a.snapshot.run.roster.some(p => p.seat === b.seat && p.name === 'Timon' && p.online))
-    await beginRun(server.port, a)
     assert.equal(a.snapshot.run.active, true)
     assert.equal(a.snapshot.run.roster.find(p => p.seat === 2)?.bot, true)
   } finally {
@@ -489,19 +408,19 @@ test('a live run survives deployment and resumes ticking when its tab reconnects
   const stateFile = join(dir, 'world.json')
   let server, tab
   try {
-    server = await startLegacyServer(stateFile)
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
-    const run = await createRun(server.port, cookie, 'endless', 'Resume room', 'forest')
-    assert.equal(run.started, false)
+    const run = await createRun(server.port, cookie, 'Resume room')
+    assert.equal(run.stage, 'map')
     tab = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
-    assert.equal(tab.snapshot.run.started, false)
+    assert.equal(tab.snapshot.stage, 'map')
     await beginRun(server.port, tab)
     assert.equal(tab.snapshot.run.started, true)
     await stopServer(server)
     tab.close()
     assert.equal(savedRun(stateFile, run.id).started, true)
     const saved = savedRun(stateFile, run.id)
-    server = await startLegacyServer(stateFile)
+    server = await startServer(stateFile)
     const stale = await fetch('http://127.0.0.1:' + server.port + '/events?v=old&run=' + run.id + '&seat=1', {
       headers: { Cookie: cookie }, signal: AbortSignal.timeout(2000),
     })
@@ -527,12 +446,12 @@ test('server keeps a seat and character across a page reload', async () => {
   const stateFile = join(dir, 'world.json')
   let server, tab
   try {
-    server = await startLegacyServer(stateFile)
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
     tab = await connect(server.port, { cookie, run: run.id })
     assert.equal(tab.seat, 1)
-    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
+    await beginRun(server.port, tab)
     await waitFor(() => savedRun(stateFile, run.id).game.party.some(p => p.player === 1 && p.type === -1))
 
     tab.close()
@@ -553,13 +472,12 @@ test('server retreats an idle character before freeing it after the grace period
   let server, tab, keeper
   const savedHero = (runId) => savedRun(stateFile, runId).game.party.find(p => p.player === 1)
   try {
-    server = await startLegacyServer(stateFile, { BRAMBLEWATCH_RETREAT_MS: '100', BRAMBLEWATCH_RELEASE_MS: '1000' })
+    server = await startServer(stateFile, { BRAMBLEWATCH_RETREAT_MS: '100', BRAMBLEWATCH_RELEASE_MS: '1000' })
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
     tab = await connect(server.port, { cookie, run: run.id })
     keeper = await connect(server.port, { cookie, run: run.id })
-    await beginRun(server.port, tab)
-    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
+    await beginRun(server.port, [tab, keeper])
     assert.equal(await action(server.port, tab, { kind: 'move', i: START + 6 }), 204)
     tab.close()
     await waitFor(() => savedHero(run.id)?.destination)
@@ -575,7 +493,7 @@ test('server retreats an idle character before freeing it after the grace period
     await waitFor(() => !savedHero(run.id))
     tab = await connect(server.port, { cookie, run: run.id, seat: 1 })
     assert.equal(tab.seat, 1)
-    assert.ok(!tab.snapshot.party.some(p => p.player === 1))
+    assert.ok(tab.snapshot.party.some(p => p.player === 1))
   } finally {
     tab?.close()
     keeper?.close()
@@ -590,14 +508,14 @@ test('server frees building slots after combat sales across disconnects and rest
   let server, tab, keeper
   const idleEnv = { BRAMBLEWATCH_RETREAT_MS: '50', BRAMBLEWATCH_RELEASE_MS: '100' }
   try {
-    server = await startLegacyServer(stateFile, idleEnv)
+    server = await startServer(stateFile, idleEnv)
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
     tab = await connect(server.port, { cookie, run: run.id })
-    assert.equal(await action(server.port, tab, { kind: 'mode', mode: 'endless', area: 'ruins' }), 204)
-    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
-    const pad = START + 22 + 2 * W
+    await beginRun(server.port, tab)
+    const pad = START + 12
     assert.equal(await action(server.port, tab, { kind: 'build', i: pad }), 204)
+    await waitFor(() => tab.snapshot.towers.length === 1)
 
     await stopServer(server)
     tab.close()
@@ -605,23 +523,21 @@ test('server frees building slots after combat sales across disconnects and rest
     state.runs.find(item => item.id === run.id).game.phase = 'play'
     state.runs.find(item => item.id === run.id).game.countdown = 0
     writeFileSync(stateFile, JSON.stringify(state))
-    server = await startLegacyServer(stateFile, idleEnv)
+    server = await startServer(stateFile, idleEnv)
     tab = await connect(server.port, { cookie, run: run.id, seat: 1 })
     keeper = await connect(server.port, { cookie, run: run.id })
-    await beginRun(server.port, tab)
     assert.equal(tab.seat, 1)
     assert.equal(await action(server.port, tab, { kind: 'sell', i: pad }), 204)
     await waitFor(() => savedRun(stateFile, run.id).game.towers.length === 0)
 
     tab.close()
-    await waitFor(() => savedRun(stateFile, run.id).game.party.length === 0)
+    await waitFor(() => !savedRun(stateFile, run.id).game.party.some(p => p.player === 1))
     await stopServer(server)
     keeper.close()
-    server = await startLegacyServer(stateFile, idleEnv)
+    server = await startServer(stateFile, idleEnv)
     tab = await connect(server.port, { cookie, run: run.id, seat: 1 })
     assert.equal(tab.seat, 1)
-    assert.equal(tab.snapshot.party.length, 0)
-    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
+    assert.ok(tab.snapshot.party.some(p => p.player === 1))
     assert.equal(await action(server.port, tab, { kind: 'build', i: pad }), 204)
     await waitFor(() => savedRun(stateFile, run.id).game.towers.length === 1)
     const afterRestart = savedRun(stateFile, run.id).game
@@ -637,41 +553,37 @@ test('server frees building slots after combat sales across disconnects and rest
   }
 })
 
-test('server restores parked characters into the waiting room until someone starts', async () => {
+test('server restores absent characters and starts their grace period on reconnect', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   const env = { BRAMBLEWATCH_RETREAT_MS: '100', BRAMBLEWATCH_RELEASE_MS: '300' }
   let server, tab
   try {
-    server = await startLegacyServer(stateFile, env)
+    server = await startServer(stateFile, env)
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
     const savedParty = () => savedRun(stateFile, run.id).game.party.find(p => p.player === 1)
     tab = await connect(server.port, { cookie, run: run.id, name: 'Timon' })
-    assert.equal(await action(server.port, tab, { kind: 'mode', mode: 'endless', area: 'forest' }), 204)
-    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
+    await beginRun(server.port, tab)
     assert.equal(await action(server.port, tab, { kind: 'move', i: START + 6 }), 204)
     await stopServer(server)
     assert.ok(savedParty()?.destination)
     tab.close()
-    server = await startLegacyServer(stateFile, env)
+    server = await startServer(stateFile, env)
     tab = await connect(server.port, { cookie, run: run.id })
     assert.equal(tab.seat, 2)
-    assert.equal(tab.snapshot.run.active, false)
+    assert.equal(tab.snapshot.run.active, true)
     const waiting = tab.snapshot.run.roster.find(p => p.seat === 1)
     assert.equal(waiting.name, 'Timon')
     assert.equal(waiting.online, false)
     assert.equal(waiting.waiting, true)
     assert.equal(waiting.role, 'Builder')
     assert.equal(waiting.deployed, true)
-    await new Promise(resolve => setTimeout(resolve, 450))
-    assert.ok(savedParty(), 'characters stay parked while the run waits in its room')
-    assert.equal(await action(server.port, tab, { kind: 'startRun' }), 204)
     await waitFor(() => !savedParty())
     tab.close()
     tab = await connect(server.port, { cookie, run: run.id, seat: 1 })
-    assert.equal(tab.snapshot.run.active, false)
-    assert.ok(!tab.snapshot.party.some(p => p.player === 1))
+    assert.equal(tab.snapshot.run.active, true)
+    assert.ok(tab.snapshot.party.some(p => p.player === 1))
   } finally {
     tab?.close()
     if (server) await stopServer(server)
@@ -685,14 +597,12 @@ test('server mirrors connected humans and AI companions into world scaling', asy
   const tabs = []
   let server
   try {
-    server = await startLegacyServer(file)
+    server = await startServer(file)
     const { cookie } = await login(server.port)
-    const run = (await createRun(server.port, cookie, 'endless', undefined, 'forest')).id
+    const run = (await createRun(server.port, cookie)).id
     for (let seat = 0; seat < 3; seat++) tabs.push(await connect(server.port, { cookie, run }))
-    const [a, b, c] = tabs
-    await action(server.port, a, { kind: 'deploy', type: -1 })
-    await action(server.port, b, { kind: 'deploy', type: -1 })
-    await action(server.port, c, { kind: 'deploy', type: -1 })
+    await beginRun(server.port, tabs)
+    const [a] = tabs
     await action(server.port, a, { kind: 'addBot' })
     await waitFor(() => a.snapshot.seats?.humans?.length === 3 &&
       a.snapshot.seats?.bots?.length === 1 && a.snapshot.party.length === 4)
@@ -711,19 +621,17 @@ test('companions fill gaps, swap by consent, persist and cannot be claimed by re
   const file = join(dir, 'world.json')
   let server, a, b
   try {
-    server = await startLegacyServer(file)
+    const { id: run } = seedMap(file)
+    server = await startServer(file)
     const { cookie } = await login(server.port)
-    const run = (await createRun(server.port, cookie, 'endless', undefined, 'ruins')).id
     a = await connect(server.port, { cookie, run })
     b = await connect(server.port, { cookie, run })
     const send = async (tab, kind, data = {}, status = 204) =>
       assert.equal(await action(server.port, tab, { kind, ...data }), status, kind)
     const role = seat => a.snapshot.party.find(p => p.player === seat)?.type
+    await beginRun(server.port, [a, b], 'endless', 'sunken-road')
     await send(a, 'pause', { paused: true })
     await send(a, 'addBot')
-    assert.equal(a.snapshot.party.length, 0)
-    await send(a, 'deploy', { type: -1 })
-    await send(b, 'deploy', { type: -1 })
     await send(a, 'addBot')
     await waitFor(() => role(3) === 0 && role(4) === 1)
     const gold = a.snapshot.gold
@@ -756,12 +664,11 @@ test('companions fill gaps, swap by consent, persist and cannot be claimed by re
     await waitFor(() => role(3) === -1 && role(4) === undefined)
     await send(a, 'start')
     await send(b, 'pause', { paused: false })
-    await send(a, 'startRun')
     await waitFor(() => a.snapshot.tick > 0)
     await stopServer(server)
     a.close()
     b.close()
-    server = await startLegacyServer(file)
+    server = await startServer(file)
     a = await connect(server.port, { cookie, run, seat: 1 })
     b = await connect(server.port, { cookie, run, seat: 3 })
     assert.notEqual(b.seat, 3)
@@ -781,7 +688,7 @@ test('a returning browser reclaims its named seat without duplicating it', async
   const stateFile = join(dir, 'world.json')
   let server, tab, second
   try {
-    server = await startLegacyServer(stateFile)
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
     tab = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
@@ -815,12 +722,11 @@ test('a reconnecting tab reclaims its remembered seat from a lingering stream', 
   const stateFile = join(dir, 'world.json')
   let server, oldTab, tab
   try {
-    server = await startLegacyServer(stateFile, { BRAMBLEWATCH_HEARTBEAT_MS: '0' })
+    server = await startServer(stateFile, { BRAMBLEWATCH_HEARTBEAT_MS: '0' })
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
     oldTab = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
     await beginRun(server.port, oldTab)
-    assert.equal(await action(server.port, oldTab, { kind: 'deploy', type: -1 }), 204)
     tab = await connect(server.port, { cookie, run: run.id, seat: oldTab.seat, name: 'Alice' })
     assert.equal(tab.seat, oldTab.seat)
     assert.equal(tab.snapshot.run.active, true)
@@ -841,22 +747,17 @@ test('server keeps the Gathering Storm schedule server-side and accepts active r
   const stateFile = join(dir, 'world.json')
   let server, tab, reconnect
   try {
-    server = await startLegacyServer(stateFile)
+    const run = seedMap(stateFile)
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
-    const created = await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'endless', world: 'gathering-storm', name: 'Storm' },
-    })
-    assert.equal(created.status, 201, created.text)
-    const run = created.data
     tab = await connect(server.port, { cookie, run: run.id })
+    await beginRun(server.port, tab, 'gathering-storm')
     assert.equal(tab.snapshot.branch, 'gathering-storm')
     assert.equal(tab.snapshot.gatheringStorm.phase, 'plan')
     assert.equal(tab.snapshot.gatheringStorm.army.length, 1)
     assert.equal('secret' in tab.snapshot.gatheringStorm, false)
     assert.equal('schedule' in tab.snapshot.gatheringStorm, false)
     assert.equal(JSON.stringify(tab.snapshot.gatheringStorm).includes('"secret"'), false)
-    await beginRun(server.port, tab)
-    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
     await waitFor(() => tab.snapshot.party.some(p => p.player === tab.seat && p.type === -1))
     const before = tab.snapshot.gatheringStorm.army.length
     assert.equal(await action(server.port, tab, { kind: 'ready' }), 204)
@@ -881,15 +782,12 @@ test('server rejects returnCamp and keeps the active forest instead of teleporti
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   let server, tab
   try {
-    server = await startLegacyServer(join(dir, 'world.json'))
+    const run = seedMap(join(dir, 'world.json'))
+    server = await startServer(join(dir, 'world.json'))
     const { port } = server
     const { cookie } = await login(port)
-    const created = await api(port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'journey', world: 'gathering-storm' },
-    })
-    assert.equal(created.status, 201)
-    tab = await connect(port, { cookie, run: created.data.id })
-    await beginRun(port, tab)
+    tab = await connect(port, { cookie, run: run.id })
+    await beginRun(port, tab, 'gathering-storm')
     const army = structuredClone(tab.snapshot.gatheringStorm.army)
     assert.equal(await action(port, tab, { kind: 'returnCamp' }), 409)
     assert.equal(tab.snapshot.branch, 'gathering-storm')
@@ -907,21 +805,20 @@ test('Maul War teammates share orders without taking over the captain on join or
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   let server, a, b, c
   try {
-    server = await startLegacyServer(join(dir, 'world.json'))
+    const run = seedMap(join(dir, 'world.json'))
+    server = await startServer(join(dir, 'world.json'))
     const { cookie } = await login(server.port)
-    const run = await createRun(server.port, cookie, 'maul')
     const joinRoom = seat => connect(server.port, { cookie, run: run.id, seat })
     a = await joinRoom()
     b = await joinRoom()
+    await beginRun(server.port, [a, b], 'maul')
     const captain = a.snapshot.maul.sides[1].seat
     assert.notEqual(b.seat, captain)
-    await beginRun(server.port, a)
     assert.equal(await action(server.port, b, { kind: 'send', orderId: 'patrol' }), 204)
     await waitFor(() => a.snapshot.maul.sides[0].orders[0]?.issuer === b.seat)
     assert.equal(await action(server.port, a, { kind: 'send', action: 'clear', __maulCaptain: true }), 204)
     c = await joinRoom(captain)
     assert.notEqual(c.seat, captain)
-    assert.equal(await action(server.port, c, { kind: 'deploy', type: -1 }), 204)
     await waitFor(() => a.snapshot.party.some(h => h.player === c.seat))
     for (const tab of [a, b, c]) {
       assert.equal(tab.snapshot.maul.captain.enabled, true)
@@ -938,17 +835,16 @@ test('Maul War teammates share orders without taking over the captain on join or
   }
 })
 
-test('switching a two-player room to Maul War keeps both human seats', async () => {
+test('launching Maul War keeps both human seats', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   let server, a, b
   try {
-    server = await startLegacyServer(join(dir, 'world.json'))
+    const run = seedMap(join(dir, 'world.json'))
+    server = await startServer(join(dir, 'world.json'))
     const { cookie } = await login(server.port)
-    const run = await createRun(server.port, cookie)
     a = await connect(server.port, { cookie, run: run.id })
     b = await connect(server.port, { cookie, run: run.id })
-    assert.equal(await action(server.port, a, { kind: 'mode', mode: 'maul' }), 204)
-    assert.equal(await action(server.port, b, { kind: 'deploy', type: -1 }), 204)
+    await beginRun(server.port, [a, b], 'maul')
     await waitFor(() => b.snapshot.maul && b.snapshot.party.some(h => h.player === b.seat))
     const { captain, sides, rival } = b.snapshot.maul
     assert.equal(captain.enabled, true)
@@ -1202,7 +1098,8 @@ test('campaign launches three destinations without losing late joiners, companio
     assert.equal(a.snapshot.run.id, run.id)
     assert.deepEqual(a.snapshot.party.map(actor => actor.player), [1, 2, 3])
     assert.equal(a.snapshot.party.find(actor => actor.player === 3)?.type, -1)
-    assert.equal(await action(server.port, b, { kind: 'deploy', type: 0 }), 204)
+    await waitFor(() => b.snapshot.party.find(actor => actor.player === 2)?.type === 0)
+    assert.equal(await action(server.port, b, { kind: 'swapRole', target: 2, type: 0 }), 204)
     await waitFor(() => a.snapshot.party.find(actor => actor.player === 3)?.type === 0)
     const bobRuins = a.snapshot.run.roster.find(member => member.seat === 3)
     assert.equal(bobRuins.name, 'Bob')

@@ -173,7 +173,7 @@ test('server versions static assets and reloads stale clients', async () => {
   try {
     server = await startServer(stateFile)
     const { cookie } = await login(server.port)
-    const run = await createRun(server.port, cookie, 'campaign')
+    const run = await createRun(server.port, cookie)
     const page = await fetch('http://127.0.0.1:' + server.port + '/', { headers: { Cookie: cookie } })
     assert.equal(page.headers.get('cache-control'), 'no-store')
     const html = await page.text()

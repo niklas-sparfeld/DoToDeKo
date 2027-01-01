@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import http from 'node:http'
-import { cpSync, readFileSync, readdirSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { createPartyRecord } from '../public/party.js'
+import { seedCampaignRoute } from './campaign.mjs'
+import { cpSync, writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { mergeWirePatch } from '../public/net.js'
@@ -17,11 +18,13 @@ export function copyProject(dir) {
   cpSync(join(root, 'config'), join(dir, 'config'), { recursive: true })
 }
 
-// Preserve connected-board tests and performance workloads independently
-// of the default campaign server.
-export function startLegacyServer(stateFile, env = {}, options = ['--auth'], cwd = root) {
-  const args = Array.isArray(options) ? options : ['--auth']
-  return startServer(stateFile, env, [...args, '--fixture-legacy'], typeof options === 'string' ? options : cwd)
+// Seed unlocked roads before startup. Launch and readiness still go through HTTP.
+export function seedMap(file, name = 'Test party') {
+  const run = { id: 'party', kind: 'campaign', stage: 'map', name, party: createPartyRecord() }
+  const state = { version: 5, runs: [run], messages: [] }
+  seedCampaignRoute(state, run.id, 'ironwood', 'normal')
+  writeFileSync(file, JSON.stringify(state))
+  return run
 }
 
 export function startServer(stateFile, env = {}, options = ['--auth'], cwd = root) {
@@ -106,10 +109,10 @@ export async function api(port, cookie, path, { method = 'GET', body } = {}) {
   return { status: res.status, data, text, headers: res.headers }
 }
 
-export async function createRun(port, cookie, mode = 'journey', name, area) {
+export async function createRun(port, cookie, name) {
   const result = await api(port, cookie, '/runs', {
     method: 'POST',
-    body: { mode, ...(area ? { area } : {}), ...(name ? { name } : {}) },
+    body: { mode: 'campaign', ...(name ? { name } : {}) },
   })
   assert.equal(result.status, 201, result.text)
   return result.data
@@ -121,13 +124,14 @@ export async function listRuns(port, cookie) {
   return result.data.runs
 }
 
-export function connect(port, { cookie, run, seat, name }) {
+export function connect(port, { cookie, run, seat, name, skin }) {
   return new Promise((resolve, reject) => {
     const state = { seat: null, token: null, catalog: null, snapshot: null, frames: [] }
     let ready = false, buffer = ''
     const query = new URLSearchParams({ run })
     if (seat != null) query.set('seat', String(seat))
     if (name != null) query.set('name', name)
+    if (skin != null) query.set('skin', skin)
     const req = http.get({
       host: '127.0.0.1',
       port,
@@ -197,9 +201,12 @@ export async function action(port, tab, body) {
   return res.status
 }
 
-export async function beginRun(port, tab) {
-  assert.equal(await action(port, tab, { kind: 'startRun' }), 204)
-  await waitFor(() => tab.snapshot.run?.active === true)
+export async function beginRun(port, players, destination = 'ravine', variant = 'standard') {
+  const tabs = Array.isArray(players) ? players : [players]
+  assert.equal(await action(port, tabs[0], { kind: 'launch', destination, variant, seed: 42 }), 204)
+  await waitFor(() => tabs.every(tab => tab.snapshot.stage === 'briefing'))
+  for (const tab of tabs) assert.equal(await action(port, tab, { kind: 'ready' }), 204)
+  await waitFor(() => tabs.every(tab => tab.snapshot.stage === 'active'))
 }
 
 export function readState(stateFile) {

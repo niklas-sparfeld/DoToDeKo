@@ -381,8 +381,9 @@ reuse [hero fixtures](../tests/hero.mjs). The Ironwood adds recipe previews,
   that board before returning to the map. An exact saved attempt can resume
   or retry before its road opens. Fresh launches and restarts still require
   the normal prerequisites. Use `tests/server.mjs`'s `startServer` for the
-  default path. Only isolated loopback fixtures on ephemeral ports use
-  `startLegacyServer` for predecessor workloads. Test party transitions through
+  same campaign server in every test. Use `seedMap` before startup for
+  unlocked roads and `beginRun` for real launch and readiness commands.
+  Test party transitions through
   launch, readiness and suspension on real destinations. Keep catalog reloads, route
   identifiers and network versions independent. Check supported old payload
   shapes as well as a fresh run when adding fields or route versions.

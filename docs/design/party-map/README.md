@@ -10,23 +10,19 @@ launches and results use the same campaign flow in production and tests.
 The old waiting room, arbitrary board swaps and direct world creation have
 been retired. A local reset is available only in the two practice grounds
 that support it. Use [campaign fixtures](../../../tests/campaign.mjs) to
-prepare route progress between isolated server restarts.
+prepare route progress between isolated server restarts. The client and
+remote runners convert retained workloads to campaign saves before timing.
+Raw predecessor files are reserved for migration tests.
 
 ## Follow-up work
 
-1. **Retire the predecessor server harness.** `server.mjs` still has a separate
-   creation, readiness, roster and persistence path for `--fixture-legacy`.
-   Move `server-*.test.mjs` and the client and remote runners to campaign
-   fixtures in batches. Verify seat recovery, bot takeover, wire patches,
-   catalog reloads and comparable loads before deleting the switch. Keep raw
-   format 4 inputs for conversion tests.
-2. **Separate connected Journey fixtures from live simulation.** Audit
+1. **Separate connected Journey fixtures from live simulation.** Audit
    `fresh.js`, `state.js`, `continuation.js` and the forest lifecycle modules
    together with `tests/journey.mjs` and the balance runners. Decide how to
    handle converted attempts before deleting coordinate remapping and Camp
    snapshots. Verify current and parked attempts, retries and rejection of
    unsupported files without writes.
-3. **Compare the three timed forest wave loops.** `three-watches.js`,
+2. **Compare the three timed forest wave loops.** `three-watches.js`,
    `forked-path.js` and `ironwood.js` now share grants. Before sharing packet
    scheduling and wave advancement, compare fixed-seed spawn ticks, roads,
    warnings and checkpoint replay for solo and multiplayer. Keep solo packet

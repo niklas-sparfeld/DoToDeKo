@@ -114,6 +114,7 @@ function campaignPartyAction(run, seat, command) {
   const actor = partyMember(party, seat)
   if (!actor || actor.bot) return 'Invalid action'
   if (kind === 'addBot') {
+    if (run.game && isSprengplatz(run.game)) return 'No bots on the range'
     if (target === undefined) {
       const reserved = run.game?.maul?.captain?.enabled
         ? run.game.maul.sides[run.game.maul.captain.side]?.seat : null

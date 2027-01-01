@@ -6,31 +6,32 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { START } from './public/game.js'
 import { rules } from './public/config.js'
-import { copyProject, startLegacyServer, stopServer, login, createRun, listRuns, connect, action, readState, savedRun, waitFor } from './tests/server.mjs'
+import { copyProject, startServer, stopServer, login, beginRun, createRun, listRuns, connect, action, readState, savedRun, waitFor } from './tests/server.mjs'
 
 test('server restores runs saved under any earlier catalog', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server, tab
   try {
-    server = await startLegacyServer(stateFile)
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
-    const run = await createRun(server.port, cookie, 'endless', undefined, 'forest')
+    const run = await createRun(server.port, cookie)
     tab = await connect(server.port, { cookie, run: run.id })
-    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
-    assert.equal(await action(server.port, tab, { kind: 'build', i: START + 25 }), 204)
+    await beginRun(server.port, tab)
+    assert.equal(await action(server.port, tab, { kind: 'build', i: START + 12 }), 204)
+    await waitFor(() => tab.snapshot.towers.length === 1)
     await stopServer(server)
     tab.close()
     const state = readState(stateFile)
     state.runs.find(item => item.id === run.id).catalog = 'catalog-from-an-older-version'
     writeFileSync(stateFile, JSON.stringify(state))
 
-    server = await startLegacyServer(stateFile)
+    server = await startServer(stateFile)
     assert.equal((await listRuns(server.port, cookie)).length, 1)
     tab = await connect(server.port, { cookie, run: run.id, seat: 1 })
     assert.ok(tab.snapshot.party.some(p => p.player === 1 && p.type === -1))
     assert.equal(tab.snapshot.towers.length, 1)
-    assert.equal(tab.snapshot.towers[0].i, START + 25)
+    assert.equal(tab.snapshot.towers[0].i, START + 12)
   } finally {
     tab?.close()
     if (server) await stopServer(server)
@@ -44,11 +45,11 @@ test('replay restores the checkpoint and shares the edited catalog with new conn
   const stateFile = join(dir, 'world.json')
   let server, tab, freshTab, otherTab
   try {
-    server = await startLegacyServer(stateFile, {}, dir)
+    server = await startServer(stateFile, {}, dir)
     const { cookie } = await login(server.port)
-    const run = await createRun(server.port, cookie, 'journey')
+    const run = await createRun(server.port, cookie)
     tab = await connect(server.port, { cookie, run: run.id })
-    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
+    await beginRun(server.port, tab)
     await stopServer(server)
     tab.close()
     const state = readState(stateFile)
@@ -57,14 +58,15 @@ test('replay restores the checkpoint and shares the edited catalog with new conn
     saved.game.phase = 'lost'
     writeFileSync(stateFile, JSON.stringify(state))
 
-    server = await startLegacyServer(stateFile, {}, dir)
+    server = await startServer(stateFile, {}, dir)
     tab = await connect(server.port, { cookie, run: run.id })
-    const other = await createRun(server.port, cookie, 'endless', undefined, 'forest')
+    const other = await createRun(server.port, cookie)
+    await waitFor(() => tab.snapshot.stage === 'result')
     const wavePath = join(dir, 'config', 'wave.json')
     const wave = JSON.parse(readFileSync(wavePath, 'utf8'))
     wave.gold = tab.catalog.wave.gold + 1
     writeFileSync(wavePath, JSON.stringify(wave))
-    assert.equal(await action(server.port, tab, { kind: 'reset' }), 204)
+    assert.equal(await action(server.port, tab, { kind: 'retry' }), 204)
     await waitFor(() => tab.catalog.wave.gold === wave.gold, 'Replay did not update the connected player')
     otherTab = await connect(server.port, { cookie, run: other.id })
     assert.equal(otherTab.catalog.wave.gold, wave.gold)
@@ -91,21 +93,22 @@ test('server keeps previous rules when replay rejects an edited catalog', async 
   const stateFile = join(dir, 'world.json')
   let server, tab, freshTab
   try {
-    server = await startLegacyServer(stateFile, {}, dir)
+    server = await startServer(stateFile, {}, dir)
     const { cookie } = await login(server.port)
-    const run = await createRun(server.port, cookie, 'journey')
+    const run = await createRun(server.port, cookie)
     tab = await connect(server.port, { cookie, run: run.id })
-    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
+    await beginRun(server.port, tab)
     await stopServer(server)
     tab.close()
     const state = readState(stateFile)
     state.runs.find(item => item.id === run.id).game.phase = 'lost'
     writeFileSync(stateFile, JSON.stringify(state))
 
-    server = await startLegacyServer(stateFile, {}, dir)
+    server = await startServer(stateFile, {}, dir)
     tab = await connect(server.port, { cookie, run: run.id })
+    await waitFor(() => tab.snapshot.stage === 'result')
     writeFileSync(join(dir, 'config', 'wave.json'), '{broken')
-    assert.equal(await action(server.port, tab, { kind: 'reset' }), 204)
+    assert.equal(await action(server.port, tab, { kind: 'retry' }), 204)
     freshTab = await connect(server.port, { cookie, run: run.id })
     assert.equal(freshTab.catalog.wave.gold, 80)
     assert.equal(freshTab.snapshot.phase, 'plan')

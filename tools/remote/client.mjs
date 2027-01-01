@@ -80,6 +80,7 @@ const net = createNet(app, {
     g.hero = g.party.find(p => p.player === seat)
     assert.ok(g.hero)
     app.g = g
+    app.revision = g.revision
     const now = clock()
     motion.push(g, now)
     if (!ready) {

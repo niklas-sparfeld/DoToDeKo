@@ -1,3 +1,4 @@
+import { retainedCampaign } from './remote/retained.mjs'
 import { Worker } from 'node:worker_threads'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -5,7 +6,7 @@ import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { setTimeout as sleep } from 'node:timers/promises'
 import assert from 'node:assert/strict'
-import { login, startLegacyServer, stopServer } from '../tests/server.mjs'
+import { login, startServer, stopServer } from '../tests/server.mjs'
 import { watches } from './remote/watches.mjs'
 import { fixture, profiles, stats } from './remote/scenario.mjs'
 
@@ -37,9 +38,9 @@ async function bench(world, name, saved) {
   const workers = []
   let server, timeout
   try {
-    writeFileSync(state, JSON.stringify({ version: 4, runs }))
+    writeFileSync(state, JSON.stringify({ version: 5, runs: runs.map(retainedCampaign) }))
     const observer = new URL('./remote/observer.mjs', import.meta.url)
-    server = await startLegacyServer(state, { NODE_OPTIONS: '--import=' + observer.href })
+    server = await startServer(state, { NODE_OPTIONS: '--import=' + observer.href })
     const base = 'http://127.0.0.1:' + server.port
     const { cookie } = await login(server.port)
     const html = await (await fetch(base + '/', { headers: { Cookie: cookie } })).text()

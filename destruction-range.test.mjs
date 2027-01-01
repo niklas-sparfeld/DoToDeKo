@@ -16,7 +16,7 @@ import { structureHealth, encodeStructureEdits, decodeStructureEdits } from './p
 import { cell } from './public/world.js'
 import { content } from './public/i18n.js'
 import {
-  startLegacyServer, stopServer, login, api, createRun, connect, action, beginRun, savedRun, waitFor,
+  startServer, stopServer, login, seedMap, connect, action, beginRun, savedRun, waitFor,
 } from './tests/server.mjs'
 
 const input = { yaw: Math.PI / 2, pitch: 0, forward: 0, right: 0, fire: false, reload: false, jump: false, crouch: false, slow: false }
@@ -464,19 +464,14 @@ test('Sprengplatz creates, fires, saves, reconnects and resets across the server
   const stateFile = join(dir, 'world.json')
   let server, a, b
   try {
-    server = await startLegacyServer(stateFile)
+    const run = seedMap(stateFile)
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
-    const run = await createRun(server.port, cookie, 'endless', undefined, 'sprengplatz')
-    assert.equal(run.worldId, 'sprengplatz')
-    assert.equal(run.area, 'range')
-    assert.equal(run.depth, 1)
-    assert.match(run.name, /^Endlos · /)
     a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
     b = await connect(server.port, { cookie, run: run.id, name: 'Bob' })
+    await beginRun(server.port, [a, b], 'sprengplatz')
+    assert.equal(a.snapshot.area, 'range')
     assert.equal(await action(server.port, a, { kind: 'addBot' }), 409)
-    await beginRun(server.port, a)
-    assert.equal(await action(server.port, a, { kind: 'deploy', type: 'ranger' }), 204)
-    assert.equal(await action(server.port, b, { kind: 'deploy', type: 'ranger' }), 204)
     assert.equal(await action(server.port, a, { kind: 'deploy', type: -1 }), 409)
     assert.equal(await action(server.port, a, {
       kind: 'campInput',
@@ -503,7 +498,7 @@ test('Sprengplatz creates, fires, saves, reconnects and resets across the server
     await stopServer(server)
     a.close(); b.close()
 
-    server = await startLegacyServer(stateFile)
+    server = await startServer(stateFile)
     a = await connect(server.port, { cookie, run: run.id, seat: 1 })
     assert.deepEqual(a.snapshot.range.edits, saved.range.edits)
     assert.deepEqual(a.snapshot.range.terrain, saved.range.terrain)
@@ -511,7 +506,7 @@ test('Sprengplatz creates, fires, saves, reconnects and resets across the server
     assert.deepEqual(b.snapshot.range.terrain, saved.range.terrain)
     assert.equal(a.snapshot.world, 'sprengplatz')
     assert.equal(a.snapshot.party.filter(p => p.type === 'ranger').length, 2)
-    if (!a.snapshot.run.active) await beginRun(server.port, a)
+    assert.ok(a.snapshot.run.active)
     const generation = a.snapshot.range.generation
     assert.equal(await action(server.port, a, { kind: 'reset' }), 204)
     await waitFor(() => a.snapshot.range.generation === generation + 1)

@@ -4,46 +4,53 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { START, fresh, act as simAct, restoreState, step, snapshotState } from './public/game.js'
-import { startLegacyServer, startServer, stopServer, login, api, createRun, listRuns, connect, action, beginRun, readState, savedRun, predecessorState, predecessorBackup, expectStartupRejected, readHistory, waitFor } from './tests/server.mjs'
+import { startServer, stopServer, login, api, seedMap, createRun, listRuns, connect, action, beginRun, readState, savedRun, predecessorState, predecessorBackup, expectStartupRejected, readHistory, waitFor } from './tests/server.mjs'
 import { campDeparture } from './tests/forest.mjs'
+
+function predecessorRun(id, mode = 'journey', area) {
+  const game = fresh(mode, 1, 42, 'normal', area)
+  assert.equal(simAct(game, { kind: 'deploy', type: -1 }, undefined, 1), undefined)
+  return {
+    id, name: id, createdAt: 1, lastPlayedAt: 1, serial: 1, active: true,
+    started: true, bots: [], names: {}, skins: {}, ...snapshotState(game),
+  }
+}
 
 test('server persists a run and its tab seats across restarts', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server, tab1, tab2
   try {
-    server = await startLegacyServer(stateFile)
+    const run = seedMap(stateFile, 'Kampagne')
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
-    const run = await createRun(server.port, cookie)
     assert.equal(run.name, 'Kampagne')
-    assert.ok(Number.isFinite(run.createdAt) && Number.isFinite(run.lastPlayedAt))
     tab1 = await connect(server.port, { cookie, run: run.id })
     assert.equal(tab1.seat, 1)
-    assert.equal(tab1.snapshot.mode, 'journey')
+    await beginRun(server.port, tab1, 'endless', 'mosswood-pass')
     assert.equal(tab1.snapshot.run.name, 'Kampagne')
     assert.ok(Number.isInteger(tab1.snapshot.seed))
-    assert.equal(await action(server.port, tab1, { kind: 'mode', mode: 'endless', area: 'forest' }), 204)
-    assert.equal(await action(server.port, tab1, { kind: 'deploy', type: -1 }), 204)
-    const site = START + 25
+    const site = START + 10
     assert.equal(await action(server.port, tab1, { kind: 'build', i: site }), 204)
+    await waitFor(() => tab1.snapshot.towers.length === 1)
 
     await stopServer(server)
     tab1.close()
     const state = readState(stateFile)
-    assert.equal(state.version, 4)
+    assert.equal(state.version, 5)
     assert.equal(state.runs.length, 1)
     const saved = savedRun(stateFile, run.id)
     const seed = saved.game.seed
     assert.ok(Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff)
     assert.equal(saved.id, run.id)
     assert.ok(saved.createdAt > 0 && saved.lastPlayedAt > 0 && saved.playedMs >= 0)
-    server = await startLegacyServer(stateFile)
+    server = await startServer(stateFile)
     tab1 = await connect(server.port, { cookie, run: run.id, seat: 1 })
     assert.equal(tab1.seat, 1)
     assert.equal(tab1.snapshot.mode, 'endless')
     assert.equal(tab1.snapshot.area, 'forest')
     assert.equal(tab1.snapshot.seed, seed)
-    assert.equal(tab1.snapshot.gold, 70)
+    assert.equal(tab1.snapshot.gold, saved.game.gold)
     assert.equal(tab1.snapshot.towers.length, 1)
     assert.equal(tab1.snapshot.towers[0].i, site)
     assert.ok(tab1.snapshot.party.some(p => p.player === 1 && p.type === -1))
@@ -62,22 +69,22 @@ test('server persists multiple runs independently across restarts and migrates f
   const stateFile = join(dir, 'world.json')
   let server, tabA, tabB
   try {
-    server = await startLegacyServer(stateFile)
+    const alpha = seedMap(stateFile, 'Alpha')
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
-    const alpha = await createRun(server.port, cookie, 'journey', 'Alpha')
-    const beta = await createRun(server.port, cookie, 'endless', 'Beta', 'forest')
+    const beta = await createRun(server.port, cookie, 'Beta')
     tabA = await connect(server.port, { cookie, run: alpha.id })
-    assert.equal(await action(server.port, tabA, { kind: 'mode', mode: 'endless', area: 'forest' }), 204)
-    assert.equal(await action(server.port, tabA, { kind: 'deploy', type: -1 }), 204)
+    await beginRun(server.port, tabA, 'endless', 'mosswood-pass')
     tabB = await connect(server.port, { cookie, run: beta.id })
-    assert.equal(await action(server.port, tabB, { kind: 'deploy', type: -1 }), 204)
-    const site = START + 25
+    await beginRun(server.port, tabB)
+    const site = START + 12
     assert.equal(await action(server.port, tabB, { kind: 'build', i: site }), 204)
+    await waitFor(() => tabB.snapshot.towers.length === 1)
     await stopServer(server)
     tabA.close()
     tabB.close()
 
-    server = await startLegacyServer(stateFile)
+    server = await startServer(stateFile)
     const persisted = await listRuns(server.port, cookie)
     assert.deepEqual(persisted.map(run => run.name).sort(), ['Alpha', 'Beta'])
     tabA = await connect(server.port, { cookie, run: alpha.id })
@@ -86,16 +93,14 @@ test('server persists multiple runs independently across restarts and migrates f
     assert.ok(tabA.snapshot.party.some(p => p.player === 1))
     assert.equal(tabA.snapshot.towers.length, 0)
     tabB = await connect(server.port, { cookie, run: beta.id })
-    assert.equal(tabB.snapshot.mode, 'endless')
-    assert.equal(tabB.snapshot.area, 'forest')
-    assert.equal(tabB.snapshot.towers.length, 1)
+    assert.equal(tabB.snapshot.mode, 'journey')
+    assert.equal(tabB.snapshot.area, 'ravine')
     assert.equal(tabB.snapshot.towers[0].i, site)
     tabA.close()
     tabB.close()
     await stopServer(server)
 
-    // Convert the file to the predecessor format 4 and verify the cutover migration.
-    const predecessor = predecessorState(savedRun(stateFile, alpha.id))
+    const predecessor = predecessorState(predecessorRun('Alpha', 'endless', 'forest'))
     const raw = JSON.stringify(predecessor, null, 2) + '\n'
     const backupFile = predecessorBackup(stateFile)
     writeFileSync(stateFile, raw)
@@ -148,23 +153,22 @@ test('server loads active and stopped current runs with bots, chat and Endless d
   const stateFile = join(dir, 'world.json')
   let server, activeTab, stoppedTab
   try {
-    server = await startLegacyServer(stateFile)
+    const active = seedMap(stateFile, 'Running')
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
-    const active = await createRun(server.port, cookie, 'endless', 'Running', 'forest')
-    const stopped = await createRun(server.port, cookie, 'journey', 'Waiting')
+    const stopped = await createRun(server.port, cookie, 'Waiting')
     activeTab = await connect(server.port, { cookie, run: active.id, seat: 1, name: 'Alice' })
-    assert.equal(await action(server.port, activeTab, { kind: 'deploy', type: -1 }), 204)
+    await beginRun(server.port, activeTab, 'endless', 'mosswood-pass')
     assert.equal(await action(server.port, activeTab, { kind: 'addBot' }), 204)
     assert.equal((await api(server.port, cookie, '/messages', {
       method: 'POST', body: { kind: 'chat', player: 'Alice', text: 'Hello after restart' },
     })).status, 204)
-    await beginRun(server.port, activeTab)
     assert.equal(activeTab.snapshot.run.active, true)
     assert.equal(activeTab.snapshot.run.roster.find(p => p.seat === 2)?.bot, true)
 
     stoppedTab = await connect(server.port, { cookie, run: stopped.id, seat: 1, name: 'Bob' })
-    assert.equal(await action(server.port, stoppedTab, { kind: 'deploy', type: -1 }), 204)
     await beginRun(server.port, stoppedTab)
+    assert.equal(await action(server.port, stoppedTab, { kind: 'suspend' }), 204)
     stoppedTab.close()
     await waitFor(() => savedRun(stateFile, stopped.id)?.active === false)
     await stopServer(server)
@@ -172,19 +176,19 @@ test('server loads active and stopped current runs with bots, chat and Endless d
 
     const raw = readFileSync(stateFile)
     const saved = JSON.parse(raw.toString('utf8'))
-    assert.equal(saved.version, 4)
+    assert.equal(saved.version, 5)
     assert.equal(saved.runs.length, 2)
     const savedActive = saved.runs.find(run => run.id === active.id)
     const savedStopped = saved.runs.find(run => run.id === stopped.id)
     assert.equal(savedActive.active, true)
-    assert.deepEqual(savedActive.bots, [2])
+    assert.equal(savedActive.party.members.find(m => m.seat === 2).bot, true)
     assert.equal(savedActive.game.mode, 'endless')
     assert.equal(savedActive.game.area, 'forest')
     assert.equal(savedStopped.active, false)
     assert.equal(savedStopped.started, true)
     assert.ok(saved.messages.some(m => m.kind === 'chat' && m.player === 'Alice' && m.text === 'Hello after restart'))
 
-    server = await startLegacyServer(stateFile)
+    server = await startServer(stateFile)
     const listed = await listRuns(server.port, cookie)
     assert.equal(listed.length, 2)
     assert.equal(listed.find(run => run.id === active.id).active, true)
@@ -201,12 +205,12 @@ test('server loads active and stopped current runs with bots, chat and Endless d
     stoppedTab = await connect(server.port, { cookie, run: stopped.id, seat: 1, name: 'Bob' })
     assert.equal(stoppedTab.snapshot.run.active, false)
     assert.equal(stoppedTab.snapshot.run.started, true)
-    assert.ok(stoppedTab.snapshot.party.some(p => p.player === 1))
+    assert.equal(stoppedTab.snapshot.stage, 'map')
     await stopServer(server)
     activeTab.close()
     stoppedTab.close()
 
-    server = await startLegacyServer(stateFile)
+    server = await startServer(stateFile)
     activeTab = await connect(server.port, { cookie, run: active.id, seat: 1, name: 'Alice' })
     assert.equal(activeTab.snapshot.mode, 'endless')
     assert.ok(activeTab.snapshot.party.some(p => p.player === 1))
@@ -225,20 +229,14 @@ test('server migrates a format 4 checkpoint and retries after conversion', async
   const stateFile = join(dir, 'world.json')
   let server, tab
   try {
-    server = await startLegacyServer(stateFile)
-    const { cookie } = await login(server.port)
-    const run = await createRun(server.port, cookie, 'journey', 'Retry')
-    tab = await connect(server.port, { cookie, run: run.id })
-    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
-    await stopServer(server)
-    tab.close()
-    const saved = savedRun(stateFile, run.id)
+    const saved = predecessorRun('Retry')
     saved.game.phase = 'lost'
     const predecessor = predecessorState(saved)
     const raw = JSON.stringify(predecessor) + '\n'
     writeFileSync(stateFile, raw)
 
     server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
     const migrated = await listRuns(server.port, cookie)
     assert.equal(migrated.length, 1)
     assert.equal(migrated[0].mode, 'campaign')
@@ -289,17 +287,7 @@ test('server rejects older, future and partially unconvertible state files witho
     }
 
     rmSync(stateFile, { force: true })
-    let source
-    {
-      let server = await startLegacyServer(stateFile)
-      const { cookie } = await login(server.port)
-      const run = await createRun(server.port, cookie, 'journey')
-      const tab = await connect(server.port, { cookie, run: run.id })
-      await action(server.port, tab, { kind: 'deploy', type: -1 })
-      await stopServer(server)
-      tab.close()
-      source = savedRun(stateFile, run.id)
-    }
+    const source = predecessorRun('source')
     const badRun = JSON.parse(JSON.stringify({ version: 4, runs: [{ ...source, id: 'bad-run' }], messages: [] }))
     badRun.runs[0].game.party = [null]
     badRun.runs.push({ ...JSON.parse(JSON.stringify(source)), id: 'good-run' })
@@ -328,7 +316,7 @@ test('server rejects older, future and partially unconvertible state files witho
   }
 })
 
-test('server strips retired parked snapshots and old gate records from saved games', async () => {
+test('server migrates parked snapshots and old gate records from saved games', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server
@@ -338,7 +326,6 @@ test('server strips retired parked snapshots and old gate records from saved gam
     const parkedGame = structuredClone(snapshotState(three).game)
     delete parkedGame.savedCamp
     const parkedCheckpoint = structuredClone(snapshotState(three).checkpoint)
-    parkedCheckpoint.party = [null]
     fork.savedCamp.threeWatches = {
       version: 1, completed: false,
       parked: { game: parkedGame, checkpoint: parkedCheckpoint, secured: false },
@@ -350,9 +337,15 @@ test('server strips retired parked snapshots and old gate records from saved gam
       catalog: 'old-catalog', serial: 1, active: false, started: true, bots: [], names: {}, skins: {},
       ...JSON.parse(JSON.stringify(snapshotState(fork))),
     }
-    const raw = JSON.stringify({ version: 4, runs: [run], messages: [] })
+    const raw = JSON.stringify(predecessorState(run))
+    const invalid = JSON.parse(raw)
+    invalid.runs[0].game.savedCamp.threeWatches.parked.checkpoint.party = [null]
+    writeFileSync(stateFile, JSON.stringify(invalid))
+    await expectStartupRejected(stateFile, /corrupt parked attempt/)
+    assert.equal(readFileSync(stateFile, 'utf8'), JSON.stringify(invalid))
+    assert.equal(existsSync(predecessorBackup(stateFile)), false)
     writeFileSync(stateFile, raw)
-    server = await startLegacyServer(stateFile)
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const listed = await listRuns(server.port, cookie)
     assert.equal(listed.length, 1)
@@ -360,8 +353,9 @@ test('server strips retired parked snapshots and old gate records from saved gam
     await stopServer(server)
     server = null
     const saved = JSON.parse(readFileSync(stateFile, 'utf8'))
-    assert.equal(saved.runs[0].game.gates, true)
-    assert.equal('parked' in (saved.runs[0].game.savedCamp.threeWatches ?? {}), false)
+    assert.ok(saved.runs[0].party.campaign.attempts['three-watches:standard'])
+    assert.equal(saved.runs[0].game.savedCamp, undefined)
+    assert.notEqual(typeof saved.runs[0].game.gates, 'object')
   } finally {
     if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })
@@ -372,18 +366,18 @@ test('server preserves state on failed writes and refuses to replace a rejected 
   const stateFile = join(dir, 'world.json')
   let server, tab
   try {
-    server = await startLegacyServer(stateFile)
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
-    const run = await createRun(server.port, cookie, 'journey', 'Safe')
+    const run = await createRun(server.port, cookie, 'Safe')
     tab = await connect(server.port, { cookie, run: run.id })
-    assert.equal(await action(server.port, tab, { kind: 'deploy', type: -1 }), 204)
+    await beginRun(server.port, tab)
     await stopServer(server)
     tab.close()
     const before = readFileSync(stateFile)
 
     chmodSync(dir, 0o555)
     try {
-      server = await startLegacyServer(stateFile)
+      server = await startServer(stateFile)
       const newTab = await connect(server.port, { cookie, run: run.id, seat: 1 })
       assert.equal(newTab.snapshot.run.name, 'Safe')
       await action(server.port, newTab, { kind: 'deploy', type: -1 })
@@ -397,7 +391,7 @@ test('server preserves state on failed writes and refuses to replace a rejected 
       chmodSync(dir, 0o755)
     }
 
-    const predecessor = predecessorState(savedRun(stateFile, run.id))
+    const predecessor = predecessorState(predecessorRun('Safe'))
     const raw = JSON.stringify(predecessor) + '\n'
     writeFileSync(stateFile, raw)
     chmodSync(dir, 0o555)
@@ -421,11 +415,11 @@ test('server rejects structurally invalid saved runs without overwriting state',
   const stateFile = join(dir, 'world.json')
   let server, tab
   try {
-    server = await startLegacyServer(stateFile)
+    server = await startServer(stateFile)
     const { cookie } = await login(server.port)
     const run = await createRun(server.port, cookie)
     tab = await connect(server.port, { cookie, run: run.id })
-    await action(server.port, tab, { kind: 'deploy', type: -1 })
+    await beginRun(server.port, tab)
     await stopServer(server)
     tab.close()
     const state = readState(stateFile)
@@ -434,7 +428,7 @@ test('server rejects structurally invalid saved runs without overwriting state',
     saved.game.towers = [null]
     const raw = JSON.stringify(state, null, 2)
     writeFileSync(stateFile, raw)
-    await expectStartupRejected(stateFile, /Format 4 saved run 1 .*invalid/)
+    await expectStartupRejected(stateFile, /Saved run 1 .*invalid/)
     assert.equal(readFileSync(stateFile, 'utf8'), raw)
     assert.equal(existsSync(predecessorBackup(stateFile)), false)
   } finally {
@@ -463,22 +457,21 @@ test('server keeps Timberwatch riflemen across restarts', async () => {
   const env = { BRAMBLEWATCH_RETREAT_MS: '10000', BRAMBLEWATCH_RELEASE_MS: '10000' }
   let server, tab
   try {
-    server = await startLegacyServer(stateFile, env)
+    const run = seedMap(stateFile)
+    server = await startServer(stateFile, env)
     const { cookie } = await login(server.port)
-    const run = await createRun(server.port, cookie)
     tab = await connect(server.port, { cookie, run: run.id })
-    assert.equal(await action(server.port, tab, { kind: 'mode', mode: 'camp' }), 204)
-    assert.equal(await action(server.port, tab, { kind: 'deploy', type: 'ranger' }), 204)
+    await beginRun(server.port, tab, 'timberwatch')
     assert.equal(await action(server.port, tab, {
       kind: 'campInput',
       input: { yaw: -Math.PI / 2, pitch: 0, forward: 0, right: 0, fire: false },
     }), 204)
     await stopServer(server)
     tab.close()
-    server = await startLegacyServer(stateFile, env)
+    server = await startServer(stateFile, env)
     tab = await connect(server.port, { cookie, run: run.id, seat: 1 })
     assert.equal(tab.seat, 1)
-    assert.equal(tab.snapshot.mode, 'camp')
+    assert.equal(tab.snapshot.mode, 'journey')
     assert.ok(tab.snapshot.party.some(p => p.player === 1 && p.type === 'ranger'))
   } finally {
     tab?.close()
