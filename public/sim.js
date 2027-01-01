@@ -7,8 +7,8 @@ import {
   rules, currentWave, waves, waveSize, waveScale, difficultyAttack, heroStats, heroSpeed, heroDamageScale,
   skill, enemy, item, buffTotal, attackTiming,
 } from './config.js'
-import { characterDamage, impact, near, absorb, hurtHeroWithTower, applySlow, friendlyHeroes } from './combat.js'
-import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt, boardTiles, boardHeight, isForestBoard, isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm } from './world.js'
+import { characterDamage, near, absorb, hurtHeroWithTower, applySlow, friendlyHeroes } from './combat.js'
+import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt, boardTiles, boardHeight, isForestBoard, isGreatwood } from './world.js'
 import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath, refreshRaiderRoute, towerAt } from './pathing.js'
 import { blueprintOrder, ghostBlocked, inBuildRange, preview, placeTower, castSkill, castOutOfRange, attackError, waitingError, dropItemAt, busyEngineerRobots, heroDown, relocatePreview } from './actions.js'
@@ -31,23 +31,7 @@ import {
   tickGreatwoodSupplies, tickGreatwoodTail, tickGreatwoodSiege, greatwoodPhase,
   greatwoodSiegeState,
 } from './greatwood.js'
-import {
-  tickThreeWatchesClock, finishThreeWatchesCombatTick, threeWatchesVictoryReady,
-  completeThreeWatches, fireWatchTower, fireOrdinaryWatchTower, tickRoots, rooted,
-} from './three-watches.js'
-import {
-  tickForkedPathClock, finishForkedPathCombatTick, forkedPathVictoryReady,
-  completeForkedPath, fireForkedTower, tickForkedPathEffects,
-} from './forked-path.js'
-import {
-  tickIronwoodClock, finishIronwoodCombatTick, ironwoodVictoryReady,
-  completeIronwood, tickIronwoodEffects, fireIronwoodWeapons, tickIronwoodRecipes, cleanupIronwoodProposals,
-} from './ironwood.js'
-import {
-  tickGatheringStormReveal, tickGatheringStormPlan, spawnGatheringStormRelease,
-  finishGatheringStormTick,
-} from './gathering-storm.js'
-import { deriveWatchAuras, isAuraTower } from './watch-trades.js'
+import { watchDefense, prepareWatchFire } from './watch-defense.js'
 import { updateGroundItems, tickItemCooldowns, DROP_RANGE } from './inventory.js'
 import { beginWave, onward, saveCheckpoint, buildTime, completeRookArena } from './state.js'
 import { isAct1, act1TowerActive } from './act1.js'
@@ -710,9 +694,8 @@ function tickTimers(g) {
     if (h.vulnTicks > 0 && --h.vulnTicks <= 0) h.vuln = 0
   }
   tickItemCooldowns(g)
-  tickRoots(g)
-  for (const u of g.units) tickStatus(u)
-  for (const u of g.allies) tickStatus(u)
+  for (const u of g.units) tickStatus(u, g.tick)
+  for (const u of g.allies) tickStatus(u, g.tick)
 }
 
 export function step(g) {
@@ -724,17 +707,10 @@ export function step(g) {
   tickPings(g)
   if (g.range) return stepRange(g)
   if (g.camp) return stepCamp(g)
-  const gatheringStormPlay = isGatheringStorm(g)
-  if (gatheringStormPlay && g.gatheringStorm?.phase === 'reveal') {
-    tickGatheringStormReveal(g)
-    return
-  }
+  const defense = watchDefense(g)
+  if (defense?.reveal?.(g)) return
   tickBuilderHealth(g)
-  const threeWatchesPlay = isThreeWatches(g)
-  const forkedPathPlay = isForkedPath(g)
-  const ironwoodPlay = isIronwood(g)
-  const watchPlay = threeWatchesPlay || forkedPathPlay || ironwoodPlay || gatheringStormPlay
-  tickThreeWatchesOpenClock(g, threeWatchesPlay, forkedPathPlay, ironwoodPlay)
+  if (g.phase === 'play') defense?.open?.(g)
   for (const t of g.towers) if (t.building) t.building--
   tickTowerSoilLeveling(g)
   walk(g)
@@ -749,27 +725,28 @@ export function step(g) {
       stepRifleSkills(g)
       stepSoilWorld(g)
     }
-    return tickPlanPhase(g)
+    if (!defense) return tickPlanPhase(g)
+    if (defense.ready(g)) beginWave(g)
+    return
   }
   const greatwoodPlay = isGreatwood(g)
   g.shots = g.shots.filter((s) => --s.life > 0)
   if (g.area === 'ruins') return stepRuins(g)
-  const wave = currentWave(g)
-  const start = sectorStart(g), end = sectorEnd(g)
-  spawnWave(g, wave, start, watchPlay)
-  if (gatheringStormPlay) spawnGatheringStormRelease(g)
-  if (forkedPathPlay) tickForkedPathEffects(g)
-  if (ironwoodPlay || gatheringStormPlay) tickIronwoodEffects(g)
-  moveRaiders(g, end, watchPlay)
-  resolveBreaches(g)
+  if (defense) defense.beforeMovement?.(g)
+  else spawnWave(g, currentWave(g), sectorStart(g))
+  moveRaiders(g, sectorEnd(g))
+  resolveBreaches(g, defense)
   if (flagBattle(g) || isGreatwood(g) || isTrenchworks(g)) stepRifleSkills(g)
   if (isTrenchworks(g)) stepSoilWorld(g)
-  fireTowers(g)
+  fireTowers(g, defense?.weapons)
   if (isGreatwood(g)) fireGreatwoodSiege(g)
-  const down = new Set(g.party.filter((h) => h.respawn))
-  const broken = raiderAttacks(g, watchPlay)
-  destroyBrokenTowers(g, broken)
-  if (!watchPlay) for (const h of g.party) fight(g, h, down.has(h))
+  const broken = []
+  if (!defense) {
+    const down = new Set(g.party.filter(h => h.respawn))
+    raiderAttacks(g, broken)
+    destroyBrokenTowers(g, broken)
+    for (const h of g.party) fight(g, h, down.has(h))
+  }
   if (finishDefeatedRook(g)) return
   reap(g)
   tickTimers(g)
@@ -779,30 +756,16 @@ export function step(g) {
   if (isGreatwood(g) && stepGreatwoodEnd(g, greatwoodPlay, broken)) return
   g.tick++
   if (finishDefeatedRook(g, true)) return
-  stepThreeWatchesCombatEnd(g, watchPlay, forkedPathPlay, ironwoodPlay, gatheringStormPlay)
-  concludeTick(g, watchPlay, greatwoodPlay, forkedPathPlay, ironwoodPlay, gatheringStormPlay)
-}
-
-function tickThreeWatchesOpenClock(g, threeWatchesPlay, forkedPathPlay = false, ironwoodPlay = false) {
-  if (g.phase !== 'play') return
-  if (threeWatchesPlay) {
-    const advanced = tickThreeWatchesClock(g)
-    if (advanced) saveCheckpoint(g)
-  } else if (forkedPathPlay) {
-    const advanced = tickForkedPathClock(g)
-    if (advanced) saveCheckpoint(g)
-  } else if (ironwoodPlay) {
-    const advanced = tickIronwoodClock(g)
-    if (advanced) saveCheckpoint(g)
+  if (defense) {
+    if (g.hp <= 0) g.phase = 'lost'
+    else defense.finish(g)
+    return
   }
+  concludeTick(g, greatwoodPlay)
 }
 
 function tickPlanPhase(g) {
   if (isGreatwood(g)) return tickGreatwoodPlan(g)
-  if (isThreeWatches(g)) return tickThreeWatchesPlan(g)
-  if (isForkedPath(g)) return tickForkedPathPlan(g)
-  if (isIronwood(g)) return tickIronwoodPlan(g)
-  if (isGatheringStorm(g)) return tickGatheringStormPlanTick(g)
   for (const h of g.party) if (h.respawn > 0 && !--h.respawn) revive(g, h)
   if (g.light) return captureLight(g)
   if (g.countdown > 0) g.countdown--
@@ -826,31 +789,6 @@ function tickGreatwoodPlan(g) {
   if (changed) updateGreatwoodVision(g)
 }
 
-function tickThreeWatchesPlan(g) {
-  if (g.threeWatches?.secured) return
-  if (g.countdown > 0) g.countdown--
-  if (!g.countdown) beginWave(g)
-}
-
-function tickForkedPathPlan(g) {
-  if (g.forkedPath?.secured) return
-  if (g.countdown > 0) g.countdown--
-  if (!g.countdown) beginWave(g)
-}
-
-function tickIronwoodPlan(g) {
-  if (g.ironwood?.secured) return
-  cleanupIronwoodProposals(g)
-  tickIronwoodRecipes(g)
-  if (g.countdown > 0) g.countdown--
-  if (!g.countdown) beginWave(g)
-}
-
-function tickGatheringStormPlanTick(g) {
-  const committed = tickGatheringStormPlan(g)
-  if (committed) saveCheckpoint(g)
-}
-
 function stepRuins(g) {
   if (!g.cleared) {
     fireTowers(g)
@@ -871,12 +809,12 @@ function stepRuins(g) {
   }
 }
 
-function spawnWave(g, wave, start, threeWatchesPlay) {
+function spawnWave(g, wave, start) {
   if (isGreatwood(g)) {
     spawnScheduledGreatwood(g)
   } else if (isRookArena(g)) {
     spawnRookStream(g)
-  } else if (!threeWatchesPlay && !isForkedPath(g) && !isIronwood(g) && !isGatheringStorm(g)) {
+  } else {
     const gap = g.light && g.depth === 7 && waveStep(g) === 3 && g.spawned >= 9 ? 80 : 0
     const elapsed = g.tick - g.waveStart - gap
     if (g.spawned < waveSize(g) && (!gap || elapsed >= 9 * wave.interval) && elapsed % wave.interval === 0) {
@@ -898,25 +836,20 @@ function spawnWave(g, wave, start, threeWatchesPlay) {
   }
 }
 
-function moveRaiders(g, end, watchPlay) {
+function moveRaiders(g, end) {
   const march = beginMarch(g)
   for (const u of g.units) {
     if (u.task || u.structure || !(u.hp > 0)) continue
-    if (march(u, g.next, end, enemy(u).speed, watchPlay && rooted(u))) u.reachedKeep = true
+    if (march(u, g.next, end, enemy(u).speed)) u.reachedKeep = true
   }
 }
 
-function resolveBreaches(g) {
+function resolveBreaches(g, defense) {
   g.units = g.units.filter((u) => {
     if (!u.reachedKeep) return true
     if (!(u.hp > 0)) return true
-    // A breach costs a heart on arrival, independent of sight or cover.
-    const loss = isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)
-      ? Math.max(1, u.leak ?? enemy(u)?.leak ?? (u.type === 'ox' ? 4 : 1))
-      : 1
     recordBattleLeak(g)
-    if (isGatheringStorm(g) && (u.boss || enemy(u)?.boss)) g.hp = 0
-    else g.hp = Math.max(0, g.hp - loss)
+    g.hp = Math.max(0, g.hp - (defense?.leakCost(u) ?? 1))
     for (const h of g.party) if (h.target === u.id) {
       h.target = null
       if (!h.attackMove && !h.patrol) halt(h)
@@ -925,9 +858,7 @@ function resolveBreaches(g) {
   })
 }
 
-function raiderAttacks(g, threeWatchesPlay) {
-  const broken = []
-  if (threeWatchesPlay) return broken
+function raiderAttacks(g, broken) {
   for (const u of g.units) {
     if (u.hp <= 0 || u.structure) continue
     const target = engage(g, u)
@@ -952,7 +883,6 @@ function raiderAttacks(g, threeWatchesPlay) {
     u.bite = g.tick + 20
     if (broke) broken.push(tower)
   }
-  return broken
 }
 
 function destroyBrokenTowers(g, broken) {
@@ -1046,50 +976,9 @@ function stepGreatwoodEnd(g, greatwoodPlay, broken) {
   return false
 }
 
-function stepThreeWatchesCombatEnd(g, watchPlay, forkedPathPlay = false, ironwoodPlay = false, gatheringStormPlay = false) {
-  if (!watchPlay || !(g.hp > 0)) return
-  if (gatheringStormPlay) {
-    const advanced = finishGatheringStormTick(g)
-    if (advanced) saveCheckpoint(g)
-    return
-  }
-  if (forkedPathPlay) {
-    finishForkedPathCombatTick(g)
-    if (g.phase !== 'play') return
-    const advanced = tickForkedPathClock(g)
-    if (advanced) saveCheckpoint(g)
-    return
-  }
-  if (ironwoodPlay) {
-    finishIronwoodCombatTick(g)
-    if (g.phase !== 'play') return
-    const advanced = tickIronwoodClock(g)
-    if (advanced) saveCheckpoint(g)
-    return
-  }
-  finishThreeWatchesCombatTick(g)
-  if (g.phase !== 'play') return
-  const advanced = tickThreeWatchesClock(g)
-  if (advanced) saveCheckpoint(g)
-}
-
-function concludeTick(g, threeWatchesPlay, greatwoodPlay, forkedPathPlay = false, ironwoodPlay = false, gatheringStormPlay = false) {
+function concludeTick(g, greatwoodPlay) {
   if (g.hp <= 0) g.phase = 'lost'
-  else if (gatheringStormPlay) {
-    // The Storm owns its round resolution and no generic wave loop.
-  } else if (threeWatchesPlay && threeWatchesVictoryReady(g)) {
-    completeThreeWatches(g)
-    saveCheckpoint(g)
-    return
-  } else if (forkedPathPlay && forkedPathVictoryReady(g)) {
-    completeForkedPath(g)
-    saveCheckpoint(g)
-    return
-  } else if (ironwoodPlay && ironwoodVictoryReady(g)) {
-    completeIronwood(g)
-    saveCheckpoint(g)
-    return
-  } else if (!isForestBoard(g) && !isRookArena(g) &&
+  else if (!isForestBoard(g) && !isRookArena(g) &&
       g.spawned === waveSize(g) && !g.units.length) {
     if (g.light && g.depth === 9 && !g.light.open) return
     if (g.mode === 'journey' && g.wave + 1 === waves(g).length) {
@@ -1267,18 +1156,11 @@ const defenseFire = {
   friendlyFire: towerFriendlyFire,
 }
 
-function fireTowers(g) {
-  // Tower positions and construction stay fixed throughout this firing pass.
-  const fork = isForkedPath(g)
-  const ironwood = isIronwood(g)
-  const gatheringStorm = isGatheringStorm(g)
-  const recipeWorld = ironwood || gatheringStorm
-  const watch = isThreeWatches(g) || fork || ironwood || gatheringStorm
-  if (recipeWorld) fireIronwoodWeapons(g)
-  const bonuses = watch ? deriveWatchAuras(g) : null
+function fireTowers(g, weapons) {
+  const fire = weapons ? prepareWatchFire(g, weapons) : t => fireStandardTower(g, t, defenseFire)
   for (const t of g.towers) {
     if (isAct1(g) && !act1TowerActive(g, t)) continue
-    if (recipeWorld && (t.weapon != null || t.borrowed)) continue
+    if (weapons?.grouped?.(t)) continue
     // Expire stale marks even while a tower is building or cooling down.
     if (t.focusId != null) {
       const marked = g.units.find(u => u.id === t.focusId && u.hp > 0 && !u.reachedKeep && !u.structure)
@@ -1286,19 +1168,6 @@ function fireTowers(g) {
     }
     if (t.building || t.ready > g.tick || towerSilenced(g, t)) continue
     if (rules.towers[t.type]?.detect) continue
-    if (bonuses) {
-      if (isAuraTower(t.type)) continue
-      const bonus = bonuses.get(t.id ?? t.i) ?? null
-      if (fork || recipeWorld) {
-        fireForkedTower(g, t, impact, bonus)
-        continue
-      }
-      const typeId = rules.towers[t.type]?.id
-      if (typeId === 'briar-patch' || typeId === 'skipping-bow' || typeId === 'thunder-bell')
-        fireWatchTower(g, t, bonus)
-      else fireOrdinaryWatchTower(g, t, impact, bonus)
-      continue
-    }
-    fireStandardTower(g, t, defenseFire)
+    fire(t)
   }
 }

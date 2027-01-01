@@ -4,7 +4,7 @@ import { targetableUnit } from './invisible.js'
 // World 14 · The Ironwood simulation module: wide forest waves, two-trade
 // weapons, shield fields, broodmothers, colossi and shared recipe proposals.
 import { availableGold, spendGold } from './gold.js'
-import { rules, enemy, towerStats, range, heroStats } from './config.js'
+import { rules, enemy, towerStats, range } from './config.js'
 import {
   x, y, position, boardTiles, boardHeight, sectorEnd, mapAt, worldCell, buildableAt,
   greatwoodKeepTile, greatwoodEntryTile, isIronwood, isGatheringStorm,
@@ -17,7 +17,6 @@ import { stepLength } from './pathing.js'
 import { endpoints, muzzle } from './attack-ray.js'
 import { damage, impact, applySlow, controlScale, controlTicks } from './combat.js'
 import { isVisible } from './explore.js'
-import { clearBuilderCombat } from './builder-health.js'
 import { ironwoodSlotTotal } from './building-slots.js'
 import {
   deriveWatchAuras, towerAuraBonus, towerDamageWithAura, towerDelayWithAura,
@@ -226,11 +225,6 @@ export function tickIronwoodClock(g) {
   return advanced
 }
 
-export function finishIronwoodCombatTick(g) {
-  if (!isIronwood(g) || !g.ironwood) return
-  g.ironwood.combatTicks = (g.ironwood.combatTicks ?? 0) + 1
-}
-
 export function ironwoodRemaining(g) {
   let left = g.units.length
   for (const spawn of g.ironwood.schedule ?? []) {
@@ -238,36 +232,6 @@ export function ironwoodRemaining(g) {
     left++
   }
   return left
-}
-
-export function ironwoodVictoryReady(g) {
-  if (!isIronwood(g) || !g.ironwood?.waveStarted) return false
-  return g.phase === 'play' && g.ironwood.schedule.length === 0 &&
-    (g.units ?? []).length === 0 && g.hp > 0
-}
-
-export function completeIronwood(g) {
-  const state = g.ironwood
-  if (!state) return
-  state.secured = true
-  state.completed = true
-  state.schedule = []
-  state.burnFields = []
-  state.pulses = []
-  g.cleared = true
-  g.phase = 'plan'
-  g.countdown = 0
-  g.units = []
-  g.shots = []
-  g.spawned = 0
-  for (const h of g.party ?? []) {
-    h.ready = g.tick
-    if (Array.isArray(h.cool)) h.cool.fill(0)
-    if (Array.isArray(h.itemCool)) h.itemCool.fill(0)
-    if (!h.respawn) h.hp = heroStats(h).hp
-    clearBuilderCombat(h)
-  }
-  pushNotice(g, { kind: 'bonus', text: 'The Ironwood is held', code: 'ironwoodHeld' })
 }
 
 // ---------- placement validation and route previews ----------

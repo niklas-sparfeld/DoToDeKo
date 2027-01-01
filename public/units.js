@@ -38,7 +38,12 @@ export function replaceOrders(h) {
 }
 
 // Age combat effects once after attacks and removals, including newly applied effects.
-export function tickStatus(u) {
+export function tickStatus(u, tick) {
+  // Roots grant their full duration starting with the next movement pass.
+  if (u.rootTicks > 0 && u.rootSetTick !== tick && --u.rootTicks <= 0) {
+    u.rootTicks = 0
+    delete u.rootSetTick
+  }
   if (u.stun > 0) u.stun--
   if (u.slowTicks > 0 && --u.slowTicks <= 0) u.slowTicks = u.slow = 0
   if (u.vulnTicks > 0 && --u.vulnTicks <= 0) u.vulnTicks = u.vuln = 0

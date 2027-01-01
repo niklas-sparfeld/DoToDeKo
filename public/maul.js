@@ -505,7 +505,7 @@ function tickMaulBoard(g, board, side, tick) {
   resolveMaulLeaks(g, board, side, tick)
   fireMaulTowers(g, board, side, tick)
   reapMaulUnits(g, board, side, tick)
-  for (const u of board.units) tickStatus(u)
+  for (const u of board.units) tickStatus(u, tick)
 }
 
 function maulTimelinePush(g, entry) {

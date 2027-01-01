@@ -1,7 +1,7 @@
 import { normalizeHeroProgress, meetHeroes } from './config.js'
-import { randomSeed, boardTiles, isThreeWatches } from './world.js'
+import { randomSeed, boardTiles } from './world.js'
 import { THREE_WATCHES_ID, THREE_WATCHES_VERSION } from './three-watches-map.js'
-import { newThreeWatchesState, prepareThreeWatchesStart } from './three-watches.js'
+import { newThreeWatchesState } from './three-watches.js'
 import { WATCH_TRADE_IDS } from './watch-trades.js'
 import { normalizeExploration } from './explore.js'
 import { normalizeGroundItems } from './inventory.js'
@@ -90,9 +90,4 @@ export function freshThreeWatches(seed = randomSeed(), difficulty = 'normal', mo
   refreshRaiderRoute(g)
   saveCheckpoint(g)
   return g
-}
-
-export function beginThreeWatches(g) {
-  if (!isThreeWatches(g) || !g.threeWatches) return
-  prepareThreeWatchesStart(g)
 }

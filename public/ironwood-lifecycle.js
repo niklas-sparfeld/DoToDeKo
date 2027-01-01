@@ -1,7 +1,7 @@
 import { rules, normalizeHeroProgress, meetHeroes } from './config.js'
-import { randomSeed, boardTiles, isIronwood } from './world.js'
+import { randomSeed, boardTiles } from './world.js'
 import { IRONWOOD_ID, IRONWOOD_VERSION } from './ironwood-map.js'
-import { newIronwoodState, prepareIronwoodStart, ironwoodRecipe, ironwoodRecipes, ironwoodSquareTiles, ironwoodWeaponFee } from './ironwood.js'
+import { newIronwoodState, ironwoodRecipe, ironwoodRecipes, ironwoodSquareTiles, ironwoodWeaponFee } from './ironwood.js'
 import { WATCH_TRADE_IDS } from './watch-trades.js'
 import { normalizeExploration } from './explore.js'
 import { normalizeGroundItems } from './inventory.js'
@@ -296,9 +296,4 @@ export function freshIronwood(seed = randomSeed(), difficulty = 'normal', mode =
   refreshRaiderRoute(g)
   saveCheckpoint(g)
   return g
-}
-
-export function beginIronwood(g) {
-  if (!isIronwood(g) || !g.ironwood) return
-  prepareIronwoodStart(g)
 }

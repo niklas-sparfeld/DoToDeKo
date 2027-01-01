@@ -19,14 +19,14 @@ export function beginMarch(g) {
     edgeCache.set(key, result)
     return result
   }
-  return function march(u, route, goal, speed, rooted = false) {
+  return function march(u, route, goal, speed) {
     if (u.stun > 0) {
       u.moving = false
       return false
     }
     const paused = u.pause > 0
     if (paused) u.pause--
-    if (paused || rooted) {
+    if (paused || u.rootTicks > 0) {
       u.moving = false
       return false
     }

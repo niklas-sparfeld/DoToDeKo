@@ -105,9 +105,16 @@ for (const [id, key, waves, preview, grant, tick] of forests) {
 
     test(`${id} second horn retry for ${seats.length} seats`, () => {
       const g = start()
-      for (let i = 0; i < g[key].tuning.waveIntervalTicks + 2; i++) step(g)
+      const interval = g[key].tuning.waveIntervalTicks
+      for (let i = 0; i < interval; i++) step(g)
       assert.equal(g.wave, 1)
       const checkpoint = checkpoints.get(g)
+      assert.equal(checkpoint[key].combatTicks, interval)
+      function playFromHorn() {
+        for (let i = 0; i < 100; i++) step(g)
+        return structuredClone([g[key], g.units, g.gold, g.spawned])
+      }
+      const uninterrupted = playFromHorn()
       function replay() {
         g.hp = 0
         step(g)
@@ -115,10 +122,10 @@ for (const [id, key, waves, preview, grant, tick] of forests) {
         assert.equal(g.wave, 1)
         assert.deepEqual(g[key].schedule, checkpoint[key].schedule)
         assert.equal(g[key].combatTicks, checkpoint[key].combatTicks)
-        for (let i = 0; i < 100; i++) step(g)
-        return structuredClone([g[key], g.units, g.gold, g.spawned])
+        return playFromHorn()
       }
-      assert.deepEqual(replay(), replay())
+      assert.deepEqual(replay(), uninterrupted)
+      assert.deepEqual(replay(), uninterrupted)
     })
   }
 }

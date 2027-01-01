@@ -1,5 +1,5 @@
 import { rules, normalizeHeroProgress, meetHeroes } from './config.js'
-import { randomSeed, boardTiles, isGatheringStorm } from './world.js'
+import { randomSeed, boardTiles } from './world.js'
 import { GREATWOOD_MASK_CHARS } from './greatwood-map.js'
 import { GATHERING_STORM_ID, GATHERING_STORM_VERSION, GATHERING_STORM_ROADS } from './gathering-storm-map.js'
 import { newGatheringStormState, gatheringStormRounds } from './gathering-storm.js'
@@ -421,11 +421,4 @@ export function freshGatheringStorm(seed = randomSeed(), difficulty = 'normal', 
   refreshRaiderRoute(g)
   saveCheckpoint(g)
   return g
-}
-
-export function beginGatheringStorm(g) {
-  if (!isGatheringStorm(g) || !g.gatheringStorm) return
-  // Rounds begin automatically in plan; the explicit helper starts only when
-  // every active seat is already ready.
-  return g.gatheringStorm
 }

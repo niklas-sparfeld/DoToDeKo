@@ -11,6 +11,13 @@ after terrain changes, and use its returned function for each marcher.
 Pass the unit's own route, goal and speed. The scenario decides how to handle
 arrival. See [opposing routes on one field](../traversal.test.mjs).
 
+For a timed trade forest, start with the Forked Path entry in
+[watch-defense.js](../public/watch-defense.js). Supply the local state,
+initial preparation, clock, victory notice and weapon rules. Add effects
+only when needed. The shared lifecycle handles planning, horn checkpoints
+and victory after the last survivor. Gathering Storm shows how a different
+round sequence can reuse the same combat passes.
+
 ## Data-only or new mechanic?
 
 1. **Data-only world.** If an existing board, encounter and rule set already

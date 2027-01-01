@@ -17,7 +17,6 @@ import { damage, controlScale } from './combat.js'
 import { chooseTowerCandidate, towerPriority } from './tower-targeting.js'
 import { isVisible } from './explore.js'
 import { targetableUnit } from './invisible.js'
-import { clearBuilderCombat } from './builder-health.js'
 import { threeWatchesSlotTotal } from './building-slots.js'
 import {
   tradeFor, tradeLocked, lockWatchTrades, watchTrades, towerTrade,
@@ -215,11 +214,6 @@ export function tickThreeWatchesClock(g) {
   return advanced
 }
 
-export function finishThreeWatchesCombatTick(g) {
-  if (!isThreeWatches(g) || !g.threeWatches) return
-  g.threeWatches.combatTicks = (g.threeWatches.combatTicks ?? 0) + 1
-}
-
 // Spawned is cumulative. Count active stragglers and this horn's pending arrivals.
 export function threeWatchesRemaining(g) {
   let left = g.units.length
@@ -228,35 +222,6 @@ export function threeWatchesRemaining(g) {
     left++
   }
   return left
-}
-
-export function threeWatchesVictoryReady(g) {
-  if (!isThreeWatches(g) || !g.threeWatches?.waveStarted) return false
-  return g.phase === 'play' && g.threeWatches.schedule.length === 0 &&
-    (g.units ?? []).length === 0 && g.hp > 0
-}
-
-export function completeThreeWatches(g) {
-  const tw = g.threeWatches
-  if (!tw) return
-  tw.secured = true
-  tw.completed = true
-  tw.schedule = []
-  g.cleared = true
-  g.phase = 'plan'
-  g.countdown = 0
-  g.units = []
-  g.shots = []
-  g.spawned = 0
-  if (tw.windowTicks) tw.windowTicks = 0
-  for (const h of g.party ?? []) {
-    h.ready = g.tick
-    if (Array.isArray(h.cool)) h.cool.fill(0)
-    if (Array.isArray(h.itemCool)) h.itemCool.fill(0)
-    if (!h.respawn) h.hp = heroStats(h).hp
-    clearBuilderCombat(h)
-  }
-  pushNotice(g, { kind: 'bonus', text: 'The Three Watches are held', code: 'threeWatchesHeld' })
 }
 
 // ---------- placement validation ----------
@@ -444,18 +409,6 @@ export function applyRoot(g, u, ticks) {
   u.rootTicks = Math.max(u.rootTicks ?? 0, scaled)
   u.rootSetTick = Number.isInteger(g?.tick) ? g.tick : 0
   return true
-}
-
-export function tickRoots(g) {
-  for (const u of g.units ?? []) {
-    if (!(u.rootTicks > 0)) continue
-    if (Number.isInteger(g.tick) && u.rootSetTick === g.tick) continue
-    u.rootTicks--
-    if (u.rootTicks <= 0) {
-      u.rootTicks = 0
-      delete u.rootSetTick
-    }
-  }
 }
 
 function eligibleRay(g, tower, u, tx, ty, origin, reach) {

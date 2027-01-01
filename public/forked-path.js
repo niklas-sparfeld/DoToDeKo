@@ -12,12 +12,10 @@ import {
 } from './world.js'
 import { advanceWatchWave, spawnDueUnits, watchSchedule } from './watch-waves.js'
 import { nextWatchGrant, payWatchGrants } from './watch-grants.js'
-import { pushNotice } from './notices.js'
 import { stepLength } from './pathing.js'
 import { attackRay, endpoints, muzzle, aimPoint, traceShot } from './attack-ray.js'
 import { damage, impact, applySlow, controlScale, controlTicks } from './combat.js'
 import { isVisible } from './explore.js'
-import { clearBuilderCombat } from './builder-health.js'
 import { forkedPathSlotTotal } from './building-slots.js'
 import {
   deriveWatchAuras, towerAuraBonus, towerDamageWithAura, towerDelayWithAura,
@@ -206,11 +204,6 @@ export function tickForkedPathClock(g) {
   return advanced
 }
 
-export function finishForkedPathCombatTick(g) {
-  if (!isForkedPath(g) || !g.forkedPath) return
-  g.forkedPath.combatTicks = (g.forkedPath.combatTicks ?? 0) + 1
-}
-
 export function forkedPathRemaining(g) {
   let left = g.units.length
   for (const spawn of g.forkedPath.schedule ?? []) {
@@ -218,35 +211,6 @@ export function forkedPathRemaining(g) {
     left++
   }
   return left
-}
-
-export function forkedPathVictoryReady(g) {
-  if (!isForkedPath(g) || !g.forkedPath?.waveStarted) return false
-  return g.phase === 'play' && g.forkedPath.schedule.length === 0 &&
-    (g.units ?? []).length === 0 && g.hp > 0
-}
-
-export function completeForkedPath(g) {
-  const state = g.forkedPath
-  if (!state) return
-  state.secured = true
-  state.completed = true
-  state.schedule = []
-  state.burnFields = []
-  g.cleared = true
-  g.phase = 'plan'
-  g.countdown = 0
-  g.units = []
-  g.shots = []
-  g.spawned = 0
-  for (const h of g.party ?? []) {
-    h.ready = g.tick
-    if (Array.isArray(h.cool)) h.cool.fill(0)
-    if (Array.isArray(h.itemCool)) h.itemCool.fill(0)
-    if (!h.respawn) h.hp = heroStats(h).hp
-    clearBuilderCombat(h)
-  }
-  pushNotice(g, { kind: 'bonus', text: 'The Forked Path is held', code: 'forkedPathHeld' })
 }
 
 // ---------- placement validation ----------

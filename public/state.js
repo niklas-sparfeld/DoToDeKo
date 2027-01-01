@@ -1,3 +1,4 @@
+import { watchDefense } from './watch-defense.js'
 import { rules, heroStats, saveHeroProgress, loadHeroProgress, normalizeHeroProgress, meetHeroes, lockWorldScaling, buffTotal } from './config.js'
 import { normalizeGroundItems } from './inventory.js'
 import { normalizeExploration } from './explore.js'
@@ -48,14 +49,14 @@ export { onward } from './fresh.js'
 import { findCampaignDestination } from './campaign.js'
 import { restoreGreatwoodWorld, freshGreatwood } from './greatwood-lifecycle.js'
 export { freshGreatwood } from './greatwood-lifecycle.js'
-import { restoreThreeWatchesWorld, freshThreeWatches, beginThreeWatches } from './three-watches-lifecycle.js'
-export { freshThreeWatches, beginThreeWatches } from './three-watches-lifecycle.js'
-import { restoreForkedPathWorld, freshForkedPath, beginForkedPath } from './forked-path-lifecycle.js'
-export { freshForkedPath, beginForkedPath } from './forked-path-lifecycle.js'
-import { restoreIronwoodWorld, freshIronwood, beginIronwood } from './ironwood-lifecycle.js'
-export { freshIronwood, beginIronwood } from './ironwood-lifecycle.js'
-import { restoreGatheringStormWorld, freshGatheringStorm, beginGatheringStorm } from './gathering-storm-lifecycle.js'
-export { freshGatheringStorm, beginGatheringStorm } from './gathering-storm-lifecycle.js'
+import { restoreThreeWatchesWorld, freshThreeWatches } from './three-watches-lifecycle.js'
+export { freshThreeWatches } from './three-watches-lifecycle.js'
+import { restoreForkedPathWorld, freshForkedPath } from './forked-path-lifecycle.js'
+export { freshForkedPath } from './forked-path-lifecycle.js'
+import { restoreIronwoodWorld, freshIronwood } from './ironwood-lifecycle.js'
+export { freshIronwood } from './ironwood-lifecycle.js'
+import { restoreGatheringStormWorld, freshGatheringStorm } from './gathering-storm-lifecycle.js'
+export { freshGatheringStorm } from './gathering-storm-lifecycle.js'
 
 export const builtBuilds = (g, player) => usesBuildingShares(g)
   ? buildingSlotUsage(g)?.bySeat.get(player)?.built ?? 0
@@ -222,34 +223,8 @@ export function beginWave(g) {
     saveCheckpoint(g)
     return
   }
-  if (isThreeWatches(g)) {
-    g.countdown = 0
-    g.waveStart = g.tick
-    g.phase = 'play'
-    beginThreeWatches(g)
-    saveCheckpoint(g)
-    return
-  }
-  if (isForkedPath(g)) {
-    g.countdown = 0
-    g.waveStart = g.tick
-    g.phase = 'play'
-    beginForkedPath(g)
-    saveCheckpoint(g)
-    return
-  }
-  if (isIronwood(g)) {
-    g.countdown = 0
-    g.waveStart = g.tick
-    g.phase = 'play'
-    beginIronwood(g)
-    saveCheckpoint(g)
-    return
-  }
-  if (isGatheringStorm(g)) {
-    beginGatheringStorm(g)
-    return
-  }
+  const defense = watchDefense(g)
+  if (defense) return defense.start?.(g)
   if (g.area === 'ruins') syncLaneScaling(g)
   g.countdown = 0
   if (g.light) {

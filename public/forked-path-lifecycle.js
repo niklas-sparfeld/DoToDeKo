@@ -1,7 +1,7 @@
 import { normalizeHeroProgress, meetHeroes } from './config.js'
-import { randomSeed, boardTiles, isForkedPath } from './world.js'
+import { randomSeed, boardTiles } from './world.js'
 import { FORKED_PATH_ID, FORKED_PATH_VERSION } from './forked-path-map.js'
-import { newForkedPathState, prepareForkedPathStart } from './forked-path.js'
+import { newForkedPathState } from './forked-path.js'
 import { WATCH_TRADE_IDS } from './watch-trades.js'
 import { normalizeExploration } from './explore.js'
 import { normalizeGroundItems } from './inventory.js'
@@ -107,9 +107,4 @@ export function freshForkedPath(seed = randomSeed(), difficulty = 'normal', mode
   refreshRaiderRoute(g)
   saveCheckpoint(g)
   return g
-}
-
-export function beginForkedPath(g) {
-  if (!isForkedPath(g) || !g.forkedPath) return
-  prepareForkedPathStart(g)
 }

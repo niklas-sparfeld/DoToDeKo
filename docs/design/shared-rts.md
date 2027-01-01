@@ -21,7 +21,9 @@ A unit's owner, controller, available actions and current order answer different
 
 The first slice takes the movement and ordinary firing work from phase 4 early. Both are independently testable without a save change. [March](../../public/march.js) takes a route and goal per unit and returns arrival. [Tower fire](../../public/tower-fire.js) takes a ready tower and encounter targeting and friendly-fire rules. Both ordinary defense and Maul use them. The opposite-goal case in [traversal](../../traversal.test.mjs) exercises two routes on the same terrain.
 
-**Next** — Give the timed forests a common lifecycle boundary (phase 2). Preserve the distinct clocks and capture checkpoint timing before editing. The full phase 1 comparison still needs checkpoint and result coverage. Maul still has two boards. Target candidates and splash still rely on board membership. Resolve both together before merging rosters. Death handling, ownership, the save cutover and the phase 6 proof remain open.
+[Watch defense](../../public/watch-defense.js) now selects the rules for the four trade forests. Three Watches, Forked Path and Ironwood share the timed schedule lifecycle. Gathering Storm owns its votes, reveal and round resolution. The common simulation has no individual branches for those four worlds. Greatwood, Rook, Last Light and the other distinct encounters still have their own integration points.
+
+**Next** — Separate command authority, issuer credit, hostility and objective assignment (phase 3). Start with Maul and ordinary defense. Trace focus, automatic targeting and splash together before joining any rosters. Maul still has two boards. Death handling, the save cutover and the phase 6 proof remain open. Collect the phase 1 comparisons relevant to each change before editing.
 
 ## Outcome
 
@@ -35,7 +37,7 @@ Prove this with two existing families. Maul War must run on one battlefield with
 
 At review, `freshMaul` in [maul.js](../../public/maul.js) creates two full games. One clock advances both through `tickMaulBoard`. [client.js](../../public/client.js) swaps the home board and combines rosters with negative opponent IDs. This gives cheap isolation because the normal game assumes one friendly party, one enemy list, one route destination and one budget. Simply joining arrays would break targeting, splash, route validation, spending and private observations.
 
-The reverse dependency also hurts development. [sim.js](../../public/sim.js) knows individual forest names in firing, breach handling, clock advancement and completion. An agent adding a schedule must understand unrelated worlds. Fix both directions of this dependency.
+Previously, [sim.js](../../public/sim.js) named individual trade forests in firing, breaches, clocks and completion. Keep those decisions in the selected scenario when adding further schedules.
 
 ## Ownership contract
 
@@ -60,13 +62,13 @@ Use these checks for each affected system. Capture behavior before changing it. 
 
 **Exit check** — The same input can be replayed on both revisions. Capture the actual order of same-tick operations, including when a new stun expires, whether an arriving creep can be shot, and when a checkpoint is taken. Explain any pre-existing differences before merging code paths.
 
-### 2. Give the tick a clear owner
+### 2. Timed forest lifecycle (implemented)
 
-- Trace `step`, `tickThreeWatchesOpenClock`, `stepThreeWatchesCombatEnd`, `concludeTick` and the existing shared forest scheduling helpers. Move forest-specific clock, reveal, release, checkpoint and victory decisions behind one selected scenario implementation. Reuse existing helpers.
-- Keep shared pass ordering explicit and readable in one place. Let scenarios supply work at demonstrated boundaries such as before movement, on arrival and after combat. Preserve planning, pauses, early returns, overlapping Greatwood columns, Storm reveal and terminal ticks. A scenario can skip a pass without copying the whole tick.
-- Remove the chain of forest boolean arguments and repeated name checks in the touched shared paths. Keep one explicit selection point. Leave unrelated encounter loops alone where their mechanics differ.
+The simulation orders construction, movement, breach resolution, attacks and removals. The selected defense supplies its planning rule, due releases, weapons, effects, breach cost and outcome. Select it from the board at runtime. Never store functions in a snapshot.
 
-**Exit check** — Run the affected forest lifecycle tests and a normal TD flow. Verify exact release order, transition ticks and resume across a phase boundary. A change to one forest's victory rule stays in its scenario.
+A timed defense checks due work before movement and after advancing combat time. Save a horn only after its grants and spawns. Resolve lethal leaks before considering victory. Storm reveal owns its entire tick and releases units only during a fight. Its round checkpoint belongs to the transition, independent of timed horns.
+
+**Checks** — [Wave tests](../../watch-waves.test.mjs) compare uninterrupted and repeated second-horn retries for solo and co-op play. [Storm lifecycle](../../gathering-storm-lifecycle.test.mjs) covers readiness, reveal, restore and release.
 
 ### 3. Make ownership and destinations explicit
 
