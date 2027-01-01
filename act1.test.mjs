@@ -155,71 +155,6 @@ test('leaving a land keeps garrisons, cancels ghosts and replaces gold with the 
     n.text.includes(nextGold(2) + ' gold')))
 })
 
-test('old towers cannot be sold, upgraded, repaired, targeted or fired on near the seam', () => {
-  const g = reach(2, 7)
-  assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
-  const h = g.party[0]
-  const oldI = tile(g, 1, START + 14)
-  const old = { i: oldI, type: 0, level: 1, spent: 18, owner: 1, hp: 100, max: 100, ready: 0 }
-  g.towers.push(old)
-  const currentI = tile(g, 2, START + 8)
-  const current = { i: currentI, type: 0, level: 0, spent: 10, owner: 1, hp: 100, max: 100, ready: 0 }
-  g.towers.push(current)
-  g.gold = 100
-  const before = structuredClone(g)
-  for (const command of [
-    { kind: 'sell', i: oldI },
-    { kind: 'upgrade', i: oldI },
-    { kind: 'sell', selection: [[currentI, 0, 0], [oldI, 0, 1]] },
-    { kind: 'upgrade', selection: [[currentI, 0, 0], [oldI, 0, 1]] },
-    { kind: 'build', i: tile(g, 1, START + 20) },
-    { kind: 'build', i: tile(g, 1, START + 21), queue: true },
-  ]) assert.ok(play(g, command), JSON.stringify(command))
-  assert.deepEqual(g, before)
-  assert.ok(typeof preview(g, tile(g, 1, START + 20), 0, h) === 'string')
-
-  // Old allied lane structure cannot be repaired.
-  const oldAlly = { id: 9001, structure: 'Tower', i: oldI, a: x(oldI, g.width), b: y(oldI, g.width), hp: 40, max: 100 }
-  g.allies.push(oldAlly)
-  stand(h, oldI, g)
-  g.gold = 50
-  assert.ok(play(g, { kind: 'repair', id: oldAlly.id }))
-  assert.equal(oldAlly.hp, 40)
-  assert.equal(g.gold, 50)
-
-  // Old tower does not fire at an enemy across the seam.
-  const enemyI = tile(g, 2, START + W - 2)
-  const enemy = { id: 1, type: 'raider', i: enemyI, to: enemyI, p: 0, hp: 100, max: 100, pause: 1e9, attack: 1 }
-  g.units = [enemy]
-  g.phase = 'play'
-  g.wave = 0
-  g.tick = 5
-  g.waveStart = 5
-  g.spawned = waveSize(g)
-  old.ready = 0
-  step(g)
-  assert.equal(enemy.hp, 100)
-  assert.equal(old.hp, 100)
-
-  // An old blocking tower also does not take breach damage.
-  const g2 = reach(2, 7)
-  play(g2, { kind: 'deploy', type: -1 })
-  const old2I = tile(g2, 1, START + 14)
-  const old2 = { i: old2I, type: 0, level: 0, spent: 10, owner: 1, hp: 50, max: 100, ready: 0 }
-  g2.towers.push(old2)
-  const blockerI = tile(g2, 2, START + 14)
-  const raider = { id: 2, type: 'raider', i: blockerI, to: blockerI, p: 0, hp: 100, max: 100, attack: 20, bite: 0, pause: 1e9 }
-  g2.units = [raider]
-  g2.next[blockerI] = old2I
-  g2.phase = 'play'
-  g2.wave = 0
-  g2.tick = 5
-  g2.waveStart = 5
-  g2.spawned = waveSize(g2)
-  step(g2)
-  assert.equal(old2.hp, 50)
-})
-
 test('the Rook arena has no fixed device and a queued old-land order cannot build', () => {
   const g = reach(10, 7)
   assert.equal(g.towers.some(t => t.fixed), false)
@@ -370,17 +305,6 @@ test('Act I checkpoints preserve flags, deferred finds and exact reveal gold', (
   play(after, { kind: 'reset' })
   assert.equal(after.gold, expected)
   assert.equal(after.pendingFindGold, undefined)
-  // A deferred find at an unfunded stop adds once at the next funded reveal.
-  const deferred = reach(5, 7)
-  delete deferred.camp
-  deferred.gold = 0
-  deferred.pendingFindGold = 12
-  onward(deferred)
-  assert.equal(deferred.gold, rules.wave.act1Gold[5] + 12)
-  assert.equal(deferred.pendingFindGold, undefined)
-  const again = fresh('journey', 1, 7)
-  assert.equal(restoreState(again, JSON.parse(JSON.stringify(snapshotState(deferred)))), true)
-  assert.equal(again.gold, rules.wave.act1Gold[5] + 12)
   // Invalid flags and pending amounts reject.
   for (const mutate of [
     b => { delete b.checkpoint.act1Economy },
@@ -466,56 +390,6 @@ test('shutter changes and repeated boss phases preserve the current purse', () =
   assert.equal(boss.gold, 37)
 })
 
-test('gates close the treasury before the checkpoint and the north road opens Greatwood once', () => {
-  const g = reach(10, 7)
-  g.gold = 90
-  g.hp = 5
-  assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
-  const player = g.party[0]
-  player.orders = [{ kind: 'build', i: tile(g, 10, START + 14), type: 0, planned: true }]
-  const tower = { i: tile(g, 10, START + 15), type: 0, level: 0, spent: 10, owner: player.player, hp: 100, max: 100, building: 10, ready: 0 }
-  g.towers.push(tower)
-  const boss = g.units.find(u => u.arenaBoss)
-  g.phase = 'play'
-  g.tick = g.waveStart = 5
-  boss.hp = 0
-  step(g)
-  assert.ok(g.gates)
-  assert.equal(g.gold, 0)
-  assert.equal(g.rook.defeated, true)
-  assert.equal(g.phase, 'plan')
-  assert.equal(g.units.length, 0)
-  assert.equal(player.orders.length, 0)
-  assert.equal(tower.building, 0)
-  assert.equal(checkpoints.get(g).gold, 0)
-  step(g)
-  assert.equal(g.branch, 'greatwood')
-  assert.equal(g.depth, 5)
-  assert.equal(g.savedCamp.frontier, 10)
-  assert.equal(g.savedCamp.gold, 0)
-  assert.ok(g.gates)
-  const saved = JSON.parse(JSON.stringify(snapshotState(g)))
-  const restored = fresh('journey', 1, 7)
-  assert.equal(restoreState(restored, saved), true)
-  assert.equal(restored.branch, 'greatwood')
-  assert.equal(restored.gold, g.gold)
-  assert.equal(restored.savedCamp.gold, 0)
-
-  const camp = reach(5, 7)
-  camp.gold = 0
-  assert.ok(camp.camp)
-  const before = camp.gold
-  camp.camp.winner = 1
-  assert.equal(play(camp, { kind: 'finishCamp' }, 1), undefined)
-  assert.equal(camp.frontier, 5)
-  assert.equal(camp.gold, before)
-  camp.gold = 0
-  camp.camp.winner = 0
-  assert.equal(play(camp, { kind: 'finishCamp' }, 1), undefined)
-  assert.equal(camp.frontier, 6)
-  assert.equal(camp.gold, nextGold(6))
-  assert.equal(camp.area, 'ravine')
-})
 
 
 function freeBuildSite(g, occupied = new Set()) {

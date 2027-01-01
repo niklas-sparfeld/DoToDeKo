@@ -1,15 +1,27 @@
 import assert from 'node:assert/strict'
-import { act, fresh, snapshotState } from '../../public/game.js'
+import { act, snapshotState } from '../../public/game.js'
 import { rangerEye } from '../../public/camp-map.js'
-import { heroWorld } from '../../tests/helpers.mjs'
-import { fixture, stats } from '../remote/scenario.mjs'
+import { campaignBoardFor } from '../../campaign.mjs'
+import { findCampaignDestination } from '../../public/campaign.js'
+import { campaignRun, fixture, stats } from '../remote/scenario.mjs'
 import { watches } from '../remote/watches.mjs'
 
 export const scenarios = ['rockets', 'trees', 'grenades', 'camp', 'forest', 'hero', 'watches', 'camera']
 
+const destinations = {
+  camp: ['timberwatch', null],
+  forest: ['endless', 'mosswood-pass'],
+  hero: ['halyards', null],
+  watches: ['three-watches', null],
+  camera: ['three-watches', null],
+  rockets: ['sprengplatz', null],
+  trees: ['sprengplatz', null],
+  grenades: ['sprengplatz', null],
+}
+
 export function save(name) {
   if (name === 'hero') {
-    const g = heroWorld('forest', 42)
+    const g = campaignBoardFor(findCampaignDestination('halyards'), 42, 'normal')
     assert.equal(act(g, { kind: 'deploy', type: 0 }, undefined, 1), undefined)
     assert.equal(act(g, { kind: 'start' }, undefined, 1), undefined)
     return snapshotState(g)
@@ -17,7 +29,7 @@ export function save(name) {
   if (name === 'watches' || name === 'camera') return watches(42, 2)
   if (name === 'camp' || name === 'forest') return fixture(name, 42, 2)
   assert.ok(['rockets', 'trees', 'grenades'].includes(name))
-  const g = fresh('endless', 1, 42, 'normal', undefined, 'sprengplatz')
+  const g = campaignBoardFor(findCampaignDestination('sprengplatz'), 42, 'normal')
   assert.equal(act(g, { kind: 'deploy', type: 'ranger' }, undefined, 1), undefined)
   if (name === 'trees') {
     // Keep the first-person camera on the crown throughout each volley.
@@ -26,6 +38,11 @@ export function save(name) {
     actor.pitch = Math.atan2(1.9 - actor.z - rangerEye, Math.hypot(dx, dy))
   }
   return snapshotState(g)
+}
+
+export function run(name) {
+  const [destination, variant] = destinations[name]
+  return campaignRun('perf', destination, save(name), { variant })
 }
 
 export function report({ frames, impacts, snapshots, tasks, heap, ticks }, limit, minimum, p95 = 50) {

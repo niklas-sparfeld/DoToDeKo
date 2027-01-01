@@ -55,7 +55,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Opening boards and Maul | [slice design](design/party-map/03-slice.md), campaign, fresh, party-map, party, maul | campaign.mjs, state, sim, command-world, `server.mjs`, locales/de | campaign-slice, server-runs, server-persistence, server-streams, journey, journey-orders, journey-playthrough, maul, roster |
 | Briefings and results | [results design](design/party-map/04-results.md), battle-stats, campaign, party-map, save-validation | campaign.mjs, combat, rewards, sim, maul, checkpoints, `server.mjs`, locales/de | campaign-results, campaign-slice, server-runs, server-persistence, server-streams, journey-checkpoints, maul, i18n, client-startup |
 | Landscape and campaign roads | [map design](design/party-map/05-map.md), campaign, campaign-landscape, campaign-miniatures, scene, party-map, party, styles/party-map.css | campaign.mjs, server.mjs, locales/de | campaign-map, campaign-slice, campaign-results, server-runs, server-persistence, server-streams, journey-playthrough, i18n, client-startup |
-| Connected Journey fixtures | connected-journey, fresh, continuation, state | `tests/journey.mjs`, `balance/runner.mjs`, `balance/greatwood.mjs`, forest lifecycles | journey-checkpoints, campaign-launch, campaign-worlds, server-persistence |
+| Connected Journey fixtures | connected-journey, fresh, continuation, state | `tests/forest.mjs`, forest lifecycles, legacy journey tests | journey-checkpoints, campaign-launch, campaign-worlds, server-persistence |
 | Isolated campaign boards | [worlds design](design/party-map/06-worlds.md), campaign, campaign.mjs, fresh, party-map, campaign-landscape, campaign-miniatures, client, hud-status | forest lifecycles, state, sim, command-world, save-validation, server.mjs, locales/de, styles/party-map.css | campaign-worlds, campaign-map, campaign-slice, campaign-results, server-runs, server-persistence, server-streams, journey-playthrough, forest-lifecycle, greatwood-lifecycle, three-watches-lifecycle, forked-path-lifecycle, ironwood-lifecycle, gathering-storm-lifecycle, endless, maul, i18n, client-startup, roster, voxel |
 | Campaign launch and save conversion | [launch design](design/party-map/07-launch.md), campaign-migrate, campaign, campaign.mjs, save-validation, save-normalize, forest-state, `server.mjs`, `tests/server.mjs` | party, checkpoints, state, fresh, command-world, lobby, `balance/`, `tools/` | campaign-launch, campaign-map, campaign-slice, campaign-results, campaign-worlds, server-persistence, server-runs, server-streams, journey-checkpoints, forest-lifecycle, maul, endless, roster, i18n, client-startup, journey-playthrough |
 | Navigation and focused checks | `tools/context.mjs`, `tools/check.mjs`, `tools/lib.mjs` | `docs/development.md` | agent-tools |
@@ -216,11 +216,12 @@ node tools/remote.mjs --world camp --profile remote --rooms 2 --players 4 --seco
 Use `--world world12` with at least two players to exercise the isolated
 Three Watches board. The runner prebuilds defenses across the glades and
 advances to the final three-road wave. Each room and network profile starts
-from the same save.
+from the same current campaign save.
 
-Each case starts a loopback server with a temporary save. Forest starts mid-wave
-with scattered towers and player pings. Camp runs bots alongside moving, firing
-Riflemen. Each seat runs the production connection, patch merge and motion
+Each case starts a loopback server with a temporary save. Forest is the current
+campaign Endless Mosswood Pass board, starting mid-wave with legal towers up to
+the current campaign building-slot limit and player pings. Camp is the current
+Timberwatch board with bots alongside moving, firing Riflemen. Each seat runs the production connection, patch merge and motion
 interpolator in its own Node worker. The remote profile applies seeded one-way
 delay and jitter to SSE and both legs of actions. Simulated loss delays delivery
 until retry, preserving SSE patch order. This models application-visible stalls.
@@ -289,7 +290,7 @@ seed the route and finish saved slice, forest, Maul or practice boards for
 restart tests; use real commands for unlock and result assertions where the
 test covers the transition itself. [Journey fixtures](../tests/journey.mjs)
 include `forestSave` for pre-Ravine saves and `reach(depth, seed)` for isolated
-late encounters. Conversion fixtures in `campaign-launch.test.mjs` build
+late campaign destination boards. Conversion fixtures in `campaign-launch.test.mjs` build
 synthetic format 4 envelopes for active and defeated Journeys, ticket battles,
 post-Rook gates, parked forests, Maul, Endless and both playgrounds; use
 `campaign.mjs` route seeding and `predecessorState` from `tests/server.mjs` for

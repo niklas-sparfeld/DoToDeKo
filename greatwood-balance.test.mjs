@@ -18,7 +18,7 @@ import {
 import { initParty, assignRoles, syncSeats, playCompanions, partyAction, requestFor } from './companions.mjs'
 import {
   runGreatwoodMatch, runGreatwoodSuite, summarizeGreatwoodRuns, compareGreatwoodReports,
-  entrySummary, campDeparture,
+  entrySummary,
 } from './balance/greatwood.mjs'
 
 const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
@@ -315,38 +315,6 @@ test('live runner tracks automatic columns after a single host start, reconciles
   assert.equal(Object.values(summary)[0].wins, 0)
 })
 
-test('fresh fixture and legal Day 37 Camp departure match entry scaling and first spawns', () => {
-  const roster = [
-    { seat: 1, role: -1, human: true },
-    { seat: 2, role: 'ranger', human: false },
-    { seat: 3, role: 0, human: false },
-  ]
-  const fresh = freshGreatwood(1, 'easy')
-  const g = fresh
-  const run = {
-    game: g, serial: 3, sessions: new Set([{ seat: 1 }]),
-    bots: new Map(), swaps: new Map(), botTick: 0,
-  }
-  initParty(run)
-  partyAction(run, 1, { kind: 'addBot', target: 2 })
-  partyAction(run, 1, { kind: 'addBot', target: 3 })
-  act(g, { kind: 'deploy', type: -1 }, 1)
-  act(g, { kind: 'deploy', type: 'ranger' }, 2)
-  act(g, { kind: 'deploy', type: 0 }, 3)
-  syncSeats(run)
-  const freshEntry = entrySummary(g)
-  const camp = campDeparture({ seed: 1, difficulty: 'easy', hero: 0, roster })
-  const campEntry = entrySummary(camp)
-  assert.deepEqual(campEntry.waveScale, freshEntry.waveScale)
-  assert.deepEqual(campEntry.firstSpawns, freshEntry.firstSpawns)
-  assert.equal(campEntry.gold, freshEntry.gold)
-  assert.equal(campEntry.slots, freshEntry.slots)
-  assert.ok(campEntry.resources.kit.heroes['0'].level > 1, 'Camp carries earned progression')
-  const freshHero = freshEntry.resources.party.find(h => h.role === 'Rowan')
-  assert.equal(freshHero.level, 1, 'fresh fixture remains the lower-progression sensitivity case')
-})
-
-
 test('Greatwood wave survival uses actual starts and clears and reports incomplete observations separately', () => {
   const win = {
     scenario: 's', outcome: 'win', wavesCleared: 4, completedWaves: 4,
@@ -528,29 +496,8 @@ test('Greatwood automatic live roles fill inherited duplicate bot heroes at a sa
   assert.equal(down.party.find(h => h.player === 3).orders.length, 1)
 })
 
-test('Greatwood fixtures retain input and board seeds and record missing Camp fixtures', () => {
-  const roster = [
-    { seat: 1, role: -1, human: true },
-    { seat: 2, role: null, human: false },
-    { seat: 3, role: null, human: false },
-  ]
-  const camp = campDeparture({ seed: 1, difficulty: 'easy', hero: 0, roster })
-  const campEntry = entrySummary(camp)
-  assert.equal(campEntry.inputSeed, 1)
-  assert.equal(campEntry.seed, camp.seed)
-  assert.notEqual(campEntry.seed, campEntry.inputSeed)
-  const fresh = freshGreatwood(campEntry.seed, 'easy')
-  for (const seat of roster) {
-    if (seat.role != null) assert.equal(act(fresh, { kind: 'deploy', type: seat.role }, seat.seat), undefined)
-  }
-  const freshEntry = entrySummary(fresh, { inputSeed: campEntry.seed })
-  assert.equal(freshEntry.seed, campEntry.seed)
-  assert.deepEqual(freshEntry.waveScale, campEntry.waveScale)
-  assert.deepEqual(freshEntry.firstSpawns, campEntry.firstSpawns)
-  assert.ok(campEntry.resources.kit.heroes['0'].level > 1)
-  assert.equal(freshEntry.resources.kit.heroes['0']?.level ?? 1, 1)
-
-  const missing = runGreatwoodMatch({ seed: 3, fixture: 'camp', difficulty: 'nightmare' })
+test('Greatwood runner records unknown fixtures without counting them as matches', () => {
+  const missing = runGreatwoodMatch({ seed: 3, fixture: 'unknown', difficulty: 'nightmare' })
   assert.equal(missing.outcome, 'invalid')
   assert.equal(missing.failureType, 'fixture-missing')
   assert.equal(missing.inputSeed, 3)
@@ -558,7 +505,7 @@ test('Greatwood fixtures retain input and board seeds and record missing Camp fi
   assert.equal(missing.fixtureIdentity.status, 'missing')
   assert.equal(missing.fixtureIdentity.inputSeed, 3)
   const suite = runGreatwoodSuite({
-    seeds: [3], mode: 'live', scenarios: [{ id: 'missing', fixture: 'camp' }],
+    seeds: [3], mode: 'live', scenarios: [{ id: 'missing', fixture: 'unknown' }],
     difficulty: 'nightmare',
   })
   assert.equal(suite.meta.seeds.includes(3), true)
@@ -598,39 +545,6 @@ test('live automatic presets log filled roles at start and sales refund independ
   assert.equal(sale.economy.refundEvents.length, 1)
   assert.equal(sale.economy.refunds, soldSpent)
   assert.equal(sale.economy.reconciliation.ok, true)
-})
-
-test('matched-board fresh and Camp fixtures spawn the same HP under locked wave scaling', () => {
-  const roster = [
-    { seat: 1, role: -1, human: true },
-    { seat: 2, role: null, human: false },
-    { seat: 3, role: null, human: false },
-  ]
-  const camp = runGreatwoodMatch({
-    seed: 1, mode: 'live', fixture: 'camp', roster, strategy: 'mixed', difficulty: 'easy',
-    planningTicks: 300, maxTicks: 60000,
-  })
-  const fresh = runGreatwoodMatch({
-    seed: camp.boardSeed, mode: 'live', fixture: 'fresh', roster, strategy: 'mixed', difficulty: 'easy',
-    planningTicks: 300, maxTicks: 60000,
-  })
-  // The two matches can end at different times. Compare only observed
-  // columns present in both reports, including the opening columns.
-  const commonWave = Math.min(camp.waveScaling.at(-1)?.wave ?? -1, fresh.waveScaling.at(-1)?.wave ?? -1)
-  assert.ok(commonWave >= 1)
-  assert.deepEqual(
-    fresh.waveScaling.filter(w => w.wave <= commonWave)
-      .map(w => ({ wave: w.wave, world: w.worldScaling, scale: w.waveScale })),
-    camp.waveScaling.filter(w => w.wave <= commonWave)
-      .map(w => ({ wave: w.wave, world: w.worldScaling, scale: w.waveScale })),
-  )
-  // The last common column may be interrupted. Every earlier column
-  // had finished spawning when the next column was observed.
-  const signature = run => [...new Set(run.spawns
-    .filter(spawn => spawn.wave < commonWave)
-    .map(spawn => `${spawn.wave}:${spawn.unitType}:${spawn.maxHp}`))].sort()
-  assert.deepEqual(signature(fresh), signature(camp))
-  assert.ok(camp.entry.resources.kit.heroes['0'].level > (fresh.entry.resources.kit.heroes['0']?.level ?? 1))
 })
 
 test('Greatwood rotates a nearly full companion Builder out during the construction window', () => {

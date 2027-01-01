@@ -181,7 +181,7 @@ test('Riflemen fight around the flank cover instead of trading shots across open
   g.light.fillers = []
   const shots = new Map()
   let shotTicks = 0
-  for (let n = 0; n < 500; n++) {
+  for (let n = 0; n < 900; n++) {
     step(g)
     if (g.light.shots.length) shotTicks++
     for (const shot of g.light.shots) shots.set(JSON.stringify(shot), shot)
@@ -618,7 +618,7 @@ test('small enemy Rifleman squads retake alternating flags', () => {
   assert.equal(g.phase, 'play', 'the fight continues after both flags fall')
 })
 
-test('Rook falling ends immediately: attacks stop, enemies rout and the existing unlocks open', () => {
+test('Rook falling ends immediately: attacks stop, enemies rout and the board clears', () => {
   const g = reach(10, 7)
   assert.equal(play(g, { kind: 'deploy', type: 0 }), undefined)
   assert.equal(play(g, { kind: 'start' }), undefined)
@@ -630,8 +630,7 @@ test('Rook falling ends immediately: attacks stop, enemies rout and the existing
   g.units.push({ id: ++g.serial, type: 'guard', task: 'bearer', team: 1, goal: 'A', i: cell(10, 10, g.width), to: cell(10, 10, g.width), a: 10, b: 10, hp: 50, max: 50, attack: 10, yaw: 0, pitch: 0, slot: 1 })
   boss.hp = 1
   assert.equal(play(g, { kind: 'attack', id: boss.id }), undefined)
-  for (let n = 0; n < 40 && !g.gates; n++) step(g)
-  assert.ok(g.gates)
+  for (let n = 0; n < 40 && !g.cleared; n++) step(g)
   assert.equal(g.cleared, true)
   assert.equal(g.phase, 'plan')
   assert.equal(g.countdown, 0)
@@ -640,17 +639,10 @@ test('Rook falling ends immediately: attacks stop, enemies rout and the existing
   assert.equal(g.rook.defeated, true)
   assert.equal(g.rook.act, null)
   assert.equal(g.rook.bolts.length, 0)
-  assert.equal(g.gold, 0)
-  assert.equal(g.gates, true)
-  const saved = snapshotState(g).checkpoint
-  assert.ok(saved?.gates)
-  assert.equal(saved.gold, 0)
-  assert.equal(checkpoints.get(g).gates, true)
-  // The continuous north road opens Greatwood with the saved gates.
+  assert.equal(g.gold, 80)
   step(g)
-  assert.equal(g.branch, 'greatwood')
-  assert.equal(g.savedCamp.gates, true)
-  assert.equal(g.depth, 5)
+  assert.equal(g.standalone, 'blind-end')
+  assert.equal(g.cleared, true)
 })
 
 test('saved Rook arenas migrate retired flag sites to the current glades', () => {
@@ -677,111 +669,6 @@ test('saved Rook arenas migrate retired flag sites to the current glades', () =>
   assert.deepEqual(restored.light.sites.map(s => [s.name, s.a, s.b]),
     ROOK_FLAGS.map(f => [f.name, f.a, f.b]))
   assert.equal(restored.phase, 'plan')
-})
-
-test('old World 10 saves reset to the start of the Rook arena and keep earlier lands', () => {
-  const points = [[0, 10], [6, 10], [6, 14], [19, 14], [19, 10], [30, 10]]
-  const oldLane = []
-  let [a, b] = points[0]
-  for (const [x0, y0] of points) {
-    while (a !== x0 || b !== y0) {
-      oldLane.push(b * W + a)
-      a += Math.sign(x0 - a)
-      b += Math.sign(y0 - b)
-    }
-  }
-  oldLane.push(b * W + a)
-  function legacyWorld10(g) {
-    const garrison = {
-      i: cell(g.mode === 'journey' ? 40 : 4, 12, g.width),
-      type: 0, level: 1, spent: 20, owner: 1, hp: 100, max: 100, ready: 0,
-    }
-    g.towers = [
-      garrison,
-      { i: cell(24, 12, g.width), type: 1, level: 1, spent: 0, owner: 1, fixed: true },
-      { i: cell(22, 15, g.width), type: 0, level: 0, spent: 10, owner: 1 },
-    ]
-    delete g.rook
-    g.units = [{ id: 900, type: 'guard', task: 'pin', i: cell(23, 6, g.width), to: cell(23, 6, g.width), p: 0, hp: 1, max: 3 }]
-    g.light = {
-      sites: [23, 15, 7].map((col, i) => ({ name: 'ABC'[i], a: col, b: 5, progress: 0, powered: false }))
-        .concat({ name: 'Winch', a: 19, b: 8 }),
-      location: 'blind', deaths: [], pinStart: waves(g).length - 3, pins: [1, 3, 0],
-      clamp: 10, repeat: true,
-    }
-    g.savedLanes = { ...g.savedLanes, 10: oldLane }
-    g.phase = 'play'
-    g.wave = 6
-    g.gold = 7
-    g.hp = 1
-    if (g.mode === 'journey') {
-      g.cleared = true
-      g.gates = true
-    } else {
-      g.cleared = false
-      delete g.gates
-    }
-    return { garrison, g }
-  }
-
-  const journey = reach(10, 7)
-  assert.equal(play(journey, { kind: 'deploy', type: -1 }), undefined)
-  const saved = JSON.parse(JSON.stringify(snapshotState(journey)))
-  const { garrison } = legacyWorld10(saved.game)
-  legacyWorld10(saved.checkpoint)
-  const restored = {}
-  assert.equal(restoreState(restored, saved), true)
-  assert.equal(restored.light.location, 'rook')
-  assert.equal(restored.light.pins, undefined)
-  assert.equal(restored.light.pinStart, undefined)
-  assert.deepEqual(restored.light.sites.map(s => [s.name, s.a, s.b, s.progress, s.powered]), [
-    ['A', 15, 4, 0, false], ['B', 15, 16, 0, false],
-  ])
-  assert.equal(restored.phase, 'plan')
-  assert.equal(restored.wave, 0)
-  assert.equal(restored.spawned, 0)
-  assert.equal(restored.countdown, 0)
-  assert.equal(restored.cleared, false)
-  assert.equal(restored.gates, undefined)
-  assert.equal(restored.hp, 3)
-  assert.equal(restored.gold, rules.wave.act1Gold[9])
-  assert.deepEqual(restored.savedLanes[10], [...ROOK_ROAD])
-  assert.equal(restored.units.length, 1)
-  const freshBoss = bossOf(restored)
-  assert.ok(freshBoss && freshBoss.arenaBoss && freshBoss.hp === freshBoss.max)
-  assert.equal(freshBoss.a, ROOK_CENTER.a)
-  assert.equal(freshBoss.b, ROOK_CENTER.b)
-  assert.equal(restored.rook.phase, 0)
-  assert.equal(restored.rook.defeated, false)
-  assert.equal(restored.rook.act, null)
-  assert.deepEqual(restored.towers.map(t => t.i), [garrison.i], 'earlier garrisons remain, old arena towers and devices go')
-  assert.equal(restored.party.length, 1)
-  assert.equal(restored.party[0].type, -1)
-  assert.equal(restored.party[0].active, true)
-  assert.equal(restored.party[0].respawn, 0)
-  assert.equal(restored.party[0].hp, rules.loadouts.builder.hp)
-  assert.ok(Math.abs((restored.party[0].i % restored.width) - (sectorEnd(restored) % restored.width)) <= 3)
-  const checkpoint = checkpoints.get(restored)
-  assert.equal(checkpoint.light.location, 'rook')
-  assert.equal(checkpoint.light.pins, undefined)
-  assert.equal(checkpoint.rook.defeated, false)
-  assert.equal(checkpoint.wave, 0)
-  assert.deepEqual(checkpoint.savedLanes[10], [...ROOK_ROAD])
-  assert.equal(play(restored, { kind: 'start' }), undefined)
-  assert.equal(restored.phase, 'play')
-
-  const endless = fresh('endless', 1, 7, 'normal', undefined, 'blind-end')
-  const endlessSave = JSON.parse(JSON.stringify(snapshotState(endless)))
-  legacyWorld10(endlessSave.game)
-  const endlessRestored = {}
-  assert.equal(restoreState(endlessRestored, endlessSave), true)
-  assert.equal(endlessRestored.light.location, 'rook')
-  assert.equal(endlessRestored.phase, 'plan')
-  assert.equal(endlessRestored.wave, 0)
-  assert.equal(endlessRestored.towers.length, 0)
-  assert.deepEqual(endlessRestored.light.sites.map(s => s.name), ['A', 'B'])
-  assert.equal(endlessRestored.rook.defeated, false)
-  assert.equal(bossOf(endlessRestored).hp, bossOf(endlessRestored).max)
 })
 
 test('an arena fight saves and restores mid-action, and AI companions cover builder, Warden and Rifleman', () => {

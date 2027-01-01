@@ -31,7 +31,7 @@ node balance/cli.mjs --suite long --workers 8
 
 # Arbitrary long-horizon checks
 node balance/cli.mjs --only forest,ravine --waves 16 --seeds 8
-node balance/cli.mjs --only journey:rowan --frontiers 20 --seeds 4
+node balance/cli.mjs --only journey:rowan --frontiers 10 --seeds 4
 
 # Builder-only early-world party baselines and difficulty curve
 node balance/cli.mjs --suite 3p --difficulty normal
@@ -96,7 +96,7 @@ baseline file.
 | `ruins:team:<hero>` (full/long) | Sunken Road | Builder + hero | Ruin pads, lane towers, repairs, team play |
 | `camp:bot` | Timberwatch practice | Bot ranger | Bot-vs-bot rifle battle duration and ticket countdown |
 | `camp:even` | Timberwatch practice | Bot ranger per team | Equalized player-controlled rangers on both sides; checks side/team balance |
-| `journey:<hero>` | Journey | Solo role-switching player | Discoveries, exploration finds, defense areas, Sunken Road, Timberwatch and onward cycles |
+| `journey:<hero>` | Campaign | Solo role-switching player | Isolated campaign destinations from the Ravine through the requested number of main-road stops; hero progress carries between boards |
 
 Tower strategies are `balanced` (mixed with a diversity preference),
 `watchtower`, `ember` and `spire`. Item and skill policies rotate by seed
@@ -105,15 +105,15 @@ physical heroes and alternative skill-learning/casting orders (see
 `POLICY_PROFILES` in `balance/scenarios.mjs`). Bots do not detour into the
 hidden forest trails, so the baselines measure play without exploration finds. Suites:
 
-- **quick**: 2 seeds, 4 waves, 5 frontiers, balanced defense + all heroes +
+- **quick**: 2 seeds, 4 waves, 5 campaign destinations, balanced defense + all heroes +
   camp + Journey (smoke run, no default baseline).
 - **standard** (default): 4 seeds, 4 waves, 5 frontiers, all four tower
   strategies, spend-all defense profiles, co-op hero defense, all heroes in
   Sunken Road and Journey, camp.
-- **full**: 6 seeds, 8 waves, 10 frontiers, plus `ruins:team:*` (and co-op hero
+- **full**: 6 seeds, 8 waves, 10 campaign destinations, plus `ruins:team:*` (and co-op hero
   defense).
-- **long**: 4 seeds, 16 waves, 15 frontiers, all strategies, co-op defense,
-  Sunken Road teams, spend-all profiles, camp and Journey. Use it to see
+- **long**: 4 seeds, 16 waves, 15 campaign destinations, all strategies, co-op
+  defense, Sunken Road teams, spend-all profiles, camp and Journey. Use it to see
   scaling pressure and late-game economy trends.
 - **3p / 4p / 5p**: 4 seeds, 4 waves, both early builder-only defense maps and
   the spend-all builder profile, with 3, 4 or 5 builder seats. Run them with
@@ -233,7 +233,7 @@ the JSON report.
 - `meanGold`, `meanTowers`, `meanTowerInvestment`, `meanHeroLevel`.
 - Per-run `contributions` per seat: role, tower count/investment and
   hero/tower kill totals, including helper `idle: true` seats for role tests.
-- `meanFrontiersCleared` for Journey; `meanCampTime` and
+- `meanFrontiersCleared` for completed campaign destinations; `meanCampTime` and
   `meanCampTicketDiff` for Timberwatch.
 - Per-run `waves` (ticks, hearts lost, gold, towers, cleared) and Journey
   `areas` (ticks, hearts/gold, towers, exploration finds, camp result).
@@ -290,13 +290,12 @@ immediately show which config revision produced which balance point.
   often the mechanic itself: Rime's winch/bypass and Rook's arena stream/flags/phases
   produced losses that extra gold did not fix until the bot understood them. Lane sieges, camp and Ferry Bell are less sensitive to local gold than
   to roles and objective execution.
-- **Measure whole campaigns, not just isolated worlds.** Hearts are shared
-  across Act I. A normal world that survives at one heart can make a later
-  seed look broken even when that later world is fine in isolation. Conversely,
-  isolation helpers (`reach`) skip hero levels, skills, discoveries and buffs;
-  they are useful for mechanic debugging but can exaggerate late difficulty.
-  Tune with real progression runs across all heroes and seeds, then inspect
-  per-area heart loss and failures.
+- **Measure whole campaigns, not just isolated worlds.** Historical connected
+  runs shared hearts across Act I, while current campaign destinations own local
+  boards and carry hero progress. Isolation helpers (`reach`) skip earned hero
+  levels, skills, discoveries and buffs; they are useful for mechanic debugging
+  but can exaggerate late difficulty. Tune with real campaign progression runs
+  across all heroes and seeds, then inspect per-area heart loss and failures.
 - **Party scaling is nonlinear and seed-dependent.** More builders add action
   throughput, not extra shared gold or slots, so increasing health scaling is
   a steep lever. The 3 / 4 / 5 builder curve may need slightly different values,
@@ -432,8 +431,8 @@ node balance/greatwood.mjs --seed 1 --mode live --policy mixed --roster core-bui
 # Explicit seed list/range, strategy, roster and difficulty
 node balance/greatwood.mjs --seeds 1,2,3,4 --policy split --roster four-human   --difficulty normal --planning-ticks 1000 --max-ticks 60000
 
-# Legal Day 37 Camp departure fixture (cached per process) and lower-progression fresh fixture
-node balance/greatwood.mjs --seed 1 --fixture camp --roster core-builder
+# Current isolated campaign Greatwood fixture
+node balance/greatwood.mjs --seed 1 --fixture fresh --roster core-builder
 node balance/greatwood.mjs --seeds 1 --fixture fresh --policy home
 
 # Three strategies plus the unattended control, defaulting to core-builder
@@ -448,10 +447,9 @@ node balance/greatwood.mjs --suite legacy --seeds 1,2,3,4 --mode fixed
 
 Options:
 
-- `--mode live|fixed` (`--live`, `--fixed`), `--fixture fresh|camp`
-  (`--camp`, `--fresh`): runtime order and fixture identity. `fresh` is the
-  lower-progression `freshGreatwood` fixture; `camp` plays a legal Journey to
-  the gates and walks the continuous Camp road into Greatwood.
+- `--mode live|fixed` (`--live`, `--fixed`), `--fixture fresh` (`--fresh`):
+  runtime order and fixture identity. `fresh` uses the current isolated
+  campaign Greatwood board.
 - `--seed N`, `--seeds N` (first `N` seeds, historical syntax) or
   `--seeds 1,2,5-8` (explicit list/range).
 - `--roster` accepts role tokens, `human:`/`companion:` prefixes, `auto`
@@ -487,12 +485,12 @@ comparison pairs unique decisive rows only, surfaces missing partners and
 duplicate keys, rejects mismatched cadence, planning limits, strategy,
 fixture progression label or map, and records config differences between reports.
 Check earned kit, policy version, control settings and ledger integrity separately.
+The runner no longer compares a connected Camp departure against a fresh board.
 
 Fixes or tuning should freeze the runner, compare paired reports with
 `--compare`, and keep `--suite strategies --seeds 1-4` as a quick diagnosis
-before larger sweeps. The committed `balance/greatwood-baseline.json` at `01365f6` is a
-summary only. For `--compare`, use [two full reports](design/greatwood-verification.md#second-review-of-the-development-results)
+before larger sweeps. The old Camp-fixture baseline was retired with the
+connected Camp fixture; generate a fresh report for new comparisons. For
+`--compare`, use [two full reports](design/greatwood-verification.md#second-review-of-the-development-results)
 with `meta` and `runs`. Keep these separate from Journey baselines.
-For a matched-board fixture comparison, run fresh with
-the Camp report's `entry.seed`/`boardSeed` and identical seats; compare locked
-scaling and actual spawned HP separately from kit progression.
+

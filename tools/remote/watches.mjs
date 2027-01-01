@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { step, sectorEnd, snapshotState } from '../../public/game.js'
-import { freshThreeWatches } from '../../public/state.js'
+import { campaignBoardFor } from '../../campaign.mjs'
+import { findCampaignDestination } from '../../public/campaign.js'
 import {
   greatwoodEntryTile, THREE_WATCHES_ENTRIES, buildableAt, mapAt,
 } from '../../public/world.js'
@@ -11,7 +12,7 @@ import { act, deploy, gladeTiles } from '../../tests/three-watches.mjs'
 
 export function watches(seed, players) {
   assert.ok(players >= 2, 'World 12 needs two or more players for all three roads')
-  const g = freshThreeWatches(seed, 'easy')
+  const g = campaignBoardFor(findCampaignDestination('three-watches'), seed, 'easy')
   for (let seat = 1; seat <= players; seat++) {
     if (!g.party.some(p => p.player === seat)) deploy(g, -1, seat)
     assert.equal(act(g, { kind: 'trade', type: 'bowyer' }, seat), undefined)

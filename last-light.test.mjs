@@ -34,36 +34,6 @@ function reload(g) {
 function stand(g, a, b, player = 1) {
   Object.assign(g.party.find(p => p.player === player), station(cell(a,b,g.width),g.width))
 }
-test('the route is versioned, preserves old cycles and keeps every site connected', () => {
-  const old = reach(5)
-  delete old.routeVersion
-  delete old.camp
-  for (let n = 0; n < 4; n++) onward(old)
-  assert.ok(old.camp)
-  assert.equal(old.light, undefined)
-  assert.equal(towerLimit(old), 3)
-  for (const seed of [0, 7, 42, 0xffffffff]) {
-    const g = reach(5, seed)
-    delete g.camp
-    for (let d = 6; d <= 10; d++) {
-      onward(g)
-      assert.equal(towerLimit(g), rules.towers.filter(tower => !tower.trade).length)
-      let at = sectorStart(g)
-      for (let n = 0; n < 651 && at !== sectorEnd(g); n++) at = g.next[at]
-      assert.equal(at, sectorEnd(g))
-      const paths = walkRoute(g)
-      for (const s of g.light.sites) {
-        const i = cell(s.a,s.b,g.width)
-        const approach = siteApproach(g, paths, s)
-        assert.ok(approach && paths[cell(...approach, g.width)] >= 0, s.name)
-        assert.ok(Math.hypot(approach[0]-s.a, approach[1]-s.b) <= 1)
-        assert.equal(buildableAt(g,i), false)
-      }
-      assert.equal(reload(g).depth,d)
-    }
-  }
-})
-
 test('Rime Cut waits for Ready and Frost spares officers even in splash', () => {
   const g = reach(6)
   tick(g, 500)
@@ -252,7 +222,9 @@ test('Ferry Bell plays all eight columns across reloads and still requires the N
   assert.equal(g.frontier, 8)
   g.units.find(u => u.structure === 'Nexus').hp = 0
   step(g)
-  assert.equal(g.frontier, 9)
+  assert.equal(g.cleared, true)
+  assert.equal(g.phase, 'plan')
+  assert.equal(g.wave, waves(g).length)
 })
 
 test('ferry commits once and shells the outer structure three times', () => {
@@ -297,10 +269,14 @@ test('a forward defence can relight all three fires with starting funds and earn
     for (let n=0; n<600 && g.phase === 'play'; n++) step(g)
     assert.equal(g.hp,5)
     assert.equal(g.phase,'plan')
-    assert.equal(g.wave,(wave+1)%waves(g).length)
-    assert.ok(!g.light.open)
+    if (wave + 1 < waves(g).length) {
+      assert.equal(g.wave, wave + 1)
+      assert.ok(!g.light.open)
+    } else {
+      assert.equal(g.cleared, true)
+      assert.equal(g.wave, waves(g).length)
+    }
   }
-  assert.equal(g.frontier,10)
 })
 
 test('the crank saves two slips per shutter, even across a reload', () => {
@@ -328,15 +304,13 @@ test('the crank saves two slips per shutter, even across a reload', () => {
   assert.equal(g.light.lift,0)
 })
 
-test('the boss entry restores three hearts and the fresh local purse', () => {
-  const g = reach(9)
-  g.hp = g.gold = 1
-  onward(g)
+test('Rook retry restores the arena hearts and local purse', () => {
+  const g = reach(10)
   g.hp = g.gold = 0
   g.phase = 'lost'
   command(g,'reset')
-  assert.equal(g.hp,3)
-  assert.equal(g.gold,rules.wave.act1Gold[9])
+  assert.equal(g.hp, rules.wave.hearts)
+  assert.equal(g.gold, rules.wave.act1Gold[9])
 })
 
 test('only Riflemen capture flags and a matching red presence suspends the flag', () => {

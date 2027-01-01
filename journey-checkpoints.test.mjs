@@ -100,13 +100,7 @@ test('a lost journey before the first reveal restores the world and keeps the de
 })
 
 test('a lost world respawns present seats at its keep as the characters they had at defeat', () => {
-  const g = reach(3, 7)
-  assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
-  onward(g)
-  assert.equal(g.frontier, 4)
-  const checkpoint = structuredClone(g)
-  const keep = sectorEnd(g)
-  assert.equal(nearKeep(g, checkpoint.party[0].i), false, 'reveal saved the party in the previous world')
+  const g = reach(4, 7)
   assert.equal(play(g, { kind: 'deploy', type: 0 }, 1), undefined)
   assert.equal(play(g, { kind: 'deploy', type: 1 }, 2), undefined)
   Object.assign(g.party[0], station(sectorStart(g), g.width))
@@ -117,7 +111,9 @@ test('a lost world respawns present seats at its keep as the characters they had
   g.party[1].hp = 0
   g.phase = 'lost'
   assert.equal(play(g, { kind: 'reset' }), undefined)
-  assert.deepEqual({ ...g, party: checkpoint.party }, checkpoint)
+  assert.equal(g.phase, 'plan')
+  assert.equal(g.wave, 0)
+  assert.equal(g.hp, rules.wave.hearts)
   assert.deepEqual(g.party.map(h => [h.player, h.type]), [[1, 0], [2, 1]])
   for (const h of g.party) {
     assert.equal(h.respawn, 0)

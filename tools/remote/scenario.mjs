@@ -1,15 +1,80 @@
 import assert from 'node:assert/strict'
-import { fresh, act, step, snapshotState } from '../../public/game.js'
+import { act, step, snapshotState } from '../../public/game.js'
 import { seededRandom, H } from '../../public/world.js'
+import { campaignBoardFor } from '../../campaign.mjs'
+import {
+  attemptKey, findCampaignDestination, normalizeAttempt,
+} from '../../public/campaign.js'
+import {
+  createPartyRecord, normalizePartyRecord, partyRecordSerial,
+} from '../../public/party.js'
+
+// Wrap a current board snapshot in the format 5 campaign run envelope.
+export function campaignRun(id, destinationId, snapshot, { variant = null } = {}) {
+  assert.ok(snapshot?.game && snapshot?.checkpoint !== undefined, 'board snapshot required')
+  const destination = findCampaignDestination(destinationId, variant)
+  assert.ok(destination, 'unknown campaign destination: ' + destinationId)
+  const game = snapshot.game
+  const difficulty = game.difficulty && ['easy', 'normal', 'hard', 'brutal', 'nightmare'].includes(game.difficulty)
+    ? game.difficulty : 'normal'
+  const seats = [...new Set((game.party ?? [])
+    .map(actor => actor?.player)
+    .filter(seat => Number.isInteger(seat) && seat > 0))].sort((a, b) => a - b)
+  const members = (seats.length ? seats : [1]).map(seat => ({
+    seat, bot: false, name: 'Perf', skin: 'classic', inventory: null,
+  }))
+  const rawParty = createPartyRecord({ difficulty })
+  rawParty.members = members
+  rawParty.leader = members[0]?.seat ?? null
+  const serial = Math.max(1, ...members.map(member => member.seat))
+  const party = normalizePartyRecord(rawParty, { serial })
+  const { game: _game, checkpoint: _checkpoint, ...attempt } = normalizeAttempt({
+    version: 1,
+    id: id + '-attempt',
+    destination: destination.id,
+    variant: destination.variant,
+    mode: destination.mode,
+    seed: game.seed,
+    difficulty,
+    status: 'active',
+    outcome: null,
+    objectives: [],
+    counters: {},
+    committed: false,
+  })
+  return {
+    id,
+    name: 'Perf',
+    createdAt: 1,
+    lastPlayedAt: 1,
+    playedMs: 0,
+    createdBy: '',
+    lastPlayedBy: '',
+    catalog: null,
+    serial: partyRecordSerial(party, serial),
+    kind: 'campaign',
+    stage: 'active',
+    active: true,
+    started: true,
+    transition: 0,
+    party,
+    attempt,
+    game: snapshot.game,
+    checkpoint: snapshot.checkpoint,
+  }
+}
 
 export function fixture(world, seed, players) {
   const camp = world === 'camp'
-  const g = camp ? fresh('camp', 1, seed) : fresh('endless', 1, seed, 'normal', 'forest')
+  const destination = camp
+    ? findCampaignDestination('timberwatch')
+    : findCampaignDestination('endless', 'mosswood-pass')
+  const g = campaignBoardFor(destination, seed, 'normal')
   for (let seat = 1; seat <= players; seat++)
     assert.equal(act(g, { kind: 'deploy', type: camp ? 'ranger' : -1 }, undefined, seat), undefined)
   if (!camp) {
-    // Skip the economy ramp. Scatter legal builds and let the simulation
-    // finish construction, spawn a wave and populate the combat snapshot.
+    // Skip the economy ramp. Scatter legal builds up to the current campaign
+    // building-slot limit and populate the combat snapshot.
     g.gold = 2000
     g.wave = 15
     for (let n = 0; n < g.width * H && g.towers.length < 50; n++)

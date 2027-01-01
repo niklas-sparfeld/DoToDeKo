@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { act, fresh, restoreState, step } from './public/game.js'
-import { report, save, treeReport } from './tools/client/scenarios.mjs'
+import { report, run, save, treeReport } from './tools/client/scenarios.mjs'
 
 test('one stalled frame fails even when p95 stays smooth', () => {
   const frames = Array.from({ length: 100 }, (_, i) => ({ at: i * 16, gap: 16, render: 3 }))
@@ -23,6 +23,13 @@ test('one stalled frame fails even when p95 stays smooth', () => {
 test('client benchmark starts with the intended active roles', () => {
   assert.equal(save('rockets').game.party[0].weapon, 'rocket')
   assert.equal(save('hero').game.party[0].type, 0)
+  const rockets = run('rockets')
+  assert.equal(rockets.kind, 'campaign')
+  assert.equal(rockets.stage, 'active')
+  assert.equal(rockets.attempt.destination, 'sprengplatz')
+  const forest = run('forest')
+  assert.equal(forest.attempt.destination, 'endless')
+  assert.equal(forest.attempt.variant, 'mosswood-pass')
 })
 
 test('the tree volley repeatedly removes thousands of voxels without clearing the tree', () => {

@@ -1,22 +1,22 @@
-import { freshConnectedJourney } from '../public/fresh.js'
 import assert from 'node:assert/strict'
 import { fresh, step, W, restoreState } from '../public/game.js'
-import { onward } from '../public/state.js'
 import { heroStats } from '../public/config.js'
 import { regionX } from '../public/world.js'
 import { act as play } from './helpers.mjs'
 import { ruinTile } from '../public/expedition.js'
+import { campaignBoardFor } from '../campaign.mjs'
+import { CAMPAIGN_DESTINATIONS } from '../public/campaign.js'
+
+const mainBoards = new Map(CAMPAIGN_DESTINATIONS
+  .filter(destination => destination.local)
+  .map(destination => [destination.local.depth, destination]))
 
 // Skip encounters for tests that need a later site. Use real progression to test unlocks.
 export function reach(depth, seed = 7) {
-  const g = freshConnectedJourney(seed)
-  g.discovered = 4
-  while (g.frontier < depth) {
-    delete g.camp
-    g.gold = 1
-    onward(g)
-  }
-  return g
+  const destination = mainBoards.get(depth)
+  assert.ok(destination, `Unknown main destination depth: ${depth}`)
+  const local = { ...destination.local, discovered: 4 }
+  return campaignBoardFor({ ...destination, local }, seed, 'normal')
 }
 
 export function discover(g) {

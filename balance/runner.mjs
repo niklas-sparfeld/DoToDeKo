@@ -1,9 +1,11 @@
 // Deterministic headless match runner and aggregation for balancing.
-import { freshConnectedJourney } from '../public/fresh.js'
 import { fresh } from '../public/state.js'
 import { step } from '../public/sim.js'
 import { rules } from '../public/config.js'
 import { killStatKeys, killStatsFor } from '../public/stats.js'
+import { CAMPAIGN_MAIN_DESTINATIONS, findCampaignDestination } from '../public/campaign.js'
+import { createPartyRecord } from '../public/party.js'
+import { campaignOutcome, captureCampaignFromBoard, prepareCampaignAttempt } from '../campaign.mjs'
 import { defaultPolicy, createBot } from './bot.mjs'
 
 const round = (value, digits = 3) => {
@@ -106,8 +108,29 @@ export function runMatch(job) {
   const frontiersTarget = job.frontiers ?? 5
   const policy = defaultPolicy({ ...(job.policy ?? {}), hero: job.hero ?? job.policy?.hero ?? 0 })
   const difficulty = job.difficulty ?? 'normal'
-  const g = mode === 'journey' ? freshConnectedJourney(seed, difficulty) : fresh(mode, 1, seed, difficulty)
-  const bots = makeBots(job, policy)
+  const campaignDestinations = mode === 'journey'
+    ? CAMPAIGN_MAIN_DESTINATIONS
+      .slice(0, Math.max(1, Math.min(frontiersTarget, CAMPAIGN_MAIN_DESTINATIONS.length)))
+      .map(id => findCampaignDestination(id))
+    : null
+  const campaignRun = campaignDestinations
+    ? { party: createPartyRecord({ difficulty }), game: null, attempt: null }
+    : null
+  let campaignIndex = 0
+  let campaignAttempt = null
+  const beginBoard = () => {
+    if (!campaignDestinations) return fresh(mode, 1, seed, difficulty)
+    const destination = campaignDestinations[campaignIndex]
+    const prepared = prepareCampaignAttempt(campaignRun, destination, {
+      seed, difficulty, id: destination.id + '-balance',
+    })
+    campaignRun.attempt = prepared.attempt
+    campaignRun.game = prepared.game
+    campaignAttempt = prepared.attempt
+    return prepared.game
+  }
+  let g = beginBoard()
+  let bots = makeBots(job, policy)
   const maxTicks = defaultTicks(job)
   const startDepth = g.depth
   const waves = []
@@ -159,29 +182,52 @@ export function runMatch(job) {
       waveStartHp = g.hp
     }
 
-    // Record area completions as Journey advances (including Timberwatch)
-    // and when the Act I boss falls and opens the refuge gates.
-    const gatesOpened = mode === 'journey' && g.gates && !pre.gates
-    if (mode === 'journey' && (frontierChanged || gatesOpened)) {
-      areas.push({
-        frontier: pre.frontier,
-        area: pre.area,
-        ticks: tick - areaStartTick,
-        hpStart: areaStartHp,
-        hpEnd: g.hp,
-        hpLost: Math.max(0, areaStartHp - g.hp),
-        goldStart: areaStartGold,
-        goldEnd: g.gold,
-        towers: towerSummary(pre.towers),
-        party: pre.party.map((p) => ({ player: p.player, type: p.type, level: p.level })),
-        found: (g.exploration?.found ?? []).map(entry => entry.treasure),
-        camp: pre.area === 'camp'
-          ? (pre.camp ? { ...pre.camp, tickets: [...pre.camp.tickets] } : null)
-          : null,
-      })
-      areaStartTick = tick
-      areaStartHp = g.hp
-      areaStartGold = g.gold
+    // Campaign boards complete independently in place. Record each destination
+    // before preparing the next one.
+    if (campaignDestinations) {
+      const terminal = campaignAttempt ? campaignOutcome(campaignAttempt, g) : null
+      if (terminal) {
+        areas.push({
+          frontier: g.frontier,
+          area: g.area,
+          ticks: Math.max(1, tick - areaStartTick),
+          hpStart: areaStartHp,
+          hpEnd: g.hp,
+          hpLost: Math.max(0, areaStartHp - g.hp),
+          goldStart: areaStartGold,
+          goldEnd: g.gold,
+          towers: towerSummary(g.towers),
+          party: partySummary(g.party).map((p) => ({ player: p.player, type: p.type, level: p.level })),
+          found: (g.exploration?.found ?? []).map(entry => entry.treasure),
+          camp: g.area === 'camp' && g.camp
+            ? { winner: g.camp.winner, tickets: [...g.camp.tickets], time: g.camp.time }
+            : null,
+        })
+        if (terminal.result === 'victory') {
+          captureCampaignFromBoard(campaignRun)
+          campaignIndex++
+          if (campaignIndex >= campaignDestinations.length) {
+            outcome = 'win'
+            endPre = pre
+            break
+          }
+          g = beginBoard()
+          bots = makeBots(job, policy)
+          areaStartTick = tick
+          areaStartHp = g.hp
+          areaStartGold = g.gold
+          waveStartTick = tick
+          waveStartHp = g.hp
+          continue
+        }
+        outcome = 'loss'
+        failure = {
+          frontier: g.frontier, area: g.area, wave: g.wave,
+          cause: terminal.reason ?? 'defeat',
+        }
+        endPre = pre
+        break
+      }
     }
 
     // Victory/loss detection.
@@ -219,22 +265,7 @@ export function runMatch(job) {
         break
       }
     } else if (mode === 'journey') {
-      if (g.phase === 'lost') {
-        outcome = 'loss'
-        failure = { frontier: g.frontier, area: g.area, wave: g.wave, cause: 'hearts' }
-        endPre = pre
-        break
-      }
-      if (g.camp && g.camp.winner === 1) {
-        outcome = 'loss'
-        failure = { frontier: g.frontier, area: 'camp', wave: 0, cause: 'camp' }
-        endPre = pre
-        break
-      }
-      if (g.frontier > frontiersTarget || (frontiersTarget >= 10 && g.gates)) {
-        outcome = 'win'
-        break
-      }
+      // Campaign destinations are handled above before this branch.
     } else {
       if (g.phase === 'lost') {
         outcome = 'loss'

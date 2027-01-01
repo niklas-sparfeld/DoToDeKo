@@ -1,22 +1,31 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fresh, restoreState, step } from './public/game.js'
+import { restoreState, step } from './public/game.js'
 import { watches } from './tools/remote/watches.mjs'
-import { freshThreeWatches } from './public/state.js'
+import { campaignBoardFor } from './campaign.mjs'
+import { findCampaignDestination } from './public/campaign.js'
 import { THREE_WATCHES_ENTRIES, greatwoodEntryTile } from './public/world.js'
-import { fixture, link, profiles, stats } from './tools/remote/scenario.mjs'
+import { campaignRun, fixture, link, profiles, stats } from './tools/remote/scenario.mjs'
 
 test('benchmark fixtures restore into repeatable, live multiplayer combat', () => {
   for (const world of ['camp', 'forest']) {
     const saved = fixture(world, 42, 2)
     assert.deepEqual(saved, fixture(world, 42, 2))
-    const g = world === 'camp' ? fresh('camp') : fresh('endless', 1, 42, 'normal', 'forest')
+    const destination = world === 'camp'
+      ? findCampaignDestination('timberwatch')
+      : findCampaignDestination('endless', 'mosswood-pass')
+    const g = campaignBoardFor(destination, 42, 'normal')
     assert.ok(restoreState(g, JSON.parse(JSON.stringify(saved))))
     assert.deepEqual(g.party.map(p => p.player), [1, 2])
     assert.ok(g.camp ? g.camp.bots.length : g.units.length && g.towers.length)
     const start = g.tick
     for (let i = 0; i < 240; i++) step(g)
     assert.equal(g.tick, start + 240)
+    const run = campaignRun('perf', destination.id, saved, { variant: destination.variant })
+    assert.equal(run.kind, 'campaign')
+    assert.equal(run.stage, 'active')
+    assert.equal(run.attempt.destination, destination.id)
+    assert.equal(run.attempt.variant, destination.variant)
   }
 })
 
@@ -36,7 +45,7 @@ test('seeded retransmissions block later SSE patches and release the backlog in 
 })
 
 test('World 12 stress save restores with open roads and sustained tower combat', () => {
-  const g = freshThreeWatches(42, 'easy')
+  const g = campaignBoardFor(findCampaignDestination('three-watches'), 42, 'easy')
   assert.ok(restoreState(g, JSON.parse(JSON.stringify(watches(42, 2)))))
   assert.equal(g.towers.length, 99)
   assert.equal(g.party.length, 2)

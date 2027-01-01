@@ -1,4 +1,3 @@
-import { retainedCampaign } from './remote/retained.mjs'
 import { Worker } from 'node:worker_threads'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -8,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 import { login, startServer, stopServer } from '../tests/server.mjs'
 import { watches } from './remote/watches.mjs'
-import { fixture, profiles, stats } from './remote/scenario.mjs'
+import { campaignRun, fixture, profiles, stats } from './remote/scenario.mjs'
 
 const { values } = parseArgs({ options: {
   players: { type: 'string', default: '2' }, rooms: { type: 'string', default: '1' },
@@ -29,16 +28,15 @@ function select(key, names) {
   return [values[key]]
 }
 
-async function bench(world, name, saved) {
-  const runs = Array.from({ length: rooms }, (_, i) => ({
-    id: 'perf-' + i, active: true, serial: players, ...saved,
-  }))
+async function bench(world, name, saved, destination, variant = null) {
+  const runs = Array.from({ length: rooms }, (_, i) =>
+    campaignRun('perf-' + i, destination, saved, { variant }))
   const dir = mkdtempSync(join(tmpdir(), 'bramble-perf-'))
   const state = join(dir, 'world.json')
   const workers = []
   let server, timeout
   try {
-    writeFileSync(state, JSON.stringify({ version: 5, runs: runs.map(retainedCampaign) }))
+    writeFileSync(state, JSON.stringify({ version: 5, runs }))
     const observer = new URL('./remote/observer.mjs', import.meta.url)
     server = await startServer(state, { NODE_OPTIONS: '--import=' + observer.href })
     const base = 'http://127.0.0.1:' + server.port
@@ -110,8 +108,10 @@ const cases = values.world === 'world12' ? ['world12'] : select('world', ['fores
 const networks = select('profile', Object.keys(profiles))
 for (const world of cases) {
   const saved = world === 'world12' ? watches(seed, players) : fixture(world, seed, players)
+  const destination = world === 'world12' ? 'three-watches' : world === 'camp' ? 'timberwatch' : 'endless'
+  const variant = world === 'forest' ? 'mosswood-pass' : null
   for (const profile of networks) {
-    const report = await bench(world, profile, saved)
+    const report = await bench(world, profile, saved, destination, variant)
     if (values.json) console.log(JSON.stringify(report))
     else {
       const { serverBusyPct, serverDelayMs, probeMs, saveJsonMs, updateJsonMs } = report

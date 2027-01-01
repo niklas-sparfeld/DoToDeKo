@@ -1,4 +1,3 @@
-import { retainedCampaign } from './remote/retained.mjs'
 import { createRequire } from 'node:module'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,7 +6,7 @@ import { parseArgs } from 'node:util'
 import assert from 'node:assert/strict'
 import { startServer, stopServer } from '../tests/server.mjs'
 import { stats } from './remote/scenario.mjs'
-import { scenarios, save, report, treeReport } from './client/scenarios.mjs'
+import { run as campaignScenario, scenarios, report, treeReport } from './client/scenarios.mjs'
 import { CLAY_PREFERENCE } from '../public/graphics-settings.js'
 
 const { values: opts } = parseArgs({ options: {
@@ -99,9 +98,7 @@ async function run(browser, name) {
   let server, page
   try {
     const state = join(dir, 'state.json')
-    writeFileSync(state, JSON.stringify({ version: 5, runs: [
-      { id: 'perf', active: true, serial: 2, ...save(name) },
-    ].map(retainedCampaign) }))
+    writeFileSync(state, JSON.stringify({ version: 5, runs: [campaignScenario(name)] }))
     server = await startServer(state, {}, [])
     page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
     const errors = []

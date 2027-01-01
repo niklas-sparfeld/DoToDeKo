@@ -1,10 +1,10 @@
 // Dedicated Greatwood simulation runner. Fixed seats remain available as a
 // diagnostic mode; live mode mirrors the server's party/companion tick order.
-import { freshConnectedJourney } from '../public/fresh.js'
 import { createHash } from 'node:crypto'
 import { execSync } from 'node:child_process'
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs'
-import { freshGreatwood, snapshotState, restoreState } from '../public/state.js'
+import { campaignBoardFor } from '../campaign.mjs'
+import { findCampaignDestination } from '../public/campaign.js'
 import { walkRoute } from '../public/pathing.js'
 import { act } from '../public/actions.js'
 import { step } from '../public/sim.js'
@@ -78,84 +78,20 @@ function revision() {
   return revisionCache
 }
 
-// ---------- Day 37 Camp fixture ----------
-
-const campCache = new Map()
-
-function journeyToCamp(seed, difficulty, hero) {
-  const key = [seed, difficulty, hero].join('|')
-  if (campCache.has(key)) {
-    const cached = structuredClone(campCache.get(key))
-    if (cached && cached.__missingFixture) throw new Error(cached.error)
-    return cached
-  }
-  let g
-  try {
-    g = freshConnectedJourney(seed, difficulty)
-    const bot = createBot({
-      hero, towerWeights: [1, 1, 1], diversity: 0.6,
-      skillOrder: [3, 0, 1, 2], castOrder: [3, 2, 1, 0],
-    }, { seat: 1 })
-    let ticks = 0
-    for (; ticks < 120000; ticks++) {
-      bot.act(g)
-      step(g)
-      if (g.gates) break
-      if (g.phase === 'lost' || g.camp?.winner === 1) break
-    }
-    if (!g.gates) throw new Error('Legal Journey fixture did not open the gates for seed ' + seed)
-    // A killing command can resolve Rook before the simulation tick.
-    if (!isGreatwood(g)) step(g)
-    if (!isGreatwood(g)) throw new Error('West gate did not open')
-  } catch (error) {
-    const message = error?.message ?? String(error)
-    campCache.set(key, { __missingFixture: true, error: message, seed, difficulty, hero })
-    throw new Error(message)
-  }
-  const snapshot = snapshotState(g)
-  // Only the Camp snapshot is cached; it is restored into a fresh object each run.
-  campCache.set(key, snapshot)
-  return structuredClone(snapshot)
-}
-
-export function campDeparture({ seed = 1, difficulty = 'normal', hero = 0, roster = null } = {}) {
-  const saved = journeyToCamp(seed, difficulty, hero)
-  const g = freshConnectedJourney(seed, difficulty)
-  if (!restoreState(g, saved)) throw new Error('Invalid Camp fixture snapshot')
-  if (Array.isArray(roster)) configureRosterOnCamp(g, roster)
-  return g
-}
-
-function configureRosterOnCamp(g, roster) {
-  for (const entry of roster) {
-    const seat = entry.seat ?? 1
-    const type = entry.role ?? entry.type
-    if (type === undefined) continue
-    const h = g.party.find(p => p.player === seat)
-    if (h?.type === type) continue
-    if (h) {
-      if (h.respawn > 0) continue
-      act(g, { kind: 'redeploy' }, undefined, seat)
-    }
-    act(g, { kind: 'deploy', type }, undefined, seat)
-  }
-}
-
 function fixtureIdentity(fixture, seed, difficulty, hero, { boardSeed = null, status = 'ready', error = null } = {}) {
-  const normalized = fixture === 'camp' ? 'camp' : 'fresh'
   return {
-    id: fixture, fixture: normalized, seed, inputSeed: seed, boardSeed,
+    id: fixture, fixture: 'fresh', seed, inputSeed: seed, boardSeed,
     difficulty, hero, generator: 1,
-    shape: normalized === 'camp' ? 'legal-day37-camp-departure' : 'fresh-greatwood',
-    progression: normalized === 'camp' ? 'representative-journey' : 'lower-fresh',
+    shape: 'campaign-greatwood',
+    progression: 'fresh-isolated',
     status, error: error == null ? null : String(error),
   }
 }
 
-function buildFixture({ fixture = 'fresh', seed = 1, difficulty = 'normal', hero = 0, roster = null }) {
-  if (fixture === 'camp') return campDeparture({ seed, difficulty, hero, roster })
-  if (fixture === 'fresh' || fixture === 'lower' || fixture === 'low') return freshGreatwood(seed, difficulty)
-  throw new Error('Unknown fixture: ' + fixture)
+function buildFixture({ fixture = 'fresh', seed = 1, difficulty = 'normal' }) {
+  if (fixture !== 'fresh' && fixture !== 'lower' && fixture !== 'low')
+    throw new Error('Unknown fixture: ' + fixture)
+  return campaignBoardFor(findCampaignDestination('greatwood'), seed, difficulty)
 }
 
 export function entrySummary(g, options = {}) {
@@ -2637,7 +2573,6 @@ function parseArgs(argv) {
     else if (arg === '--live') args.mode = 'live'
     else if (arg === '--fixed') args.mode = 'fixed'
     else if (arg === '--fixture') args.fixture = next()
-    else if (arg === '--camp') args.fixture = 'camp'
     else if (arg === '--fresh') args.fixture = 'fresh'
     else if (arg === '--seed') args.seed = Number(next())
     else if (arg === '--seeds') {
@@ -2688,8 +2623,8 @@ Usage: node balance/greatwood.mjs [options]
 
 Modes:
   --mode live|fixed         Live server order (default) or fixed diagnostic seats
-  --fixture fresh|camp      freshGreatwood fixture (default) or legal Day 37 Camp departure
-  --live, --fixed, --camp, --fresh   Short aliases
+  --fixture fresh           Isolated campaign Greatwood board (default)
+  --live, --fixed, --fresh   Short aliases
 
 Experiment:
   --seed <N>                Run one seed (single-seed replay with --replay N)

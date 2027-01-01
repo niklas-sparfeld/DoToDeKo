@@ -11,15 +11,16 @@ The old waiting room, arbitrary board swaps and direct world creation have
 been retired. A local reset is available only in the two practice grounds
 that support it. Use [campaign fixtures](../../../tests/campaign.mjs) to
 prepare route progress between isolated server restarts. The client and
-remote runners convert retained workloads to campaign saves before timing.
-Raw predecessor files are reserved for migration tests.
+remote runners seed current campaign saves for isolated destination boards
+before timing. Raw predecessor files are reserved for migration tests.
 
-Use `freshConnectedJourney` for historical test and balance runs.
-`public/connected-journey.js` owns sector expansion and predecessor progress.
-Only fixtures retain a return Camp. Converted attempts keep their coordinate
-system and checkpoint, including continuation geometry where present. They
-finish in place and cannot reveal another sector. Keep the remapping code
-for connected fixtures and older save normalization.
+Remaining historical fixtures in `tests/forest.mjs` still use
+`freshConnectedJourney`. `public/connected-journey.js` owns sector expansion
+and predecessor progress. Only fixtures retain a return Camp. Converted attempts
+keep their coordinate system and checkpoint, including continuation geometry
+where present. They finish in place and cannot reveal another sector. Keep the
+remapping code for connected fixtures and older save normalization until the
+forward-only cleanup retires them.
 
 Three Watches, Forked Path and Ironwood share timed packet expansion, spawn
 dispatch and wave advancement in `watch-waves.js`. Each forest selects its
