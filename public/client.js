@@ -1,5 +1,4 @@
 import { graphicsSettings } from './graphics-settings.js'
-import { nextForest } from './deep-wood.js'
 import { boardHeight, fieldMargin, worldCell, x, y, sectorStart, sectorEnd, regionX, sectorWidth, W, START, isForestBoard } from './world.js'
 import { isGreatwood } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
@@ -24,7 +23,6 @@ import {
 } from './camera.js'
 import { browserStorage } from './browser-storage.js'
 import { areas, createDraft, modeNames } from './draft.js'
-import { createDefeat } from './defeat.js'
 import { createHud } from './hud.js'
 import { createMaulUi } from './maul-ui.js'
 import { maulSeatSide } from './maul.js'
@@ -43,7 +41,6 @@ import { createProfile, renderSkinOptions, normalizeProfile } from './profile.js
 import { createChat } from './chat.js'
 import { createLobby } from './lobby.js'
 import { createOverview } from './overview.js'
-import { createRoom } from './room.js'
 import { createPartyMap } from './party-map.js'
 import { createItemDrag } from './item-drag.js'
 import { createNoticeFeed } from './notice-feed.js'
@@ -145,15 +142,12 @@ app.onBindingsChanged = () => {
 }
 const motion = createMotion()
 let lobby = null
-let room = null
 let partyMap = null
 let overview = null
-let defeat = null
 let notices = null
 let coach = null
 let cursor = null
 let timer
-let menuReturnDefeat = false
 let menuReturnLobby = false
 let menuLaunchFocus = null
 let destinationOrigin = null
@@ -243,11 +237,9 @@ function resetBattleHud() {
   maulUi?.reset()
   $('paused').hidden = true
   overview?.hide()
-  room?.close()
   $('rosterPanel').hidden = true
   $('camp').hidden = true
   $('camp').classList.remove('playing')
-  $('campCard').hidden = true
   $('ticketBoard').hidden = true
   $('rookBar').hidden = true
   $('builderHealth').hidden = true
@@ -273,12 +265,10 @@ function clearRunState() {
   cursor?.cancelBindingCapture?.()
   resetRestartConfirm({ focus: false })
   destinationOrigin = null
-  menuReturnDefeat = false
   menuReturnLobby = false
   menuLaunchFocus = null
   document.body.classList.remove('lobby-subview')
   resetView()
-  defeat?.reset()
   notices?.reset()
   app.g = undefined
   app.mapSnapshot = undefined
@@ -340,7 +330,7 @@ function backToMenu(focusId = 'openHowTo') {
   }
   showMenuDialog(focusId)
 }
-function closeMenuStack({ focusReturn = true, reopenDefeat = true } = {}) {
+function closeMenuStack({ focusReturn = true, reopenLobby = true } = {}) {
   cursor?.cancelBindingCapture?.()
   resetRestartConfirm({ focus: false })
   destinationOrigin = null
@@ -351,17 +341,15 @@ function closeMenuStack({ focusReturn = true, reopenDefeat = true } = {}) {
   const returnLobby = menuReturnLobby
   const launchFocus = menuLaunchFocus
   menuReturnLobby = false
-  menuReturnDefeat = false
   document.body.classList.remove('lobby-subview')
   menuLaunchFocus = null
   if (returnLobby && !app.g) {
-    if (reopenDefeat) {
+    if (reopenLobby) {
       lobby?.open()
       if (focusReturn) focusSoon(focusableElement(launchFocus) ?? focusableElement('lobbyHelp'))
     }
     return
   }
-  if (reopenDefeat && app.g) defeat?.update()
   const modalOpen = !!document.querySelector('dialog[open]')
   if (focusReturn && !modalOpen) {
     const target = focusableElement(launchFocus) ?? focusableElement('menuButton')
@@ -376,14 +364,11 @@ function openMenu() {
     focusSoon(firstFocusable('openHowTo', 'menuClose'))
     return
   }
-  const fromDefeat = $('defeat').open
   menuLaunchFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
     ? document.activeElement : $('menuButton')
-  menuReturnDefeat = fromDefeat
   menuReturnLobby = false
   document.body.classList.remove('lobby-subview')
   destinationOrigin = null
-  if (fromDefeat) $('defeat').close()
   for (const id of ['howToPlay', 'settings']) {
     const dialog = $(id)
     if (dialog.open) dialog.close()
@@ -412,10 +397,7 @@ function handleDestinationClosed() {
   destinationOrigin = null
   if (!origin) return
   if (origin.view === 'menu') {
-    if (app.g?.phase === 'lost') {
-      defeat?.update()
-      return
-    }
+    if (app.g?.phase === 'lost') return
     if (!app.g || document.querySelector('dialog[open]')) return
     showMenuDialog(origin.focus ?? 'openHowTo')
     return
@@ -425,10 +407,7 @@ function handleDestinationClosed() {
     return
   }
   if (!app.g) return
-  if (app.g.phase === 'lost') {
-    defeat?.update()
-    return
-  }
+  if (app.g.phase === 'lost') return
   const target = origin.focus ? focusableElement(origin.focus) : null
   if (target) focusSoon(target)
   else if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur()
@@ -560,18 +539,10 @@ $('resetBindings').onclick = () => {
   cursor?.resetBindings(settingsUi.bindingRole())
   settingsUi.renderBindings()
 }
-$('restart').onclick = () => {
-  if (!app.g || !app.online) return
-  if (ended()) {
-    closeMenuStack()
-    net.send('reset')
-    return
-  }
-  showRestartConfirm()
-}
+$('restart').onclick = () => showRestartConfirm()
 $('restartCancel').onclick = () => resetRestartConfirm()
 $('newRun').onclick = () => {
-  closeMenuStack({ focusReturn: false, reopenDefeat: false })
+  closeMenuStack({ focusReturn: false, reopenLobby: false })
   openRuns()
 }
 $('runs').onclick = openRuns
@@ -581,11 +552,6 @@ $('pauseGame').onclick = () => {
 }
 $('startWave').onclick = () => {
   if (!app.g || !app.online) return
-  if (isForestBoard(app.g) && app.g.mode === 'journey' && app.g.cleared && app.g.phase === 'plan') {
-    const next = nextForest(app.g)
-    if (next) net.send('departGate', null, { type: next.id })
-    return
-  }
   if (isGatheringStorm(app.g)) {
     if (app.g.gatheringStorm?.phase !== 'plan') return
     const mine = app.g.gatheringStorm?.ready?.[String(app.seat)] === true
@@ -594,7 +560,7 @@ $('startWave').onclick = () => {
   }
   if (app.g.continuation?.approach || (app.g.gates && !app.g.branch)) return
   if (app.g.light && app.g.light.location !== 'rook') bells.arm()
-  net.send(ended() ? 'reset' : 'start')
+  if (!ended()) net.send('start')
 }
 
 let centerOnJoin = false
@@ -866,7 +832,6 @@ function leaveCampaignOverlay() {
   clearTimeout(timer)
   $('toast').hidden = true
   draft?.close()
-  defeat?.reset?.()
   app.g = undefined
   app.hero = false
   app.tool = null
@@ -905,7 +870,6 @@ window.addEventListener('resize', () => {
 function enterCampaignStage(snapshot) {
   motion.reset()
   cancelRestartIfChanged(snapshot)
-  room?.close()
   if (lobby?.isOpen()) lobby.close()
   if (pendingCatalog) {
     const data = pendingCatalog
@@ -925,7 +889,6 @@ function enterCampaignStage(snapshot) {
 function enterPartyMap(snapshot) {
   motion.reset()
   cancelRestartIfChanged(snapshot)
-  room?.close()
   if (lobby?.isOpen()) lobby.close()
   if (pendingCatalog) {
     const data = pendingCatalog
@@ -959,15 +922,7 @@ function handleSnapshot(rawSnapshot) {
     document.body.classList.remove('party-map-open')
     partyMap?.close()
   }
-  if (snapshot.stage !== 'active' && snapshot.run?.active === false) {
-    motion.reset()
-    cancelRestartIfChanged(snapshot)
-    if (lobby?.isOpen()) lobby.close()
-    room.update(snapshot)
-    return
-  }
   cancelRestartIfChanged(snapshot)
-  room?.close()
   if (lobby?.isOpen()) lobby.close()
   if (isSprengplatz(snapshot)) {
     ensureRangeStructure(snapshot, rangeWireOwners)
@@ -1019,7 +974,6 @@ function handleSnapshot(rawSnapshot) {
         if (!draft.open && !previous?.hero.respawn) draft.showModal()
         drafting()
       } else draft.close()
-      defeat?.update()
       if (mine?.type === 'ranger') {
         strategicCanvas.hidden = true
         worldCanvas.style.opacity = ''
@@ -1151,7 +1105,6 @@ function handleSnapshot(rawSnapshot) {
   hud.update()
   maulUi?.update()
   overview?.update()
-  defeat?.update()
   coach?.update(true)
   restoreCamera(restored)
 }
@@ -1160,7 +1113,6 @@ function handleError() {
   app.keys.clear()
   resetRestartConfirm({ focus: false })
   cursor?.clearTransient('disconnect')
-  room?.offline()
   if (app.mapSnapshot || app.stageSnapshot) {
     partyMap?.offline()
     overview?.update()
@@ -1172,7 +1124,6 @@ function handleError() {
   if (app.g.hero.type === 'ranger') camp.update()
   hud.update()
   maulUi?.update()
-  defeat?.update()
 }
 function handleDeleted(message) {
   clearRunState()
@@ -1206,7 +1157,6 @@ const { resetRestartConfirm, showRestartConfirm, cancelRestartIfChanged, confirm
 $('restartConfirmButton').onclick = confirmRestart
 overview = createOverview(app, toast)
 notices = createNoticeFeed(app)
-room = createRoom(app, { send: net.send, onLeave: openRuns })
 partyMap = createPartyMap(app, { drawLandscape: renderWorld.landscape, send: net.send, onLeave: openRuns, releaseGameplayInput })
 coach = createCoach(app)
 const camp = createCamp(app, net.send, { toast })
@@ -1217,7 +1167,6 @@ const { draft, drafting, openDraft } = createDraft(app, {
 const itemDrag = createItemDrag({ app, view, send: net.send, toast })
 const hud = createHud(app, { send: net.send, toast, help, draft, drafting, openDraft, togglePing, itemDrag, reject: rejectAudio })
 const maulUi = createMaulUi({ app, send: net.send, toast })
-defeat = createDefeat(app, { send: net.send, openMenu })
 cursor = createInput(app, {
   view,
   send: net.send,

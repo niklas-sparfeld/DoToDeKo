@@ -37,7 +37,6 @@ const frozenBriefing = (goalKey, noveltyKey, steps) => Object.freeze({
 const destination = fields => Object.freeze({
   variant: 'standard',
   mode: 'journey',
-  fixture: null,
   aliases: Object.freeze([]),
   unlock: null,
   unlockReason: null,
@@ -65,7 +64,7 @@ const destination = fields => Object.freeze({
 // Every destination now owns an isolated board through its lifecycle owner.
 export const CAMPAIGN_DESTINATIONS = Object.freeze([
   destination({
-    id: 'ravine', mode: 'journey', fixture: 'ravine', board: 'sector', objectiveKind: 'waves',
+    id: 'ravine', mode: 'journey', board: 'sector', objectiveKind: 'waves',
     local: Object.freeze({ id: 'ravine', area: 'ravine', depth: 1, frontier: 1, discovered: 1 }),
     titleKey: 'party.destination.ravine', objectiveKey: 'party.objective.ravine',
     mechanicKey: 'party.mechanic.ravine',
@@ -75,7 +74,7 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
     ]),
   }),
   destination({
-    id: 'mosswood-pass', mode: 'journey', fixture: 'forest', board: 'sector', objectiveKind: 'waves',
+    id: 'mosswood-pass', mode: 'journey', board: 'sector', objectiveKind: 'waves',
     local: Object.freeze({ id: 'mosswood-pass', area: 'forest', depth: 2, frontier: 2, discovered: 2 }),
     titleKey: 'party.destination.mosswood-pass', objectiveKey: 'party.objective.mosswood-pass',
     mechanicKey: 'party.mechanic.mosswood-pass',
@@ -246,7 +245,7 @@ export const CAMPAIGN_DESTINATIONS = Object.freeze([
     ]),
   }),
   destination({
-    id: 'maul', mode: 'maul', fixture: 'maul', board: 'maul', objectiveKind: 'lives',
+    id: 'maul', mode: 'maul', board: 'maul', objectiveKind: 'lives',
     titleKey: 'party.destination.maul', objectiveKey: 'party.objective.maul',
     mechanicKey: 'party.mechanic.maul',
     aliases: ['maul-war'], unlock: 'timberwatch', unlockReason: 'timberwatchVictory',

@@ -11,6 +11,7 @@ import {
   greatwoodKeepTile, greatwoodEntryTile, isIronwood, isGatheringStorm,
   IRONWOOD_ID, IRONWOOD_VERSION, IRONWOOD_ROADS, IRONWOOD_ENTRIES,
 } from './world.js'
+import { nextWatchGrant, payWatchGrants } from './watch-grants.js'
 import { pushNotice } from './notices.js'
 import { stepLength } from './pathing.js'
 import { endpoints, muzzle } from './attack-ray.js'
@@ -122,29 +123,7 @@ export function newIronwoodState(g, { completed = false } = {}) {
 export { ironwoodSlotTotal }
 export const ironwoodSlots = ironwoodSlotTotal
 
-export function ironwoodGrantTicks(g) {
-  const tuning = g?.ironwood?.tuning ?? ironwoodTuning()
-  const first = tuning.grantFirstTick ?? 200
-  const every = Math.max(1, tuning.grantEveryTicks ?? 200)
-  const last = tuning.grantLastTick ?? 6800
-  const list = []
-  for (let at = first; at <= last; at += every) list.push(at)
-  return list
-}
-export function ironwoodNextGrant(g) {
-  if (!g?.ironwood) return null
-  const ticks = ironwoodGrantTicks(g)
-  const index = g.ironwood.nextGrant ?? 0
-  if (index >= ticks.length) return null
-  const at = ticks[index]
-  const tuning = g.ironwood.tuning
-  return {
-    at,
-    inTicks: Math.max(0, at - (g.ironwood.combatTicks ?? 0)),
-    gold: tuning.grantGold,
-    slots: tuning.grantSlots,
-  }
-}
+export const ironwoodNextGrant = g => nextWatchGrant(g?.ironwood)
 
 export function ironwoodWavePackets(g, waveIndex) {
   const list = ironwoodWaves(g)
@@ -286,18 +265,7 @@ export function tickIronwoodClock(g) {
       code: 'waveBegins', params: { wave: targetWave + 1, name: wave?.name ?? '' },
     })
   }
-  const grants = ironwoodGrantTicks(g)
-  while ((state.nextGrant ?? 0) < grants.length && state.combatTicks >= grants[state.nextGrant]) {
-    state.tuning.slots = (state.tuning.slots ?? 0) + (state.tuning.grantSlots ?? 4)
-    g.gold = (g.gold ?? 0) + (state.tuning.grantGold ?? 20)
-    state.nextGrant++
-    pushNotice(g, {
-      kind: 'bonus',
-      text: 'Watch supplies · +' + (state.tuning.grantGold ?? 20) + ' gold, +' +
-        (state.tuning.grantSlots ?? 4) + ' team slots',
-      code: 'watchSupply', params: { gold: state.tuning.grantGold ?? 20, slots: state.tuning.grantSlots ?? 4 },
-    })
-  }
+  payWatchGrants(g, state, 20)
   spawnScheduledIronwood(g)
   return advanced
 }

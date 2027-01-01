@@ -6,7 +6,6 @@ import { parseArgs } from 'node:util'
 import { setTimeout as sleep } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 import { login, startLegacyServer, stopServer } from '../tests/server.mjs'
-import { securedGreatwood } from '../tests/playthrough.mjs'
 import { watches } from './remote/watches.mjs'
 import { fixture, profiles, stats } from './remote/scenario.mjs'
 
@@ -106,15 +105,10 @@ async function bench(world, name, saved) {
   }
 }
 
-const cases = values.world === 'world12' ? ['journey12', 'standalone12'] : select('world', ['forest', 'camp'])
+const cases = values.world === 'world12' ? ['world12'] : select('world', ['forest', 'camp'])
 const networks = select('profile', Object.keys(profiles))
 for (const world of cases) {
-  if (world === 'journey12') {
-    assert.ok(players >= 2, 'World 12 needs two or more players for all three roads')
-    console.error('Replaying Journey through Greatwood once before timing World 12…')
-  }
-  const saved = world === 'journey12' ? watches(seed, players, securedGreatwood())
-    : world === 'standalone12' ? watches(seed, players) : fixture(world, seed, players)
+  const saved = world === 'world12' ? watches(seed, players) : fixture(world, seed, players)
   for (const profile of networks) {
     const report = await bench(world, profile, saved)
     if (values.json) console.log(JSON.stringify(report))

@@ -11,6 +11,7 @@ import {
   FORKED_PATH_ID, FORKED_PATH_VERSION, FORKED_PATH_ROADS, FORKED_PATH_ENTRIES,
   IRONWOOD_ENTRIES, IRONWOOD_ROADS, GATHERING_STORM_ENTRIES, GATHERING_STORM_ROADS,
 } from './world.js'
+import { nextWatchGrant, payWatchGrants } from './watch-grants.js'
 import { pushNotice } from './notices.js'
 import { stepLength } from './pathing.js'
 import { attackRay, endpoints, muzzle, aimPoint, traceShot } from './attack-ray.js'
@@ -102,30 +103,7 @@ export function newForkedPathState(g, { completed = false } = {}) {
 export { forkedPathSlotTotal }
 export const forkedPathSlots = forkedPathSlotTotal
 
-export function forkedPathGrantTicks(g) {
-  const tuning = g?.forkedPath?.tuning ?? forkedPathTuning()
-  const first = tuning.grantFirstTick ?? 200
-  const every = Math.max(1, tuning.grantEveryTicks ?? 200)
-  const last = tuning.grantLastTick ?? 6800
-  const list = []
-  for (let at = first; at <= last; at += every) list.push(at)
-  return list
-}
-
-export function forkedPathNextGrant(g) {
-  if (!g?.forkedPath) return null
-  const ticks = forkedPathGrantTicks(g)
-  const index = g.forkedPath.nextGrant ?? 0
-  if (index >= ticks.length) return null
-  const at = ticks[index]
-  const tuning = g.forkedPath.tuning
-  return {
-    at,
-    inTicks: Math.max(0, at - (g.forkedPath.combatTicks ?? 0)),
-    gold: tuning.grantGold,
-    slots: tuning.grantSlots,
-  }
-}
+export const forkedPathNextGrant = g => nextWatchGrant(g?.forkedPath)
 
 export function forkedPathWavePackets(g, waveIndex) {
   const list = forkedPathWaves(g)
@@ -267,18 +245,7 @@ export function tickForkedPathClock(g) {
       code: 'waveBegins', params: { wave: targetWave + 1, name: wave?.name ?? '' },
     })
   }
-  const grants = forkedPathGrantTicks(g)
-  while ((state.nextGrant ?? 0) < grants.length && state.combatTicks >= grants[state.nextGrant]) {
-    state.tuning.slots = (state.tuning.slots ?? 0) + (state.tuning.grantSlots ?? 4)
-    g.gold = (g.gold ?? 0) + (state.tuning.grantGold ?? 18)
-    state.nextGrant++
-    pushNotice(g, {
-      kind: 'bonus',
-      text: 'Watch supplies · +' + (state.tuning.grantGold ?? 18) + ' gold, +' +
-        (state.tuning.grantSlots ?? 4) + ' team slots',
-      code: 'watchSupply', params: { gold: state.tuning.grantGold ?? 18, slots: state.tuning.grantSlots ?? 4 },
-    })
-  }
+  payWatchGrants(g, state, 18)
   spawnScheduledForkedPath(g)
   return advanced
 }

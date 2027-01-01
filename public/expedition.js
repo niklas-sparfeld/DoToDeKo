@@ -1,5 +1,5 @@
 import { rules } from './config.js'
-import { areaAt, globalTile, sectorMap, W, H, y, isForestBoard } from './world.js'
+import { areaAt, globalTile, sectorMap, W, H, y, isForestBoard, isWatchBranch } from './world.js'
 import { BLUEPRINT, WORKER, isBuilderType } from './builders.js'
 import { isGreatwood } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
@@ -46,7 +46,7 @@ export function availableCharacters(g) {
   if (g?.mode === 'maul') return [BUILDER]
   if (isSprengplatz(g)) return [RANGER]
   if (isTrenchworks(g)) return [BUILDER, RANGER]
-  if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) return withBlueprint(g, [BUILDER])
+  if (isWatchBranch(g)) return withBlueprint(g, [BUILDER])
   if (g.mode === 'journey' && g.discovered == null) {
     if (g.camp) return expandCharacters(rules.progression[4]?.characters)
     return withBlueprint(g, [BUILDER, ...heroTypes()])
@@ -68,7 +68,7 @@ export function towerLimit(g) {
   if (g?.mode === 'maul') return 4
   if (isSprengplatz(g)) return 0
   if (learning(g)) return rules.progression[g.discovered - 1]?.towers ?? 0
-  if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) return rules.towers.length
+  if (isWatchBranch(g)) return rules.towers.length
   const ordinary = ordinaryTowerCount()
   const legacyEndless = g?.mode !== 'journey' && !(g?.mode === 'endless' && g?.act1Economy === 1)
   return isForestBoard(g) || g.light || legacyEndless ? ordinary : Math.min(3, ordinary)
@@ -77,7 +77,7 @@ export function towerAllowed(g, type, player) {
   if (g?.mode === 'maul') return availableTowerIndices(g, player).includes(type)
   if (isSprengplatz(g)) return false
   if (!Number.isInteger(type) || !rules.towers?.[type]) return false
-  if (!isThreeWatches(g) && !isForkedPath(g) && !isIronwood(g) && !isGatheringStorm(g)) {
+  if (!isWatchBranch(g)) {
     if (rules.towers[type]?.detect) return towerLimit(g) > 0
     return simpleTowerIndices().slice(0, towerLimit(g)).includes(type)
   }
@@ -97,7 +97,7 @@ export function blueprintQuickbarSlots(g, player) {
     return slot < 4 && index != null && rules.towers?.[index]
       ? { kind: 'tower', index } : null
   })
-  if (!isThreeWatches(g) && !isForkedPath(g) && !isIronwood(g) && !isGatheringStorm(g)) {
+  if (!isWatchBranch(g)) {
     if (simple[4] != null && rules.towers?.[simple[4]]) slots[4] = { kind: 'tower', index: simple[4] }
     return slots
   }
@@ -114,7 +114,7 @@ export function blueprintQuickbarSlots(g, player) {
 }
 export function availableTowerIndices(g, player) {
   if (g?.mode === 'maul') return simpleTowerIndices().slice(0, 4)
-  if (!isThreeWatches(g) && !isForkedPath(g) && !isIronwood(g) && !isGatheringStorm(g)) {
+  if (!isWatchBranch(g)) {
     const list = simpleTowerIndices().slice(0, towerLimit(g))
     const eye = rules.towers.findIndex(tower => tower.detect)
     if (eye >= 0 && towerLimit(g) > 0 && !list.includes(eye)) list.push(eye)

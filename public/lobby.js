@@ -161,11 +161,8 @@ export function createLobby({ profile, onJoin }) {
     const name = document.createElement('strong')
     name.textContent = run.name
     const badge = document.createElement('span')
-    const waiting = running && run.active === false
-    badge.className = 'run-badge ' + (running && !waiting ? 'live' : waiting ? 'waiting' : 'idle')
-    badge.textContent = running
-      ? t(waiting ? 'lobby.badgeWaiting' : 'lobby.badgeRunning', { players: tn('common.players', run.players) })
-      : t('lobby.stopped')
+    badge.className = 'run-badge ' + (running ? 'live' : 'idle')
+    badge.textContent = running ? tn('common.players', run.players) : t('lobby.stopped')
     top.append(name, badge)
 
     const mode = document.createElement('div')

@@ -9,7 +9,6 @@
   <link rel="stylesheet" href="/styles/stats.css" />
   <link rel="stylesheet" href="/styles/commands.css" />
   <link rel="stylesheet" href="/styles/overlays.css" />
-  <link rel="stylesheet" href="/styles/defeat.css" />
   <link rel="stylesheet" href="/styles/deploy.css" />
   <link rel="stylesheet" href="/styles/camp.css" />
   <link rel="stylesheet" href="/styles/chat.css" />
@@ -481,16 +480,13 @@
         <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 7h4v10h-4M18 12h-8a4 4 0 0 0-4 4v1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span>Run verlassen / wechseln</span>
       </button>
-      <div id="restartGroup" class="menu-restart-group">
+      <div id="restartGroup" class="menu-restart-group" hidden>
         <button id="restart" type="button" class="menu-command menu-restart">
           <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span class="menu-command-copy">
-            <span id="restartLabel">Run für alle neu starten</span>
-            <small id="restartHint" hidden></small>
-          </span>
+          <span>Karte für alle zurücksetzen</span>
         </button>
         <div id="restartConfirm" class="restart-confirm" role="alert" hidden>
-          <p id="restartConfirmText">Diesen Run für alle neu starten?</p>
+          <p id="restartConfirmText">Karte für alle zurücksetzen?</p>
           <div class="restart-confirm-actions">
             <button id="restartCancel" type="button" class="plain">Abbrechen</button>
             <button id="restartConfirmButton" type="button" class="danger">Neu starten</button>
@@ -594,43 +590,6 @@
       </section>
     </div>
   </dialog>
-  <dialog id="defeat" aria-labelledby="defeatTitle" aria-describedby="defeatReason">
-    <svg class="defeat-crest" viewBox="0 0 64 64" aria-hidden="true">
-      <path d="M32 3l23 8v17c0 14-9 24-23 31C18 52 9 42 9 28V11z" fill="#321c22" stroke="#ffc98b" stroke-width="2.5" stroke-linejoin="round" />
-      <path d="M32 4v54" stroke="#7c4638" stroke-width="1.5" />
-      <path d="M32 15l-7 10 10 6-8 13" fill="none" stroke="#ffe3a3" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-    </svg>
-    <small id="defeatWhere" class="defeat-where"></small>
-    <h2 id="defeatTitle">Niederlage</h2>
-    <p id="defeatReason" class="defeat-reason"></p>
-    <div class="defeat-stats">
-      <div><small>Ort</small><b id="defeatPlace"></b></div>
-      <div><small>Erreicht</small><b id="defeatReached"></b></div>
-    </div>
-    <button id="retry" class="defeat-retry" type="button">
-      <span>Erneut versuchen</span>
-      <small id="retryHint"></small>
-    </button>
-    <button id="defeatMenu" class="defeat-menu" type="button">Hauptmenü</button>
-  </dialog>
-  <dialog id="room" aria-labelledby="roomTitle">
-    <div class="room-head">
-      <div>
-        <small>Lobby</small>
-        <h2 id="roomTitle"></h2>
-        <p id="roomMeta"></p>
-      </div>
-      <span id="roomBadge" class="run-badge idle"></span>
-    </div>
-    <p class="dialog-note">Lade vor dem Start weitere Spieler ein. Bots können freie Plätze füllen oder für fehlende Mitspieler einspringen.</p>
-    <ul id="roomSlots" class="player-list room-slots" aria-label="Spielerplätze"></ul>
-    <p id="roomHint" class="room-hint"></p>
-    <footer class="room-foot">
-      <button id="roomLeave" type="button" class="plain">Zurück zu den Runs</button>
-      <button id="roomReady" type="button">Ich bin bereit</button>
-      <button id="roomStart" type="button" class="primary">Run starten</button>
-    </footer>
-  </dialog>
   <dialog id="lobby" aria-labelledby="lobbyTitle">
     <div class="lobby-head">
       <div><small>Bramblewatch</small><h2 id="lobbyTitle">Run wählen</h2></div>
@@ -700,12 +659,6 @@
       </div>
     </form>
   </dialog>
-  <div id="campCard" class="panel" hidden>
-    <small>5 GEGEN 5　 /　 TICKET-COUNTDOWN</small>
-    <h2 id="campTitle"></h2>
-    <p id="orders"></p>
-    <button id="enlist"></button>
-  </div>
   <section id="camp" hidden>
     <div id="woods" aria-label="Flaggenkampf"></div>
     <canvas id="campOverlay" aria-hidden="true" hidden></canvas>

@@ -2,9 +2,41 @@
 
 Released through [phase 7](07-launch.md). Earlier opt-in instructions are historical. One saved campaign belongs to the group, independent of who is online. One run stays connected across an evening of different games. Every playable land gets its own destination, introduction and conclusion. The overview replaces mandatory Camp navigation. No walking, building, combat, economy or background simulation on the overview.
 
-## Dispatch
+## Current ownership
 
-Use “DeepSeek implement phase 3 of the party map” or “Astra review, improve and add the visuals for phase 3 of the party map”. Read this page and the linked phase. Work in order, one pass at a time. Review the actual published diff and tests before assuming a prerequisite is complete. If a phase has several batches, finish and verify them in order.
+See [development](../../development.md#contracts) for save formats and
+[adding worlds](../../add-world.md) for board construction. Party seats,
+launches and results use the same campaign flow in production and tests.
+The old waiting room, arbitrary board swaps and direct world creation have
+been retired. A local reset is available only in the two practice grounds
+that support it. Use [campaign fixtures](../../../tests/campaign.mjs) to
+prepare route progress between isolated server restarts.
+
+## Follow-up work
+
+1. **Retire the predecessor server harness.** `server.mjs` still has a separate
+   creation, readiness, roster and persistence path for `--fixture-legacy`.
+   Move `server-*.test.mjs` and the client and remote runners to campaign
+   fixtures in batches. Verify seat recovery, bot takeover, wire patches,
+   catalog reloads and comparable loads before deleting the switch. Keep raw
+   format 4 inputs for conversion tests.
+2. **Separate connected Journey fixtures from live simulation.** Audit
+   `fresh.js`, `state.js`, `continuation.js` and the forest lifecycle modules
+   together with `tests/journey.mjs` and the balance runners. Decide how to
+   handle converted attempts before deleting coordinate remapping and Camp
+   snapshots. Verify current and parked attempts, retries and rejection of
+   unsupported files without writes.
+3. **Compare the three timed forest wave loops.** `three-watches.js`,
+   `forked-path.js` and `ironwood.js` now share grants. Before sharing packet
+   scheduling and wave advancement, compare fixed-seed spawn ticks, roads,
+   warnings and checkpoint replay for solo and multiplayer. Keep solo packet
+   selection, splits, recipes and the separate Gathering Storm ready rounds
+   with their owners.
+
+## Historical implementation receipts
+
+The numbered notes below record intermediate behavior. Their switches,
+temporary commands and rollout instructions are obsolete.
 
 | Phase | DeepSeek delivers | Astra delivers |
 |---|---|---|
@@ -15,19 +47,6 @@ Use “DeepSeek implement phase 3 of the party map” or “Astra review, improv
 | [5. Campaign map](05-map.md) | Destination graph and reveal events | Clay landscape, camera, roads and animation |
 | [6. All worlds](06-worlds.md) | Isolated encounters and objectives | Landmarks, previews and mode-specific screens |
 | [7. Migration and launch](07-launch.md) | Conversion, cutover and retirement | Full journey review and final polish |
-
-### Working agreement for every phase
-
-1. **DeepSeek** owns authoritative state, validation, persistence, commands, localized content keys, small client selectors, tests and a deliberately plain working view. Use real buttons, text and lists with stable hooks and keyboard focus. Exercise all actions, disabled reasons, errors and reconnects. No bespoke art, CSS overhaul, new renderer, fake production data or hardcoded client unlocks. Supply reproducible fixtures through test helpers and document how to reach each state.
-2. **Astra** reviews the diff against the contract first. Reproduce and repair defects with regression tests. Then replace only the temporary presentation through the same selectors and commands. Own layout, German wording, icons, models, animation, input and visual QA. Preserve test hooks. Coordinate any necessary contract change in code, tests and notes together. Remove replaced placeholders. Do not silently defer a logic defect to the next phase.
-3. **Both** follow root AGENTS.md, [development index](../../development.md) and its publication workflow. Each pass leaves a short receipt in its phase file with commit reference or branch, entry points, selectors/actions, fixture steps, checks, remaining placeholders and risks. Astra records desktop viewport, observed states and verdict. Advance after review passes. Avoid generic frameworks and unrelated balance changes.
-4. Use focused headless tests with real simulation and fixed seeds. Run the journey playthrough for route/progression changes and the normal publication check for each finished revision. For multiplayer UI use the documented two-tab checks. Check both building counters in play, TAB, bots, chat and callouts. Use voxel checks for camera/models. Desktop only. No English player-facing placeholders.
-
-### Release boundary
-
-Published intermediate commits must keep existing sessions playable. Until phase 7, expose the new flow only in explicitly opted-in isolated development runs with separate test state. Keep normal creation, saves and live controls unchanged. Never add a public unlock shortcut. Exercise restart and serialization from phase 1. Phase 7 switches defaults only after both passes validate conversion and the complete route.
-
-This plan deliberately replaces the continuous departures in [contributing](../../contributing.md) and [adding worlds](../../add-world.md) for the new flow. Keep existing route prerequisites, early teaching order, mode rules and saved progress. Update standing instructions at cutover. No global shop, stars, permanent combat boosts, mandatory vote or new playable hub.
 
 ### Shared contract
 

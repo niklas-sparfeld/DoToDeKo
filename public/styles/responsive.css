@@ -214,13 +214,13 @@ dialog { max-height: 92dvh; }
   dialog { padding: 14px; }
   #deploy { padding: 12px; }
   #deploy[open] { gap: 8px; }
-  #lobby, #room { padding: 14px; }
+  #lobby { padding: 14px; }
   #roster .deploy-card { padding: 8px; }
   #roster .card-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .create-run input, .create-run select, #profileForm input { padding: 10px; }
 }
 
-#lobby, #room, #deploy, #defeat {
+#lobby, #deploy {
   max-height: 92dvh;
 }
 @media (max-width: 650px) {

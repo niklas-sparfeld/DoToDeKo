@@ -1,25 +1,17 @@
 import assert from 'node:assert/strict'
 import { step, sectorEnd, snapshotState } from '../../public/game.js'
-import { enterThreeWatches, freshThreeWatches } from '../../public/state.js'
+import { freshThreeWatches } from '../../public/state.js'
 import {
-  greatwoodEntryTile, THREE_WATCHES_ENTRIES, activeForestTile, buildableAt, mapAt,
+  greatwoodEntryTile, THREE_WATCHES_ENTRIES, buildableAt, mapAt,
 } from '../../public/world.js'
 import { placeTower } from '../../public/command-construction.js'
 import { refreshRaiderRoute } from '../../public/pathing.js'
 import { tickThreeWatchesClock } from '../../public/three-watches.js'
 import { act, deploy, gladeTiles } from '../../tests/three-watches.mjs'
-import { walkTo } from '../../tests/journey.mjs'
 
-export function watches(seed, players, journey) {
+export function watches(seed, players) {
   assert.ok(players >= 2, 'World 12 needs two or more players for all three roads')
-  const g = journey ?? freshThreeWatches(seed, 'easy')
-  if (journey) {
-    enterThreeWatches(g, { seed })
-    walkTo(g, sectorEnd(g))
-    assert.equal(g.continuation.old.frontier, 10)
-    assert.equal(g.continuation.forests[0].branch, 'greatwood')
-    assert.ok(g.towers.length && g.towers.every(t => !activeForestTile(g, t.i)))
-  }
+  const g = freshThreeWatches(seed, 'easy')
   for (let seat = 1; seat <= players; seat++) {
     if (!g.party.some(p => p.player === seat)) deploy(g, -1, seat)
     assert.equal(act(g, { kind: 'trade', type: 'bowyer' }, seat), undefined)

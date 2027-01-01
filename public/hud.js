@@ -1,4 +1,4 @@
-import { isSprengplatz, isTrenchworks } from './world-policy.js'
+import { canResetInPlay } from './world-policy.js'
 import { availableGold, personalGold, sharedGold } from './gold.js'
 import {
   rules, waves, currentWave, waveSize, waveComposition, heroStats, heroAttackDamage, heroArmor,
@@ -7,8 +7,7 @@ import {
   itemKind, itemTint, INVENTORY_SIZE,
 } from './config.js'
 import { lightHud } from './light-ui.js'
-import { isForestBoard } from './world.js'
-import { areaName, pending, towerAllowed, simpleTowerIndices, tradeTowerIndices } from './expedition.js'
+import { towerAllowed, simpleTowerIndices, tradeTowerIndices } from './expedition.js'
 import { towerDescription, skillLabel, skillInfo, towerCard, itemStats, itemCard } from './choices.js'
 import { towerInfo, renderTowerInfo } from './towerInfo.js'
 import { enemyInfo, renderEnemyInfo } from './enemyInfo.js'
@@ -19,7 +18,7 @@ import { plannedBuilds, towerTotals } from './actions.js'
 import { buildingCap, builtBuilds, partyBuildingCap } from './state.js'
 import { isAct1, act1Battlefield, act1TeamUsage, act1OldTower } from './act1.js'
 import { usesBuildingShares, buildingSlotUsage, slotUsageForScope } from './building-slots.js'
-import { areas, renderSpawnSites } from './draft.js'
+import { renderSpawnSites } from './draft.js'
 import { foundTreasures } from './explore.js'
 import { itemAt } from './inventory.js'
 import { playerColor, playerName } from './roster.js'
@@ -291,20 +290,9 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     }).join(' · ')
     // Campaign restarts belong to results. Only the two practice grounds
     // support a local reset during play.
-    $('restartGroup').hidden = !!g.encounter && !isSprengplatz(g) && !isTrenchworks(g)
+    $('restartGroup').hidden = !canResetInPlay(g)
     $('restart').disabled = !online
     const isEnded = ended()
-    const retry = isEnded && (g.mode === 'journey' || isForestBoard(g))
-    $('restartLabel').textContent = tr(retry ? 'menu.retryReveal' : 'menu.restart')
-    const place = areaName(g) ?? areas[g.area] ?? 'Mosswood Pass'
-    const restartHint = $('restartHint')
-    const hint = retry
-      ? isForestBoard(g)
-        ? tr('hud.restoreWaveHint')
-        : tr('hud.respawnKeepHint', { place })
-      : tr('menu.restartHint')
-    restartHint.textContent = isEnded ? hint : ''
-    restartHint.hidden = !isEnded
     $('newRun').disabled = !online
     const pause = $('pauseGame')
     pause.disabled = !online || isEnded

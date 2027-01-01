@@ -1,3 +1,4 @@
+import { roadDistances, shorterMiddleRoad, gladeUsable, gladeTiles, inEllipse } from './forest-validation.js'
 // World 13 · The Forked Path. One shared keep, three open forest bands and a
 // short straight approach beside longer hairpin roads. Construction is allowed
 // in the broad adjoining clearings along each road.
@@ -57,11 +58,6 @@ export function forkedPathUnlocked(g) {
 }
 
 const id = (a, b, width = GREATWOOD_WIDTH) => b * width + a
-const inEllipse = (glade, a, b) => {
-  const u = (a - glade.cx) / glade.rx, v = (b - glade.cy) / glade.ry
-  return u * u + v * v <= 1
-}
-
 export function forkedPathMap(seed = 0) {
   const cleanSeed = Number.isFinite(seed) ? Math.trunc(seed) >>> 0 : 0
   const base = greatwoodMap(cleanSeed)
@@ -183,89 +179,16 @@ export function forkedPathMap(seed = 0) {
   return map
 }
 
-function connected(map, start, open) {
-  const seen = new Uint8Array(map.width * map.height)
-  if (!open(start)) return seen
-  const queue = [start]
-  seen[start] = 1
-  for (let head = 0; head < queue.length; head++) {
-    const i = queue[head], a = i % map.width, b = Math.floor(i / map.width)
-    for (const [da, db] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-      const na = a + da, nb = b + db
-      if (na < 0 || na >= map.width || nb < 0 || nb >= map.height) continue
-      const n = id(na, nb)
-      if (!seen[n] && open(n)) { seen[n] = 1; queue.push(n) }
-    }
-  }
-  return seen
-}
-const raiderOpen = map => i => map.tree[i] === 0 && !map.trail[i]
-
-function gladeTiles(map, glade) {
-  const tiles = []
-  for (let b = Math.max(1, Math.floor(glade.cy - glade.ry)); b <= Math.min(map.height - 2, Math.ceil(glade.cy + glade.ry)); b++) {
-    for (let a = Math.max(1, Math.floor(glade.cx - glade.rx)); a <= Math.min(map.width - 2, Math.ceil(glade.cx + glade.rx)); a++) {
-      if (!inEllipse(glade, a, b)) continue
-      const i = id(a, b)
-      if (!map.tree[i] && !map.unbuildable[i]) tiles.push([a, b])
-    }
-  }
-  return tiles
-}
-
-function gladeUsable(map, glade) {
-  const tiles = gladeTiles(map, glade)
-  let roadReach = false
-  for (const [a, b] of tiles) {
-    for (let db = -4; db <= 4 && !roadReach; db++) for (let da = -4; da <= 4; da++) {
-      if (da * da + db * db > 16) continue
-      const na = a + da, nb = b + db
-      if (na < 0 || na >= map.width || nb < 0 || nb >= map.height) continue
-      if (map.pathMask[id(na, nb)]) { roadReach = true; break }
-    }
-    if (roadReach) break
-  }
-  let auraSites = 0
-  for (const [a, b] of tiles) {
-    let nearby = 0
-    for (const [c, d] of tiles) {
-      if (a === c && b === d) continue
-      if (Math.hypot(a - c, b - d) <= 3) nearby++
-    }
-    if (nearby >= 2) auraSites++
-  }
-  return { count: tiles.length, roadReach, auraSites, tiles }
-}
-
-function routeLength(map, entry, keep) {
-  const open = raiderOpen(map)
-  const dist = new Map([[entry, 0]])
-  const queue = [entry]
-  for (let head = 0; head < queue.length; head++) {
-    const i = queue[head], a = i % map.width, b = Math.floor(i / map.width)
-    if (i === keep) return dist.get(i)
-    for (const [da, db] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-      const na = a + da, nb = b + db
-      if (na < 0 || na >= map.width || nb < 0 || nb >= map.height) continue
-      const n = nb * map.width + na
-      if (!open(n) || dist.has(n)) continue
-      dist.set(n, dist.get(i) + 1)
-      queue.push(n)
-    }
-  }
-  return Infinity
-}
-
 export function validateForkedPathMap(map) {
   if (!map || map.branch !== FORKED_PATH_ID || map.width !== GREATWOOD_WIDTH || map.height !== GREATWOOD_HEIGHT)
     return false
   if (!map.tree || map.tree.length !== GREATWOOD_WIDTH * GREATWOOD_HEIGHT) return false
   const keep = id(GREATWOOD_KEEP.col, GREATWOOD_KEEP.row)
-  if (!raiderOpen(map)(keep) || map.tree[keep]) return false
-  const raider = connected(map, keep, raiderOpen(map))
+  const distances = roadDistances(map, keep)
+  if (!Number.isFinite(distances[keep])) return false
   for (const entry of FORKED_PATH_ENTRIES) {
     const i = id(entry.a, entry.b)
-    if (!raiderOpen(map)(i) || !raider[i]) return false
+    if (!Number.isFinite(distances[i])) return false
   }
   const glades = map.glades ?? []
   if (glades.length !== 9) return false
@@ -309,21 +232,18 @@ export function validateForkedPathMap(map) {
   }
   for (const road of FORKED_PATH_ROADS) {
     const entry = road.entry.b * map.width + road.entry.a
-    if (!raider[entry]) return false
+    if (!Number.isFinite(distances[entry])) return false
     for (const glade of glades.filter(gd => gd.band === road.id)) {
       let touches = false
       const tiles = gladeTiles(map, glade)
       for (const [a, b] of tiles) {
         const i = id(a, b)
-        if (map.pathMask[i] && raider[i]) { touches = true; break }
+        if (map.pathMask[i] && Number.isFinite(distances[i])) { touches = true; break }
       }
       if (!touches) return false
     }
   }
-  const lengths = FORKED_PATH_ROADS.map(road => routeLength(map, road.entry.b * map.width + road.entry.a, keep))
-  if (!lengths.every(Number.isFinite)) return false
-  if (!(lengths[1] < lengths[0] - 8 && lengths[1] < lengths[2] - 8)) return false
-  return true
+  return shorterMiddleRoad(map, distances, FORKED_PATH_ROADS)
 }
 
 const cache = new Map()

@@ -10,6 +10,7 @@ import {
   greatwoodKeepTile, greatwoodEntryTile, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm,
   THREE_WATCHES_ID, THREE_WATCHES_VERSION, THREE_WATCHES_ROADS, THREE_WATCHES_ENTRIES,
 } from './world.js'
+import { nextWatchGrant, payWatchGrants } from './watch-grants.js'
 import { pushNotice } from './notices.js'
 import { stepLength } from './pathing.js'
 import { attackRay, endpoints, muzzle, aimPoint } from './attack-ray.js'
@@ -92,30 +93,7 @@ export function newThreeWatchesState(g, { completed = false } = {}) {
 export { threeWatchesSlotTotal }
 export const threeWatchesSlots = threeWatchesSlotTotal
 
-export function threeWatchesGrantTicks(g) {
-  const tuning = g?.threeWatches?.tuning ?? threeWatchesTuning()
-  const first = tuning.grantFirstTick ?? 200
-  const every = Math.max(1, tuning.grantEveryTicks ?? 200)
-  const last = tuning.grantLastTick ?? 6800
-  const list = []
-  for (let at = first; at <= last; at += every) list.push(at)
-  return list
-}
-
-export function threeWatchesNextGrant(g) {
-  if (!g?.threeWatches) return null
-  const ticks = threeWatchesGrantTicks(g)
-  const index = g.threeWatches.nextGrant ?? 0
-  if (index >= ticks.length) return null
-  const at = ticks[index]
-  const tuning = g.threeWatches.tuning
-  return {
-    at,
-    inTicks: Math.max(0, at - (g.threeWatches.combatTicks ?? 0)),
-    gold: tuning.grantGold,
-    slots: tuning.grantSlots,
-  }
-}
+export const threeWatchesNextGrant = g => nextWatchGrant(g?.threeWatches)
 
 export function deployedWatchSeats(g) {
   const seats = new Set()
@@ -279,17 +257,7 @@ export function tickThreeWatchesClock(g) {
   if (advanced && targetWave === 3 && rebalancedForest(g))
     pushNotice(g, { kind: 'breach', text: 'Wave 5 · Trade shields and invisible scouts', code: 'watchShieldWarning' })
   // Gold and slots arrive on the local combat clock regardless of leaks.
-  const grants = threeWatchesGrantTicks(g)
-  while ((tw.nextGrant ?? 0) < grants.length && tw.combatTicks >= grants[tw.nextGrant]) {
-    tw.tuning.slots = (tw.tuning.slots ?? 0) + (tw.tuning.grantSlots ?? 4)
-    g.gold = (g.gold ?? 0) + (tw.tuning.grantGold ?? 18)
-    tw.nextGrant++
-    pushNotice(g, {
-      kind: 'bonus',
-      text: 'Watch supplies · +' + (tw.tuning.grantGold ?? 18) + ' gold, +' + (tw.tuning.grantSlots ?? 4) + ' team slots',
-      code: 'watchSupply', params: { gold: tw.tuning.grantGold ?? 18, slots: tw.tuning.grantSlots ?? 4 },
-    })
-  }
+  payWatchGrants(g, tw, 18)
   spawnScheduledThreeWatches(g)
   return advanced
 }

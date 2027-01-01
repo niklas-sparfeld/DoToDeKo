@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { CAMPAIGN_MAIN_DESTINATIONS } from './public/campaign.js'
 import de from './public/locales/de.js'
 import {
   LANGUAGE, collectPlaceholders, content, formatNumberFor, hasTranslation, missingPlaceholders,
@@ -30,11 +31,9 @@ test('the German dictionary keeps well-formed entries and plural forms', () => {
 })
 
 test('campaign, lobby and combat use the same gameplay names', () => {
-  for (const [key, name] of Object.entries(de)) {
-    if (!key.startsWith('lobby.world.')) continue
-    const id = key.slice('lobby.world.'.length)
-    assert.equal(content('world', id, 'name'), name, id)
-    assert.equal(de['party.destination.' + id], name, id)
+  for (const id of [...CAMPAIGN_MAIN_DESTINATIONS, 'sprengplatz', 'feldstellung']) {
+    const world = id === 'feldstellung' ? 'trenchworks' : id
+    assert.equal(de['party.destination.' + id], content('world', world, 'name'), id)
   }
   for (const id of ['rigger', 'bowyer', 'bellfounder']) {
     assert.equal(t('commands.tradeMark.' + id), content('trade', id, 'name'))
@@ -180,7 +179,7 @@ test('retired story, journal and intro keys are absent from the dictionary', () 
 })
 
 test('dynamic UI source keys exist in the German dictionary', () => {
-  const files = ['client.js', 'lobby.js', 'room.js', 'draft.js', 'hud.js', 'blueprint-ui.js', 'camp-client.js', 'light-ui.js', 'input.js', 'roster.js', 'party-map.js', 'choices.js', 'coach.js', 'notices.js']
+  const files = ['client.js', 'lobby.js', 'draft.js', 'hud.js', 'blueprint-ui.js', 'camp-client.js', 'light-ui.js', 'input.js', 'roster.js', 'party-map.js', 'choices.js', 'coach.js', 'notices.js']
   const source = files.map(file => readFileSync(join(root, 'public', file), 'utf8')).join('\n')
   const keys = new Set()
   for (const match of source.matchAll(/(?:^|[^\w$])(?:t|tr)\(\s*'([^']+)'/g)) keys.add(match[1])

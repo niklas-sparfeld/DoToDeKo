@@ -314,7 +314,6 @@ export function createCoach(app) {
     const cx = rect ? rect.left + rect.width / 2 : innerWidth / 2
     const above = rect && rect.top - h - 16
     const top = !rect ? innerHeight * 0.2
-      : currentTarget.id === 'ruin' && above >= 100 ? above
       : rect.bottom + 16 + h <= innerHeight - 8 ? rect.bottom + 16 : above
     card.style.left = Math.round(Math.max(8, Math.min(innerWidth - w - 8, cx - w / 2))) + 'px'
     card.style.top = Math.round(Math.max(8, Math.min(innerHeight - h - 8, top))) + 'px'
@@ -399,7 +398,6 @@ export function createCoach(app) {
   }
 
   function tick(now = performance.now()) {
-    if (active && currentTarget?.id === 'ruin') place()
     update(false, now)
   }
 

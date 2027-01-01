@@ -184,7 +184,7 @@ export function createDraft(app, { send, onDeploy }) {
         }
         if (actions.childElementCount) rows[index].append(actions)
       }
-      // Match the waiting room: keep enough visible chairs that adding AI is one click away.
+      // Keep enough visible chairs that adding AI is one click away.
       for (let n = members.length; !isSprengplatz(g) && n < Math.max(4, members.length + 1); n++) {
         const row = document.createElement('li')
         row.className = 'party-vacancy room-vacancy'

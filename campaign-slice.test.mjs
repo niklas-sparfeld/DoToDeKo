@@ -100,6 +100,12 @@ test('slice boards are independent Ravine and Mosswood sectors with real local o
   assert.equal(levelLimit(standMosswood), 2)
 
   const oldSnapshot = { seed: standMosswood.seed, ...snapshotState(standMosswood) }
+  assert.throws(() => restoreCampaignSnapshot(ravine, oldSnapshot, 'easy'), /does not match destination/)
+  for (const key of ['game', 'checkpoint']) {
+    const connected = structuredClone(oldSnapshot)
+    connected[key].savedCamp = {}
+    assert.throws(() => restoreCampaignSnapshot(mosswood, connected, 'easy'), /does not match destination/)
+  }
   oldSnapshot.game.discovered = 1
   oldSnapshot.checkpoint.discovered = 1
   const resumed = restoreCampaignSnapshot(mosswood, oldSnapshot, 'easy')

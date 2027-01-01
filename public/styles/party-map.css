@@ -1,4 +1,4 @@
-body.party-map-open > header, body.party-map-open > .top-center, body.party-map-open > #ruin,
+body.party-map-open > header, body.party-map-open > .top-center,
 body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
 #partyMap [hidden], #partyMap[hidden],
 #campaignStage [hidden], #campaignStage[hidden],

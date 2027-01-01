@@ -60,10 +60,11 @@ in [docs/design](design/README.md) before making a branch playable. Start from
   `isForestBoard`, `isForestMap`, `boardHeight`, `boardTiles`, `boardRow`,
   `greatwoodLocal`/`greatwoodGlobal`/`activeForestTile`, `fieldTile`,
   `worldCell`, `mapAt`, `treeAt`, `buildableAt` and `sectorStart`/`sectorEnd`.
-  Use `g.width` for tile IDs and test both a standalone board and a continuous
-  Journey/Endless shape when the branch supports them.
-- Put northward expansion and coordinate remapping in `continuation.js` plus
-  `world.js`'s continuation map; preserve earlier sectors and stored positions.
+  Use `g.width` for tile IDs. Test the campaign destination and any supported
+  Endless variant independently. Register forest constructors once in
+  `state.js` and use `forest-validation.js` for shared four-way road distances
+  and clearing checks. Keep world-specific requirements in the map module.
+  Coordinate remapping in `continuation.js` belongs to connected legacy boards.
 - Terrain permissions belong to `world.js`/`buildableAt` and exploration to
   `explore.js` (`isExplored`, `isHidden`, `isVisible`). Explored forest ground
   stays revealed permanently; derive discovery masks outside saved state and

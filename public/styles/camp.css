@@ -14,31 +14,14 @@
 }
 #campOverlay[hidden] { display: none !important; }
 #camp.hurt { box-shadow: inset 0 0 90px #c82525 }
-body:has(#camp:not([hidden])) :is(#map, #ruin, #inspect, #mapHover, #enemyInfo) { display: none !important; }
+body:has(#camp:not([hidden])) :is(#map, #inspect, #mapHover, #enemyInfo) { display: none !important; }
 
-#campCard {
-  position: fixed;
-  top: 55%;
-  left: 50%;
-  z-index: 7;
-  transform: translate(-50%, -50%);
-  text-align: center;
-  width: min(430px, 94vw);
-  max-height: 60vh;
-  overflow: auto;
-  padding: 23px;
-}
-#campCard[hidden] { display: none; }
 #reticle {
   position: absolute;
   left: 50%;
   z-index: 2;
   text-align: center;
 }
-#campCard button { padding: 9px 13px }
-#campCard h2 { font: bold 32px Georgia; margin: 8px 0 }
-#campCard small, #campCard button { color: var(--gold); letter-spacing: 1px }
-#campCard p { font: 500 15px/1.5 system-ui; margin: 10px 0 18px }
 #ticketBoard {
   width: min(94vw, 390px);
   padding: 7px 12px 9px;
@@ -245,9 +228,6 @@ body:has(#camp:not([hidden])) #toast { z-index: 8 }
   .ticket-state small, .ticket-team small, .ticket-name { font-size: 9px; }
   .ticket-tracks { margin-top: 3px; gap: 5px; }
   .ticket-track { height: 5px; }
-  #campCard { top: 50%; max-height: 56vh; padding: 10px }
-  #campCard h2 { font-size: 21px; margin: 3px }
-  #campCard p { margin: 4px; font-size: 13px }
 }
 
 /* Four-slot Rifleman equipment strip and buy menu */

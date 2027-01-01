@@ -26,7 +26,7 @@ test('main menu is compact, icon-led and omits heading, summary and helper parag
   assert.match(menu, /id="pauseGame"[^>]*>[\s\S]*?<svg[\s\S]*?id="pauseLabel"/)
   assert.doesNotMatch(menu, /returnPatrol|Gruppe ins Lager zurückbringen/)
   assert.match(menu, /id="newRun"/)
-  assert.match(menu, /id="restart"[\s\S]*?<svg[\s\S]*?id="restartLabel"[\s\S]*?id="restartHint"/)
+  assert.match(menu, /id="restartGroup"[^>]*hidden[\s\S]*?Karte für alle zurücksetzen/)
   assert.match(menu, /id="restartConfirm"[^>]*hidden/)
   assert.match(menu, /id="restartCancel"[\s\S]*?>Abbrechen<\/button>/)
   assert.match(menu, /id="restartConfirmButton"[\s\S]*?>Neu starten<\/button>/)
@@ -43,8 +43,6 @@ test('main menu is compact, icon-led and omits heading, summary and helper parag
 
   const hud = read('public/hud.js')
   assert.doesNotMatch(hud, /runInfo/)
-  assert.match(hud, /\$\('restartLabel'\)\.textContent/)
-  assert.match(hud, /restartHint\.hidden = !isEnded/)
   assert.match(hud, /\$\('pauseLabel'\)\.textContent/)
   assert.match(hud, /pause\.dataset\.paused = String\(!!g\.paused\)/)
   assert.doesNotMatch(hud, /returnPatrol|returnCamp/)
@@ -55,6 +53,8 @@ test('main menu is compact, icon-led and omits heading, summary and helper parag
   assert.doesNotMatch(client, /openProfile|openKeybindings|\$\('keybindings'\)/)
   assert.match(client, /function openMenu\(\)/)
   assert.match(client, /import \{ createRestartController \} from '\.\/client-runs\.js'/)
+  assert.doesNotMatch(runs, /send\('mode'/)
+  assert.match(runs, /net\.send\('reset'\)/)
   assert.match(runs, /function showRestartConfirm\(\)/)
   assert.match(runs, /function confirmRestart\(\)/)
   assert.match(runs, /function resetRestartConfirm\(/)
@@ -62,9 +62,6 @@ test('main menu is compact, icon-led and omits heading, summary and helper parag
   assert.match(runs, /function cancelRestartIfChanged\(snapshot\)/)
   assert.match(client, /\$\('pauseGame'\)\.onclick = \(\) => \{[\s\S]*?net\.send\('pause', null, \{ paused: !app\.g\.paused \}\)/)
   assert.doesNotMatch(client, /\$\('pauseGame'\)\.onclick = \(\) => \{[\s\S]{0,160}closeMenuStack/)
-  assert.match(client, /if \(ended\(\)\) \{\s*closeMenuStack\(\)\s*net\.send\('reset'\)/)
-  assert.match(runs, /net\.send\('mode', null, payload\)/)
-  assert.match(runs, /function restartPayload\(g\)[\s\S]*?world: isForestBoard\(g\) \? g\.branch : g\.world \?\? g\.area/)
 })
 
 test('menu and lobby route directly to How to Play and keep guided tips replay there', () => {
@@ -206,14 +203,12 @@ test('settings and menu copy is German with shared dynamic strings in the dictio
     assert.ok(html.includes(text), 'static German copy missing: ' + text)
   }
   for (const key of [
-    'menu.pause', 'menu.resume', 'menu.restart', 'menu.restartHint',
-    'menu.retryReveal', 'settings.title',
+    'menu.pause', 'menu.resume', 'settings.title',
   ]) {
     assert.equal(typeof de[key], 'string', 'German dynamic key missing ' + key)
   }
   assert.equal(de['menu.pause'], 'Für alle pausieren')
   assert.equal(de['menu.resume'], 'Für alle fortsetzen')
-  assert.match(de['menu.restartHint'], /Run/)
   assert.doesNotMatch(de['ambienceVolumeHint'] ?? '', /Geschichte/i)
 })
 

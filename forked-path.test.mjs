@@ -6,7 +6,7 @@ import { rules, waves, towerStats, range } from './public/config.js'
 import { mapAt, buildableAt, boardTiles, sectorEnd, x, y, greatwoodEntryTile, FORKED_PATH_ROADS, FORKED_PATH_ENTRIES, FORKED_PATH_KEEP } from './public/world.js'
 import {
   forkedPathSchedule, forkedPathScript, forkedPathNextTwo, forkedPathRemaining, forkedPathNextGrant,
-  forkedPathGrantTicks, fireForkedTower, spawnSplitOnDeath, tickForkedPathEffects,
+  fireForkedTower, spawnSplitOnDeath, tickForkedPathEffects,
   forkedPathPlacementError, forkedPathPlacementWarning,
 } from './public/forked-path.js'
 import { towerPriority, orderTowerCandidates, towerAimed, remainingRoute } from './public/tower-targeting.js'
@@ -676,7 +676,10 @@ test('Forked Path economy, grants, scripts, leaks and completion follow the Watc
   assert.equal(g.gold, rules.wave.forkedPath.gold)
   assert.equal(g.hp, rules.wave.forkedPath.hearts)
   assert.equal(buildingSlotUsage(g).team.cap, rules.wave.forkedPath.slots)
-  assert.equal(forkedPathGrantTicks(g).length, 34)
+  const last = { ...g.forkedPath, nextGrant: 33 }
+  assert.equal(forkedPathNextGrant({ forkedPath: last }).at, 6800)
+  last.nextGrant++
+  assert.equal(forkedPathNextGrant({ forkedPath: last }), null)
   assert.deepEqual(forkedPathNextGrant(g), { at: 200, inTicks: 200, gold: 18, slots: 4 })
   assert.equal(waves(g).length, 8)
   const script = forkedPathScript(g, 0).map(p => [p.road, p.type, p.count])

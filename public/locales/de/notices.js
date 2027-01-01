@@ -309,5 +309,4 @@ export default {
   "error.noDestination": "Kein Ziel verfügbar.",
   "error.chooseTradeFirst": "Wähle zuerst dein Element.",
   "error.bothOnline": "Beide Spieler müssen online sein.",
-  "error.unknownFixture": "Unbekanntes Testfeld.",
 }

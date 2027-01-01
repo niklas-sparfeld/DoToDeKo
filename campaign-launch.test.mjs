@@ -409,12 +409,20 @@ test('default creation sends every new run to the map and blocks connected board
     const { cookie } = await login(server.port)
     const info = await api(server.port, cookie, '/runs')
     assert.equal(info.data.campaign, true)
+    assert.equal('worlds' in info.data, false)
+    assert.equal('modes' in info.data, false)
     for (const body of [
       { mode: 'journey', world: 'gathering-storm', name: 'Late shortcut', player: 'Alice' },
       { mode: 'endless', world: 'blind-end', name: 'Practice shortcut', player: 'Bob' },
       { mode: 'camp', name: 'Ticket shortcut', player: 'Carol' },
       { mode: 'maul', name: 'Duel shortcut', player: 'Dave' },
       { mode: 'ruins', name: 'Alias shortcut', player: 'Eve' },
+      { mode: 'campaign', world: 'gathering-storm' },
+    ]) {
+      assert.equal((await api(server.port, cookie, '/runs', { method: 'POST', body })).status, 400)
+    }
+    for (const body of [
+      { name: 'Default map' },
       { mode: 'campaign', difficulty: 'easy', name: 'Direct map', player: 'Frank' },
     ]) {
       const created = await api(server.port, cookie, '/runs', { method: 'POST', body })
@@ -435,7 +443,7 @@ test('default creation sends every new run to the map and blocks connected board
     assert.ok(state.runs.every(run => run.kind === 'campaign' && run.stage === 'map' &&
       run.game === null && run.checkpoint === null))
 
-    const run = state.runs.find(entry => entry.name === 'Late shortcut')
+    const run = state.runs.find(entry => entry.name === 'Direct map')
     tab = await connect(server.port, { cookie, run: run.id, seat: 1, name: 'Alice' })
     assert.equal(tab.snapshot.stage, 'map')
     const gathering = tab.snapshot.destinations.find(entry => entry.id === 'gathering-storm')
@@ -450,7 +458,8 @@ test('default creation sends every new run to the map and blocks connected board
     await waitFor(() => tab.snapshot.stage === 'active')
     assert.equal(await action(server.port, tab, { kind: 'mode', mode: 'maul' }), 409)
     assert.equal(await action(server.port, tab, { kind: 'mode', mode: 'journey' }), 409)
-    assert.equal(await action(server.port, tab, { kind: 'departGate', type: 'greatwood' }), 409)
+    for (const kind of ['departGate', 'discover', 'finishCamp', 'startRun', 'reset'])
+      assert.equal(await action(server.port, tab, { kind, type: 'greatwood' }), 409, kind)
   } finally {
     tab?.close()
     if (server) await stopServer(server)

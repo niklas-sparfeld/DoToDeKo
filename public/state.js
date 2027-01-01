@@ -366,31 +366,20 @@ function journeyCampBefore(worldId, seed, difficulty) {
   return g
 }
 
+const forestBoards = new Map([
+  [GREATWOOD_ID, { fresh: freshGreatwood, enter: enterGreatwood }],
+  [THREE_WATCHES_ID, { fresh: freshThreeWatches, enter: enterThreeWatches }],
+  [FORKED_PATH_ID, { fresh: freshForkedPath, enter: enterForkedPath }],
+  [IRONWOOD_ID, { fresh: freshIronwood, enter: enterIronwood }],
+  [GATHERING_STORM_ID, { fresh: freshGatheringStorm, enter: enterGatheringStorm }],
+])
+
 export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficulty = 'normal', area, world, extra = {}) {
-  if (mode === GREATWOOD_ID || (isRecord(mode) && mode.mode === GREATWOOD_ID)) {
-    const endless = isRecord(mode) && mode.mode === GREATWOOD_ID && mode.endless === true
-    if (isRecord(mode)) return freshGreatwood(mode.seed ?? randomSeed(), mode.difficulty ?? 'normal', endless ? 'endless' : 'journey')
-    return freshGreatwood(seed, difficulty)
-  }
-  if (mode === THREE_WATCHES_ID || (isRecord(mode) && mode.mode === THREE_WATCHES_ID)) {
-    const endless = isRecord(mode) && mode.mode === THREE_WATCHES_ID && mode.endless === true
-    if (isRecord(mode)) return freshThreeWatches(mode.seed ?? randomSeed(), mode.difficulty ?? 'normal', endless ? 'endless' : 'journey')
-    return freshThreeWatches(seed, difficulty)
-  }
-  if (mode === FORKED_PATH_ID || (isRecord(mode) && mode.mode === FORKED_PATH_ID)) {
-    const endless = isRecord(mode) && mode.mode === FORKED_PATH_ID && mode.endless === true
-    if (isRecord(mode)) return freshForkedPath(mode.seed ?? randomSeed(), mode.difficulty ?? 'normal', endless ? 'endless' : 'journey')
-    return freshForkedPath(seed, difficulty)
-  }
-  if (mode === IRONWOOD_ID || (isRecord(mode) && mode.mode === IRONWOOD_ID)) {
-    const endless = isRecord(mode) && mode.mode === IRONWOOD_ID && mode.endless === true
-    if (isRecord(mode)) return freshIronwood(mode.seed ?? randomSeed(), mode.difficulty ?? 'normal', endless ? 'endless' : 'journey')
-    return freshIronwood(seed, difficulty)
-  }
-  if (mode === GATHERING_STORM_ID || (isRecord(mode) && mode.mode === GATHERING_STORM_ID)) {
-    const endless = isRecord(mode) && mode.mode === GATHERING_STORM_ID && mode.endless === true
-    if (isRecord(mode)) return freshGatheringStorm(mode.seed ?? randomSeed(), mode.difficulty ?? 'normal', endless ? 'endless' : 'journey')
-    return freshGatheringStorm(seed, difficulty)
+  const direct = forestBoards.get(isRecord(mode) ? mode.mode : mode)
+  if (direct) {
+    if (isRecord(mode)) return direct.fresh(mode.seed ?? randomSeed(), mode.difficulty ?? 'normal',
+      mode.endless === true ? 'endless' : 'journey')
+    return direct.fresh(seed, difficulty)
   }
   if (isRecord(mode)) {
     const options = mode
@@ -410,30 +399,11 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
   if (resolved.mode === 'maul') return freshMaul(seed, difficulty, extra)
   mode = resolved.mode
   if (resolved.world === SPRENGLPATZ_ID) return freshRangeState(seed, difficulty)
-  if (resolved.world === GREATWOOD_ID) {
-    if (mode === 'journey')
-      return enterGreatwood(journeyCampBefore(GREATWOOD_ID, seed, difficulty), { seed: seed >>> 0 })
-    return freshGreatwood(seed, difficulty, mode)
-  }
-  if (resolved.world === THREE_WATCHES_ID) {
-    if (mode === 'journey')
-      return enterThreeWatches(journeyCampBefore(THREE_WATCHES_ID, seed, difficulty), { seed: seed >>> 0 })
-    return freshThreeWatches(seed, difficulty, mode)
-  }
-  if (resolved.world === FORKED_PATH_ID) {
-    if (mode === 'journey')
-      return enterForkedPath(journeyCampBefore(FORKED_PATH_ID, seed, difficulty), { seed: seed >>> 0 })
-    return freshForkedPath(seed, difficulty, mode)
-  }
-  if (resolved.world === IRONWOOD_ID) {
-    if (mode === 'journey')
-      return enterIronwood(journeyCampBefore(IRONWOOD_ID, seed, difficulty), { seed: seed >>> 0 })
-    return freshIronwood(seed, difficulty, mode)
-  }
-  if (resolved.world === GATHERING_STORM_ID) {
-    if (mode === 'journey')
-      return enterGatheringStorm(journeyCampBefore(GATHERING_STORM_ID, seed, difficulty), { seed: seed >>> 0 })
-    return freshGatheringStorm(seed, difficulty, mode)
+  const forest = forestBoards.get(resolved.world)
+  if (forest) {
+    if (mode === 'journey' && !extra.standalone)
+      return forest.enter(journeyCampBefore(resolved.world, seed, difficulty), { seed: seed >>> 0 })
+    return forest.fresh(seed, difficulty, mode, undefined, { standalone: extra.standalone })
   }
   return freshBase(mode, depth, seed, difficulty, resolved.area, resolved.world, extra)
 }

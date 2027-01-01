@@ -1,3 +1,4 @@
+import { seedCampaignRoute } from './tests/campaign.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
@@ -7,7 +8,6 @@ import { join } from 'node:path'
 import { START, W } from './public/game.js'
 import { heroStats } from './public/config.js'
 import { x, y } from './public/world.js'
-import { content } from './public/i18n.js'
 import { startLegacyServer, startServer, stopServer, login, api, createRun, listRuns, connect, action, beginRun, readState, savedRun, waitFor } from './tests/server.mjs'
 
 test('server creates runs at the selected difficulty and rejects unknown levels', async () => {
@@ -50,85 +50,6 @@ test('server creates runs at the selected difficulty and rejects unknown levels'
   }
 })
 
-test('server creates Endless runs on the chosen world and keeps legacy aliases working', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
-  const stateFile = join(dir, 'world.json')
-  let server, tab
-  try {
-    server = await startLegacyServer(stateFile)
-    const { cookie } = await login(server.port)
-    const list = await api(server.port, cookie, '/runs')
-    assert.equal(list.status, 200)
-    assert.deepEqual(list.data.modes, ['journey', 'endless'])
-    assert.deepEqual(list.data.worlds.map(world => world.id), [
-      'ravine', 'mosswood-pass', 'old-foundry', 'sunken-road', 'timberwatch',
-      'rime-cut', 'halyards', 'ferry-bell', 'lamp-house', 'blind-end', 'greatwood', 'three-watches',
-      'forked-path', 'ironwood', 'gathering-storm', 'trenchworks', 'sprengplatz',
-    ])
-    assert.deepEqual(
-      list.data.worlds.map(world => world.name),
-      [
-        'ravine', 'mosswood-pass', 'old-foundry', 'sunken-road', 'timberwatch',
-        'rime-cut', 'halyards', 'ferry-bell', 'lamp-house', 'blind-end', 'greatwood', 'three-watches',
-        'forked-path', 'ironwood', 'gathering-storm', 'trenchworks', 'sprengplatz',
-      ].map(id => content('world', id, 'name')),
-    )
-    assert.deepEqual(
-      list.data.worlds.map(world => [world.act, world.world]),
-      [[1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7], [1, 8], [1, 9], [1, 10], [1, 11], [1, 12], [1, 13], [1, 14], [1, 15], [1, null], [1, null]],
-    )
-    assert.equal(list.data.worlds.find(world => world.id === 'timberwatch').blueprint, false)
-    assert.equal(list.data.worlds.find(world => world.id === 'greatwood').blueprint, true)
-    assert.deepEqual(list.data.worlds.find(world => world.id === 'ravine').characters, ['builder'])
-    assert.deepEqual(list.data.worlds.find(world => world.id === 'timberwatch').characters, ['ranger'])
-    assert.deepEqual(list.data.worlds.find(world => world.id === 'trenchworks').characters, ['builder', 'ranger'])
-    assert.deepEqual(list.data.worlds.find(world => world.id === 'sprengplatz').characters, ['ranger'])
-    assert.equal(list.data.worlds.find(world => world.id === 'sprengplatz').blueprint, false)
-    assert.deepEqual(list.data.worlds.find(world => world.id === 'sunken-road').characters, ['builder', 'heroes'])
-    assert.deepEqual(list.data.worlds.find(world => world.id === 'greatwood').characters, ['builder', 'heroes', 'ranger'])
-    assert.ok(list.data.worlds.every(world => world.description?.length > 0))
-    for (const world of list.data.worlds) {
-      const run = await createRun(server.port, cookie, 'endless', undefined, world.id)
-      assert.equal(run.mode, 'endless')
-      assert.equal(run.worldId, world.id)
-      assert.equal(run.area, world.area)
-      assert.equal(run.depth, world.depth)
-      assert.match(run.name, /^Endlos · /)
-    }
-    assert.equal((await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'endless' },
-    })).status, 400)
-    assert.equal((await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'endless', area: 'missing' },
-    })).status, 400)
-    const chosenByWorld = await api(server.port, cookie, '/runs', {
-      method: 'POST', body: { mode: 'endless', world: 'old-foundry', name: 'By World' },
-    })
-    assert.equal(chosenByWorld.status, 201, chosenByWorld.text)
-    assert.equal(chosenByWorld.data.worldId, 'old-foundry')
-    assert.equal(chosenByWorld.data.depth, 3)
-    const run = await createRun(server.port, cookie, 'endless', 'Chosen', 'ravine')
-    const legacy = await createRun(server.port, cookie, 'ruins', 'Legacy')
-    assert.equal(legacy.mode, 'endless')
-    assert.equal(legacy.area, 'ruins')
-    tab = await connect(server.port, { cookie, run: run.id })
-    assert.equal(tab.snapshot.mode, 'endless')
-    assert.equal(tab.snapshot.area, 'ravine')
-    assert.equal(await action(server.port, tab, { kind: 'mode', mode: 'endless', area: 'forest' }), 204)
-    await waitFor(() => tab.snapshot.area === 'forest')
-    assert.equal(await action(server.port, tab, { kind: 'mode', mode: 'endless', world: 'rime-cut' }), 204)
-    await waitFor(() => tab.snapshot.world === 'rime-cut')
-    assert.equal(tab.snapshot.depth, 6)
-    assert.equal(tab.snapshot.light?.location, 'rime')
-    assert.equal(await action(server.port, tab, { kind: 'mode', mode: 'endless', area: 'missing' }), 409)
-    assert.equal(tab.snapshot.world, 'rime-cut')
-  } finally {
-    tab?.close()
-    if (server) await stopServer(server)
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
-
 test('server starts Journey on the chosen world and applies world-config blueprint access', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
@@ -136,11 +57,6 @@ test('server starts Journey on the chosen world and applies world-config bluepri
   try {
     server = await startLegacyServer(stateFile)
     const { cookie } = await login(server.port)
-    const catalog = await api(server.port, cookie, '/catalog')
-    assert.equal(catalog.status, 200)
-    assert.equal(catalog.data.worlds.length, 15)
-    assert.equal(catalog.data.progression.length, 16)
-
     const journey = await api(server.port, cookie, '/runs', {
       method: 'POST', body: { mode: 'journey', world: 'old-foundry', name: 'Foundry start' },
     })
@@ -1231,22 +1147,37 @@ test('campaign leadership survives reconnect grace, elects the longest connected
   }
 })
 
-test('campaign fixture boards swap twice without losing late joiners, companions or seat identity', async () => {
+test('campaign launches three destinations without losing late joiners, companions or seat identity', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
   const stateFile = join(dir, 'world.json')
   let server, a, b
   try {
-    server = await startServer(stateFile, {}, ['--auth', '--fixture-boards'])
-    const { cookie } = await login(server.port)
-    const run = (await api(server.port, cookie, '/runs', {
+    server = await startServer(stateFile)
+    const run = (await api(server.port, (await login(server.port)).cookie, '/runs', {
       method: 'POST', body: { mode: 'campaign', name: 'Swap', player: 'Alice' },
     })).data
+    await stopServer(server)
+    const state = readState(stateFile)
+    seedCampaignRoute(state, run.id, 'old-foundry', 'normal')
+    writeFileSync(stateFile, JSON.stringify(state))
+    server = await startServer(stateFile)
+    const { cookie } = await login(server.port)
+    async function launch(destination) {
+      if (a.snapshot.stage === 'active') {
+        assert.equal(await action(server.port, a, { kind: 'suspend' }), 204)
+        await waitFor(() => a.snapshot.stage === 'map')
+      }
+      assert.equal(await action(server.port, a, { kind: 'launch', destination }), 204)
+      await waitFor(() => a.snapshot.stage === 'briefing' && (!b || b.snapshot.stage === 'briefing'))
+      assert.equal(await action(server.port, a, { kind: 'ready' }), 204)
+      if (b) assert.equal(await action(server.port, b, { kind: 'ready' }), 204)
+    }
     a = await connect(server.port, { cookie, run: run.id, name: 'Alice' })
     await waitFor(() => a.snapshot.party.leader === 1)
     assert.equal(await action(server.port, a, { kind: 'addBot' }), 204)
     await waitFor(() => a.snapshot.party.members.some(member => member.seat === 2 && member.bot))
 
-    assert.equal(await action(server.port, a, { kind: 'devBoard', fixture: 'ravine' }), 204)
+    await launch('ravine')
     await waitFor(() => a.snapshot.stage === 'active' && a.snapshot.area === 'ravine')
     assert.equal(a.snapshot.run.id, run.id)
     assert.deepEqual(a.snapshot.party.map(actor => actor.player), [1, 2])
@@ -1257,7 +1188,7 @@ test('campaign fixture boards swap twice without losing late joiners, companions
     assert.equal(b.seat, 3)
     await waitFor(() => a.snapshot.run.roster.some(member => member.seat === 3 && member.name === 'Bob'))
 
-    assert.equal(await action(server.port, a, { kind: 'devBoard', fixture: 'forest' }), 204)
+    await launch('mosswood-pass')
     await waitFor(() => a.snapshot.stage === 'active' && a.snapshot.area === 'forest')
     assert.equal(a.snapshot.run.id, run.id)
     assert.deepEqual(a.snapshot.party.map(actor => actor.player), [1, 2, 3])
@@ -1266,8 +1197,8 @@ test('campaign fixture boards swap twice without losing late joiners, companions
     assert.equal(bobForest.online, true)
     assert.equal(a.snapshot.run.roster.find(member => member.seat === 2).bot, true)
 
-    assert.equal(await action(server.port, a, { kind: 'devBoard', fixture: 'ruins' }), 204)
-    await waitFor(() => a.snapshot.stage === 'active' && a.snapshot.area === 'ruins')
+    await launch('sunken-road')
+    await waitFor(() => a.snapshot.stage === 'active' && a.snapshot.area === 'ruins' && b.snapshot.stage === 'active')
     assert.equal(a.snapshot.run.id, run.id)
     assert.deepEqual(a.snapshot.party.map(actor => actor.player), [1, 2, 3])
     assert.equal(a.snapshot.party.find(actor => actor.player === 3)?.type, -1)
@@ -1279,7 +1210,7 @@ test('campaign fixture boards swap twice without losing late joiners, companions
     assert.equal(a.snapshot.run.roster.find(member => member.seat === 2).bot, true)
     await waitFor(() => savedRun(stateFile, run.id).party.campaign.heroProgress?.['0'])
 
-    assert.equal(await action(server.port, a, { kind: 'devBoard', fixture: null }), 204)
+    assert.equal(await action(server.port, a, { kind: 'suspend' }), 204)
     await waitFor(() => a.snapshot.stage === 'map')
     assert.equal(a.snapshot.width, undefined)
     assert.ok(savedRun(stateFile, run.id).party.campaign.heroProgress['0'])

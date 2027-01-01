@@ -1,3 +1,4 @@
+import { roadDistances, gladeUsable } from './forest-validation.js'
 // The Three Watches reuses the Greatwood woodland: one shared keep, three
 // winding roads, two highlighted glades on each road, and open ground between
 // them. New construction is confined to the six glades.
@@ -158,72 +159,16 @@ export function threeWatchesMap(seed = 0) {
   return map
 }
 
-function connected(map, start, open) {
-  const seen = new Uint8Array(map.width * map.height)
-  if (!open(start)) return seen
-  const queue = [start]
-  seen[start] = 1
-  for (let head = 0; head < queue.length; head++) {
-    const i = queue[head], a = i % map.width, b = Math.floor(i / map.width)
-    for (const [da, db] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-      const na = a + da, nb = b + db
-      if (na < 0 || na >= map.width || nb < 0 || nb >= map.height) continue
-      const n = id(na, nb)
-      if (!seen[n] && open(n)) { seen[n] = 1; queue.push(n) }
-    }
-  }
-  return seen
-}
-const raiderOpen = map => i => map.tree[i] === 0 && !map.trail[i]
-
-function gladeUsable(map, glade) {
-  const road = map.pathMask
-  const tiles = []
-  let roadReach = false
-  const minA = Math.max(1, Math.floor(glade.cx - glade.rx))
-  const maxA = Math.min(map.width - 2, Math.ceil(glade.cx + glade.rx))
-  const minB = Math.max(1, Math.floor(glade.cy - glade.ry))
-  const maxB = Math.min(map.height - 2, Math.ceil(glade.cy + glade.ry))
-  for (let b = minB; b <= maxB; b++) {
-    for (let a = minA; a <= maxA; a++) {
-      const u = (a - glade.cx) / glade.rx, v = (b - glade.cy) / glade.ry
-      if (u * u + v * v > 1) continue
-      const i = id(a, b)
-      if (map.tree[i] || map.unbuildable[i]) continue
-      tiles.push([a, b])
-      if (!roadReach) {
-        for (let db = -4; db <= 4 && !roadReach; db++) for (let da = -4; da <= 4; da++) {
-          if (da * da + db * db > 16) continue
-          const na = a + da, nb = b + db
-          if (na < 0 || na >= map.width || nb < 0 || nb >= map.height) continue
-          if (road[id(na, nb)]) { roadReach = true; break }
-        }
-      }
-    }
-  }
-  // An aura post needs at least two allied attack sites inside three tiles.
-  let auraSites = 0
-  for (const [a, b] of tiles) {
-    let nearby = 0
-    for (const [c, d] of tiles) {
-      if (a === c && b === d) continue
-      if (Math.hypot(a - c, b - d) <= 3) nearby++
-    }
-    if (nearby >= 2) auraSites++
-  }
-  return { count: tiles.length, roadReach, auraSites, tiles }
-}
-
 export function validateThreeWatchesMap(map) {
   if (!map || map.branch !== THREE_WATCHES_ID || map.width !== GREATWOOD_WIDTH || map.height !== GREATWOOD_HEIGHT)
     return false
   if (!map.tree || map.tree.length !== GREATWOOD_WIDTH * GREATWOOD_HEIGHT) return false
   const keep = id(GREATWOOD_KEEP.col, GREATWOOD_KEEP.row)
-  if (!raiderOpen(map)(keep) || map.tree[keep]) return false
-  const raider = connected(map, keep, raiderOpen(map))
+  const distances = roadDistances(map, keep)
+  if (!Number.isFinite(distances[keep])) return false
   for (const entry of THREE_WATCHES_ENTRIES) {
     const i = id(entry.a, entry.b)
-    if (!raiderOpen(map)(i) || !raider[i]) return false
+    if (!Number.isFinite(distances[i])) return false
   }
   if (!Array.isArray(map.gladeDefs ? map.gladeDefs : THREE_WATCHES_GLADE_DEFS)) return false
   const glades = map.glades ?? []
@@ -275,13 +220,13 @@ export function validateThreeWatchesMap(map) {
   // shortcut into each other's road graph through a trail.
   const north = id(THREE_WATCHES_ENTRIES[0].a, THREE_WATCHES_ENTRIES[0].b)
   const south = id(THREE_WATCHES_ENTRIES[2].a, THREE_WATCHES_ENTRIES[2].b)
-  const sealedNorth = connected(map, north, i => raiderOpen(map)(i) &&
+  const sealedNorth = roadDistances(map, north, i =>
     Math.floor(i / map.width) < 124)
-  if (sealedNorth[south]) return false
+  if (Number.isFinite(sealedNorth[south])) return false
   // Every road entry must route to both of its glades' road tiles.
   for (const road of THREE_WATCHES_ROADS) {
     const entry = id(road.entry.a, road.entry.b)
-    if (!raider[entry]) return false
+    if (!Number.isFinite(distances[entry])) return false
     for (const glade of glades.filter(gd => gd.band === road.id)) {
       let touches = false
       const usable = gladeUsable(map, glade)
@@ -290,7 +235,7 @@ export function validateThreeWatchesMap(map) {
           const u = (a - glade.cx) / glade.rx, v = (b - glade.cy) / glade.ry
           if (u * u + v * v > 1) continue
           const i = id(a, b)
-          if (map.pathMask[i] && raider[i]) { touches = true; break }
+          if (map.pathMask[i] && Number.isFinite(distances[i])) { touches = true; break }
         }
       if (!touches || usable.count < 6) return false
     }

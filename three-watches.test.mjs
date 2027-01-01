@@ -4,7 +4,7 @@ import { act as rawAct, step, preview, buildingCap } from './public/game.js'
 import { freshThreeWatches as createThreeWatches } from './public/state.js'
 import { rules, waves, range } from './public/config.js'
 import { mapAt, buildableAt, boardTiles, sectorEnd, x, y, greatwoodEntryTile, THREE_WATCHES_ROADS, THREE_WATCHES_ENTRIES } from './public/world.js'
-import { threeWatchesSchedule, threeWatchesScript, threeWatchesArrivalTicks, threeWatchesNextTwo, threeWatchesThreatened, threeWatchesPlacementWarning, threeWatchesRemaining, threeWatchesNextGrant, threeWatchesGrantTicks, applyRoot, rooted, fireWatchTower } from './public/three-watches.js'
+import { threeWatchesSchedule, threeWatchesScript, threeWatchesArrivalTicks, threeWatchesNextTwo, threeWatchesThreatened, threeWatchesPlacementWarning, threeWatchesRemaining, threeWatchesNextGrant, applyRoot, rooted, fireWatchTower } from './public/three-watches.js'
 import { watchTrades, tradeFor, tradeLocked, watchAuraCoverage, towerDelayWithAura, towerDamageWithAura, towerAuraBonus } from './public/watch-trades.js'
 import { towerAllowed, availableTowerIndices } from './public/expedition.js'
 import { evaluateBlueprint } from './public/actions.js'
@@ -386,7 +386,10 @@ test('grant table, shared purse, leaks, solo schedule and wave timing match the 
   assert.equal(g.gold, 360)
   assert.equal(g.threeWatches.tuning.slots, 24)
   assert.equal(buildingCap(g, 1), 24)
-  assert.equal(threeWatchesGrantTicks(g).length, 34)
+  const last = { ...g.threeWatches, nextGrant: 33 }
+  assert.equal(threeWatchesNextGrant({ threeWatches: last }).at, 6800)
+  last.nextGrant++
+  assert.equal(threeWatchesNextGrant({ threeWatches: last }), null)
   assert.deepEqual(threeWatchesNextGrant(g), { at: 200, inTicks: 200, gold: 18, slots: 4 })
   assert.equal(act(g, { kind: 'start' }), undefined)
   assert.equal(g.phase, 'play')

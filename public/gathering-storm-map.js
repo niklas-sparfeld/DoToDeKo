@@ -1,3 +1,4 @@
+import { roadDistances, shorterMiddleRoad } from './forest-validation.js'
 import { forestColumn } from './forest-layout.js'
 // World 15 · The Gathering Storm. A broad forest edge with three long
 // approaches and a reserved deployment strip behind the entry tiles. The
@@ -195,52 +196,14 @@ export function gatheringStormMap(seed = 0) {
   return map
 }
 
-function connected(map, start, open) {
-  const seen = new Uint8Array(map.width * map.height)
-  if (!open(start)) return seen
-  const queue = [start]
-  seen[start] = 1
-  for (let head = 0; head < queue.length; head++) {
-    const i = queue[head], a = i % map.width, b = Math.floor(i / map.width)
-    for (const [da, db] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-      const na = a + da, nb = b + db
-      if (na < 0 || na >= map.width || nb < 0 || nb >= map.height) continue
-      const n = id(na, nb)
-      if (!seen[n] && open(n)) { seen[n] = 1; queue.push(n) }
-    }
-  }
-  return seen
-}
-const raiderOpen = map => i => map.tree[i] === 0 && !map.trail[i]
-
-function routeLength(map, entry, keep) {
-  const open = raiderOpen(map)
-  const dist = new Map([[entry, 0]])
-  const queue = [entry]
-  for (let head = 0; head < queue.length; head++) {
-    const i = queue[head]
-    if (i === keep) return dist.get(i)
-    const a = i % map.width, b = Math.floor(i / map.width)
-    for (const [da, db] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-      const na = a + da, nb = b + db
-      if (na < 0 || na >= map.width || nb < 0 || nb >= map.height) continue
-      const n = nb * map.width + na
-      if (!open(n) || dist.has(n)) continue
-      dist.set(n, dist.get(i) + 1)
-      queue.push(n)
-    }
-  }
-  return Infinity
-}
-
 export function validateGatheringStormMap(map) {
   if (!map || map.branch !== GATHERING_STORM_ID || map.width !== GATHERING_STORM_WIDTH || map.height !== GATHERING_STORM_HEIGHT)
     return false
   if (!map.tree || map.tree.length !== GATHERING_STORM_WIDTH * GATHERING_STORM_HEIGHT) return false
   if (!map.deploymentMask || map.deploymentMask.length !== map.tree.length) return false
   const keep = id(GATHERING_STORM_KEEP.col, GATHERING_STORM_KEEP.row)
-  if (!raiderOpen(map)(keep) || map.tree[keep]) return false
-  const raider = connected(map, keep, raiderOpen(map))
+  const distances = roadDistances(map, keep)
+  if (!Number.isFinite(distances[keep])) return false
   // Every possible entry tile and formation slot is reserved from generation.
   const strip = GATHERING_STORM_STRIP
   for (let b = strip.firstRow; b <= strip.lastRow; b++) {
@@ -248,12 +211,12 @@ export function validateGatheringStormMap(map) {
       const i = id(a, b)
       if (!map.deploymentMask[i] || map.tree[i] || !map.unbuildable[i] || map.pathMask[i] || !map.trail[i])
         return false
-      if (raider[i]) return false
+      if (Number.isFinite(distances[i])) return false
     }
   }
   for (const road of GATHERING_STORM_ROADS) {
     const entry = id(road.entry.a, road.entry.b)
-    if (!raiderOpen(map)(entry) || !raider[entry] || map.deploymentMask[entry]) return false
+    if (!Number.isFinite(distances[entry]) || map.deploymentMask[entry]) return false
     for (let slot = 0; slot < strip.slotsPerRoad; slot++) {
       const pos = deploymentSlot(road.id, slot)
       const tile = id(Math.round(pos.a), pos.row)
@@ -326,15 +289,12 @@ export function validateGatheringStormMap(map) {
           const u = (a - glade.cx) / glade.rx, v = (b - glade.cy) / glade.ry
           if (u * u + v * v > 1) continue
           const i = id(a, b)
-          if (map.pathMask[i] && raider[i]) { touches = true; break }
+          if (map.pathMask[i] && Number.isFinite(distances[i])) { touches = true; break }
         }
       if (!touches) return false
     }
   }
-  const lengths = GATHERING_STORM_ROADS.map(road => routeLength(map, id(road.entry.a, road.entry.b), keep))
-  if (!lengths.every(Number.isFinite)) return false
-  if (!(lengths[1] < lengths[0] - 8 && lengths[1] < lengths[2] - 8)) return false
-  return true
+  return shorterMiddleRoad(map, distances, GATHERING_STORM_ROADS)
 }
 
 const cache = new Map()

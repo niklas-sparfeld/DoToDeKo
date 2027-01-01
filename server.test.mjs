@@ -73,7 +73,7 @@ test('server runs locally without a password or login', async () => {
     const created = await fetch(base + '/runs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode: 'endless', area: 'forest' }),
+      body: JSON.stringify({ mode: 'campaign' }),
     })
     assert.equal(created.status, 201)
     const run = await created.json()
@@ -173,7 +173,7 @@ test('server versions static assets and reloads stale clients', async () => {
   try {
     server = await startServer(stateFile)
     const { cookie } = await login(server.port)
-    const run = await createRun(server.port, cookie)
+    const run = await createRun(server.port, cookie, 'campaign')
     const page = await fetch('http://127.0.0.1:' + server.port + '/', { headers: { Cookie: cookie } })
     assert.equal(page.headers.get('cache-control'), 'no-store')
     const html = await page.text()

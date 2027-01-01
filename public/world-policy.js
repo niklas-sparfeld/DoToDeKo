@@ -86,6 +86,9 @@ export function isTrenchworks(value) {
   return !!value && value.world === TRENCHWORKS_ID && value.mode === 'endless'
 }
 
+// Other destinations restart through campaign results.
+export const canResetInPlay = g => isSprengplatz(g) || isTrenchworks(g)
+
 export function worldPolicy(g) {
   if (isSprengplatz(g) && g.area === 'range') {
     const version = g.range?.version ?? g.layoutVersion

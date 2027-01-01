@@ -320,7 +320,6 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
     yaw = (yaw + dx * scale) % (2 * Math.PI)
     pitch = clamp(pitch - dy * scale)
   }
-  $('enlist').onclick = () => send('finishCamp')
   if (fullButton) fullButton.onclick = toggleFullscreen
   if (buyClose) buyClose.onclick = e => { e.preventDefault(); closeBuy() }
   window.addEventListener('blur', clear)
@@ -525,7 +524,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
 
   }
   function update() {
-    const { camp, range, paused, mode, phase } = app.g
+    const { camp, range, paused, phase } = app.g
     const c = camp ?? range ?? app.g.trench ?? app.g.light ?? app.g.greatwood?.rifle ?? { time: 0, shots: [] }
     const actor = app.g.hero.type === 'ranger' ? app.g.hero : null
     panel.hidden = !actor && camp?.winner == null
@@ -533,7 +532,6 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       release()
       if (document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {})
       if (ticketBoard) ticketBoard.hidden = true
-      $('campCard').hidden = true
       me = null
       syncPointerHint()
       return
@@ -548,7 +546,7 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       fire = tap = false
     }
     if (me && previous?.hp > me.hp) hurtUntil = performance.now() + 230
-    const over = camp?.winner != null, journey = mode === 'journey'
+    const over = camp?.winner != null
     // Keep the mouse captured through Timberwatch's short respawn; modal-based
     // respawns still release it so the deployment dialog stays usable.
     if (paused || over || !app.online || phase === 'lost' || (me?.respawn && !camp) || modalOpen()) release()
@@ -602,7 +600,6 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
         ticketBoard.title = tr('camp.ticketTitle')
       }
     }
-    $('campCard').hidden = !over
     $('reticle').hidden = !playing()
     const reloading = (me?.reload ?? 0) > 0
     const def = me ? WEAPONS[me.weapon] : null
@@ -666,15 +663,6 @@ export function createCamp(app, send, { toast = () => {} } = {}) {
       flashHit(newestHit.zone === 'head')
     }
     lastClock = c.time
-    if (over) {
-      const tickets = Array.isArray(c.tickets) ? c.tickets : [ticketStart, ticketStart]
-      $('campTitle').textContent = tr('camp.winner', { team: teamName(c.winner) })
-      $('orders').textContent = tr('camp.ticketsLeft', {
-        teal: Math.ceil(tickets[0] ?? 0), red: Math.ceil(tickets[1] ?? 0),
-      })
-      $('enlist').disabled = !app.online
-      $('enlist').textContent = tr(journey ? (c.winner ? 'camp.retryBattle' : 'camp.continueRavine') : 'camp.playAgain')
-    }
   }
   function controls(now, actor = null) {
     const dt = Math.min(50, now - last)

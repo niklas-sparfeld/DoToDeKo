@@ -207,7 +207,6 @@ const exact = new Map([
   ['That player is not connected', 'targetConnected'],
   ['No destination available', 'noDestination'],
   ['Both players must be online', 'bothOnline'],
-  ['Unknown fixture', 'unknownFixture'],
   ['Unknown destination', 'unknownDestination'],
   ['Destination locked', 'destinationLocked'],
   ['Attempt exists', 'attemptExists'],

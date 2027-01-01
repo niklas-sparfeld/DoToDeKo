@@ -1,4 +1,3 @@
-import { nextForest } from './deep-wood.js'
 // World status panels: Rook phase bar, wave enemy composition, keep/phase
 // status, threats, wave countdown and start button labels. createHud keeps the
 // overall update order and shared panel visibility.
@@ -10,15 +9,13 @@ import { areaName } from './expedition.js'
 import { statGrid } from './statView.js'
 import { isAct1 } from './act1.js'
 import { isForestBoard } from './world.js'
-import { isGreatwood } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
 import { isForkedPath } from './forked-path-map.js'
 import { isIronwood } from './ironwood-map.js'
 import { isGatheringStorm } from './gathering-storm-map.js'
-import { threeWatchesNextGrant, threeWatchesRemaining } from './three-watches.js'
-import { forkedPathNextGrant, forkedPathRemaining } from './forked-path.js'
-import { ironwoodNextGrant, ironwoodRemaining } from './ironwood.js'
-import { gatheringStormRoundInfo, gatheringStormIsBossRound } from './gathering-storm.js'
+import { threeWatchesRemaining } from './three-watches.js'
+import { forkedPathRemaining } from './forked-path.js'
+import { ironwoodRemaining } from './ironwood.js'
 import { rookHudState } from './rook-ui.js'
 import { t as tr, content } from './i18n.js'
 import { isSprengplatz, isTrenchworks } from './world-policy.js'
@@ -143,49 +140,6 @@ export function createStatusHud(app) {
       else if (g.reviveAt > g.tick) threats.push(tr('hud.rookReturns', { seconds: Math.ceil((g.reviveAt - g.tick) / 20) }))
     } else if (g.area === 'ravine' && !playing && !ended()) {
       threats.push(g.standalone === 'old-foundry' ? tr('hud.defendFoundry') : tr('hud.defendRavine'))
-    } else if (isThreeWatches(g) && !ended()) {
-      if (g.threeWatches?.secured) threats.push(tr('hud.allWavesHeld', { count: waves(g).length }))
-      else if (g.phase === 'plan') threats.push(tr('light.threeWatchesPlan', { seconds: Math.ceil((g.countdown ?? 0) / 20) }))
-      else {
-        const grant = threeWatchesNextGrant(g)
-        if (grant) threats.push(tr('hud.nextGrant', {
-          seconds: Math.ceil(grant.inTicks / 20), gold: grant.gold, slots: grant.slots,
-        }))
-      }
-    } else if (isForkedPath(g) && !ended()) {
-      if (g.forkedPath?.secured) threats.push(tr('hud.allWavesHeld', { count: waves(g).length }))
-      else if (g.phase === 'plan') threats.push(tr('light.forkedPathPlan', { seconds: Math.ceil((g.countdown ?? 0) / 20) }))
-      else {
-        const grant = forkedPathNextGrant(g)
-        if (grant) threats.push(tr('hud.nextGrant', {
-          seconds: Math.ceil(grant.inTicks / 20), gold: grant.gold, slots: grant.slots,
-        }))
-      }
-    } else if (isIronwood(g) && !ended()) {
-      if (g.ironwood?.secured) threats.push(tr('hud.allWavesHeld', { count: waves(g).length }))
-      else if (g.phase === 'plan') threats.push(tr('light.ironwoodPlan', { seconds: Math.ceil((g.countdown ?? 0) / 20) }))
-      else {
-        const grant = ironwoodNextGrant(g)
-        if (grant) threats.push(tr('hud.nextGrant', {
-          seconds: Math.ceil(grant.inTicks / 20), gold: grant.gold, slots: grant.slots,
-        }))
-      }
-    } else if (isGatheringStorm(g) && !ended()) {
-      const info = gatheringStormRoundInfo(g)
-      if (g.gatheringStorm?.secured) threats.push(tr('hud.allWavesHeld', { count: info?.total ?? 0 }))
-      else if (info?.phase === 'plan') threats.push(tr('gs.round', { round: info.round, total: info.total }))
-      else if (info?.phase === 'reveal') threats.push(tr('gs.reveal', { seconds: Math.ceil((g.gatheringStorm.revealTicks ?? 0) / 20) }))
-      else if (info?.phase === 'fight') threats.push(gatheringStormIsBossRound(g) ? tr('gs.bossRound') : tr('gs.fightHint'))
-    } else if (isGreatwood(g) && !ended()) {
-      if (g.greatwood?.secured) threats.push(tr('hud.allWavesHeld', { count: waves(g).length }))
-      else if (g.phase === 'plan') {
-        const bands = [...new Set((wave.groups ?? []).map(group => group.band))]
-        const names = { north: tr('progress.direction.north'), centre: tr('progress.direction.centre'), south: tr('progress.direction.south') }
-        threats.push(tr('hud.planFreeNext', { directions: bands.map(b => names[b] ?? b).join(' + ') }))
-      } else {
-        const held = g.greatwood?.rings?.filter(ring => ring.progress === 60 && !(ring.inside?.[1] > 0)).length ?? 0
-        threats.push(tr('hud.holdRingsRiflemen', { count: held }))
-      }
     } else if (g.area === 'forest' && !playing && !ended()) {
       threats.push(g.standalone === 'mosswood-pass' ? tr('party.objective.mosswood-pass')
         : g.mode === 'journey' ? tr('hud.defendKeepPortal', { count: waves(g).length }) : tr('hud.endlessPath'))
@@ -226,43 +180,17 @@ export function createStatusHud(app) {
       (!lane || g.depth === 8) && !g.greatwood?.secured && !g.threeWatches?.secured && !g.forkedPath?.secured && !g.ironwood?.secured && !g.gatheringStorm?.secured
     showWaveEnemies(showComposition ? wave : null)
     const start = $('startWave')
-    const greatwood = isGreatwood(g)
     const threeWatches = isThreeWatches(g)
     const forkedPath = isForkedPath(g)
     const ironwood = isIronwood(g)
-    const gatheringStorm = isGatheringStorm(g)
-    start.hidden = maul || lane || !!g.camp || range
-    const canStart = app.online && g.phase === 'plan' &&
-      !((greatwood && g.greatwood?.secured) || (threeWatches && g.threeWatches?.secured) ||
-        (forkedPath && g.forkedPath?.secured) || (ironwood && g.ironwood?.secured) ||
-        (gatheringStorm && g.gatheringStorm?.secured)) && !(gatheringStorm && g.gatheringStorm?.phase !== 'plan')
-    start.disabled = !app.online || (!ended() && !canStart)
-    start.title = ended()
-      ? g.mode === 'journey' || isForestBoard(g) ? tr('hud.retryWave') : tr('hud.startFreshRun')
-      : (greatwood && g.greatwood?.secured) || (threeWatches && g.threeWatches?.secured) ||
-        (forkedPath && g.forkedPath?.secured) || (ironwood && g.ironwood?.secured) ||
-        (gatheringStorm && g.gatheringStorm?.secured) ? tr('light.patrolSecuredTitle')
-      : gatheringStorm ? tr('gs.readyTitle')
-      : g.phase === 'play' ? tr('hud.waveInProgress')
-      : greatwood || threeWatches || forkedPath || ironwood ? tr('light.readyTitle')
-      : tr('hud.skipCountdown')
+    start.hidden = ended() || maul || lane || !!g.camp || range
+    start.disabled = !app.online || g.phase !== 'plan'
     const startLabel = start.querySelector('.btn-label')
-    const secured = (greatwood && g.greatwood?.secured) || (threeWatches && g.threeWatches?.secured) ||
-      (forkedPath && g.forkedPath?.secured) || (ironwood && g.ironwood?.secured) ||
-      (gatheringStorm && g.gatheringStorm?.secured)
-    const startText = ended() ? tr('camp.playAgain')
-      : gatheringStorm ? tr(secured ? 'light.secured' : 'gs.ready')
-      : greatwood || threeWatches || forkedPath || ironwood ? tr(secured ? 'light.secured' : 'light.startWave') : tr('hud.startNextWave')
-    startLabel.textContent = startText
-    if ((g.light || greatwood || threeWatches || forkedPath || ironwood || gatheringStorm) && !ended()) lightHud(g, start, $('phase'), count, $('threats'))
-    if (secured && g.mode === 'journey') {
-      const next = nextForest(g)
-      if (next) {
-        start.disabled = !app.online
-        const label = tr('light.nextForest', { name: content('world', next.id, 'name', next.id) })
-        start.title = startLabel.textContent = label
-        $('threats').textContent = label
-      }
+    if ((g.light || isForestBoard(g)) && !ended()) {
+      lightHud(g, start, $('phase'), count, $('threats'))
+    } else {
+      start.title = tr(playing ? 'hud.waveInProgress' : 'hud.skipCountdown')
+      startLabel.textContent = tr('hud.startNextWave')
     }
     start.setAttribute('aria-label', startLabel.textContent)
     if (threeWatches && playing) count.append(' · ⚔ ' + threeWatchesRemaining(g))

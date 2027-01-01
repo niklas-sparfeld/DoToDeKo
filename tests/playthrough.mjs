@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict'
-import { fresh, step, W, sectorStart, sectorEnd } from '../public/game.js'
-import { FIELD_H, WOODS, greatwoodEntryTile } from '../public/world.js'
-import { FOREST_HEIGHT, FOREST_WIDTH } from '../public/forest-layout.js'
+import { step, sectorEnd } from '../public/game.js'
+import { greatwoodEntryTile } from '../public/world.js'
 import { GREATWOOD_MIDPOINT } from '../public/greatwood-map.js'
-import { waves } from '../public/config.js'
 import { createBot } from '../balance/bot.mjs'
 import { act } from './helpers.mjs'
 import { walkTo } from './journey.mjs'
@@ -23,88 +21,19 @@ function deploy(g, type) {
   assert.equal(act(g, { kind: 'deploy', type }), undefined)
 }
 
-const areas = ['ravine', 'forest', 'ravine', 'ruins', 'camp', 'ravine', 'forest', 'ruins', 'forest', 'ravine']
-const lights = ['rime', 'yard', 'ferry', 'lamp', 'rook']
-
-function playRoad(g, bot, depth) {
-  assert.equal(g.mode, 'journey')
-  assert.equal(g.phase, 'plan')
-  assert.equal(g.frontier, depth)
-  assert.equal(g.depth, depth)
-  assert.equal(g.area, areas[depth - 1])
-  assert.equal(g.light?.location, lights[depth - 6])
-  assert.equal(g.width, (depth + Number(depth >= 5)) * W)
-  assert.equal(sectorStart(g), 10 * g.width)
-  if (depth > 1) assert.equal(sectorEnd(g) + 1, sectorStart(g, depth - 1))
-  if (depth <= 4) assert.equal(g.discovered, depth - 1)
-
-  // Timberwatch switches to rifle controls. Leaving it or leaving Halyards
-  // removes the Rifleman, so the next world requires a fresh deployment.
-  if (depth === 5) {
-    assert.ok(g.camp)
-    assert.equal(g.party.length, 0)
-  } else {
-    if ([1, 6, 8].includes(depth)) {
-      assert.equal(g.party.length, 0)
-      deploy(g, depth === 8 ? 0 : -1)
-      assert.equal(g.party[0].i, sectorEnd(g) - 2)
-    } else {
-      assert.ok(g.party[0].a >= W && g.party[0].a < 2 * W, 'start in the previous sector')
-    }
-    walkTo(g, sectorEnd(g) - (depth === 10 ? 2 : 4))
-  }
-
-  // A siege can end as soon as its Nexus falls. Defences must play the last wave.
-  const defence = [1, 2, 3, 6, 7, 9].includes(depth)
-  const finalWave = defence ? waves(g).length - 1 : 0
-  let fought = false, walked = false, wonCamp = false
-  playUntil(g, 'clear frontier ' + depth, 12000, () => g.frontier !== depth || g.gates, n => {
-    // The bot issues finishCamp immediately once it sees the winning ticket count.
-    if (g.camp?.winner === 0) wonCamp = true
-    bot.act(g)
-    if (!n && depth <= 4) assert.equal(g.discovered, depth, 'trigger discovery ' + depth)
-    if (!n && depth === 5) assert.equal(g.party[0].a, 56, 'spawn at the east end of Timberwatch')
-    if (g.phase === 'play' && g.wave >= finalWave) fought = true
-    if (g.camp && g.party[0]?.a < W) walked = true
-  })
-  assert.ok(fought, 'fight through frontier ' + depth)
-  if (depth === 5) assert.ok(walked && wonCamp, 'cross Timberwatch and win the ticket battle')
-}
-
-// Timberwatch occupies two blocks. Its muster point is five tiles in from
-// the west edge, directly south of the two continuous forest boards.
-const gate = 5 * W + 5
-export function checkNorthRoad(g, count) {
-  assert.equal(g.width, 11 * W + 4 + count)
-  assert.equal(g.continuation.approach, true)
-  assert.equal(g.continuation.left + Math.floor(FOREST_WIDTH / 2), gate)
-  assert.equal(g.continuation.yOffset, count * FOREST_HEIGHT + WOODS)
-  assert.equal(g.height, count * FOREST_HEIGHT + FIELD_H)
-  assert.equal(sectorEnd(g), 108 * g.width + gate)
-  assert.ok(act(g, { kind: 'start' }), 'cannot skip the approach')
-}
-
 export function playGreatwood(g) {
-  if (!g.standalone) {
-    assert.equal(g.branch, 'greatwood')
-    assert.ok(g.savedCamp.rook.defeated)
-    checkNorthRoad(g, 1)
-    assert.equal(g.party[0].i, (g.continuation.yOffset + 10) * g.width + gate)
-  }
   const firstTower = g.towers.length
   const builder = () => createBot({ greatwoodStrategy: 'home' }, { role: -1 })
   const opening = builder()
-  if (!g.standalone) deploy(g, -1)
   assert.equal(act(g, { kind: 'move', i: sectorEnd(g) - 2 * g.width }), undefined)
   // Fortify the keep before entering the clearing.
   playUntil(g, 'build home defence', 1500, () => !g.party[0].destination && (g.gold < 20 || g.towers.slice(firstTower).length >= 12),
     n => { if (n % 5 === 0) opening.act(g) })
-  if (!g.standalone) assert.ok(g.continuation.approach)
   deploy(g, 0)
-  if (g.standalone) playUntil(g, 'deploy archer', 500, () => !g.party[0].respawn, () => {})
+  playUntil(g, 'deploy archer', 500, () => !g.party[0].respawn, () => {})
   const mid = greatwoodEntryTile(g, GREATWOOD_MIDPOINT)
   walkTo(g, mid)
-  if (g.phase === 'plan' && g.standalone) assert.equal(act(g, { kind: 'start' }), undefined)
+  if (g.phase === 'plan') assert.equal(act(g, { kind: 'start' }), undefined)
   assert.ok(!g.continuation?.approach)
   assert.equal(g.phase, 'play')
   const archer = createBot({}, { role: 0 })
@@ -141,13 +70,4 @@ export function playGreatwood(g) {
       for (const slot of [0, 1, 2, 3]) act(g, { kind: 'cast', slot, i: target.i, a: target.a, b: target.b })
   })
   assert.ok(g.greatwood.siege.towersDown >= 2)
-}
-
-export function securedGreatwood() {
-  const g = fresh('journey', 1, 1, 'easy')
-  const bot = createBot()
-  for (let depth = 1; depth <= areas.length; depth++) playRoad(g, bot, depth)
-  if (!g.branch) step(g)
-  playGreatwood(g)
-  return g
 }

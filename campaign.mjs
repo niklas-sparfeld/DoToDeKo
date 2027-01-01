@@ -3,7 +3,6 @@
 // result detection. Wire snapshots and commands stay in server.mjs.
 import { act, fresh, restoreState, snapshotState, resolveMode } from './public/game.js'
 import { freshCampaignBoard } from './public/fresh.js'
-import { freshGreatwood, freshThreeWatches, freshForkedPath, freshIronwood, freshGatheringStorm } from './public/state.js'
 import { freshMaul, isMaulMatch } from './public/maul.js'
 import { checkpoints, saveCheckpoint } from './public/checkpoints.js'
 import { availableCharacters, heroesAvailable, isHeroChoice, pending, BUILDER } from './public/expedition.js'
@@ -124,52 +123,18 @@ export function captureCampaignFromBoard(run) {
   }
 }
 
-export function campaignBoardFor(destination, seed, difficulty, { legacy = false } = {}) {
+export function campaignBoardFor(destination, seed, difficulty) {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new Error('Invalid seed')
   if (!rules.wave.difficulties?.[difficulty]) throw new Error('Unknown difficulty')
   let game
-  if (destination.id === 'maul' || destination.mode === 'maul')
+  if (destination.board === 'maul')
     game = freshMaul(seed, difficulty, { captain: true, captainSide: 1 })
-  else if (destination.id === 'ravine')
-    game = legacy ? fresh('endless', 1, seed, difficulty, 'ravine')
-      : freshCampaignBoard(destination.local ?? { id: 'ravine', area: 'ravine', depth: 1, frontier: 1, discovered: 1 }, seed, difficulty)
-  else if (destination.id === 'mosswood-pass')
-    game = legacy ? fresh('endless', 1, seed, difficulty, 'forest')
-      : freshCampaignBoard(destination.local ?? { id: 'mosswood-pass', area: 'forest', depth: 2, frontier: 2, discovered: 2 }, seed, difficulty)
   else if (destination.board === 'sector' || destination.board === 'camp')
     game = freshCampaignBoard(destination.local, seed, difficulty)
-  else if (destination.board === 'forest') {
-    const options = { standalone: destination.id }
-    if (destination.id === 'greatwood') game = freshGreatwood(seed, difficulty, 'journey', undefined, options)
-    else if (destination.id === 'three-watches') game = freshThreeWatches(seed, difficulty, 'journey', undefined, options)
-    else if (destination.id === 'forked-path') game = freshForkedPath(seed, difficulty, 'journey', undefined, options)
-    else if (destination.id === 'ironwood') game = freshIronwood(seed, difficulty, 'journey', undefined, options)
-    else if (destination.id === 'gathering-storm') game = freshGatheringStorm(seed, difficulty, 'journey', undefined, options)
-    else throw new Error('Unknown destination board')
-  } else if (destination.board === 'endless') {
-    const world = destination.worldId ?? destination.variant
-    const options = { standalone: destination.id }
-    if (world === 'greatwood') game = freshGreatwood(seed, difficulty, 'endless', undefined, options)
-    else if (world === 'three-watches') game = freshThreeWatches(seed, difficulty, 'endless', undefined, options)
-    else if (world === 'forked-path') game = freshForkedPath(seed, difficulty, 'endless', undefined, options)
-    else if (world === 'ironwood') game = freshIronwood(seed, difficulty, 'endless', undefined, options)
-    else if (world === 'gathering-storm') game = freshGatheringStorm(seed, difficulty, 'endless', undefined, options)
-    else {
-      game = fresh('endless', 1, seed, difficulty, undefined, world)
-      game.standalone = destination.id
-    }
-  } else if (destination.board === 'range') {
-    game = fresh('endless', 1, seed, difficulty, undefined, 'sprengplatz')
-    game.standalone = destination.id
-  } else if (destination.board === 'trench') {
-    game = fresh('endless', 1, seed, difficulty, undefined, 'trenchworks')
-    game.standalone = destination.id
-  }
-  // Retired development fixtures remain readable until their saves expire.
-  else if (destination.fixture === 'ravine') game = fresh('endless', 1, seed, difficulty, 'ravine')
-  else if (destination.fixture === 'forest') game = fresh('endless', 1, seed, difficulty, 'forest')
-  else if (destination.fixture === 'camp') game = fresh('endless', 1, seed, difficulty, 'camp')
-  else throw new Error('Unknown destination board')
+  else if (['forest', 'endless', 'range', 'trench'].includes(destination.board)) {
+    const world = destination.worldId ?? destination.id
+    game = fresh(destination.mode, 1, seed, difficulty, undefined, world, { standalone: destination.id })
+  } else throw new Error('Unknown destination board')
   if (destination.id && game.standalone == null) game.standalone = destination.id
   ensureBattleStats(game)
   return game
@@ -322,7 +287,7 @@ export function restoreCompatibilitySnapshot(snapshot, difficulty) {
 
 // Older saves can still be parked before the former ruin click. Keep their
 // board, treasury and checkpoint, and advance only the availability counter.
-export function unlockCampaignBoard(game) {
+function unlockCampaignBoard(game) {
   for (const board of [game, checkpoints.get(game)]) {
     if (!board || !pending(board)) continue
     board.discovered = Math.min(board.frontier, 4)
@@ -336,9 +301,15 @@ export function restoreCampaignSnapshot(destination, snapshot, difficulty, { com
     unlockCampaignBoard(game)
     return game
   }
-  const legacy = snapshot?.game?.mode === 'endless' &&
-    (destination.id === 'ravine' || destination.id === 'mosswood-pass')
-  const game = campaignBoardFor(destination, snapshot.seed, difficulty, { legacy })
+  const game = campaignBoardFor(destination, snapshot.seed, difficulty)
+  function checkBoard(board) {
+    if (board?.standalone !== destination.id || board.savedCamp || board.continuation ||
+        board.mode !== game.mode || board.area !== game.area || board.branch !== game.branch ||
+        board.world !== game.world || board.width !== game.width)
+      throw new Error('Board does not match destination')
+  }
+  checkBoard(snapshot.game)
+  if (snapshot.checkpoint != null) checkBoard(snapshot.checkpoint)
   if (!restoreState(game, { game: snapshot.game, checkpoint: snapshot.checkpoint ?? null }))
     throw new Error('Could not restore attempt')
   game.difficulty = difficulty
@@ -350,26 +321,11 @@ export function restoreCampaignSnapshot(destination, snapshot, difficulty, { com
 export function validateParkedAttempt(attempt) {
   const destination = findCampaignDestination(attempt.destination, attempt.variant)
   if (!destination) throw new Error('Unknown destination in parked attempt')
-  const legacy = attempt.game?.mode === 'endless' &&
-    (destination.id === 'ravine' || destination.id === 'mosswood-pass')
   const compatibility = attempt.compatibility === 'legacy' ? 'legacy' : null
-  if (!compatibility && destination.mode !== attempt.mode && !legacy)
+  if (!compatibility && destination.mode !== attempt.mode)
     throw new Error('Parked attempt mode does not match destination')
-  const snap = attempt.game
-  const saved = snap && isPlainRecord(snap) ? snap : null
-  if (!saved) throw new Error('Parked attempt has no board snapshot')
-  const checkpoint = attempt.checkpoint && isPlainRecord(attempt.checkpoint) ? attempt.checkpoint : null
-  restoreCampaignSnapshot(destination, {
-    seed: attempt.seed,
-    game: saved,
-    checkpoint,
-  }, attempt.difficulty, { compatibility })
+  restoreCampaignSnapshot(destination, attempt, attempt.difficulty, { compatibility })
   return destination
-}
-
-export function fixtureKind(attempt) {
-  const destination = findCampaignDestination(attempt?.destination, attempt?.variant)
-  return destination?.fixture ?? null
 }
 
 function wavesTarget(game) {
@@ -417,14 +373,9 @@ export function campaignOutcome(attempt, game) {
         : destination?.objectiveKind === 'nexus' ? 'nexus'
           : destination?.objectiveKind === 'boss' ? 'rook'
             : destination?.objectiveKind === 'tickets' ? 'tickets'
-              : fixtureKind(attempt) === 'ravine' || fixtureKind(attempt) === 'forest' ? 'waves' : 'objective'
+              : 'objective'
     return { result: 'victory', reason }
   }
-  // Early slice saves finished by clearing the last generated wave in place.
-  const kind = fixtureKind(attempt)
-  if ((kind === 'ravine' || kind === 'forest') && game.mode === 'endless' &&
-      wavesTarget(game) > 0 && (game.wave ?? 0) >= wavesTarget(game))
-    return { result: 'victory', reason: 'waves' }
   return null
 }
 
@@ -435,9 +386,7 @@ function highestWave(game) {
 export function updateAttemptProgress(attempt, game) {
   if (!attempt || !game) return
   const destination = findCampaignDestination(attempt.destination, attempt.variant)
-  const objectiveKind = destination?.objectiveKind ?? (fixtureKind(attempt) === 'maul' || game.maul ? 'lives'
-    : fixtureKind(attempt) === 'ravine' || fixtureKind(attempt) === 'forest' ? 'waves'
-      : fixtureKind(attempt) === 'camp' ? 'tickets' : null)
+  const objectiveKind = destination?.objectiveKind
   const stats = battleStatsSnapshot(game.battleStats)
   if (objectiveKind === 'lives') {
     const result = game.maul?.result ?? null

@@ -1,34 +1,19 @@
+import { roadDistances, shorterMiddleRoad, gladeUsable, gladeTiles, inEllipse } from './forest-validation.js'
 // World 14 · The Ironwood. Wide forest clearings around the same three
 // approaches give players room for viable 2x2 trade-weapon squares and long
 // detours around them.
 import {
-  GREATWOOD_KEEP, GREATWOOD_ENTRIES, GREATWOOD_MASK_CHARS, GREATWOOD_TILES,
+  GREATWOOD_KEEP, GREATWOOD_MASK_CHARS, GREATWOOD_TILES,
 } from './greatwood-map.js'
-import { forkedPathMap } from './forked-path-map.js'
+import { forkedPathMap, FORKED_PATH_CONNECTIONS, FORKED_PATH_ROADS, FORKED_PATH_ENTRIES } from './forked-path-map.js'
 
 export const IRONWOOD_ID = 'ironwood'
 export const IRONWOOD_VERSION = 1
 
 export const IRONWOOD_KEEP = GREATWOOD_KEEP
-export const IRONWOOD_CONNECTIONS = Object.freeze({
-  east: Object.freeze({ a: 62, b: 88 }),
-  west: Object.freeze({ a: 0, b: 88 }),
-})
-export const IRONWOOD_ROADS = Object.freeze([
-  Object.freeze({
-    id: 'north', name: 'North road', short: 'North', shortcut: 'F6', length: 'long',
-    entry: Object.freeze({ ...GREATWOOD_ENTRIES[0] }),
-  }),
-  Object.freeze({
-    id: 'middle', name: 'Middle road', short: 'Middle', shortcut: 'F7', length: 'short',
-    entry: Object.freeze({ ...GREATWOOD_ENTRIES[1] }),
-  }),
-  Object.freeze({
-    id: 'south', name: 'South road', short: 'South', shortcut: 'F9', length: 'long',
-    entry: Object.freeze({ ...GREATWOOD_ENTRIES[2] }),
-  }),
-])
-export const IRONWOOD_ENTRIES = Object.freeze(IRONWOOD_ROADS.map(road => road.entry))
+export const IRONWOOD_CONNECTIONS = FORKED_PATH_CONNECTIONS
+export const IRONWOOD_ROADS = FORKED_PATH_ROADS
+export const IRONWOOD_ENTRIES = FORKED_PATH_ENTRIES
 export const IRONWOOD_GLADE_DEFS = Object.freeze([
   ...['north', 'middle', 'south'].flatMap((band, index) => {
     const cx = [52, 31, 10][index]
@@ -56,11 +41,6 @@ export function ironwoodUnlocked(g) {
 }
 
 const id = (a, b, width = IRONWOOD_WIDTH) => b * width + a
-const inEllipse = (glade, a, b) => {
-  const u = (a - glade.cx) / glade.rx, v = (b - glade.cy) / glade.ry
-  return u * u + v * v <= 1
-}
-
 export function ironwoodMap(seed = 0) {
   const cleanSeed = Number.isFinite(seed) ? Math.trunc(seed) >>> 0 : 0
   const base = forkedPathMap(cleanSeed)
@@ -132,36 +112,6 @@ export function ironwoodMap(seed = 0) {
   return map
 }
 
-function connected(map, start, open) {
-  const seen = new Uint8Array(map.width * map.height)
-  if (!open(start)) return seen
-  const queue = [start]
-  seen[start] = 1
-  for (let head = 0; head < queue.length; head++) {
-    const i = queue[head], a = i % map.width, b = Math.floor(i / map.width)
-    for (const [da, db] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-      const na = a + da, nb = b + db
-      if (na < 0 || na >= map.width || nb < 0 || nb >= map.height) continue
-      const n = id(na, nb)
-      if (!seen[n] && open(n)) { seen[n] = 1; queue.push(n) }
-    }
-  }
-  return seen
-}
-const raiderOpen = map => i => map.tree[i] === 0 && !map.trail[i]
-
-function gladeTiles(map, glade) {
-  const tiles = []
-  for (let b = Math.max(1, Math.floor(glade.cy - glade.ry)); b <= Math.min(map.height - 2, Math.ceil(glade.cy + glade.ry)); b++) {
-    for (let a = Math.max(1, Math.floor(glade.cx - glade.rx)); a <= Math.min(map.width - 2, Math.ceil(glade.cx + glade.rx)); a++) {
-      if (!inEllipse(glade, a, b)) continue
-      const i = id(a, b, map.width)
-      if (!map.tree[i] && !map.unbuildable[i]) tiles.push([a, b])
-    }
-  }
-  return tiles
-}
-
 export function gladeSquareSites(map, glade) {
   const tiles = gladeTiles(map, glade)
   const set = new Set(tiles.map(([a, b]) => a + ',' + b))
@@ -173,61 +123,16 @@ export function gladeSquareSites(map, glade) {
   return squares
 }
 
-function gladeUsable(map, glade) {
-  const tiles = gladeTiles(map, glade)
-  const squares = gladeSquareSites(map, glade)
-  let roadReach = false
-  for (const [a, b] of tiles) {
-    for (let db = -4; db <= 4 && !roadReach; db++) for (let da = -4; da <= 4; da++) {
-      if (da * da + db * db > 16) continue
-      const na = a + da, nb = b + db
-      if (na < 0 || na >= map.width || nb < 0 || nb >= map.height) continue
-      if (map.pathMask[id(na, nb)]) { roadReach = true; break }
-    }
-    if (roadReach) break
-  }
-  let auraSites = 0
-  for (const [a, b] of tiles) {
-    let nearby = 0
-    for (const [c, d] of tiles) {
-      if (a === c && b === d) continue
-      if (Math.hypot(a - c, b - d) <= 3) nearby++
-    }
-    if (nearby >= 2) auraSites++
-  }
-  return { count: tiles.length, squares, roadReach, auraSites, tiles }
-}
-
-function routeLength(map, entry, keep) {
-  const open = raiderOpen(map)
-  const dist = new Map([[entry, 0]])
-  const queue = [entry]
-  for (let head = 0; head < queue.length; head++) {
-    const i = queue[head]
-    if (i === keep) return dist.get(i)
-    const a = i % map.width, b = Math.floor(i / map.width)
-    for (const [da, db] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-      const na = a + da, nb = b + db
-      if (na < 0 || na >= map.width || nb < 0 || nb >= map.height) continue
-      const n = nb * map.width + na
-      if (!open(n) || dist.has(n)) continue
-      dist.set(n, dist.get(i) + 1)
-      queue.push(n)
-    }
-  }
-  return Infinity
-}
-
 export function validateIronwoodMap(map) {
   if (!map || map.branch !== IRONWOOD_ID || map.width !== IRONWOOD_WIDTH || map.height !== IRONWOOD_HEIGHT)
     return false
   if (!map.tree || map.tree.length !== IRONWOOD_WIDTH * IRONWOOD_HEIGHT) return false
   const keep = id(IRONWOOD_KEEP.col, IRONWOOD_KEEP.row)
-  if (!raiderOpen(map)(keep) || map.tree[keep]) return false
-  const raider = connected(map, keep, raiderOpen(map))
+  const distances = roadDistances(map, keep)
+  if (!Number.isFinite(distances[keep])) return false
   for (const entry of IRONWOOD_ENTRIES) {
     const i = id(entry.a, entry.b)
-    if (!raiderOpen(map)(i) || !raider[i]) return false
+    if (!Number.isFinite(distances[i])) return false
   }
   const glades = map.glades ?? []
   if (glades.length !== 9) return false
@@ -236,7 +141,7 @@ export function validateIronwoodMap(map) {
     if (!['north', 'middle', 'south'].includes(glade.band)) return false
     if (map.tree[id(Math.round(glade.cx), Math.round(glade.cy))]) return false
     const usable = gladeUsable(map, glade)
-    if (usable.count < 40 || usable.squares.length < 3 || !usable.roadReach || usable.auraSites < 6) return false
+    if (usable.count < 40 || gladeSquareSites(map, glade).length < 3 || !usable.roadReach || usable.auraSites < 6) return false
     const list = byBand.get(glade.band) ?? []
     list.push(glade)
     byBand.set(glade.band, list)
@@ -270,21 +175,18 @@ export function validateIronwoodMap(map) {
   }
   for (const road of IRONWOOD_ROADS) {
     const entry = road.entry.b * map.width + road.entry.a
-    if (!raider[entry]) return false
+    if (!Number.isFinite(distances[entry])) return false
     for (const glade of glades.filter(gd => gd.band === road.id)) {
       let touches = false
       const tiles = gladeTiles(map, glade)
       for (const [a, b] of tiles) {
         const i = id(a, b)
-        if (map.pathMask[i] && raider[i]) { touches = true; break }
+        if (map.pathMask[i] && Number.isFinite(distances[i])) { touches = true; break }
       }
       if (!touches) return false
     }
   }
-  const lengths = IRONWOOD_ROADS.map(road => routeLength(map, road.entry.b * map.width + road.entry.a, keep))
-  if (!lengths.every(Number.isFinite)) return false
-  if (!(lengths[1] < lengths[0] - 8 && lengths[1] < lengths[2] - 8)) return false
-  return true
+  return shorterMiddleRoad(map, distances, IRONWOOD_ROADS)
 }
 
 const cache = new Map()

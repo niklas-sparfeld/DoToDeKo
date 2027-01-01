@@ -12,7 +12,7 @@ import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fresh, act, step, depart, snapshotState, restoreState } from './public/game.js'
 import {
-  retreat, modes, endlessWorlds, endlessWorldName, resolveMode, worldDefFor, worldAllowsBlueprint,
+  retreat, endlessWorldName, resolveMode, worldDefFor, worldAllowsBlueprint,
   buildingCap, builtBuilds,
 } from './public/state.js'
 import { randomSeed } from './public/world.js'
@@ -25,10 +25,10 @@ import {
 } from './public/campaign.js'
 import { ensureBattlePlayers, ensureBattleStats } from './public/battle-stats.js'
 import {
-  applyCampaignToBoard, campaignBoardFor, campaignOutcome, captureCampaignFromBoard,
+  applyCampaignToBoard, campaignOutcome, captureCampaignFromBoard,
   clearCampaignTransient, commitCampaignPractice, commitCampaignVictory, packAttemptSnapshot,
   prepareCampaignAttempt, reconcileCampaignBoard, reconcileCampaignMaul, restoreCampaignSnapshot,
-  restoreCompatibilitySnapshot, unlockCampaignBoard, updateAttemptProgress, validateParkedAttempt,
+  updateAttemptProgress, validateParkedAttempt,
 } from './campaign.mjs'
 import { convertSavedRun } from './campaign-migrate.mjs'
 import { worldNumber, killStatsFor } from './public/stats.js'
@@ -40,7 +40,7 @@ import { builderColor, builderName, isBuilderType } from './public/builders.js'
 import { DEFAULT_SKIN, normalizeSkin } from './public/skins.js'
 import { content, t } from './public/i18n.js'
 import { isMaulMatch, maulSeatSide } from './public/maul.js'
-import { isSprengplatz } from './public/world-policy.js'
+import { isSprengplatz, canResetInPlay } from './public/world-policy.js'
 import { checkpoints } from './public/checkpoints.js'
 import { chooseWatchTrade, tradeFor, watchTradeState, watchTrades } from './public/watch-trades.js'
 import { invisibleRoundNumbers } from './public/invisible.js'
@@ -77,12 +77,10 @@ const RELEASE_DELAY_MS = envDelay('BRAMBLEWATCH_RELEASE_MS', 10000)
 const PRESENCE_AWAY_MS = RETREAT_DELAY_MS + RELEASE_DELAY_MS
 const HEARTBEAT_MS = envDelay('BRAMBLEWATCH_HEARTBEAT_MS', 15000)
 const TICK_SAVE_MS = envDelay('BRAMBLEWATCH_TICK_SAVE_MS', 2000)
-// Only the isolated test harness can exercise predecessor creation and
-// arbitrary board swaps. Never expose either on a shared server.
+// Only the isolated test harness can exercise predecessor creation.
 const fixtureServer = !httpsRequested && !lanRequested && process.env.PORT === '0' &&
   !!process.env.BRAMBLEWATCH_STATE
 const legacyFixture = fixtureServer && args.includes('--fixture-legacy')
-const boardFixture = fixtureServer && args.includes('--fixture-boards')
 const CAMPAIGN_STATE_VERSION = 5
 const LEGACY_STATE_VERSION = 4
 const PREVIOUS_STATE_VERSION = 4
@@ -276,13 +274,6 @@ function worldLabelFor(game) {
   const def = worldDefFor(game)
   if (def) return content('world', def.id, 'name', endlessWorldName(def.id))
   return legacyWorldLabels[game.area] ?? null
-}
-function worldListForApi() {
-  return endlessWorlds().map(world => ({
-    ...world,
-    name: content('world', world.id, 'name', world.name),
-    description: content('world', world.id, 'description', world.description ?? ''),
-  }))
 }
 function cleanText(value, max) {
   if (typeof value !== 'string') return ''
@@ -703,17 +694,6 @@ function campaignPartyCommand(run, seat, command) {
     party.campaign.suggestions ??= {}
     if (kind === 'select') party.campaign.selection = { seat, ...choice }
     else party.campaign.suggestions[String(seat)] = choice
-    return
-  }
-  if (kind === 'devBoard') {
-    if (!boardFixture || run.attempt) return 'Action unavailable'
-    if (party.leader !== seat) return 'Leader only'
-    if (command.fixture === null) {
-      detachCampaignBoard(run)
-      return
-    }
-    if (!['ravine', 'forest', 'ruins', 'camp'].includes(command.fixture)) return 'Unknown fixture'
-    attachCampaignBoard(run, command.fixture)
     return
   }
   return 'Action unavailable'
@@ -1254,38 +1234,6 @@ function runInfo(run) {
 function invalidateRun(run) {
   run.savedJson = null
 }
-function attachCampaignBoard(run, fixture) {
-  captureCampaignFromBoard(run)
-  run.swaps.clear()
-  const game = fresh('endless', 1, undefined, run.party.difficulty, fixture)
-  applyCampaignToBoard(run, game)
-  reconcileCampaignBoard(run, game)
-  for (const seat of run.bots.keys()) run.bots.set(seat, null)
-  run.game = game
-  run.attempt = null
-  run.stage = 'active'
-  run.active = true
-  run.started = true
-  run.ready.clear()
-  clearCampaignTransient(game)
-  cancelAllIdle(run)
-  syncSeats(run)
-  bumpCampaignTransition(run)
-  invalidateRun(run)
-}
-function detachCampaignBoard(run) {
-  if (run.game) clearCampaignTransient(run.game)
-  captureCampaignFromBoard(run)
-  run.game = null
-  run.attempt = null
-  run.stage = 'map'
-  run.active = false
-  run.ready.clear()
-  cancelAllIdle(run)
-  run.swaps.clear()
-  bumpCampaignTransition(run)
-  invalidateRun(run)
-}
 function serializeRun(run, catalog) {
   if (syncSeats(run)) run.savedJson = null
   if (run.savedJson != null && run.savedCatalog === catalog) return run.savedJson
@@ -1429,71 +1377,27 @@ function prepareCampaignRun(saved, label) {
   let game = null
   let attempt = null
   if (saved.stage !== 'map') {
-    const savedGame = saved.game
-    if (saved.attempt != null) {
-      try {
-        attempt = normalizeAttempt(saved.attempt)
-      } catch (error) {
-        throw new Error(label + ' has an invalid campaign attempt: ' + error.message)
-      }
+    if (!saved.attempt) throw new Error(label + ' has no saved attempt')
+    try {
+      attempt = normalizeAttempt(saved.attempt)
+    } catch (error) {
+      throw new Error(label + ' has an invalid campaign attempt: ' + error.message)
     }
-    const destination = attempt ? findCampaignDestination(attempt.destination, attempt.variant) : null
-    if (attempt?.compatibility === 'legacy' && !destination)
-      throw new Error(label + ' has an unknown destination for its legacy attempt')
-    let restored = false
-    if (attempt?.compatibility === 'legacy') {
-      try {
-        game = restoreCompatibilitySnapshot({
-          game: savedGame, checkpoint: saved.checkpoint ?? null,
-        }, attempt.difficulty)
-        restored = true
-      } catch (error) {
-        throw new Error(label + ' is invalid: could not be restored: ' + error.message)
-      }
-    } else {
-      try {
-        if (destination) {
-          const legacy = savedGame.mode === 'endless' &&
-            (destination.id === 'ravine' || destination.id === 'mosswood-pass')
-          game = campaignBoardFor(destination, savedGame.seed ?? attempt.seed, attempt.difficulty, { legacy })
-        } else {
-          const resolved = resolveMode(savedGame.mode, savedGame.area, savedGame.world)
-          if (!resolved) throw new Error(label + ' has an unknown mode or world')
-          game = fresh(resolved.mode, 1, undefined, 'normal', resolved.area, resolved.world)
-        }
-      } catch (error) {
-        throw new Error(label + ' could not be instantiated: ' + error.message)
-      }
-      try {
-        restored = restoreState(game, { game: savedGame, checkpoint: saved.checkpoint ?? null })
-      } catch (error) {
-        throw new Error(label + ' could not be restored: ' + error.message)
-      }
+    const destination = findCampaignDestination(attempt.destination, attempt.variant)
+    if (!destination) throw new Error(label + ' has an unknown destination')
+    if (attempt.status !== saved.stage)
+      throw new Error(label + ' has an attempt status that does not match its stage')
+    if (saved.stage === 'result' && !attempt.outcome)
+      throw new Error(label + ' has a result stage without an outcome')
+    if (saved.stage !== 'active' && saved.checkpoint == null)
+      throw new Error(label + ' has no checkpoint for its encounter')
+    try {
+      game = restoreCampaignSnapshot(destination, {
+        seed: attempt.seed, game: saved.game, checkpoint: saved.checkpoint,
+      }, attempt.difficulty, attempt)
+    } catch (error) {
+      throw new Error(label + ' is invalid: could not be restored: ' + error.message)
     }
-    if (!restored) throw new Error(label + ' is invalid or has an invalid checkpoint')
-    if (saved.attempt != null) {
-      const expected = { briefing: 'briefing', active: 'active', result: 'result' }[saved.stage]
-      if (attempt.status !== expected)
-        throw new Error(label + ' has an attempt status that does not match its stage')
-      if (saved.stage === 'result' && !attempt.outcome)
-        throw new Error(label + ' has a result stage without an outcome')
-      if (saved.stage !== 'active' && saved.checkpoint == null)
-        throw new Error(label + ' has no checkpoint for its encounter')
-    } else if (saved.stage === 'active') {
-      // Older phase 1 campaigns saved a live fixture board without an attempt.
-      attempt = normalizeAttempt({
-        version: 1, id: 'legacy-attempt',
-        destination: worldDefFor(game)?.id ?? 'ravine', variant: 'standard',
-        mode: game.mode ?? 'endless', seed: game.seed ?? 1,
-        difficulty: party.difficulty, status: 'active', outcome: null,
-        objectives: [], counters: {}, committed: false,
-      })
-    } else {
-      throw new Error(label + ' has no saved attempt')
-    }
-    game.difficulty = attempt.difficulty
-    unlockCampaignBoard(game)
-    ensureBattleStats(game)
     ensureBattlePlayers(game, party.members.map(member => member.seat))
     attempt.checkpoint = snapshotState(game, { clone: false }).checkpoint ?? null
   }
@@ -2471,13 +2375,8 @@ const route = async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
     res.end(JSON.stringify({
       runs: list, auth: AUTH_ENABLED, campaign: !legacyFixture,
-      difficulties: rules.wave.difficulties, modes, worlds: worldListForApi(),
+      difficulties: rules.wave.difficulties,
     }))
-    return
-  }
-  if (req.method === 'GET' && url.pathname === '/catalog') {
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
-    res.end(JSON.stringify(rules))
     return
   }
   if (req.method === 'POST' && url.pathname === '/runs') {
@@ -2485,12 +2384,9 @@ const route = async (req, res) => {
       return reply(403, 'Forbidden')
     try {
       const body = JSON.parse(await readBody(req, 8192))
-      // Legacy mode and world aliases also start at the campaign map.
       if (!legacyFixture) {
-        const requestedMode = body.mode ?? 'journey'
-        if (requestedMode !== 'campaign' &&
-            !resolveMode(requestedMode, body.area, body.world ?? body.map))
-          return reply(400, requestedMode === 'endless' ? 'Unknown world' : 'Unknown mode')
+        if (body.mode != null && body.mode !== 'campaign') return reply(400, 'Unknown mode')
+        if (body.area != null || body.world != null || body.map != null) return reply(400, 'Unknown world')
         const difficulty = body.difficulty ?? 'normal'
         if (typeof difficulty !== 'string' || !Object.hasOwn(rules.wave.difficulties, difficulty)) return reply(400, 'Unknown difficulty')
         const now = Date.now()
@@ -2794,43 +2690,28 @@ const route = async (req, res) => {
         return reply(204, '')
       }
       if (isCampaignRun(run)) {
-        if (kind === 'discover') return replyActionError(409, 'Action unavailable')
+        if (['discover', 'departGate', 'finishCamp', 'mode', 'startRun'].includes(kind) ||
+            (kind === 'reset' && !canResetInPlay(game)))
+          return replyActionError(409, 'Action unavailable')
         const campaignLifecycle = [
           'launch', 'ready', 'suspend', 'endSession', 'resume', 'retry', 'restart', 'abandon', 'mapReturn',
         ]
         const roundReady = kind === 'ready' && run.stage === 'active' && game?.gatheringStorm
+        let handler
         if (!roundReady && (campaignLifecycle.includes(kind) ||
             (kind === 'chooseTrade' && run.stage === 'briefing'))) {
-          const error = campaignLifecycleCommand(run, session.seat, command)
-          if (error) return replyActionError(409, error)
-          syncCampaignMaps(run)
-          invalidateRun(run)
-          const player = run.names.get(session.seat) || partyMember(run.party, session.seat)?.name
-          if (player) run.lastPlayedBy = player
-          run.lastPlayedAt = Date.now()
-          broadcast(run)
-          saveNow()
-          return reply(204, '')
-        }
-        const campaignKinds = ['transferLeader', 'difficulty', 'suggest', 'select', 'devBoard']
-        if (campaignKinds.includes(kind)) {
-          const error = campaignPartyCommand(run, session.seat, command)
-          if (error) return replyActionError(409, error)
-          syncCampaignMaps(run)
-          invalidateRun(run)
-          const player = run.names.get(session.seat) || partyMember(run.party, session.seat)?.name
-          if (player) run.lastPlayedBy = player
-          run.lastPlayedAt = Date.now()
-          broadcast(run)
-          saveNow()
-          return reply(204, '')
-        }
-        if (run.stage !== 'active') {
+          handler = campaignLifecycleCommand
+        } else if (['transferLeader', 'difficulty', 'suggest', 'select'].includes(kind)) {
+          handler = campaignPartyCommand
+        } else if (run.stage !== 'active') {
           if (run.stage !== 'map' || (kind !== 'addBot' && kind !== 'removeBot'))
             return replyActionError(409, 'Action unavailable')
-          const error = partyAction(run, session.seat, command)
+          handler = partyAction
+        }
+        if (handler) {
+          const error = handler(run, session.seat, command)
           if (error) return replyActionError(409, error)
-          if (!run.party.leader) electCampaignLeader(run)
+          if (handler === partyAction && !run.party.leader) electCampaignLeader(run)
           syncCampaignMaps(run)
           invalidateRun(run)
           const player = run.names.get(session.seat) || partyMember(run.party, session.seat)?.name
@@ -2841,7 +2722,6 @@ const route = async (req, res) => {
           return reply(204, '')
         }
         if (!game) return replyActionError(409, 'Action unavailable')
-        if (kind === 'mode') return replyActionError(409, 'Action unavailable')
       }
       if (kind === 'ready' && (!run.active || !game.gatheringStorm)) {
         if (run.active) return replyActionError(409, 'Run already started')

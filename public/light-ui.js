@@ -170,25 +170,30 @@ function forestPacketLabel(g, packet, namespace, showEnemy = true) {
   return name + ' ' + packet.count + enemyName + immune + shield + warning
 }
 
+function watchSecured(g, state, start, phase, count, threats, message) {
+  phase.textContent = areaName(g)
+  start.hidden = false
+  start.disabled ||= !!state.secured || g.phase !== 'plan'
+  startLabel(start, tr(state.secured ? 'light.secured' : 'light.startWave'))
+  start.title = tr(state.secured ? 'light.patrolSecuredTitle' : 'light.readyTitle')
+  if (!state.secured) return false
+  count.textContent = tr('progress.patrolSecured')
+  threats.textContent = tr(g.paused ? 'light.paused' : message)
+  return true
+}
+
+function grantLabel(grant) {
+  return grant ? tr('hud.nextGrant', {
+    seconds: Math.ceil(grant.inTicks / 20), gold: grant.gold, slots: grant.slots,
+  }) : ''
+}
+
 function threeWatchesHud(g, start, phase, count, threats) {
   const tw = g.threeWatches ?? {}
   const plan = g.phase === 'plan'
   const total = Math.max(1, threeWatchesWaves(g).length)
-  const secured = !!tw.secured
-  phase.textContent = areaName(g)
-  start.hidden = false
-  start.disabled ||= secured || g.phase !== 'plan'
-  startLabel(start, tr(secured ? 'light.secured' : 'light.startWave'))
-  start.title = secured ? tr('light.patrolSecuredTitle') : tr('light.readyTitle')
-  if (secured) {
-    count.textContent = tr('progress.patrolSecured')
-    threats.textContent = g.paused ? tr('light.paused') : tr('light.threeWatchesSecure')
-    return
-  }
-  const grant = threeWatchesNextGrant(g)
-  const grantText = grant ? tr('hud.nextGrant', {
-    seconds: Math.ceil(grant.inTicks / 20), gold: grant.gold, slots: grant.slots,
-  }) : ''
+  if (watchSecured(g, tw, start, phase, count, threats, 'light.threeWatchesSecure')) return
+  const grantText = grantLabel(threeWatchesNextGrant(g))
   const roads = THREE_WATCHES_ROADS.map(road => tr('light.forkedRoad.' + road.id)).join(' · ')
   if (plan) {
     count.textContent = tr('hud.waveHold', { wave: g.wave + 1, total }) +
@@ -216,21 +221,8 @@ function forkedPathHud(g, start, phase, count, threats) {
   const state = g.forkedPath ?? {}
   const plan = g.phase === 'plan'
   const total = Math.max(1, forkedPathWaves(g).length)
-  const secured = !!state.secured
-  phase.textContent = areaName(g)
-  start.hidden = false
-  start.disabled ||= secured || g.phase !== 'plan'
-  startLabel(start, tr(secured ? 'light.secured' : 'light.startWave'))
-  start.title = secured ? tr('light.patrolSecuredTitle') : tr('light.readyTitle')
-  if (secured) {
-    count.textContent = tr('progress.patrolSecured')
-    threats.textContent = g.paused ? tr('light.paused') : tr('light.forkedPathSecure')
-    return
-  }
-  const grant = forkedPathNextGrant(g)
-  const grantText = grant ? tr('hud.nextGrant', {
-    seconds: Math.ceil(grant.inTicks / 20), gold: grant.gold, slots: grant.slots,
-  }) : ''
+  if (watchSecured(g, state, start, phase, count, threats, 'light.forkedPathSecure')) return
+  const grantText = grantLabel(forkedPathNextGrant(g))
   const roads = FORKED_PATH_ROADS.map(road => tr('light.forkedRoad.' + road.id, undefined, road.short)).join(' · ')
   if (plan) {
     const upcoming = forkedPathNextTwo(g)
@@ -256,21 +248,8 @@ function ironwoodHud(g, start, phase, count, threats) {
   const state = g.ironwood ?? {}
   const plan = g.phase === 'plan'
   const total = Math.max(1, ironwoodWaves(g).length)
-  const secured = !!state.secured
-  phase.textContent = areaName(g)
-  start.hidden = false
-  start.disabled ||= secured || g.phase !== 'plan'
-  startLabel(start, tr(secured ? 'light.secured' : 'light.startWave'))
-  start.title = secured ? tr('light.patrolSecuredTitle') : tr('light.readyTitle')
-  if (secured) {
-    count.textContent = tr('progress.patrolSecured')
-    threats.textContent = g.paused ? tr('light.paused') : tr('light.ironwoodSecure')
-    return
-  }
-  const grant = ironwoodNextGrant(g)
-  const grantText = grant ? tr('hud.nextGrant', {
-    seconds: Math.ceil(grant.inTicks / 20), gold: grant.gold, slots: grant.slots,
-  }) : ''
+  if (watchSecured(g, state, start, phase, count, threats, 'light.ironwoodSecure')) return
+  const grantText = grantLabel(ironwoodNextGrant(g))
   const roads = IRONWOOD_ROADS.map(road => tr('light.ironwoodRoad.' + road.id, undefined, road.short)).join(' · ')
   const describe = list => (list ?? []).map(packet =>
     forestPacketLabel(g, packet, 'light.ironwoodRoad.')).join(', ') || '—'

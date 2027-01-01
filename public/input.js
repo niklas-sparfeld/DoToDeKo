@@ -53,7 +53,7 @@ export function createInput(app, api) {
     draft = $('deploy')
   const DIALOG_IDS = [
     'howToPlay', 'deploy', 'menu',
-    'settings', 'defeat', 'room', 'lobby', 'createRun', 'profile', 'campaignConfirm',
+    'settings', 'lobby', 'createRun', 'profile', 'campaignConfirm',
   ]
   const anyDialogOpen = () => DIALOG_IDS.some(id => !!($(id)?.open))
   const ended = () => app.g.phase === 'lost'
