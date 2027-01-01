@@ -10,7 +10,7 @@ import { act, towerTotals } from '../public/actions.js'
 import { buildingCap, builtBuilds, buildTime } from '../public/state.js'
 import { isAct1, act1TowerActive, act1HasSlot, act1LocalTowers, act1TeamUsage } from '../public/act1.js'
 import { usesBuildingShares, hasBuildingSlot, buildingSlotUsage } from '../public/building-slots.js'
-import { availableCharacters, pending, ruinTile, towerLimit, towerAllowed, levelLimit } from '../public/expedition.js'
+import { availableCharacters, towerLimit, towerAllowed, levelLimit } from '../public/expedition.js'
 import { lightReady, siteApproach, waveStep, activeLightSite } from '../public/light.js'
 import { isRookArena, rookTuning } from '../public/rook.js'
 import { walkRoute, routeFor, closestGround } from '../public/pathing.js'
@@ -3292,17 +3292,8 @@ function handleDefenseOrRuins(g, seat, policy, bot, forcedRole) {
   const role = roleForWorld(g, policy, forcedRole, bot, h, seat)
   if (!policy.companions && (g.phase === 'plan' || (g.area === 'ruins' && h?.type === -1))) {
     if (!h && (role !== 'ranger' || isGreatwood(g))) {
-      // A character must exist to discover a site. Deploy the builder when a
-      // hero is not unlocked yet (opening Journey, or the ruins reveal).
-      const initial = pending(g) && role !== -1 && choices.includes(-1) ? -1 : role
-      if (choices.includes(initial)) act(g, { kind: 'deploy', type: initial }, undefined, seat)
+      if (choices.includes(role)) act(g, { kind: 'deploy', type: role }, undefined, seat)
       h = g.party.find((p) => p.player === seat)
-    }
-    if (g.phase === 'plan' && pending(g) && h) {
-      const command = { kind: 'discover', slot: g.frontier }
-      if (g.frontier <= 3) command.i = ruinTile(g, g.frontier)
-      act(g, command, undefined, seat)
-      return
     }
     if (h && h.type !== role) {
       if (!choices.includes(role)) return

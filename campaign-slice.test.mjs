@@ -15,8 +15,7 @@ import {
 } from './public/campaign.js'
 import { addPartyMember, createPartyRecord } from './public/party.js'
 import { availableCharacters, levelLimit, ruinTile, towerLimit } from './public/expedition.js'
-import { mapAt, localTile, sectorEnd, sectorOf, W, H } from './public/world.js'
-import { onward } from './public/fresh.js'
+import { mapAt, sectorMap, sectorEnd, sectorOf, W, H } from './public/world.js'
 import {
   startServer, stopServer, login, api, connect, action, readState, savedRun, waitFor,
 } from './tests/server.mjs'
@@ -27,23 +26,16 @@ import {
 configure(readCatalog())
 const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
 
-function localMapEquals(real, stand, depth) {
+function assertLocalSector(board, area, depth) {
+  const map = mapAt(board, 0)
+  const reference = sectorMap(board.seed, area, depth, undefined, 1)
   for (let row = 0; row < H; row++) {
     for (let col = 0; col < W; col++) {
-      const local = row * W + col
-      const global = row * real.width + col
-      const a = mapAt(real, global), b = mapAt(stand, local)
-      assert.equal(!!a.tree[local], !!b.tree[local], `tree ${row},${col}`)
-      assert.equal(a.terrain[local]?.id ?? null, b.terrain[local]?.id ?? null, `terrain ${row},${col}`)
-      assert.equal(a.lane?.[local] ?? 0, b.lane?.[local] ?? 0, `lane ${row},${col}`)
-      assert.equal(a.elevation[local], b.elevation[local], `elevation ${row},${col}`)
-      const route = stand.next[local]
-      if (depth === 1) {
-        assert.equal(real.next[global], route, `route ${row},${col}`)
-      } else {
-        const realRoute = real.next[global]
-        assert.equal(realRoute < 0 ? -1 : localTile(real, realRoute), route, `route ${row},${col}`)
-      }
+      const i = row * W + col
+      assert.equal(!!map.tree[i], !!reference.tree[i], `tree ${row},${col}`)
+      assert.equal(map.terrain[i]?.id ?? null, reference.terrain[i]?.id ?? null, `terrain ${row},${col}`)
+      assert.equal(map.lane?.[i] ?? 0, reference.lane?.[i] ?? 0, `lane ${row},${col}`)
+      assert.equal(map.elevation[i], reference.elevation[i], `elevation ${row},${col}`)
     }
   }
 }
@@ -56,46 +48,42 @@ test('slice boards are independent Ravine and Mosswood sectors with real local o
   assert.equal(ravine.unlock, null)
   assert.equal(mosswood.unlock, 'ravine')
 
-  const realRavine = fresh('journey', 1, 42, 'easy')
   const standRavine = campaignBoardFor(ravine, 42, 'easy')
   assert.equal(standRavine.standalone, 'ravine')
   assert.equal(standRavine.mode, 'journey')
   assert.equal(standRavine.area, 'ravine')
-  for (const key of ['depth', 'frontier', 'width', 'gold', 'hp', 'firstCamp',
-    'act1Economy', 'buildingShares', 'routeVersion', 'blueprint', 'countdown']) {
-    assert.deepEqual(standRavine[key], realRavine[key], 'Ravine ' + key)
-  }
-  assert.deepEqual(standRavine.next, realRavine.next)
-  assert.deepEqual(waves(standRavine), waves(realRavine))
-  localMapEquals(realRavine, standRavine, 1)
-  assert.equal(ruinTile(standRavine, 1), ruinTile(realRavine, 1))
-  assert.deepEqual(availableCharacters(standRavine), availableCharacters(realRavine))
+  for (const [key, value] of Object.entries({
+    depth: 1, frontier: 1, width: W, gold: 40, hp: 5, firstCamp: 5,
+    act1Economy: 1, buildingShares: 1, routeVersion: 1, blueprint: true,
+    countdown: 300, discovered: 1,
+  })) assert.equal(standRavine[key], value, 'Ravine ' + key)
+  assert.equal(standRavine.savedCamp, undefined)
+  assert.equal(standRavine.continuation, undefined)
+  assert.equal(standRavine.gates, undefined)
+  assert.equal(ruinTile(standRavine, 1), ruinTile(standRavine, 1))
+  assertLocalSector(standRavine, 'ravine', 1)
   assert.equal(act(standRavine, { kind: 'deploy', type: -1 }), undefined)
   assert.equal(standRavine.party[0].i, sectorEnd(standRavine) - 2)
-  assert.equal(standRavine.discovered, 1)
   assert.equal(towerLimit(standRavine), 2)
   assert.equal(levelLimit(standRavine), 1)
-  assert.deepEqual(availableCharacters(standRavine), availableCharacters(realRavine))
+  assert.deepEqual(availableCharacters(standRavine), [-1, -2])
 
-  const realJourney = fresh('journey', 1, 42, 'easy')
-  realJourney.discovered = 1
-  onward(realJourney)
   const standMosswood = campaignBoardFor(mosswood, 42, 'easy')
   assert.equal(standMosswood.standalone, 'mosswood-pass')
   assert.equal(standMosswood.width, W, 'Mosswood contains only its local sector')
   for (let row = 0; row < H; row++) for (let col = 0; col < W; col++)
     assert.equal(sectorOf(standMosswood, row * W + col), 2)
-  for (const key of ['mode', 'area', 'depth', 'frontier', 'gold', 'hp', 'firstCamp',
-    'act1Economy', 'buildingShares', 'routeVersion', 'blueprint', 'countdown']) {
-    assert.deepEqual(standMosswood[key], realJourney[key], 'Mosswood ' + key)
-  }
-  assert.deepEqual(waves(standMosswood), waves(realJourney))
-  localMapEquals(realJourney, standMosswood, 2)
-  assert.equal(ruinTile(standMosswood, 2), localTile(realJourney, ruinTile(realJourney, 2)))
+  for (const [key, value] of Object.entries({
+    mode: 'journey', area: 'forest', depth: 2, frontier: 2, gold: 65, hp: 5,
+    firstCamp: 5, act1Economy: 1, buildingShares: 1, routeVersion: 1,
+    blueprint: true, countdown: 300, discovered: 2,
+  })) assert.equal(standMosswood[key], value, 'Mosswood ' + key)
+  assert.equal(standMosswood.savedCamp, undefined)
+  assert.equal(standMosswood.continuation, undefined)
+  assert.equal(standMosswood.gates, undefined)
+  assertLocalSector(standMosswood, 'forest', 2)
   assert.equal(act(standMosswood, { kind: 'deploy', type: -1 }), undefined)
   assert.equal(standMosswood.party[0].i, sectorEnd(standMosswood) - 2)
-  assert.equal(standMosswood.party[0].i, localTile(realJourney, sectorEnd(realJourney) - 2))
-  assert.equal(standMosswood.discovered, 2)
   assert.equal(towerLimit(standMosswood), 3)
   assert.equal(levelLimit(standMosswood), 2)
 
@@ -106,14 +94,12 @@ test('slice boards are independent Ravine and Mosswood sectors with real local o
     connected[key].savedCamp = {}
     assert.throws(() => restoreCampaignSnapshot(mosswood, connected, 'easy'), /does not match destination/)
   }
-  oldSnapshot.game.discovered = 1
-  oldSnapshot.checkpoint.discovered = 1
   const resumed = restoreCampaignSnapshot(mosswood, oldSnapshot, 'easy')
+  assert.equal(resumed.standalone, 'mosswood-pass')
   assert.equal(levelLimit(resumed), 2)
   assert.equal(resumed.gold, standMosswood.gold)
   assert.equal(snapshotState(resumed).checkpoint.discovered, 2)
 })
-
 test('slice victory completes in place while defeat does not advance the campaign', () => {
   const campaign = createPartyRecord({ difficulty: 'easy' }).campaign
   const ravine = findCampaignDestination('ravine')

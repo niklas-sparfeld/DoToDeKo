@@ -106,7 +106,7 @@ async function control(seq) {
   const options = { continuous: true, result: true }
   const result = world === 'camp'
     ? await net.send('campInput', null, { seq, input }, options)
-    : await net.send('ping', null, { a: (app.g.continuation?.left ?? 0) + 10 + seq % 10, b: 8 + seat }, options)
+    : await net.send('ping', null, { a: 10 + seq % 10, b: 8 + seat }, options)
   assert.ok(result.ok, JSON.stringify(result))
   rtt.push(clock() - start)
 }

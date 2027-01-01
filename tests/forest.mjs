@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { fresh, step, snapshotState, restoreState, act as rawAct } from '../public/game.js'
+import { step, act as rawAct } from '../public/game.js'
 import { freshGreatwood, freshThreeWatches, freshForkedPath, freshIronwood, freshGatheringStorm } from '../public/state.js'
 import { routeFor } from '../public/pathing.js'
 import {
@@ -7,7 +7,6 @@ import {
   greatwoodEntryTile, sectorEnd, worldCell,
 } from '../public/world.js'
 import { buildingSlotUsage } from '../public/building-slots.js'
-import { nextForest } from '../public/deep-wood.js'
 
 export const FORESTS = Object.freeze([
   {
@@ -56,10 +55,10 @@ export function forestSpec(branch) {
 export const play = (g, command, player = 1) => rawAct(g, command, undefined, player)
 
 // Direct standalone branch encounter. Seed, difficulty, mode and player seats
-// are explicit; use legalCamp or campDeparture when the continuous Camp road matters.
+// are explicit; campaign destinations use the same isolated boards.
 export function freshEncounter(branch, { seed = 7, difficulty = 'normal', mode = 'journey', seats = [] } = {}) {
   const spec = forestSpec(branch)
-  const g = spec.fresh(seed, difficulty, mode)
+  const g = spec.fresh(seed, difficulty, mode, undefined, { standalone: spec.id })
   assert.equal(g.branch, spec.id)
   assert.equal(g.seed, seed >>> 0)
   assert.equal(g.difficulty, difficulty)
@@ -67,53 +66,6 @@ export function freshEncounter(branch, { seed = 7, difficulty = 'normal', mode =
   for (const [seat, type] of seats)
     assert.equal(play(g, { kind: 'deploy', type }, seat), undefined, `seat ${seat} ${type}`)
   return g
-}
-
-// Legal Camp state reached from a real post-Rook Journey snapshot.
-export function legalCamp({ seed = 7, difficulty = 'normal', roles = [[1, -1]] } = {}) {
-  const branch = fresh('journey', 1, seed, difficulty, undefined, 'greatwood')
-  const g = {}
-  assert.equal(restoreState(g, { game: branch.savedCamp, checkpoint: null }), true)
-  assert.equal(g.gates, true, 'Rook completion opens the Camp road')
-  assert.equal(g.area, 'camp')
-  assert.equal(g.depth, 5)
-  for (const [seat, type] of roles) {
-    const existing = g.party.find(h => h.player === seat)
-    if (existing && existing.type === type) continue
-    if (existing) assert.equal(play(g, { kind: 'redeploy' }, seat), undefined)
-    assert.equal(play(g, { kind: 'deploy', type }, seat), undefined, `seat ${seat} ${type}`)
-  }
-  return g
-}
-
-// Follow the continuous Camp road into the target forest, securing earlier
-// forests only as needed to advance. The target branch starts unsecured.
-export function reachForest(g, target) {
-  const order = ['greatwood', 'three-watches', 'forked-path', 'ironwood', 'gathering-storm']
-  assert.ok(order.includes(target))
-  if (g.area === 'camp') {
-    step(g)
-    assert.ok(g.branch, 'continuous Camp road enters a forest')
-    if (g.continuation?.approach) delete g.continuation.approach
-  }
-  for (let guard = 0; g.branch !== target && guard < 6; guard++) {
-    assert.ok(order.includes(g.branch))
-    if (!g[forestSpec(g.branch).stateKey].secured) secureBranch(g)
-    if (g.branch === 'greatwood') {
-      step(g)
-    } else {
-      const next = nextForest(g)
-      assert.ok(next, `expected next forest after ${g.branch}`)
-      assert.equal(play(g, { kind: 'departGate', type: next.id }), undefined)
-    }
-    if (g.continuation?.approach) delete g.continuation.approach
-  }
-  assert.equal(g.branch, target)
-  return g
-}
-
-export function enterForestFromCamp(camp, target) {
-  return reachForest(camp, target)
 }
 
 // Run the real Greatwood siege completion transition on an active outing.
@@ -168,43 +120,6 @@ export function secureIronwood(g) {
   assert.equal(g.ironwood.secured, true)
   assert.equal(g.ironwood.completed, true)
   return g
-}
-
-function secureBranch(g) {
-  if (g.branch === 'greatwood') return secureGreatwood(g)
-  if (g.branch === 'three-watches') return secureThreeWatches(g)
-  if (g.branch === 'forked-path') return secureForkedPath(g)
-  if (g.branch === 'ironwood') return secureIronwood(g)
-  assert.fail('cannot secure ' + g.branch)
-}
-
-export function winGreatwood(g) {
-  reachForest(g, 'greatwood')
-  if (!g.greatwood.secured) secureGreatwood(g)
-  return g
-}
-
-export function winThreeWatches(g) {
-  reachForest(g, 'three-watches')
-  if (!g.threeWatches.secured) secureThreeWatches(g)
-  return g
-}
-
-export function winForkedPath(g) {
-  reachForest(g, 'forked-path')
-  if (!g.forkedPath.secured) secureForkedPath(g)
-  return g
-}
-
-export function winIronwood(g) {
-  reachForest(g, 'ironwood')
-  if (!g.ironwood.secured) secureIronwood(g)
-  return g
-}
-
-// Legal Camp departure into a forest branch through the continuous route.
-export function campDeparture(branch, options = {}) {
-  return reachForest(legalCamp(options), branch)
 }
 
 export function branchEntriesConnected(g) {

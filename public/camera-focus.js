@@ -7,7 +7,7 @@ import { ROOK_CENTER } from './rook-map.js'
 
 // The Rook arena focuses on its open centre during setup.
 export function planningFocus(g, previous) {
-  if (g.gates || g.phase !== 'plan' ||
+  if (g.phase !== 'plan' ||
       (previous?.depth === g.depth && previous?.wave === g.wave)) return null
   const site = activeLightSite(g)
   if (site) return { a: site.a, b: site.b + (g.depth === 9 ? 2 : 1) }

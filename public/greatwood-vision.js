@@ -113,15 +113,6 @@ export function updateGreatwoodVision(g) {
   // The opening reveals the whole central clearing, including the midpoint
   // spawn and the first creeps leaving it.
   if (phase === 'opening') {
-    if (g.continuation?.version === 2) {
-      // Reveal the winding middle road all the way from Camp to the rings.
-      for (let b = forestRow(g, 77); b < depth; b++)
-        for (let a = forestColumn(g, 24); a <= forestColumn(g, 38); a++)
-          seen[b * width + a] = 1
-    } else if (g.continuation) {
-      for (let b = 75; b <= 79; b++)
-        for (let a = 38; a < width; a++) seen[b * width + a] = 1
-    }
     const cx = forestColumn(g, GREATWOOD_CLEARING.a), cy = forestRow(g, GREATWOOD_CLEARING.b)
     const rx = GREATWOOD_CLEARING.rx + 0.8, ry = GREATWOOD_CLEARING.ry + 0.8
     for (let b = Math.max(0, Math.floor(cy - ry)); b <= Math.min(depth - 1, Math.ceil(cy + ry)); b++) {

@@ -26,7 +26,7 @@ import { clearing, rangeBaseCamp, yardCamp, rangerView } from './camp-scene.js'
 import { lightTrails, nightMist, terrainGround, gridLines } from './land.js'
 import { coarseTerrain, terrainBytes, terrainLod, trimDetails, unpackMesh } from './terrain-lod.js'
 import {
-  isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, isForestBoard, mapAt, elevationAt, fieldCell, cell, regionX, sectorWidth, areaAt, areaOf, sectorOf, localTile, fieldTile, forestX, isContinuation,
+  isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, isForestBoard, mapAt, elevationAt, fieldCell, cell, regionX, sectorWidth, areaAt, areaOf, sectorOf, localTile, fieldTile, forestX,
   sectorMap, modelScale, yardFires, yardBarricades, yardBarricadeHeight, yardBarricadeCrossing, yardBarricadeRaised,
   W, H,
   START, END,
@@ -454,7 +454,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       : isForkedPath(g) ? g.forkedPath
         : isIronwood(g) ? g.ironwood
           : isGatheringStorm(g) ? g.gatheringStorm : g.greatwood
-    const composite = isContinuation(g), origin = forestX(g)
+    const origin = forestX(g)
     if (group.explored === explored && group.sight === sight && group.grid === showGrid &&
         group.width === g.width) return
     const map = mapAt(g, 0)
@@ -465,17 +465,8 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       const previous = group.chunks.get(start)
       let key = ''
       for (let row = b; row < endY; row++) {
-        if (!composite) {
-          const lo = (row * g.width + a) >> 2, hi = Math.ceil((row * g.width + endX) / 4)
-          key += explored.slice(lo, hi) + sight.slice(lo, hi)
-        } else {
-          if (a < origin + forestWidth(g) && endX > origin && row < forestDepth(g)) {
-            const localStart = row * forestWidth(g) + Math.max(0, a - origin)
-            const localEnd = row * forestWidth(g) + Math.min(endX - origin, forestWidth(g))
-            const lo = localStart >> 2, hi = Math.ceil(localEnd / 4)
-            key += explored.slice(lo, hi) + sight.slice(lo, hi)
-          }
-        }
+        const lo = (row * g.width + a) >> 2, hi = Math.ceil((row * g.width + endX) / 4)
+        key += explored.slice(lo, hi) + sight.slice(lo, hi)
       }
       if (previous?.key === key) {
         if (previous.grid) previous.grid.visible = showGrid

@@ -1,32 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { step, snapshotState, restoreState } from './public/game.js'
-import { deepWood, nextForest } from './public/deep-wood.js'
-import { checkpoints } from './public/state.js'
 import { availableCharacters } from './public/expedition.js'
 import { buildingSlotUsage } from './public/building-slots.js'
 import { boardTiles } from './public/world.js'
 import { isExplored, isHidden, isVisible } from './public/explore.js'
 import {
-  FORESTS, freshEncounter, legalCamp, campDeparture, reachForest, secureGreatwood, secureThreeWatches, secureForkedPath, secureIronwood,
-  branchEntriesConnected, assertCoordinatesContinuous, assertSharedSlots, play,
+  FORESTS, freshEncounter, branchEntriesConnected, assertCoordinatesContinuous, assertSharedSlots, play,
 } from './tests/forest.mjs'
 
 const partyShape = g => g.party.map(h => [h.player, h.type])
 const partyCoords = g => g.party.map(h => [h.player, h.type, h.a, h.b, h.i])
 const seatCaps = g => buildingSlotUsage(g).rows.map(row => [row.seat, row.cap])
-const campFields = g => ({
-  seed: g.seed,
-  difficulty: g.difficulty,
-  width: g.width,
-  frontier: g.frontier,
-  depth: g.depth,
-  area: g.area,
-  gates: structuredClone(g.gates),
-  gold: g.gold,
-})
-
-test('all forests create deterministic seeded encounters with explicit roles, shares and connected routes', () => {
+test('all forests create deterministic seeded encounters with explicit roles, shares and local routes', () => {
   for (const spec of FORESTS) {
     const options = { seed: 73, difficulty: 'hard', seats: [[1, -1], [2, -1], [3, -1]] }
     const a = freshEncounter(spec.id, options)
@@ -35,6 +21,9 @@ test('all forests create deterministic seeded encounters with explicit roles, sh
     assert.equal(a.branch, spec.id)
     assert.equal(a.seed, 73)
     assert.equal(a.difficulty, 'hard')
+    assert.equal(a.standalone, spec.id)
+    assert.equal(a.savedCamp, undefined)
+    assert.equal(a.continuation, undefined)
     assert.deepEqual(partyShape(a), [[1, -1], [2, -1], [3, -1]])
     const roles = availableCharacters(a)
     assert.ok(roles.includes(-1) && roles.includes(-2), spec.id + ' builder roles')
@@ -69,31 +58,31 @@ test('Deep Wood keeps explored ground revealed regardless of the sight mask', ()
   }
 })
 
-test('Camp has no gate or dropdown world selection; the continuous road enters Greatwood', () => {
-  const camp = legalCamp({ seed: 7, difficulty: 'normal', roles: [[1, -1]] })
-  const before = JSON.stringify(snapshotState(camp))
-  for (const command of [
-    { kind: 'scout', type: 'greatwood' },
-    { kind: 'departGate', type: 'greatwood' },
-    { kind: 'departGate', type: 'three-watches' },
-    { kind: 'departGreatwood' },
-    { kind: 'departThreeWatches' },
-    { kind: 'scout', type: 'west' },
-    { kind: 'departGate', type: 'west' },
-    { kind: 'returnCamp' },
-  ]) {
-    assert.notEqual(play(camp, command), undefined, command.kind + ' ' + (command.type ?? ''))
-    assert.equal(JSON.stringify(snapshotState(camp)), before)
+test('isolated forests reject retired travel and discovery commands', () => {
+  for (const spec of FORESTS) {
+    const g = freshEncounter(spec.id, { seed: 7, difficulty: 'normal', seats: [[1, -1]] })
+    const before = JSON.stringify(snapshotState(g))
+    for (const command of [
+      { kind: 'scout', type: 'greatwood' },
+      { kind: 'departGate', type: 'greatwood' },
+      { kind: 'departGate', type: 'three-watches' },
+      { kind: 'departGreatwood' },
+      { kind: 'departThreeWatches' },
+      { kind: 'scout', type: 'west' },
+      { kind: 'departGate', type: 'west' },
+      { kind: 'returnCamp' },
+      { kind: 'discover', slot: 1 },
+    ]) {
+      assert.notEqual(play(g, command), undefined, spec.id + ' ' + command.kind + ' ' + (command.type ?? ''))
+      assert.equal(JSON.stringify(snapshotState(g)), before, spec.id + ' unchanged after ' + command.kind)
+    }
   }
-  step(camp)
-  assert.equal(camp.branch, 'greatwood')
-  assert.equal(camp.continuation?.approach, true)
 })
 
-test('all forests round-trip saves and checkpoints while keeping coordinates, routes, shares and Camp data', () => {
+test('all forests round-trip saves and checkpoints while keeping coordinates, routes and shares', () => {
   for (const spec of FORESTS) {
-    const g = campDeparture(spec.id, {
-      seed: 61, difficulty: 'hard', roles: [[1, -1], [2, -1]],
+    const g = freshEncounter(spec.id, {
+      seed: 61, difficulty: 'hard', seats: [[1, -1], [2, -1]],
     })
     g.gold = 211
     const before = {
@@ -103,34 +92,22 @@ test('all forests round-trip saves and checkpoints while keeping coordinates, ro
       height: g.height,
       coords: partyCoords(g),
       caps: seatCaps(g),
-      camp: {
-        seed: g.savedCamp.seed,
-        frontier: g.savedCamp.frontier,
-        depth: g.savedCamp.depth,
-        area: g.savedCamp.area,
-        width: g.savedCamp.width,
-        gates: structuredClone(g.savedCamp.gates),
-      },
     }
     const saved = JSON.parse(JSON.stringify(snapshotState(g)))
+    assert.equal('savedCamp' in saved.game, false, spec.id + ' board excludes Camp')
     assert.equal('savedCamp' in saved.checkpoint, false, spec.id + ' checkpoint excludes Camp')
     const restored = {}
     assert.equal(restoreState(restored, saved), true, spec.id + ' restore')
     assert.equal(restored.branch, spec.id)
+    assert.equal(restored.standalone, spec.id)
     assert.equal(restored.seed, before.seed)
     assert.equal(restored.difficulty, before.difficulty)
     assert.equal(restored.width, before.width)
     assert.equal(restored.height, before.height)
     assert.equal(restored.gold, 211)
     assert.deepEqual(partyCoords(restored), before.coords)
-    assert.deepEqual({
-      seed: restored.savedCamp.seed,
-      frontier: restored.savedCamp.frontier,
-      depth: restored.savedCamp.depth,
-      area: restored.savedCamp.area,
-      width: restored.savedCamp.width,
-      gates: restored.savedCamp.gates,
-    }, before.camp)
+    assert.equal(restored.savedCamp, undefined)
+    assert.equal(restored.continuation, undefined)
     assert.deepEqual(seatCaps(restored), before.caps)
     branchEntriesConnected(restored)
     assertCoordinatesContinuous(restored)
@@ -142,7 +119,6 @@ test('all forests retry from the wave-start checkpoint with seeds, seats, routes
     const g = freshEncounter(spec.id, {
       seed: 51, difficulty: 'brutal', seats: [[1, -1], [2, -1]],
     })
-    const campBefore = campFields(g.savedCamp)
     if (spec.id === 'gathering-storm') {
       assert.equal(play(g, { kind: 'ready' }, 1), undefined)
       assert.equal(play(g, { kind: 'ready' }, 2), undefined)
@@ -158,6 +134,7 @@ test('all forests retry from the wave-start checkpoint with seeds, seats, routes
     g.phase = 'lost'
     assert.equal(play(g, { kind: 'reset' }), undefined)
     assert.equal(g.branch, spec.id)
+    assert.equal(g.standalone, spec.id)
     assert.equal(g.seed, 51)
     assert.equal(g.difficulty, 'brutal')
     assert.equal(g.wave, start.wave)
@@ -166,7 +143,8 @@ test('all forests retry from the wave-start checkpoint with seeds, seats, routes
     assert.deepEqual(partyShape(g), [[1, -1], [2, -1]])
     assert.ok(g.party.every(h => h.respawn === 0), spec.id + ' seat timers clear')
     assert.deepEqual(seatCaps(g), caps)
-    assert.deepEqual(campFields(g.savedCamp), campBefore, spec.id + ' retry retains Camp')
+    assert.equal(g.savedCamp, undefined)
+    assert.equal(g.continuation, undefined)
     branchEntriesConnected(g)
     assertCoordinatesContinuous(g)
     const retried = JSON.parse(JSON.stringify(snapshotState(g)))
@@ -174,9 +152,9 @@ test('all forests retry from the wave-start checkpoint with seeds, seats, routes
     const restored = {}
     assert.equal(restoreState(restored, retried), true)
     assert.equal(restored.branch, spec.id)
+    assert.equal(restored.standalone, spec.id)
     assert.equal(restored.seed, 51)
     assert.deepEqual(partyShape(restored), [[1, -1], [2, -1]])
-    assert.deepEqual(campFields(restored.savedCamp), campBefore)
   }
 })
 
@@ -188,27 +166,6 @@ test('active forests reject returnCamp without teleporting or changing state', (
     assert.notEqual(play(g, { kind: 'returnCamp' }), undefined, spec.id)
     assert.equal(JSON.stringify(snapshotState(g)), before, spec.id + ' unchanged')
   }
-})
-
-test('forward forest transitions preserve Camp fields and completed siblings', () => {
-  const g = legalCamp({ seed: 65, difficulty: 'normal', roles: [[1, -1], [2, 0]] })
-  const campState = campFields(g)
-  reachForest(g, 'greatwood')
-  assert.equal(g.branch, 'greatwood')
-  secureGreatwood(g)
-  step(g)
-  if (g.continuation?.approach) delete g.continuation.approach
-  assert.equal(g.branch, 'three-watches')
-  assert.equal(g.savedCamp.greatwood.completed, true)
-  assert.deepEqual(campFields(g.savedCamp), campState)
-  secureThreeWatches(g)
-  assert.equal(play(g, { kind: 'departGate', type: 'forked-path' }), undefined)
-  assert.equal(g.branch, 'forked-path')
-  assert.equal(g.savedCamp.greatwood.completed, true)
-  assert.equal(g.savedCamp.threeWatches.completed, true)
-  assert.equal(g.savedCamp.threeWatches.parked, undefined)
-  const savedFields = campFields(g.savedCamp)
-  assert.deepEqual({ ...savedFields, gold: 0 }, { ...campState, gold: 0 })
 })
 
 test('all forests keep supported Endless worlds deterministic, shared and restorable without Camp', () => {
@@ -243,61 +200,4 @@ test('all forests keep supported Endless worlds deterministic, shared and restor
     branchEntriesConnected(restored)
     assertCoordinatesContinuous(restored)
   }
-})
-
-test('Journey reaches all five Deep Wood worlds across live ticks and reloads', () => {
-  let g = legalCamp()
-  reachForest(g, 'greatwood')
-  assert.equal(g.branch, 'greatwood')
-  secureGreatwood(g)
-  step(g)
-  assert.equal(g.branch, 'three-watches')
-  delete g.continuation.approach
-  for (const [index, secure] of [secureThreeWatches, secureForkedPath, secureIronwood].entries()) {
-    secure(g)
-    assert.equal(restoreState(g, JSON.parse(JSON.stringify(snapshotState(g)))), true)
-    const target = deepWood[index + 2]
-    assert.equal(nextForest(g), target)
-    assert.equal(play(g, { kind: 'departGate', type: target.id }), undefined)
-    assert.equal(g.branch, target.id)
-  }
-  const schedule = structuredClone(g.gatheringStorm.secret.schedule)
-  assert.equal(restoreState(g, JSON.parse(JSON.stringify(snapshotState(g)))), true)
-  assert.equal(g.branch, 'gathering-storm')
-  assert.deepEqual(g.gatheringStorm.secret.schedule, schedule)
-})
-
-test('one play command advances a cleared Journey forest', () => {
-  const g = legalCamp()
-  step(g)
-  delete g.continuation.approach
-  secureGreatwood(g)
-  step(g)
-  delete g.continuation.approach
-  assert.equal(play(g, { kind: 'deploy', type: -2 }, 7), undefined)
-  const team = partyShape(g)
-  for (const [index, secure] of [secureThreeWatches, secureForkedPath, secureIronwood].entries()) {
-    const current = deepWood[index + 1]
-    const next = deepWood[index + 2]
-    const depart = { kind: 'departGate', type: next.id }
-    assert.equal(play(g, depart), 'Trail locked')
-    secure(g)
-    assert.equal(restoreState(g, JSON.parse(JSON.stringify(snapshotState(g)))), true)
-    assert.equal(nextForest(g), next)
-    assert.equal(play(g, { kind: 'departGate', type: 'greatwood' }), 'Trail locked')
-    assert.equal(play(g, depart), undefined)
-    assert.equal(g.branch, next.id)
-    assert.deepEqual(partyShape(g), team)
-    assert.equal(g.savedCamp[current.key].completed, true)
-    assert.equal(g.savedCamp[current.key].parked, undefined)
-    assert.equal(checkpoints.get(g).branch, next.id)
-    assert.equal(play(g, depart), 'Trail locked')
-  }
-  const schedule = structuredClone(g.gatheringStorm.secret.schedule)
-  const before = JSON.stringify(snapshotState(g))
-  assert.notEqual(play(g, { kind: 'returnCamp' }), undefined)
-  assert.equal(JSON.stringify(snapshotState(g)), before)
-  assert.equal(restoreState(g, JSON.parse(JSON.stringify(snapshotState(g)))), true)
-  assert.equal(g.branch, 'gathering-storm')
-  assert.deepEqual(g.gatheringStorm.secret.schedule, schedule)
 })

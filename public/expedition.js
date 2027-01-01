@@ -18,8 +18,6 @@ export const BUILDER = WORKER
 export { BLUEPRINT }
 export const isHeroChoice = (type) => Number.isInteger(type) && type >= 0
 
-// Old journeys have no discovery counter and retain their original cycle and roster.
-export const pending = g => g.discovered != null && g.discovered < Math.min(g.frontier, 4)
 
 const heroTypes = () => rules.loadouts.heroes.map((_, index) => index)
 function expandCharacters(tokens) {

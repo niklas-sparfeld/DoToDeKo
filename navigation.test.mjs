@@ -2,13 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, step, snapshotState, restoreState } from './public/game.js'
 import { act } from './tests/helpers.mjs'
-import { onward } from './public/state.js'
 import { station } from './public/units.js'
 import { pointOpen, sweep } from './public/navigation.js'
 import { walkRoute, clearPath } from './public/pathing.js'
 import { raycast, topAt } from './public/voxel-world.js'
 import { ruinFootprint } from './public/expedition.js'
 import { siteApproach } from './public/light.js'
+import { reach } from './tests/journey.mjs'
 import { W, FIELD_H, cell, mapAt, globalTile, sectorEnd, sectorStart, x, y } from './public/world.js'
 
 test('a candidate rune reserves its posts, while the actual path remains clear until placement', () => {
@@ -71,56 +71,52 @@ test('a legacy creep inside the Nexus is moved clear on restore and lane walkers
   }
 })
 
-test('discovery meshes block shots at their actual heights and follow shifted sectors', () => {
-  const g = fresh('journey', 1, 7)
-  for (let depth = 1; depth <= 3; depth++) {
+test('discovery meshes block shots at their actual heights on each early destination', () => {
+  for (const [id, depth] of [['ravine', 1], ['mosswood-pass', 2], ['old-foundry', 3]]) {
+    const g = fresh('journey', 1, 7, 'normal', undefined, id)
     const site = ruinFootprint(g, depth)
     const offset = site.length === 4 ? 0.5 : 0
-    const a = x(site[0])-offset, b = y(site[0])-offset
+    const a = x(site[0]) - offset, b = y(site[0]) - offset
     const saved = JSON.stringify(g)
-    const height = topAt(g,a,b)
+    const height = topAt(g, a, b)
     assert.ok(height > 1)
-    assert.equal(raycast(g,{a,b,z:4},{a,b,z:0}), 1-height/4)
-    assert.equal(raycast(g,{a,b,z:4},{a:a+0.1,b,z:4}), Infinity)
-    assert.ok(!pointOpen(g,walkRoute(g),a,b))
+    assert.equal(raycast(g, { a, b, z: 4 }, { a, b, z: 0 }), 1 - height / 4)
+    assert.equal(raycast(g, { a, b, z: 4 }, { a: a + 0.1, b, z: 4 }), Infinity)
+    assert.ok(!pointOpen(g, walkRoute(g), a, b))
     assert.equal(JSON.stringify(g), saved)
-    onward(g)
-    assert.equal(topAt(g,a+W,b), height)
+    const restored = {}
+    assert.equal(restoreState(restored, JSON.parse(JSON.stringify(snapshotState(g)))), true)
+    assert.equal(topAt(restored, a, b), height)
   }
 })
 
-test('seeded Journey edges, glades and device approaches stay connected through all ten reveals', () => {
-  for (const seed of [0,7,42]) {
-    const g = fresh('journey', 1, seed)
-    g.discovered = 4
+test('seeded edges, glades and device approaches stay connected across all ten main destinations', () => {
+  for (const seed of [0, 7, 42]) {
     for (let d = 1; d <= 10; d++) {
-      if (d > 1) {
-        delete g.camp
-        onward(g)
-      }
-      const map = mapAt(g,0)
-      if (map.explore) g.exploration.explored[d] = 'f'.repeat(Math.ceil(W*FIELD_H/4))
+      const g = reach(d, seed)
+      const map = mapAt(g, 0)
+      if (map.explore) g.exploration.explored[d] = 'f'.repeat(Math.ceil(W * FIELD_H / 4))
       const paths = walkRoute(g)
-      assert.ok(paths[sectorEnd(g,1)] >= 0)
+      assert.ok(paths[sectorEnd(g)] >= 0, [seed, d, 'keep'].join('/'))
       for (const site of map.explore?.sites ?? [])
-        assert.ok(paths[globalTile(g,site.local,d)] >= 0)
+        assert.ok(paths[globalTile(g, site.local, g.frontier)] >= 0, [seed, d, 'glade'].join('/'))
       for (const site of g.light?.sites ?? []) {
-        const point = siteApproach(g,paths,site)
-        assert.ok(point && pointOpen(g, paths, ...point))
+        const point = siteApproach(g, paths, site)
+        assert.ok(point && pointOpen(g, paths, ...point), [seed, d, 'device'].join('/'))
       }
       for (let i = 0; i < paths.length; i++) {
-        if (x(i,g.width) >= W || paths[i] < 0) continue
-        const u = station(i,g.width)
-        assert.ok(clearPath(u,[x(paths[i],g.width), y(paths[i],g.width)],paths,g), [seed,d,i].join('/'))
+        if (paths[i] < 0) continue
+        const u = station(i, g.width)
+        assert.ok(clearPath(u, [x(paths[i], g.width), y(paths[i], g.width)], paths, g), [seed, d, i].join('/'))
       }
       let at = sectorStart(g)
       for (let n = 0; at !== sectorEnd(g) && n < g.next.length; n++) {
         const next = g.next[at]
-        assert.ok(next >= 0)
-        assert.equal(sweep(g,g.next,x(at,g.width),y(at,g.width),x(next,g.width),y(next,g.width)),1)
+        assert.ok(next >= 0, [seed, d, at].join('/'))
+        assert.equal(sweep(g, g.next, x(at, g.width), y(at, g.width), x(next, g.width), y(next, g.width)), 1)
         at = next
       }
-      assert.equal(at, sectorEnd(g))
+      assert.equal(at, sectorEnd(g), [seed, d, 'path'].join('/'))
     }
   }
 })

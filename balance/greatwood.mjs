@@ -5,7 +5,6 @@ import { execSync } from 'node:child_process'
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs'
 import { campaignBoardFor } from '../campaign.mjs'
 import { findCampaignDestination } from '../public/campaign.js'
-import { walkRoute } from '../public/pathing.js'
 import { act } from '../public/actions.js'
 import { step } from '../public/sim.js'
 import { rules, waves, currentWave, waveScale, waveSize, heroStats } from '../public/config.js'
@@ -101,7 +100,7 @@ export function entrySummary(g, options = {}) {
     ? { schedule: g.greatwood.schedule }
     : greatwoodWaveSchedule(g, wave)
   const schedule = preview.schedule ?? []
-  const inputSeed = options.inputSeed ?? g.savedCamp?.seed ?? g.seed
+  const inputSeed = options.inputSeed ?? g.seed
   return {
     branch: g.branch, seed: g.seed, boardSeed: g.seed, inputSeed, difficulty: g.difficulty,
     width: g.width, height: g.height,
@@ -1778,22 +1777,7 @@ export function runGreatwoodMatch(options = {}) {
     // hidden-threat observational probe: supplied by tests to observe commands.
     if (hiddenThreatProbe) hiddenThreatProbe(g, loopTicks, { mode, bots, humans, run })
 
-    if (g.continuation?.approach) {
-      // Walk from Timberwatch before timing the encounter. The ordinary
-      // host start command is unavailable until the party arrives.
-      const h = g.party.find(p => p.player === hostSeat)
-      const { a, b } = mapAt(g, 0).midpoint
-      if (h?.type === 'ranger') {
-        const next = walkRoute(g, b * g.width + a)[h.i]
-        const yaw = Math.atan2(x(next, g.width) - h.a, h.b - y(next, g.width))
-        act(g, { kind: 'campInput', input: {
-          forward: 1, right: 0, yaw, pitch: 0, fire: false,
-        } }, undefined, hostSeat)
-      } else if (h && !h.destination && !h.orders?.length) {
-        act(g, { kind: 'move', i: b * g.width + a }, undefined, hostSeat)
-      }
-      if (run) playCompanions(run)
-    } else if (mode === 'live') {
+    if (mode === 'live') {
       if (loopTicks % humanCadence === 0 && g.phase !== 'lost' && !g.paused) {
         for (const human of humans) human.bot.act(g)
       }

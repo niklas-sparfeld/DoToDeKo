@@ -138,7 +138,6 @@ export function worldProgressionIndex(g) {
   if (isGreatwood(g))
     return findWorld(GREATWOOD_ID)?.progressionIndex ?? Math.max(0, rules.progression.length - 2)
   if (g.mode === 'journey') {
-    if (g.gates) return Math.min(10, rules.progression.length) - 1
     const frontier = Number.isInteger(g.frontier) ? g.frontier : 1
     return Math.min(Math.max(1, frontier), rules.progression.length) - 1
   }

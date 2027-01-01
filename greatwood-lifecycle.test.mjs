@@ -1,11 +1,7 @@
-import { FOREST_HEIGHT } from './public/forest-layout.js'
-import { GREATWOOD_RINGS } from './public/greatwood-map.js'
-import { northOrigin } from './public/continuation.js'
-import { northWidth } from './public/world.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fresh, step, snapshotState, restoreState, act as rawAct } from './public/game.js'
-import { retreat, freshGreatwood, checkpoints } from './public/state.js'
+import { step, snapshotState, restoreState, act as rawAct } from './public/game.js'
+import { retreat, freshGreatwood } from './public/state.js'
 import { rules, waves } from './public/config.js'
 import { W, WOODS, x, y, worldCell, sectorOf, mapAt, treeAt, greatwoodKeepTile, greatwoodEntryTile, isGreatwood, GREATWOOD_WIDTH, GREATWOOD_HEIGHT, GREATWOOD_VERSION, GREATWOOD_ENTRIES } from './public/world.js'
 import { greatwoodMaskBit, setGreatwoodMaskBits } from './public/greatwood-map.js'
@@ -13,63 +9,50 @@ import { greatwoodDeath, greatwoodSeat } from './public/greatwood.js'
 import { isVisible, isHidden } from './public/explore.js'
 import { walkRoute } from './public/pathing.js'
 import { reach } from './tests/journey.mjs'
-import { legalCamp, enterForestFromCamp, secureGreatwood } from './tests/forest.mjs'
+import { secureGreatwood } from './tests/forest.mjs'
 
 const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
 
-test('standalone Greatwood can generate its own seed', () => {
+test('Greatwood can generate its own seed', () => {
   const g = freshGreatwood()
   assert.ok(Number.isInteger(g.seed))
   assert.ok(isGreatwood(g))
 })
 
-test('Greatwood continuous Camp road saves the active field and secures it', () => {
-  const camp = legalCamp({
-    seed: 7,
-    difficulty: 'normal',
-    roles: [[1, -1]],
-  })
-  camp.gold = 456
-  enterForestFromCamp(camp, 'greatwood')
-  assert.equal(isGreatwood(camp), true)
-  assert.equal(camp.frontier, 10)
-  assert.equal(camp.depth, 5)
-  assert.equal(camp.routeVersion, 1)
-  assert.equal(camp.gold, 480)
-  assert.equal(camp.light, undefined)
-  assert.equal(camp.camp, undefined)
-  assert.equal(camp.greatwood.explored.length, 2442)
-  // save/restore straight into the active outing
-  const saved = JSON.parse(JSON.stringify(snapshotState(camp)))
+test('Greatwood saves the active field and secures it in place', () => {
+  const g = freshGreatwood(7)
+  assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
+  g.gold = 456
+  assert.equal(isGreatwood(g), true)
+  assert.equal(g.frontier, 10)
+  assert.equal(g.depth, 5)
+  assert.equal(g.routeVersion, 1)
+  assert.equal(g.light, undefined)
+  assert.equal(g.camp, undefined)
+  assert.equal(g.savedCamp, undefined)
+  assert.equal(g.continuation, undefined)
+  assert.equal(g.greatwood.explored.length, 2442)
+  const saved = JSON.parse(JSON.stringify(snapshotState(g)))
   const restored = {}
   assert.equal(restoreState(restored, saved), true)
   assert.equal(restored.branch, 'greatwood')
-  assert.equal(restored.width, 11 * W + 5)
-  assert.equal(restored.continuation?.old?.width, 341)
+  assert.equal(restored.width, saved.game.width)
   assert.equal(restored.greatwood.explored.length, 2442)
   assert.equal('savedCamp' in saved.checkpoint, false, 'checkpoint holds the battlefield only')
-  // modify the field and restore the active outing without leaving it
-  camp.gold = 275
-  camp.towers.push({ id: 1, i: greatwoodKeepTile(camp) - 2, type: 0, level: 0, hp: 100, max: 100, spent: 10, owner: 1, ready: 0 })
-  assert.equal(camp.gates, true)
-  const activeSaved = JSON.parse(JSON.stringify(snapshotState(camp)))
+  g.gold = 275
+  g.towers.push({ id: 1, i: greatwoodKeepTile(g) - 2, type: 0, level: 0, hp: 100, max: 100, spent: 10, owner: 1, ready: 0 })
+  const activeSaved = JSON.parse(JSON.stringify(snapshotState(g)))
   const activeRestored = {}
   assert.equal(restoreState(activeRestored, activeSaved), true)
   assert.equal(activeRestored.branch, 'greatwood')
   assert.equal(activeRestored.gold, 275)
   assert.equal(activeRestored.towers.length, 1)
-  assert.equal(activeRestored.gates, true)
-  // secures the field without exporting local gold
-  camp.gold = 999
-  secureGreatwood(camp)
-  assert.equal(camp.greatwood.secured, true)
-  assert.equal(camp.greatwood.completed, true)
-  assert.equal(camp.gold, 999)
-  assert.equal(act(camp, { kind: 'start' }), 'Patrol secured')
-  // old saves without branch fields remain valid
-  const old = fresh('journey', 1, 7)
-  const oldCopy = JSON.parse(JSON.stringify(snapshotState(old)))
-  assert.equal(restoreState({}, oldCopy), true)
+  g.gold = 999
+  secureGreatwood(g)
+  assert.equal(g.greatwood.secured, true)
+  assert.equal(g.greatwood.completed, true)
+  assert.equal(g.gold, 999)
+  assert.equal(act(g, { kind: 'start' }), 'Round over')
 })
 
 test('Greatwood retry restores the wave-start battlefield, discovery and death history', () => {
@@ -153,52 +136,4 @@ test('Greatwood Rifleman can select a spawn, survive idle retreat and resume a s
   assert.ok(Math.hypot(rifle.a - ring.a, rifle.b - ring.b) <= 5)
   assert.ok(isVisible(restored, rifle.i))
   assert.equal(greatwoodSeat(restored, 1).deaths, 1)
-})
-
-test('retired Greatwood v1 saves restart the new version at its opening', () => {
-  const source = freshGreatwood(43)
-  assert.equal(act(source, { kind: 'deploy', type: -1 }), undefined)
-  assert.equal(act(source, { kind: 'deploy', type: 'ranger' }, 2), undefined)
-  source.gold = 999
-  source.hp = 1
-  source.wave = 5
-  source.phase = 'play'
-  source.towers = [{ id: 1, i: greatwoodKeepTile(source) - 2, type: 0, level: 0, hp: 100, max: 100, spent: 10, owner: 1, ready: 0 }]
-  const saved = JSON.parse(JSON.stringify(snapshotState(source)))
-  saved.game.branchVersion = 1
-  saved.game.greatwood.version = 1
-  saved.game.greatwood.rings = [
-    { id: 'north', band: 'north', name: 'North', a: 78, b: 12, entry: 'north', progress: 60, powered: true, inside: [1, 0] },
-    { id: 'centre', band: 'centre', name: 'Home', a: 111, b: 31, entry: 'centre', progress: 60, powered: true, inside: [1, 0] },
-    { id: 'south', band: 'south', name: 'South', a: 87, b: 50, entry: 'south', progress: 60, powered: true, inside: [1, 0] },
-  ]
-  saved.game.greatwood.waves = saved.game.greatwood.waves.slice(0, 16)
-  delete saved.game.greatwood.phase
-  delete saved.game.greatwood.supplies
-  delete saved.game.greatwood.supplyProgress
-  delete saved.game.greatwood.siege
-  delete saved.game.greatwood.cycle
-  saved.checkpoint = structuredClone(saved.game)
-  const restored = {}
-  assert.equal(restoreState(restored, saved), true)
-  assert.equal(restored.branchVersion, GREATWOOD_VERSION)
-  assert.equal(restored.greatwood.version, GREATWOOD_VERSION)
-  assert.equal(restored.greatwood.phase, 'opening')
-  assert.equal(restored.wave, 0)
-  assert.equal(restored.phase, 'plan')
-  assert.equal(restored.gold, rules.wave.forestRebalance.greatwood.gold)
-  assert.equal(restored.hp, rules.wave.hearts)
-  assert.equal(restored.towers.length, 0)
-  assert.equal(restored.greatwood.waves.length, 20)
-  assert.deepEqual(restored.party.map(p => p.player), [1, 2])
-  const midpoint = mapAt(restored, 0).midpoint
-  assert.ok(restored.party.every(p => Math.hypot(p.a - midpoint.a, p.b - midpoint.b) < 16))
-  assert.deepEqual(restored.savedCamp, source.savedCamp)
-  // The replacement starts from a fresh checkpoint.
-  restored.hp = 0
-  restored.phase = 'lost'
-  assert.equal(act(restored, { kind: 'reset' }), undefined)
-  assert.equal(restored.phase, 'plan')
-  assert.equal(restored.wave, 0)
-  assert.equal(restored.hp, rules.wave.hearts)
 })

@@ -1276,7 +1276,7 @@ export function worldMapDetails(canvas, g, view, alpha = 1) {
     o.tower = tower
   }
   if (isAct1(g)) {
-    const last = g.gates ? g.frontier : g.frontier - 1
+    const last = g.frontier - 1
     for (let depth = 1; depth <= last; depth++) {
       const end = sectorEnd(g, depth)
       next('watchfire', x(end, cols), y(end, cols), elevationAt(g, end))

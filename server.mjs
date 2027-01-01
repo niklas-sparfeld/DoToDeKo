@@ -1475,8 +1475,6 @@ function snapshotForWire(run, seat = null) {
   snapshot.recommended = wire.recommended
   if (Array.isArray(snapshot.party)) snapshot.party = snapshot.party.map(wireFighter)
   if (snapshot.camp) snapshot.camp = { ...snapshot.camp, bots: (snapshot.camp.bots ?? []).map(wireBot) }
-  // The suspended camp is only needed by the server to return to it later.
-  delete snapshot.savedCamp
   if (snapshot.gatheringStorm) {
     const state = snapshot.gatheringStorm
     const wire = { ...state }

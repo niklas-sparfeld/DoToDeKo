@@ -36,11 +36,11 @@ test('difficulty can be chosen before the first wave of each new world and then 
   assert.equal(g.phase, 'play')
   assert.equal(difficultyAvailable(g), false)
   assert.equal(act(g, { kind: 'difficulty', difficulty: 'nightmare' }), 'Difficulty locked for this world')
-  onward(g)
-  assert.equal(g.phase, 'plan')
-  assert.equal(difficultyAvailable(g), true, 'the next frontier can choose again')
-  assert.equal(act(g, { kind: 'difficulty', difficulty: 'nightmare' }), undefined)
-  assert.equal(g.difficulty, 'nightmare')
+  const next = fresh('journey', 1, 6, 'normal', undefined, 'old-foundry')
+  assert.equal(next.phase, 'plan')
+  assert.equal(difficultyAvailable(next), true, 'another destination can choose independently')
+  assert.equal(act(next, { kind: 'difficulty', difficulty: 'nightmare' }), undefined)
+  assert.equal(next.difficulty, 'nightmare')
 })
 
 test('a new Endless world can choose difficulty independently', () => {

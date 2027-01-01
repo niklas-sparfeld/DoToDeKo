@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
-import { fresh, step, W, restoreState } from '../public/game.js'
+import { step, W } from '../public/game.js'
 import { heroStats } from '../public/config.js'
 import { regionX } from '../public/world.js'
 import { act as play } from './helpers.mjs'
-import { ruinTile } from '../public/expedition.js'
 import { campaignBoardFor } from '../campaign.mjs'
 import { CAMPAIGN_DESTINATIONS } from '../public/campaign.js'
 
@@ -11,17 +10,11 @@ const mainBoards = new Map(CAMPAIGN_DESTINATIONS
   .filter(destination => destination.local)
   .map(destination => [destination.local.depth, destination]))
 
-// Skip encounters for tests that need a later site. Use real progression to test unlocks.
+// Current isolated campaign board for a main-route destination.
 export function reach(depth, seed = 7) {
   const destination = mainBoards.get(depth)
   assert.ok(destination, `Unknown main destination depth: ${depth}`)
-  const local = { ...destination.local, discovered: 4 }
-  return campaignBoardFor({ ...destination, local }, seed, 'normal')
-}
-
-export function discover(g) {
-  const i = g.frontier <= 3 ? ruinTile(g, g.frontier) : null
-  assert.equal(play(g, { kind: 'discover', slot: g.frontier, i }), undefined)
+  return campaignBoardFor(destination, seed, 'normal')
 }
 
 export function tile(g, depth, local) {
@@ -49,14 +42,4 @@ export function winCamp(g) {
   assert.ok(g.camp)
   g.camp.winner = 0
   assert.equal(play(g, { kind: 'finishCamp' }), undefined)
-}
-
-// Pre-Ravine saves have a forest at depth one, including in their checkpoint.
-export function forestSave(seed) {
-  const opening = fresh('forest', 1, seed)
-  opening.mode = 'journey'
-  const g = fresh()
-  assert.ok(restoreState(g, { game: opening, checkpoint: opening }))
-  assert.equal(g.firstCamp, 3)
-  return g
 }

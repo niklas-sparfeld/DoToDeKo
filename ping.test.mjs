@@ -2,7 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, act as rawAct, step, snapshotState, restoreState, W, H } from './public/game.js'
 import { WOODS } from './public/world.js'
-import { onward } from './public/state.js'
 import { PING_TICKS, PING_LIMIT, PING_COLORS, PING_KINDS, pingColor } from './public/ping.js'
 
 const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
@@ -66,14 +65,12 @@ test('pings save, restore, accept old saves without them and remap with revealed
   broken.game.pings[0].a = 9999
   assert.equal(restoreState(fresh('journey'), broken), false)
 
-  const oldWidth = g.width
-  onward(g)
-  assert.equal(g.pings[0].a, 12.5 + (g.width - oldWidth))
+  assert.equal(g.width, W)
+  assert.equal(g.pings[0].a, 12.5)
 })
 
-test('pings can mark the outer trails only beside explorable forests', () => {
-  const g = fresh('journey')
-  onward(g)
+test('pings can mark the outer trails only beside explorable forest sectors', () => {
+  const g = fresh('journey', 1, 7, 'normal', undefined, 'mosswood-pass')
   for (const b of [-4, H + 5]) {
     assert.equal(act(g, { kind: 'ping', a: W + 3, b }), 'Invalid ping')
     assert.equal(act(g, { kind: 'ping', a: 3, b }), undefined)
@@ -81,6 +78,8 @@ test('pings can mark the outer trails only beside explorable forests', () => {
     assert.equal(restoreState(restored, snapshotState(g)), true)
     assert.equal(restored.pings.at(-1).b, b)
   }
+  const ravine = fresh('journey')
+  assert.equal(act(ravine, { kind: 'ping', a: 3, b: -4 }), 'Invalid ping')
 })
 
 

@@ -9,8 +9,7 @@ import { buildingSlotUsage } from './public/building-slots.js'
 import { quoteSale } from './public/planners.js'
 import { engineerRobotLimit } from './public/builders.js'
 import { addPatternHistory, createBlueprintLocalState, cyclePatternHistory, interpolateLine, mirrorPattern, patternCellsAt, patternFromCells, patternKey, rotatePattern, stampCellsForHand } from './public/blueprint.js'
-import { onward } from './public/state.js'
-import { availableCharacters, ruinTile } from './public/expedition.js'
+import { availableCharacters } from './public/expedition.js'
 import { buildableAt, H, x, y } from './public/world.js'
 import { blueprintCopyBox } from './public/blueprint-ui.js'
 configure(readCatalog())
@@ -84,7 +83,7 @@ test('blueprint history keeps the last twenty distinct layouts newest first', ()
   assert.deepEqual(createBlueprintLocalState().history, [])
 })
 
-test('Journey Blueprint respects discovery, reserves shared slots and resumes saved work', () => {
+test('Journey Blueprint respects destination limits, reserves shared slots and resumes saved work', () => {
   const g = fresh('journey', 1, 7)
   const legacy = snapshotState(g)
   delete legacy.game.blueprint
@@ -93,8 +92,10 @@ test('Journey Blueprint respects discovery, reserves shared slots and resumes sa
   assert.equal(act(g, { kind: 'deploy', type: -2 }), undefined)
   assert.equal(act(g, { kind: 'deploy', type: -1 }, 2), undefined)
   const site = Array.from({ length: g.width * H }, (_, i) => i).find(i => buildableAt(g, i))
-  assert.equal(act(g, { kind: 'blueprint', cells: cellsOf([site]) }), 'Unlock this tower first')
-  assert.equal(act(g, { kind: 'discover', slot: 1, i: ruinTile(g, 1) }), undefined)
+  assert.equal(act(g, { kind: 'blueprint', cells: [{ i: site, type: 2 }] }), 'Unlock this tower first')
+  assert.equal(act(g, { kind: 'blueprint', cells: cellsOf([site]) }), undefined)
+  assert.equal(g.blueprintJobs.length, 1)
+  assert.equal(act(g, { kind: 'blueprint', action: 'remove', jobId: g.blueprintJobs[0].id, i: site }), undefined)
   const cells = []
   for (let i = 0; i < g.width * H && cells.length < 2; i++) {
     const cell = { i, type: 0 }
@@ -114,9 +115,8 @@ test('Journey Blueprint respects discovery, reserves shared slots and resumes sa
   assert.equal(g.gold, gold - 2 * rules.towers[0].levels[0].cost)
   assert.equal(act1TeamUsage(g).used, 2)
   assert.equal(act1TeamUsage(g).queued, 0)
-  onward(g)
-  assert.equal(act(g, { kind: 'blueprint', land: 1, cells }), 'Land changed')
-  assert.equal(act(g, { kind: 'blueprint', cells: [g.towers[0]] }), 'Earlier lands keep their towers')
+  assert.equal(act(g, { kind: 'blueprint', land: 2, cells }), 'Land changed')
+  assert.equal(snapshotState(g).game.frontier, 1)
 })
 
 test('Journey blueprint batches enforce both seat share and world total atomically', () => {
@@ -129,7 +129,6 @@ test('Journey blueprint batches enforce both seat share and world total atomical
     const g = fresh('journey', 1, 7)
     assert.equal(act(g, { kind: 'deploy', type: -2 }, 1), undefined)
     assert.equal(act(g, { kind: 'deploy', type: -2 }, 2), undefined)
-    assert.equal(act(g, { kind: 'discover', slot: 1, i: ruinTile(g, 1) }), undefined)
     g.gold = 1000
     assert.deepEqual([1, 2].map(seat => buildingCap(g, seat)), [2, 2])
     const h1 = g.party.find(p => p.player === 1)
@@ -196,14 +195,9 @@ test('Journey blueprint batches enforce both seat share and world total atomical
   }
 })
 
-test('Journey Blueprint can leave for combat objectives without switching builder styles mid-wave', () => {
-  const g = fresh('journey', 1, 7)
-  act(g, { kind: 'deploy', type: -2 })
-  for (let slot = 1; slot <= 3; slot++) {
-    assert.equal(act(g, { kind: 'discover', slot, i: ruinTile(g, slot) }), undefined)
-    onward(g)
-  }
-  assert.equal(act(g, { kind: 'discover', slot: 4, i: null }), undefined)
+test('campaign Blueprint can leave for combat objectives without switching builder styles mid-wave', () => {
+  const g = fresh('journey', 1, 7, 'normal', undefined, 'sunken-road')
+  assert.equal(act(g, { kind: 'deploy', type: -2 }), undefined)
   g.phase = 'play'
   assert.equal(act(g, { kind: 'deploy', type: -1 }), 'Builder choice is locked during a wave')
   assert.equal(act(g, { kind: 'deploy', type: 0 }), undefined)

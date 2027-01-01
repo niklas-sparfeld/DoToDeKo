@@ -1,5 +1,4 @@
 import { grantGreatwoodGold } from './greatwood.js'
-import { forestRow } from './forest-layout.js'
 import { attackRay, aimPoint, endpoints, exposed, muzzle } from './attack-ray.js'
 import { pointOpen, slide, overlapsSite, reachablePoint, directedEdge, walker } from './navigation.js'
 import { resolveRaiderProfile } from './movement.js'
@@ -8,8 +7,7 @@ import {
   skill, enemy, item, towerStats, structure, range, buffTotal, attackTiming,
 } from './config.js'
 import { characterDamage, impact, near, absorb, slowFactor, hurtHeroWithTower, applySlow, friendlyHeroes } from './combat.js'
-import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt, boardTiles, boardHeight, activeForestTile, isForestBoard, isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, greatwoodEntryTile } from './world.js'
-import { GREATWOOD_MIDPOINT } from './greatwood-map.js'
+import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt, boardTiles, boardHeight, isForestBoard, isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm } from './world.js'
 import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath, stepLength, refreshRaiderRoute, towerAt } from './pathing.js'
 import { blueprintOrder, ghostBlocked, inBuildRange, preview, placeTower, castSkill, castOutOfRange, attackError, waitingError, dropItemAt, busyEngineerRobots, heroDown, relocatePreview } from './actions.js'
@@ -50,7 +48,7 @@ import {
 } from './gathering-storm.js'
 import { deriveWatchAuras, isAuraTower } from './watch-trades.js'
 import { updateGroundItems, tickItemCooldowns, DROP_RANGE } from './inventory.js'
-import { beginWave, onward, saveCheckpoint, buildTime, completeRookArena, extendWest } from './state.js'
+import { beginWave, onward, saveCheckpoint, buildTime, completeRookArena } from './state.js'
 import { isAct1, act1TowerActive } from './act1.js'
 import { tickPings } from './ping.js'
 import { pushNotice } from './notices.js'
@@ -726,7 +724,6 @@ export function step(g) {
   if (g.battleStats) g.battleStats.activeTicks++
   if (isMaulMatch(g)) return stepMaul(g)
   if (finishDefeatedRook(g, true)) return
-  if (extendWest(g)) return
   tickPings(g)
   if (g.range) return stepRange(g)
   if (g.camp) return stepCamp(g)
@@ -750,7 +747,6 @@ export function step(g) {
   if (flagBattle(g) || isGreatwood(g) || isTrenchworks(g)) stepRifles(g)
   updateExploration(g)
   updateGroundItems(g)
-  if (stepApproach(g, threeWatchesPlay)) return
   if (g.phase === 'plan') {
     if (isTrenchworks(g)) {
       stepRifleSkills(g)
@@ -802,18 +798,6 @@ function tickThreeWatchesOpenClock(g, threeWatchesPlay, forkedPathPlay = false, 
     const advanced = tickIronwoodClock(g)
     if (advanced) saveCheckpoint(g)
   }
-}
-
-// Companions may scout ahead, but only a player starts the encounter.
-function stepApproach(g, threeWatchesPlay) {
-  if (!g.continuation?.approach) return false
-  const arrived = g.party.some(h => h.active && !h.respawn && !g.seats?.bots?.includes(h.player) &&
-    (threeWatchesPlay ? activeForestTile(g, h.i) : Math.hypot(h.a - x(greatwoodEntryTile(g, GREATWOOD_MIDPOINT), g.width), h.b - forestRow(g, GREATWOOD_MIDPOINT.b)) <= 8))
-  if (!arrived) return true
-  delete g.continuation.approach
-  if (threeWatchesPlay) saveCheckpoint(g)
-  else beginWave(g)
-  return true
 }
 
 function tickPlanPhase(g) {

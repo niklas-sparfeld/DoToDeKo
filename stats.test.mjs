@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { fresh, step, START, W, snapshotState, restoreState } from './public/game.js'
 import { rules } from './public/config.js'
 import { cell } from './public/world.js'
-import { onward } from './public/state.js'
 import { creditKill, killStatsFor, worldNumber, normalizePlayerStats } from './public/stats.js'
 import { act, start, heroWorld } from './tests/helpers.mjs'
 
@@ -57,7 +56,7 @@ test('tower kills credit the tower owner separately from character kills', () =>
   assert.deepEqual(killStatsFor(g, 1), empty)
 })
 
-test('kills are stored per world and survive snapshots while old saves migrate', () => {
+test('kills are stored per destination world and survive snapshots', () => {
   const g = heroWorld('forest', 6)
   assert.equal(worldNumber(g), 1)
   assert.equal(act(g, { kind: 'deploy', type: 0 }, 1), undefined)
@@ -85,21 +84,15 @@ test('kills are stored per world and survive snapshots while old saves migrate',
   const restored = fresh('forest')
   assert.equal(restoreState(restored, saved), true)
   assert.deepEqual(restored.playerStats, g.playerStats)
-  const legacy = JSON.parse(JSON.stringify(saved))
-  delete legacy.game.playerStats
-  delete legacy.checkpoint
-  const migrated = fresh('forest')
-  assert.equal(restoreState(migrated, legacy), true)
-  assert.deepEqual(migrated.playerStats, {})
-
-  const journey = fresh('journey', 1, 7)
   const builder = { player: 1 }
-  creditKill(journey, { type: 'raider' }, { ...builder, source: 'self' })
-  onward(journey)
-  assert.equal(journey.frontier, 2)
-  creditKill(journey, { type: 'guard' }, { ...builder, source: 'self' })
-  assert.equal(journey.playerStats[1][1].minionKills, 1)
-  assert.equal(journey.playerStats[2][1].minionKills, 1)
+  const firstCampaign = fresh('journey', 1, 7)
+  creditKill(firstCampaign, { type: 'raider' }, { ...builder, source: 'self' })
+  assert.equal(firstCampaign.playerStats[1][1].minionKills, 1)
+  const secondCampaign = fresh('journey', 1, 7, 'normal', undefined, 'mosswood-pass')
+  assert.equal(secondCampaign.frontier, 2)
+  creditKill(secondCampaign, { type: 'guard' }, { ...builder, source: 'self' })
+  assert.equal(secondCampaign.playerStats[2][1].minionKills, 1)
+  assert.equal(secondCampaign.playerStats[1], undefined)
   assert.equal(worldNumber(fresh('ruins')), 1)
   assert.equal(worldNumber(fresh('camp')), 1)
   assert.deepEqual(normalizePlayerStats({ 1: { 1: { minionKills: 3, heroKills: -1, towerHeroKills: 'x' } }, 0: { 1: { heroKills: 2 } } }), {

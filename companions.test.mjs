@@ -2,8 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { initParty, assignRoles, playCompanions, partyAction, requestFor, syncSeats } from './companions.mjs'
 import { fresh, step, START } from './public/game.js'
-import { onward } from './public/state.js'
-import { ruinTile } from './public/expedition.js'
 import { act, heroWorld } from './tests/helpers.mjs'
 
 function party(mode, count) {
@@ -43,19 +41,27 @@ test('live builders let humans lead, wait for queued orders and extend their wal
   assert.ok(g.gold > 0)
 })
 
-test('Journey companions respect human discoveries, unlocks and checkpoint replay', () => {
-  const run = party('journey', 2), g = run.game
-  act(g, { kind: 'deploy', type: -1 })
-  for (let slot = 1; slot <= 4; slot++) {
-    if (slot > 1) {
-      onward(g)
-      playCompanions(run)
-    }
-    assignRoles(run)
-    assert.ok(g.party.every(h => h.type === -1))
-    assert.equal(g.discovered, slot - 1)
-    assert.equal(act(g, { kind: 'discover', slot, i: slot < 4 ? ruinTile(g, slot) : null }), undefined)
+test('campaign companions follow destination unlocks and checkpoint replay', () => {
+  const earlyRun = {
+    game: fresh('journey', 1, 1, 'normal', undefined, 'old-foundry'),
+    serial: 1, sessions: new Set([{ seat: 1 }]),
   }
+  initParty(earlyRun)
+  for (let i = 0; i < 2; i++) partyAction(earlyRun, 1, { kind: 'addBot' })
+  act(earlyRun.game, { kind: 'deploy', type: -1 })
+  playCompanions(earlyRun)
+  assignRoles(earlyRun)
+  assert.deepEqual(earlyRun.game.party.map(h => h.type), [-1, -1, -1])
+
+  const run = {
+    game: fresh('journey', 1, 1, 'normal', undefined, 'sunken-road'),
+    serial: 1, sessions: new Set([{ seat: 1 }]),
+  }
+  const g = run.game
+  initParty(run)
+  for (let i = 0; i < 2; i++) partyAction(run, 1, { kind: 'addBot' })
+  act(g, { kind: 'deploy', type: -1 })
+  playCompanions(run)
   assignRoles(run)
   assert.deepEqual(g.party.map(h => h.type), [-1, 0, 1])
   g.phase = 'lost'

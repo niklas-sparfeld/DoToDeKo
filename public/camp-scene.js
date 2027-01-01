@@ -395,9 +395,8 @@ export function rangerView(scene, lit, effects) {
         }
         put(pixel,paint(iron),a,3,b,4,0.42,0.7)
         put(pixel,paint(brass),a,2.55,b,0.7,0.65,0.7)
-        if (!g.gates) for (let i=-6; i<=6; i++)
+        for (let i=-6; i<=6; i++)
           put(pixel,paint(i%2 ? brass : iron),a+i*0.25,1+Math.abs(i)*0.12,b,0.23,0.28,0.33)
-        else put(pixel,paint(0x66ffcd),a,0.1,b,2.7,0.13,1.4)
       }
       for (const [i, flag] of flags.entries()) {
         if (flag.a >= width - 1) continue

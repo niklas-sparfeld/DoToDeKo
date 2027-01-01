@@ -12,7 +12,6 @@ import { isAct1 } from './act1.js'
 import { cancelTowerMove } from './relocate.js'
 import { saveCheckpoint } from './checkpoints.js'
 import { resolveMode, endlessAreas, worldDefFor, findWorld, legacyWorldForArea } from './modes.js'
-import { advanceConnectedJourney, markEarlierForests } from './connected-journey.js'
 import { isTrenchworks } from './world-policy.js'
 import { normalizeTrenchState } from './trench-ground.js'
 import { DEEP_MOVEMENT_PROFILE, RAIDER_MOVEMENT_PROFILE } from './movement.js'
@@ -64,7 +63,6 @@ export function freshBase(mode = 'journey', depth = 1, seed = randomSeed(), diff
     spawned: 0,
     towers: [],
     units: [],
-    diagonalRoutes: true,
     next: Array(W * H).fill(-1),
     shots: [],
     pings: [],
@@ -112,15 +110,6 @@ export function freshBase(mode = 'journey', depth = 1, seed = randomSeed(), diff
   return g
 }
 
-// Historical test and balance fixtures can start at any Act I reveal.
-export function freshConnectedJourney(seed, difficulty, world) {
-  const g = freshBase('journey', 1, seed, difficulty, undefined, world)
-  const startDepth = world ? findWorld(world)?.depth ?? 1 : 1
-  if (startDepth > 1) g.discovered = 4
-  while (g.frontier < startDepth) onward(g)
-  return g
-}
-
 export function freshForestBase(seed, difficulty, mode, world, standalone) {
   const g = freshBase('journey', 1, seed, difficulty)
   g.discovered = 4
@@ -133,13 +122,7 @@ export function freshForestBase(seed, difficulty, mode, world, standalone) {
     g.mode = 'endless'
     g.world = world
   }
-  if (standalone) return g
-  // Only connected fixtures can return to Timberwatch.
-  markEarlierForests(g, world)
-  g.area = 'camp'
-  g.cleared = true
-  g.gates = true
-  g.light = { sites: [], location: 'timberwatch', deaths: [] }
+  if (standalone) g.standalone = standalone
   return g
 }
 
@@ -225,24 +208,20 @@ export function closeAct1Economy(g) {
 }
 
 export function onward(g) {
-  if (isForestBoard(g) || (g.standalone && g.mode === 'journey')) return
+  if (g.mode === 'journey' || isForestBoard(g)) return
   cancelTowerMove(g)
   g.towerMove = null
   g.combatMoveUsed = false
-  if (g.mode !== 'journey') {
-    const world = worldDefFor(g)?.id
-    const blueprint = g.blueprint === true
-    const carried = {
-      standalone: g.standalone,
-      battleStats: g.battleStats ? structuredClone(g.battleStats) : null,
-    }
-    Object.assign(g, world
-      ? freshBase(g.mode, 1, undefined, g.difficulty, undefined, world, { blueprint })
-      : freshBase(g.mode, g.depth + 1, undefined, g.difficulty, g.area, undefined, { blueprint }))
-    delete g.worldScaling
-    if (carried.standalone != null) g.standalone = carried.standalone
-    if (carried.battleStats) g.battleStats = carried.battleStats
-    return
+  const world = worldDefFor(g)?.id
+  const blueprint = g.blueprint === true
+  const carried = {
+    standalone: g.standalone,
+    battleStats: g.battleStats ? structuredClone(g.battleStats) : null,
   }
-  advanceConnectedJourney(g, initializeAct1)
+  Object.assign(g, world
+    ? freshBase(g.mode, 1, undefined, g.difficulty, undefined, world, { blueprint })
+    : freshBase(g.mode, g.depth + 1, undefined, g.difficulty, g.area, undefined, { blueprint }))
+  delete g.worldScaling
+  if (carried.standalone != null) g.standalone = carried.standalone
+  if (carried.battleStats) g.battleStats = carried.battleStats
 }

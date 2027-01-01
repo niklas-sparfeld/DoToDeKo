@@ -558,7 +558,6 @@ $('startWave').onclick = () => {
     net.send('ready', null, { ready: !mine })
     return
   }
-  if (app.g.continuation?.approach || (app.g.gates && !app.g.branch)) return
   if (app.g.light && app.g.light.location !== 'rook') bells.arm()
   if (!ended()) net.send('start')
 }
@@ -1023,9 +1022,7 @@ function handleSnapshot(rawSnapshot) {
     draft.close()
   }
   if (!previous || previous.branch !== snapshot.branch) {
-    if (snapshot.continuation?.approach && snapshot.hero?.i != null) {
-      focus(snapshot.hero.i, snapshot)
-    } else if (isGreatwood(snapshot)) {
+    if (isGreatwood(snapshot)) {
       if (snapshot.greatwood?.phase === 'opening' && snapshot.hero?.i != null)
         focus(snapshot.hero.i, snapshot)
       else focus(sectorEnd(snapshot), snapshot)
@@ -1033,11 +1030,7 @@ function handleSnapshot(rawSnapshot) {
       focus(sectorEnd(snapshot), snapshot)
       view.zoom(Math.min(1.7, Math.max(0.75, view.w / 1250)))
     }
-    else focus(sectorStart(snapshot, snapshot.depth) + (snapshot.gates && snapshot.depth === 5 ? 31 : 20), snapshot)
-  }
-  if (snapshot.gates && previous && !previous.gates) {
-    bells.answer()
-    doorsFlashUntil = performance.now() + 4000
+    else focus(sectorStart(snapshot, snapshot.depth) + 20, snapshot)
   }
   if (snapshot.light && snapshot.light.location !== 'rook' && previous?.phase === 'plan' && snapshot.phase === 'play') bells.stroke()
   if (snapshot.camp) {
@@ -1045,10 +1038,6 @@ function handleSnapshot(rawSnapshot) {
       view.focus((sectorWidth(snapshot) - 1) / 2, 10)
       view.zoom(Math.min(1.7, Math.max(0.75, view.w / 1250)))
     }
-  } else if (previous && journey && snapshot.frontier > previous.frontier) {
-    const [u, v] = view.ground(view.a, view.b)
-    view.focus(u + snapshot.width - previous.width, v)
-    toast(t('deploy.toast.newLand'))
   } else if (previous && previous.phase === 'lost' && journey) {
     toast(t('deploy.toast.returned', {
       area: areaName(snapshot) ?? areas[snapshot.area],
@@ -1067,7 +1056,7 @@ function handleSnapshot(rawSnapshot) {
       : isGreatwood(snapshot)
       ? t(snapshot.greatwood?.secured ? 'deploy.toast.greatwoodSecured' : 'deploy.toast.greatwoodCleared')
       : snapshot.light
-        ? t(snapshot.gates ? 'deploy.toast.roadsOpen' : 'deploy.toast.lightPlan')
+        ? t('deploy.toast.lightPlan')
         : t('deploy.toast.waveCleared'))
   } else if (previous && previous.phase === 'plan' && snapshot.phase === 'play') {
     toast(isGatheringStorm(snapshot)

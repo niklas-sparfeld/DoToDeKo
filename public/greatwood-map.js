@@ -19,11 +19,6 @@ export const GREATWOOD_ENTRIES = Object.freeze([
 ])
 export const GREATWOOD_MIDPOINT = Object.freeze({ a: 31, b: 77 })
 export const GREATWOOD_CLEARING = Object.freeze({ a: 31, b: 77, rx: 8.5, ry: 12 })
-// Side gates retained for version 1 Journey saves.
-export const GREATWOOD_CONNECTIONS = Object.freeze({
-  east: Object.freeze({ a: 62, b: 77 }),
-  west: Object.freeze({ a: 0, b: 88 }),
-})
 export const GREATWOOD_RINGS = Object.freeze([
   Object.freeze({ id: 'a', band: 'centre', name: 'A', a: 35, b: 71, entry: 'centre' }),
   Object.freeze({ id: 'b', band: 'centre', name: 'B', a: 35, b: 83, entry: 'centre' }),

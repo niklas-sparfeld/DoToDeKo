@@ -4,7 +4,7 @@ import { heroesAvailable } from './expedition.js'
 import { spawnGroundItem } from './inventory.js'
 import {
   W, H, FIELD_H, WOODS, fieldCell, fieldTile, localTree, regionX, x, y, localTile, depthAt, areaAt, sectorMap, mapAt, hashSeed, seededRandom,
-  greatwoodLocal, activeForestTile, isContinuation, isForestBoard, watchBranchState,
+  greatwoodLocal, isForestBoard, watchBranchState,
 } from './world.js'
 import { isGreatwood, greatwoodMaskBit, GREATWOOD_TILES } from './greatwood-map.js'
 import { updateGreatwoodVision } from './greatwood-vision.js'
@@ -43,7 +43,6 @@ function forestBit(g, i, key) {
 
 export function isExplored(g, depth, local) {
   if (isForestBoard(g)) {
-    if (isContinuation(g) && !activeForestTile(g, local)) return true
     return forestBit(g, local, 'explored')
   }
   if (!Number.isInteger(local) || local < 0 || local >= TILES) return false
@@ -117,7 +116,6 @@ export function revealAround(g, depth, local, radius) {
 }
 
 export function isHidden(g, i) {
-  if (isContinuation(g) && isForestBoard(g) && !activeForestTile(g, i)) return false
   if (isForestBoard(g)) return !isExplored(g, 1, i)
   return i >= g.width * H && fieldTile(g, i) && !isExplored(g, depthAt(g, i), localTile(g, i))
 }

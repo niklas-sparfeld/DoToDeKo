@@ -83,16 +83,6 @@ function startLabel(start, text) {
 }
 
 export function lightHud(g, start, phase, count, threats) {
-  if (g.continuation?.approach) {
-    start.hidden = start.disabled = true
-    phase.textContent = areaName(g) ?? content('world', g.branch, 'name', g.branch)
-    const north = g.continuation.version === 2
-    count.textContent = north ? '↑' : '←'
-    threats.textContent = north
-      ? tr(isGreatwood(g) ? 'light.walkGreatwood' : 'light.walkWatches')
-      : tr(isGreatwood(g) ? 'light.legacyWalkGreatwood' : 'light.legacyWalkWatches')
-    return
-  }
   if (isThreeWatches(g)) return threeWatchesHud(g, start, phase, count, threats)
   if (isForkedPath(g)) return forkedPathHud(g, start, phase, count, threats)
   if (isIronwood(g)) return ironwoodHud(g, start, phase, count, threats)
@@ -101,13 +91,13 @@ export function lightHud(g, start, phase, count, threats) {
   const l = g.light, plan = g.phase === 'plan', elapsed = plan ? 0 : g.tick - g.waveStart, w = waveStep(g)
   const reason = lightReady(g)
   start.hidden = !plan
-  start.disabled ||= !!reason && !g.gates
+  start.disabled ||= !!reason
   startLabel(start, tr('light.ready'))
   start.title = reason ? reasonText(reason) : tr('light.readyTitle')
   phase.textContent = progressionText(g.depth - 1, 'title')
   count.textContent = plan ? tr('light.planHint') : waveLabel(currentWave(g))
   let hint = progressionText(g.depth - 1, 'hint')
-  if (isRookArena(g) && !g.gates) {
+  if (isRookArena(g)) {
     const state = rookHudState(g)
     const done = !!g.rook?.defeated || !state
     start.hidden = !plan || done
@@ -125,9 +115,6 @@ export function lightHud(g, start, phase, count, threats) {
       count.textContent = phaseName(state.phase) + ' · ' + Math.round(state.ratio * 100) + '%'
       hint = briefingText(rookBriefing(g))
     }
-  } else if (g.gates) {
-    start.hidden = true
-    hint = tr('light.walkGreatwood')
   } else if (g.depth === 6) {
     const officer = g.units.find(u => u.task === 'officer')
     const incoming = plan || officer?.warded || g.tick === g.waveStart && !officer && !l.notice
@@ -539,7 +526,6 @@ export function drawLight(c, g, view, ring, z) {
     c.stroke()
     c.setLineDash([])
   }
-  if (g.gates) return
   c.save()
   if (g.depth === 6 && g.wave) {
     const officer = g.units.find(u => u.task === 'officer')

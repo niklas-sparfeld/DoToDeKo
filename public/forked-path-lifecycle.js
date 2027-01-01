@@ -28,7 +28,6 @@ import {
 } from './save-normalize.js'
 import { saveCheckpoint } from './checkpoints.js'
 import { freshForestBase } from './fresh.js'
-import { suspendCamp, forestOrigin, completeForestBranch } from './forest-state.js'
 
 function normalizeTrades(raw) {
   const out = {}
@@ -76,7 +75,6 @@ export function restoreForkedPathWorld(world) {
   world.area = 'forest'
   world.width = forestWidth(world)
   world.height = forestDepth(world)
-  delete world.continuation
   world.branch = FORKED_PATH_ID
   world.branchVersion = FORKED_PATH_VERSION
   world.routeVersion = 1
@@ -165,7 +163,7 @@ function seatPartyAtKeep(g) {
 
 export function enterForkedPath(g, { seed, party = g.party, revision = FOREST_REVISION, standalone = null } = {}) {
   if (isForkedPath(g)) return g
-  const camp = forestOrigin(g, 'forkedPath', standalone)
+  const camp = g
   const branchMeta = g.forkedPath && typeof g.forkedPath === 'object' ? g.forkedPath : null
   const completed = !!(branchMeta && Number(branchMeta.version) === FORKED_PATH_VERSION && branchMeta.completed)
   const campSeed = (camp.seed ?? 0) >>> 0
@@ -181,10 +179,8 @@ export function enterForkedPath(g, { seed, party = g.party, revision = FOREST_RE
   g.area = 'forest'
   g.width = forestWidth(g)
   g.height = forestDepth(g)
-  delete g.continuation
   g.seed = chosenSeed
-  suspendCamp(g, camp, { standalone: !!standalone })
-  if (standalone) g.standalone = standalone
+  g.standalone = standalone ?? FORKED_PATH_ID
   delete g.light
   delete g.camp
   delete g.blocks
@@ -193,9 +189,8 @@ export function enterForkedPath(g, { seed, party = g.party, revision = FOREST_RE
   g.depth = parent.depth
   g.frontier = parent.frontier
   g.routeVersion = 1
-  if (parent.gates) g.gates = true
-  g.discovered = parent.discovered ?? g.discovered
-  g.firstCamp = parent.firstCamp ?? g.firstCamp
+  g.discovered = 4
+  g.firstCamp = 5
   g.difficulty = parent.difficulty ?? g.difficulty ?? 'normal'
   if (!Number.isInteger(g.aiLevel)) g.aiLevel = 1
   if (!Number.isFinite(g.aiXp)) g.aiXp = 0
@@ -269,11 +264,6 @@ export function enterForkedPath(g, { seed, party = g.party, revision = FOREST_RE
   refreshRaiderRoute(g)
   saveCheckpoint(g)
   return g
-}
-
-export function leaveForkedPath(g) {
-  if (!isForkedPath(g) || !g.savedCamp) return false
-  return completeForestBranch(g, 'forkedPath', FORKED_PATH_VERSION)
 }
 
 export function freshForkedPath(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION, { standalone = null } = {}) {

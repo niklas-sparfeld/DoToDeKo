@@ -9,6 +9,7 @@ import {
   fresh, step, preview, snapshotState, restoreState, START, W, x, y,
 } from './public/game.js'
 import { buildableAt, specialAt } from './public/world.js'
+import { saveCheckpoint } from './public/state.js'
 import { act, start, deployAt, heroWorld, slots } from './tests/helpers.mjs'
 
 function deployed(type = -1, offset = 6, seed) {
@@ -328,15 +329,10 @@ test('catalog replay sanitizes checkpoint towers and inventories', () => {
     i: START + 14 - W, type: 1, level: 0, spent: 16, owner: 1, epoch: 0, ready: 0,
     hp: 100, building: 0, rangeBonus: 0,
   })
-  g.wave = rules.wave.forest.length - 1
-  g.phase = 'play'
-  g.spawned = waveSize(g)
-  g.units = []
-  step(g)
-  assert.equal(g.frontier, 2)
-  g.phase = 'play'
+  saveCheckpoint(g)
+  assert.equal(snapshotState(g).checkpoint.towers.length, 1)
+  g.phase = 'lost'
   g.hp = 0
-  step(g)
   assert.equal(g.phase, 'lost')
   const c = structuredClone(rules)
   c.towers = [c.towers[0]]

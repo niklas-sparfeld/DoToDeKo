@@ -43,7 +43,7 @@ function partySummary(party) {
 function capturePre(g) {
   return {
     phase: g.phase, wave: g.wave, frontier: g.frontier, area: g.area, depth: g.depth,
-    hp: g.hp, gold: g.gold, discovered: g.discovered, gates: !!g.gates,
+    hp: g.hp, gold: g.gold, discovered: g.discovered,
     found: (g.exploration?.found ?? []).map(entry => entry.treasure),
     towers: g.towers.map((t) => ({ i: t.i, type: t.type, level: t.level, spent: t.spent ?? 0 })),
     party: partySummary(g.party),

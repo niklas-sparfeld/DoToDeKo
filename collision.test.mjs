@@ -7,7 +7,6 @@ import { compile, columnTop, traceTile } from './public/voxel-grid.js'
 import { raycast, topAt, moveBody, roadsideAt } from './public/voxel-world.js'
 import { Batch } from './public/voxels.js'
 import { cell, W, H, x, y, treeAt, worldCell, mapAt, pads } from './public/world.js'
-import { onward } from './public/state.js'
 import { turf } from './public/land.js'
 import { rifleRadius, rangerHeight } from './public/camp-map.js'
 
@@ -132,19 +131,6 @@ test('tree crowns stop rising heads and bullets but leave space below and above'
   for (const bot of g.camp.bots) {
     assert.equal(bot.z, topAt(g, bot.a, bot.b, rifleRadius))
     assert.ok(bot.z <= 2 / 32)
-  }
-})
-
-test('tree overhangs attach across Journey seams and shift with the frontier', () => {
-  const g = fresh('journey', 1, 7)
-  onward(g)
-  for (const a of [W - 0.48, 2 * W - 0.48]) {
-    const b = 9
-    assert.ok(!treeAt(g, worldCell(g, a, b)))
-    assert.equal(topAt(g, a, b), 28 / 32)
-    assert.equal(raycast(g, { a, b, z: 1 }, { a, b, z: 0 }), 4 / 32)
-    assert.equal(raycast(g, { a, b, z: 0.5 }, { a: a + 0.1, b, z: 0.5 }), Infinity)
-    onward(g)
   }
 })
 

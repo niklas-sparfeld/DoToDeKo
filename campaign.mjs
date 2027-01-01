@@ -5,7 +5,7 @@ import { act, fresh, restoreState, snapshotState } from './public/game.js'
 import { freshCampaignBoard } from './public/fresh.js'
 import { freshMaul, isMaulMatch } from './public/maul.js'
 import { checkpoints, saveCheckpoint } from './public/checkpoints.js'
-import { availableCharacters, heroesAvailable, isHeroChoice, pending, BUILDER } from './public/expedition.js'
+import { availableCharacters, heroesAvailable, isHeroChoice, BUILDER } from './public/expedition.js'
 import {
   defaultHeroProgress, meetHeroes, normalizeHeroProgress, normalizeInventory, rules, waves,
 } from './public/config.js'
@@ -267,16 +267,6 @@ export function clearCampaignTransient(game) {
   if (Array.isArray(game.pings)) game.pings = []
 }
 
-// Older saves can still be parked before the former ruin click. Keep their
-// board, treasury and checkpoint, and advance only the availability counter.
-function unlockCampaignBoard(game) {
-  for (const board of [game, checkpoints.get(game)]) {
-    if (!board || !pending(board)) continue
-    board.discovered = Math.min(board.frontier, 4)
-    if (heroesAvailable(board)) meetHeroes(board)
-  }
-}
-
 export function restoreCampaignSnapshot(destination, snapshot, difficulty) {
   const game = campaignBoardFor(destination, snapshot.seed, difficulty)
   function checkBoard(board) {
@@ -290,7 +280,6 @@ export function restoreCampaignSnapshot(destination, snapshot, difficulty) {
   if (!restoreState(game, { game: snapshot.game, checkpoint: snapshot.checkpoint ?? null }))
     throw new Error('Could not restore attempt')
   game.difficulty = difficulty
-  unlockCampaignBoard(game)
   ensureBattleStats(game)
   return game
 }

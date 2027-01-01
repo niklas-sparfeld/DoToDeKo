@@ -5,25 +5,23 @@ import { rules, waveSize, difficultyStats } from './public/config.js'
 import { treeAt, cell } from './public/world.js'
 import { validate } from './catalog.mjs'
 import { start, act as play } from './tests/helpers.mjs'
-import { tile, walkTo, winCamp, forestSave } from './tests/journey.mjs'
+import { tile } from './tests/journey.mjs'
 
-test('journey Sunken Road pushes leftward into the new frontier', () => {
-  const g = forestSave()
-  play(g, { kind: 'deploy', type: -1 })
-  g.wave = rules.wave.forest.length - 1
-  start(g)
-  g.spawned = waveSize(g)
-  step(g)
+test('campaign Sunken Road runs leftward on its isolated board', () => {
+  const g = fresh('journey', 1, 7, 'normal', undefined, 'sunken-road')
+  assert.equal(g.standalone, 'sunken-road')
   assert.equal(g.area, 'ruins')
-  assert.equal(g.frontier, 2)
-  const allyNexus = g.allies.find(u => u.structure === 'Nexus' && u.sector === 2)
-  const enemyNexus = g.units.find(u => u.structure === 'Nexus' && u.sector === 2)
-  assert.equal(allyNexus.i, tile(g, 2, START + W - 2))
-  assert.equal(enemyNexus.i, tile(g, 2, START + 1))
+  assert.equal(g.frontier, 4)
+  assert.equal(g.width, W)
+  const allyNexus = g.allies.find(u => u.structure === 'Nexus')
+  const enemyNexus = g.units.find(u => u.structure === 'Nexus')
+  assert.equal(allyNexus.i, tile(g, 4, START + W - 2))
+  assert.equal(enemyNexus.i, tile(g, 4, START + 1))
   assert.ok(allyNexus.a > enemyNexus.a)
-  depart(g, 1)
+  assert.equal(g.units.every(u => u.sector === 4), true)
+  assert.equal(g.allies.every(u => u.sector === 4), true)
   assert.equal(play(g, { kind: 'deploy', type: 0 }), undefined)
-  assert.equal(g.party[0].i, tile(g, 2, START + 28))
+  assert.equal(g.party[0].i, tile(g, 4, START + 28))
   start(g)
   step(g)
   const allyCreep = g.allies.find(u => !u.structure)
@@ -40,24 +38,19 @@ test('journey Sunken Road pushes leftward into the new frontier', () => {
   assert.equal(practice.allies.find(u => u.structure === 'Nexus').a, W - 2)
 })
 
-test('journey Sunken Road starts its own lane clock with Rook and no early vanguards', () => {
-  const g = forestSave(6)
-  play(g, { kind: 'deploy', type: -1 })
+test('campaign Sunken Road starts its own lane clock with Rook and no early vanguards', () => {
+  const g = fresh('journey', 1, 7, 'normal', undefined, 'sunken-road')
+  assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
+  assert.equal(g.laneStart, 0)
   g.tick = 900
-  g.wave = rules.wave.forest.length - 1
   start(g)
-  g.spawned = waveSize(g)
   step(g)
   assert.equal(g.area, 'ruins')
-  const baseline = g.tick
-  assert.equal(g.laneStart, baseline)
-  assert.ok(baseline > 0)
-  start(g)
-  step(g)
+  assert.equal(g.laneStart, 0)
+  assert.ok(g.tick > 0)
   assert.ok(g.units.some(u => u.type === 'champion'), 'Rook spawns without resetting the world tick')
   assert.ok(!g.units.some(u => u.type === 'guard'), 'vanguards wait for the lane guard wave')
-  assert.ok(g.units.some(u => !u.structure && u.type !== 'champion'), 'first creep wave spawns at lane elapsed zero')
-  g.tick = baseline + rules.wave.lane.interval * rules.wave.lane.guardStart
+  g.tick = g.laneStart + rules.wave.lane.interval * rules.wave.lane.guardStart
   step(g)
   assert.ok(g.units.some(u => u.type === 'guard'), 'vanguards arrive at the configured lane wave')
 })
@@ -215,18 +208,13 @@ test('Sunken Road vanguard HP grows gently to a cap and lane kills grant XP', ()
   assert.equal(h.xp, rules.wave.enemies.guard.xp)
 })
 
-test('ruins kills fund the ravine and lane bounty soft-caps after its budget', () => {
-  const g = forestSave()
-  play(g, { kind: 'deploy', type: 0 })
+test('Sunken Road kills fund the current purse with lane bounty soft caps and victory stays isolated', () => {
+  const g = fresh('journey', 1, 7, 'normal', undefined, 'sunken-road')
+  assert.equal(play(g, { kind: 'deploy', type: 0 }), undefined)
   assert.equal(play(g, { kind: 'learn', slot: 0 }), undefined)
-  g.wave = rules.wave.forest.length - 1
   start(g)
-  g.spawned = waveSize(g)
-  step(g)
-  assert.equal(g.area, 'ruins')
-  assert.equal(g.frontier, 2)
+  const enemyNexus = g.units.find(u => u.structure === 'Nexus')
   g.gold = 0
-  start(g)
   const h = g.party[0]
   const kill = (type) => {
     g.units = [{ id: ++g.serial, type, i: h.i + 1, to: h.i + 1, p: 0, a: h.a + 1, b: h.b, hp: 1, max: 42, ready: 0 }]
@@ -250,17 +238,13 @@ test('ruins kills fund the ravine and lane bounty soft-caps after its budget', (
 
   delete g.personalGold
   g.gold = guard * 3
-  g.cleared = true
+  g.units = [enemyNexus]
+  enemyNexus.hp = 0
   step(g)
-  winCamp(g)
-  assert.equal(g.area, 'ravine')
+  assert.equal(g.cleared, true)
+  assert.equal(g.area, 'ruins')
   assert.equal(g.frontier, 4)
+  assert.equal(g.width, W)
   assert.equal(g.phase, 'plan')
   assert.equal(g.gold, guard * 3)
-  assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
-  assert.equal(g.party[0].type, -1)
-  assert.equal(g.party[0].respawn, 0)
-  walkTo(g, tile(g, 4, START + 28))
-  assert.equal(play(g, { kind: 'build', i: tile(g, 4, START + 28 - 2 * W) }), undefined)
-  assert.equal(g.gold, guard * 3 - rules.towers[0].levels[0].cost)
 })

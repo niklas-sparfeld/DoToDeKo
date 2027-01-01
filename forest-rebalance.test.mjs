@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { rules, waves, waveSize } from './public/config.js'
-import { snapshotState, restoreState, enterGreatwood, enterThreeWatches } from './public/state.js'
+import { snapshotState, restoreState } from './public/state.js'
 import { mapAt, sectorEnd, buildableAt, greatwoodEntryTile } from './public/world.js'
 import { step } from './public/sim.js'
 import { stepLength } from './public/pathing.js'
@@ -15,7 +15,7 @@ import { deriveWatchAuras, towerDamageWithAura, supportTowerIndices } from './pu
 import { targetableUnit, detectorRange } from './public/invisible.js'
 import { gladeSquareSites } from './public/ironwood-map.js'
 import { towerAllowed } from './public/expedition.js'
-import { FORESTS, play, legalCamp, secureGreatwood } from './tests/forest.mjs'
+import { FORESTS, play } from './tests/forest.mjs'
 
 const type = id => rules.towers.findIndex(tower => tower.id === id)
 
@@ -53,25 +53,6 @@ test('fresh Deep Wood boards fit 47 × 117 and retain twenty waves across save a
     assert.deepEqual([copy.width, mapAt(copy, 0).height], [63, 155])
     assert.equal(waves(copy).length, spec.id === 'greatwood' ? 26 : spec.id === 'gathering-storm' ? 10 : 8)
   }
-})
-
-test('a saved legacy Greatwood can connect to a fresh compact Three Watches', () => {
-  const g = legalCamp()
-  enterGreatwood(g, { revision: null })
-  const before = mapAt(g, 0)
-  assert.equal(g.continuation.yOffset, 165)
-  const keep = before.keep
-  secureGreatwood(g)
-  enterThreeWatches(g)
-  const map = mapAt(g, 0)
-  assert.deepEqual(map.connections.south, { a: keep.col, b: 116 })
-  assert.equal(g.continuation.forests[0].top, 117)
-  assert.equal(g.continuation.forests[0].forestRevision, undefined)
-  assert.equal(g.continuation.yOffset, 282)
-  assert.equal(map.tree[(keep.row + 117) * g.width + keep.col], 0)
-  const restored = {}
-  assert.ok(restoreState(restored, snapshotState(g)))
-  assert.deepEqual(restored.continuation, g.continuation)
 })
 
 test('the first immunities in every fresh forest are scheduled for wave five', () => {

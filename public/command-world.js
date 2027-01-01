@@ -5,28 +5,22 @@ import {
   rules, heroStats, saveHeroProgress, loadHeroProgress, meetHeroes, difficultyAvailable,
 } from './config.js'
 import { availableCharacters, isHeroChoice } from './expedition.js'
-import { nextForest } from './deep-wood.js'
 import { lightReady } from './light.js'
 import { newCamp, campAction } from './camp.js'
 import { resetRangerKit, clearPlayerRangerSkills, savePlayerInventory, restorePlayerInventory } from './rifle-skills.js'
 import { adoptMixedFiller, reconcileMixedFillers } from './rifle-fillers.js'
 import { clearBuilderCombat } from './builder-health.js'
 import {
-  isForestBoard, isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, x, y, worldCell, sectorEnd, mapAt,
+  isForestBoard, isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, x, y, worldCell, sectorEnd,
 } from './world.js'
 import { WORKER, isBlueprintType, isBuilderType } from './builders.js'
 import { clearOrders, halt, station, revive } from './units.js'
 import { cancelTowerMove } from './relocate.js'
 import {
-  onward, resolveMode, checkpoints, install, saveCheckpoint, restoreCheckpoint, fresh,
-  beginWave, leaveGreatwood, enterThreeWatches, leaveThreeWatches,
-  enterForkedPath, leaveForkedPath, enterIronwood, leaveIronwood, enterGatheringStorm, leaveGatheringStorm,
+  resolveMode, checkpoints, install, saveCheckpoint, restoreCheckpoint, fresh,
+  beginWave,
 } from './state.js'
 import { greatwoodDeath, updateGreatwoodVision, greatwoodPhase, greatwoodOpeningStartTiles } from './greatwood.js'
-import { threeWatchesUnlocked } from './three-watches-map.js'
-import { forkedPathUnlocked } from './forked-path-map.js'
-import { ironwoodUnlocked, IRONWOOD_VERSION } from './ironwood-map.js'
-import { gatheringStormUnlocked, GATHERING_STORM_VERSION } from './gathering-storm-map.js'
 import { markGatheringStormReady } from './command-gathering-storm.js'
 import { cleanupIronwoodProposals } from './ironwood.js'
 import { chooseWatchTrade, isWatchWorld } from './watch-trades.js'
@@ -103,15 +97,6 @@ function deploy(g, player, type) {
     }
   }
   if (isHeroChoice(type)) meetHeroes(g)
-  if (g.continuation?.approach) {
-    const { left, yOffset } = g.continuation
-    const camp = mapAt(g, 0).camp
-    const tile = h.i ?? ((yOffset + 10) * g.width + (camp?.a ?? left) + 5)
-    if (type === 'ranger' && camp?.north) h.yaw = 0
-    Object.assign(h, station(tile, g.width), { hp: heroStats(h).hp, respawn: 0 })
-    reconcileMixedFillers(g)
-    return
-  }
   if (isGreatwood(g)) {
     // Changing roles must never clear or restart a running death timer.
     if (!(h.respawn > 0)) {
@@ -194,42 +179,8 @@ export function runWorldCommand(g, command, player, receipt) {
     refreshRaiderRoute(g)
     return
   }
-  if (isForestBoard(g) && kind === 'departGate') {
-    // Validate before advancing. A second player's stale click cannot skip a forest.
-    const next = nextForest(g)
-    if (next?.id !== type) return 'Trail locked'
-    // Fresh forests seat the live team, including players who joined after Camp.
-    const travelingParty = g.party
-    const left = isThreeWatches(g) ? leaveThreeWatches(g)
-      : isForkedPath(g) ? leaveForkedPath(g)
-        : isIronwood(g) ? leaveIronwood(g)
-          : isGatheringStorm(g) ? leaveGatheringStorm(g) : leaveGreatwood(g)
-    if (!left) return 'Trail locked'
-    if (next.id === 'three-watches') {
-      if (!threeWatchesUnlocked(g)) return 'Trail locked'
-      enterThreeWatches(g, { party: travelingParty })
-      return
-    }
-    if (next.id === 'forked-path') {
-      if (!forkedPathUnlocked(g)) return 'Trail locked'
-      enterForkedPath(g, { party: travelingParty })
-      return
-    }
-    if (next.id === 'ironwood') {
-      if (!ironwoodUnlocked(g)) return 'Trail locked'
-      enterIronwood(g, { party: travelingParty })
-      return
-    }
-    if (next.id === 'gathering-storm') {
-      if (!gatheringStormUnlocked(g)) return 'Trail locked'
-      enterGatheringStorm(g, { party: travelingParty })
-      return
-    }
-    return 'Trail locked'
-  }
   if (kind === 'start') {
-    if (g.continuation?.approach) return g.continuation.version === 2 ? 'Follow the north road' : 'Follow the west road'
-    if (g.phase === 'lost' || (g.standalone && g.cleared)) return 'Round over'
+    if (g.phase === 'lost' || (g.standalone && g.mode !== 'endless' && g.cleared)) return 'Round over'
     if (isGatheringStorm(g)) return markGatheringStormReady(g, player, true)
     if (isForestBoard(g) && (g.greatwood?.secured || g.threeWatches?.secured || g.forkedPath?.secured || g.ironwood?.secured || g.gatheringStorm?.secured)) return 'Patrol secured'
     if (g.camp) return 'No wave to start'
@@ -242,7 +193,7 @@ export function runWorldCommand(g, command, player, receipt) {
     return
   }
   if (kind === 'mode') {
-    if (g.standalone) return 'Action unavailable'
+    if (g.standalone && g.mode !== 'endless') return 'Action unavailable'
     const resolved = resolveMode(mode, area, world ?? map)
     if (!resolved) return mode === 'endless' || ['ravine', 'forest', 'ruins'].includes(mode)
       ? 'Unknown world' : 'Unknown mode'
@@ -269,13 +220,10 @@ export function runWorldCommand(g, command, player, receipt) {
   }
   if (g.camp) {
     if (kind === 'finishCamp' && g.camp.winner !== null) {
-      if (g.standalone) return undefined
+      if (g.standalone || g.mode === 'journey') return undefined
       g.party = []
       g.phase = 'plan'
-      if (g.mode === 'journey' && g.camp.winner === 0) {
-        delete g.camp
-        onward(g)
-      } else g.camp = newCamp(g)
+      g.camp = newCamp(g)
       return
     }
     return campAction(g, player, kind, type, input, slot, yaw, pitch, commandDetails(command))

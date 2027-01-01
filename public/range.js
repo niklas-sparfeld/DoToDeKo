@@ -98,7 +98,6 @@ export function freshRangeState(seed, difficulty = 'normal') {
     spawned: 0,
     towers: [],
     units: [],
-    diagonalRoutes: true,
     next: Array(W * H).fill(-1),
     shots: [],
     pings: [],

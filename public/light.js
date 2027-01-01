@@ -66,7 +66,6 @@ export function setupLight(g, { preserveGold = false } = {}) {
   const d = g.mode === 'journey' ? g.frontier : g.depth
   if (!preserveGold && !isAct1(g)) g.gold = Math.max(60, g.gold)
   g.countdown = 0
-  if (g.mode === 'journey') g.discovered = 4
   const l = g.light = { sites: [], location: ['rime', 'yard', 'ferry', 'lamp', 'rook'][d - 6], deaths: [] }
   function device(a, b, type) {
     if (!rules.towers[type]) return
@@ -120,7 +119,6 @@ export function blockedSite(g, paths) {
 export function captureLight(g) {
   if (isGreatwood(g)) return
   const l = g.light
-  if (g.gates) return
   if (g.depth === 9) l.lighter = Math.max(hearths[lampShutter(g)], l.lighter - 0.1)
   if (g.phase === 'play') {
     for (const s of l.sites) {
@@ -163,7 +161,6 @@ export function syncYardRoute(g, quiet = false) {
 
 export function lightReady(g) {
   if (isGreatwood(g)) return
-  if (g.gates) return 'Both refuge roads are open'
   if (isRookArena(g) && g.rook?.defeated) return 'Rook is down'
   if (g.depth === 9 && g.light.lighter > hearths[lampShutter(g)]) return 'Wait for the lamplighter'
 }

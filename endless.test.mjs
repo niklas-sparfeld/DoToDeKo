@@ -19,25 +19,29 @@ test('world-selected Endless shares the Journey world setup for every picker wor
       continue
     }
     const journey = fresh('journey', 1, 7, 'normal', undefined, world.id)
-    if (world.depth === 1) {
-      // The lobby sends the first world ID even for a brand new campaign.
-      assert.equal(journey.discovered, 0)
-      assert.equal(towerLimit(journey), 0)
-      journey.discovered = 4 // Compare with the same unlocks as isolated practice.
-    }
     const endless = fresh('endless', 1, 7, 'normal', undefined, world.id)
+    assert.equal(journey.standalone, world.id)
     assert.equal(endless.mode, 'endless', world.id)
     assert.equal(endless.world, world.id)
     for (const key of [
-      'area', 'depth', 'frontier', 'seed', 'difficulty', 'discovered', 'firstCamp',
+      'area', 'depth', 'frontier', 'seed', 'difficulty', 'firstCamp',
       'routeVersion', 'act1Economy', 'buildingShares', 'blueprint', 'gold', 'hp',
-      'countdown', 'epoch', 'aiLevel', 'aiXp', 'laneGold', 'laneStart',
+      'countdown',
     ]) {
       assert.deepEqual(endless[key], journey[key], `${world.id} ${key}`)
     }
+    assert.equal(journey.discovered, Math.min(world.depth, 4), world.id + ' campaign entry discovery')
+    assert.equal(endless.discovered, 4, world.id + ' Endless full opening')
     assert.deepEqual(availableCharacters(endless), availableCharacters(journey), world.id + ' roster')
-    assert.equal(towerLimit(endless), towerLimit(journey), world.id + ' tower unlock')
-    assert.equal(levelLimit(endless), levelLimit(journey), world.id + ' level unlock')
+    if (world.depth <= 3) {
+      const row = rules.progression[world.depth - 1]
+      assert.equal(towerLimit(journey), row.towers, world.id + ' campaign tower unlock')
+      assert.equal(levelLimit(journey), row.levels, world.id + ' campaign level unlock')
+      assert.equal(levelLimit(endless), Infinity, world.id + ' Endless level unlock')
+    } else {
+      assert.equal(towerLimit(endless), towerLimit(journey), world.id + ' tower unlock')
+      assert.equal(levelLimit(endless), levelLimit(journey), world.id + ' level unlock')
+    }
     assert.equal(worldNumber(endless), worldNumber(journey), world.id + ' world number')
     assert.deepEqual(currentWave(endless), currentWave(journey), world.id + ' first wave')
     assert.deepEqual(waveScale(endless), waveScale(journey), world.id + ' first-cycle scaling')

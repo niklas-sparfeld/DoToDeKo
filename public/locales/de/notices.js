@@ -47,7 +47,6 @@ export default {
   "error.unknownDifficulty": "Unbekannte Schwierigkeit",
   "error.difficultyLocked": "Schwierigkeit für diese Welt gesperrt",
   "error.deployFirst": "Zuerst einsetzen",
-  "error.noDiscoveryHere": "Hier gibt es keine Entdeckung",
   "error.heroesOnly": "Nur Helden",
   "error.invalidAction": "Ungültige Aktion",
   "error.skillMaxed": "Skill auf höchstem Rang",

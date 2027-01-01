@@ -90,22 +90,6 @@ test('ravine lanes meander deterministically between portal and keep', () => {
   assert.ok(shapes.size > 1)
 })
 
-test('restoring an older Ravine keeps the saved road clear of existing towers', () => {
-  const g = fresh('ravine', 1, 6)
-  const road = Array.from({ length: W }, (_, col) => START + col)
-  const bank = lanePath(g.seed, g.area).find(id => y(id) <= 7)
-  g.towers.push({ i: bank, type: 0 })
-  delete g.diagonalRoutes
-  g.next.fill(-1)
-  for (const id of road) g.next[id] = Math.min(id + 1, END)
-  const restored = fresh()
-  assert.ok(restoreState(restored, snapshotState(g)))
-  assert.deepEqual(restored.savedLanes[1], road)
-  assert.ok(buildableAt(restored, bank))
-  assert.ok(road.every(id => !buildableAt(restored, id)))
-  assert.equal(buildableAt(fresh('ravine', 1, 6), bank), false)
-})
-
 test('forest biomes stay dense, open into the verge, and leave lane detours for mazing', () => {
   const reachable = (tree, blocked) => {
     const seen = new Uint8Array(W * 21)
@@ -163,24 +147,23 @@ test('generated forest sectors keep a route from portal to keep', () => {
   }
 })
 
-test('seed survives snapshot restore, reveal checkpoints and new-run generation', () => {
+test('seed survives snapshot restore and new destination generation', () => {
   const g = fresh('journey', 1, 4242)
   assert.equal(g.seed, 4242)
   const sectorOne = [...sectorMap(4242, 'ravine', 1).tree]
   assert.equal(act(g, { kind: 'deploy', type: -1 }, undefined, 1), undefined)
-  g.wave = rules.wave.forest.length - 1
-  g.phase = 'play'
-  g.waveStart = g.tick
-  g.spawned = waveSize(g)
-  g.units = []
-  step(g)
-  assert.equal(g.frontier, 2)
-  assert.equal(g.seed, 4242)
+  assert.equal(g.frontier, 1)
+  assert.equal(snapshotState(g).checkpoint.seed, 4242)
   assert.deepEqual([...sectorMap(4242, 'ravine', 1).tree], sectorOne)
-  assert.ok(sectorMap(4242, 'forest', 2).tree.some(Boolean))
   assert.equal(specialAt(g, g.towers[0]?.i ?? 0) ?? null, null)
 
-  const saved = JSON.parse(JSON.stringify(snapshotState(g)))
+  const mosswood = fresh('journey', 1, 4242, 'normal', undefined, 'mosswood-pass')
+  assert.equal(mosswood.seed, 4242)
+  assert.equal(mosswood.frontier, 2)
+  assert.equal(mosswood.area, 'forest')
+  assert.ok(sectorMap(4242, 'forest', 2).tree.some(Boolean))
+
+  const saved = JSON.parse(JSON.stringify(snapshotState(mosswood)))
   const restored = fresh('forest', 1, 7)
   assert.equal(restoreState(restored, saved), true)
   assert.equal(restored.seed, 4242)
@@ -229,28 +212,27 @@ test('restoreState rejects malformed nested saves and leaves the target untouche
   }
 })
 
-test('special tile queries stay sector-aware across a reveal', () => {
+test('special tile queries stay local to each isolated destination', () => {
   const g = fresh('journey', 1, 99)
   assert.equal(isTree('ravine', 0, 99, 1), treeAt(g, 0))
   const map = sectorMap(99, 'ravine', 1)
   const special = map.terrain.findIndex(Boolean)
   assert.ok(special >= 0)
   assert.equal(specialAt(g, special), map.terrain[special])
-  const oldTower = {
+  const savedTower = {
     i: special, type: 0, level: 0, hp: 100, spent: 10, ready: 0, rangeBonus: map.terrain[special].range,
   }
-  g.towers.push(oldTower)
+  g.towers.push(savedTower)
   assert.equal(act(g, { kind: 'deploy', type: -1 }, undefined, 1), undefined)
-  g.wave = rules.wave.forest.length - 1
-  g.phase = 'play'
-  g.waveStart = g.tick
-  g.spawned = waveSize(g)
-  g.units = []
-  step(g)
-  assert.equal(g.frontier, 2)
-  const row = Math.floor(special / W), col = special % W
-  assert.equal(g.towers[0].i, row * 2 * W + col + W)
-  assert.equal(specialAt(g, g.towers[0].i), map.terrain[special])
-  const newSector = sectorMap(99, 'forest', 2)
-  assert.equal(specialAt(g, W * 2 * 21 - 1), newSector.terrain[W * 21 - 1])
+  const restored = {}
+  assert.equal(restoreState(restored, JSON.parse(JSON.stringify(snapshotState(g)))), true)
+  assert.equal(restored.towers[0].i, special)
+  assert.equal(specialAt(restored, special), map.terrain[special])
+
+  const foundry = fresh('journey', 1, 99, 'normal', undefined, 'old-foundry')
+  const foundryMap = sectorMap(99, 'ravine', 3, undefined, foundry.routeVersion)
+  const foundrySpecial = foundryMap.terrain.findIndex(Boolean)
+  assert.equal(foundry.frontier, 3)
+  assert.equal(foundry.width, W)
+  assert.equal(specialAt(foundry, foundrySpecial), foundryMap.terrain[foundrySpecial])
 })

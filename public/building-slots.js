@@ -26,7 +26,7 @@ export const act1SlotsFor = g =>
     : 0
 
 export const act1Battlefield = g =>
-  isAct1(g) && !g.gates && !g.camp && g.area !== 'camp' &&
+  isAct1(g) && !g.camp && g.area !== 'camp' &&
   g.frontier >= 1 && g.frontier <= 10 && g.frontier !== 5
 
 export const threeWatchesSlotTotal = g =>

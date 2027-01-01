@@ -335,19 +335,19 @@ test('Sunken Road is a timber track through forest floor, not stone paving', () 
 
 test('discovery courtyards use adjacent woodland outside hidden trails and keep one discovery address', () => {
   for (const seed of [0, 1, 27, 149, 12345]) {
-    const g = fresh('journey', 1, seed)
-    for (const depth of [1, 2, 3]) {
-      if (depth > 1) onward(g)
+    for (const [depth, id] of [[1, 'ravine'], [2, 'mosswood-pass'], [3, 'old-foundry']]) {
+      const g = fresh('journey', 1, seed, 'normal', undefined, id)
       const map = sectorMap(seed, g.area, depth, g.savedLanes?.[depth], g.routeVersion)
       const i = ruinSite(g, depth)
       const tiles = ruinFootprint(g, depth)
-      assert.deepEqual(tiles, [i, i-1, i-W, i-W-1])
-      assert.ok(!map.tree[i+1] || !map.tree[i+W])
+      assert.deepEqual(tiles, [i, i - 1, i - W, i - W - 1])
+      assert.ok(!map.tree[i + 1] || !map.tree[i + W])
       for (const tile of tiles) {
         assert.ok(map.tree[tile])
         assert.ok((!map.explore || map.area !== 'forest' || (y(tile) >= 5 && y(tile) < H - 5)) && !map.lane?.[tile])
       }
     }
+    const g = fresh('journey', 1, seed)
     assert.deepEqual(ruinFootprint(g, 4), [])
     delete g.discovered
     assert.deepEqual(ruinFootprint(g, 1), [])
@@ -551,8 +551,7 @@ test('knife strikes draw no projectile while gunshots still draw tracers', () =>
 })
 
 test('World 2 fades the real forest into the background and relights it in place', () => {
-  const g = fresh('journey', 1, 42)
-  onward(g)
+  const g = fresh('journey', 1, 42, 'normal', undefined, 'mosswood-pass')
   const map = sectorMap(g.seed, g.area, 2, undefined, g.routeVersion)
   const { entrance } = map.explore.sites[0]
   const u = x(entrance)

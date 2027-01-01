@@ -2,8 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, step } from './public/game.js'
 import { act, start } from './tests/helpers.mjs'
-import { onward } from './public/state.js'
-import { discover } from './tests/journey.mjs'
 import {
   coachContext, coachStepFor, resolveCoachStep,
   coachStorageKey, readCoachProgress, writeCoachProgress,
@@ -21,14 +19,6 @@ function current(g, options = {}) {
   return { def, view: resolveCoachStep(def, ctx), done }
 }
 
-function advanceTo(g, depth) {
-  while (g.frontier < depth) {
-    delete g.camp
-    onward(g)
-  }
-  return g
-}
-
 test('the first land teaches deployment, building and starting the wave', () => {
   const g = fresh('journey', 1, 7)
   let next = current(g, { deployOpen: true })
@@ -37,7 +27,6 @@ test('the first land teaches deployment, building and starting the wave', () => 
   assert.equal(current(g, { deployOpen: false }).view.target, '#role')
 
   assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
-  discover(g)
   next = current(g)
   assert.equal(next.def.id, 'ravine-build')
   assert.equal(next.view.target, '#towers')
@@ -52,55 +41,42 @@ test('the first land teaches deployment, building and starting the wave', () => 
 })
 
 test('Mosswood Pass and the Old Foundry teach local gold and level II and III upgrades', () => {
-  const g = fresh('journey', 1, 9)
-  assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
-  discover(g)
-  onward(g)
-  assert.equal(g.frontier, 2)
-  assert.equal(g.discovered, 1)
-
-  discover(g)
-  let next = current(g)
+  const forest = fresh('journey', 1, 9, 'normal', undefined, 'mosswood-pass')
+  assert.equal(act(forest, { kind: 'deploy', type: -1 }), undefined)
+  assert.equal(forest.frontier, 2)
+  assert.equal(forest.discovered, 2)
+  let next = current(forest)
   assert.equal(next.def.id, 'forest-build')
   assert.equal(next.view.target, '#towers')
 
   const local = { i: 0, type: 0, level: 0 }
-  g.towers.push(local)
-  next = current(g)
+  forest.towers.push(local)
+  next = current(forest)
   assert.equal(next.def.id, 'forest-upgrade')
   assert.equal(next.view.target, null)
-  next = current(g, { selected: [local] })
+  next = current(forest, { selected: [local] })
   assert.equal(next.view.target, '#upgrade')
   local.level = 1
-  assert.equal(current(g).def, null)
+  assert.equal(current(forest).def, null)
 
-  onward(g)
-  assert.equal(g.frontier, 3)
-  assert.equal(g.discovered, 2)
-  discover(g)
-  next = current(g)
+  const foundry = fresh('journey', 1, 9, 'normal', undefined, 'old-foundry')
+  assert.equal(act(foundry, { kind: 'deploy', type: -1 }), undefined)
+  assert.equal(foundry.frontier, 3)
+  assert.equal(foundry.discovered, 3)
+  next = current(foundry)
   assert.equal(next.def.id, 'foundry-upgrade')
   assert.equal(next.view.target, '#towers')
   const forge = { i: 0, type: 0, level: 0 }
-  g.towers.push(forge)
-  assert.equal(current(g, { selected: [forge] }).view.target, '#upgrade')
+  foundry.towers.push(forge)
+  assert.equal(current(foundry, { selected: [forge] }).view.target, '#upgrade')
   forge.level = 2
-  assert.equal(current(g).def, null)
+  assert.equal(current(foundry).def, null)
 })
 
 test('the Sunken Road makes switching to a Warden explicit and teaches hero controls', () => {
-  const g = fresh('journey', 1, 11)
+  const g = fresh('journey', 1, 11, 'normal', undefined, 'sunken-road')
   assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
-  discover(g)
-  onward(g)
-  discover(g)
-  onward(g)
-  discover(g)
-  onward(g)
   assert.equal(g.frontier, 4)
-  assert.equal(g.discovered, 3)
-
-  discover(g)
   assert.equal(g.discovered, 4)
   let next = current(g, { deployOpen: false })
   assert.equal(next.def.id, 'road-switch')
@@ -127,16 +103,7 @@ test('the Sunken Road makes switching to a Warden explicit and teaches hero cont
 })
 
 test('Timberwatch explains the Rifleman deployment and the flag-ticket rules', () => {
-  const g = fresh('journey', 1, 13)
-  assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
-  discover(g)
-  onward(g)
-  discover(g)
-  onward(g)
-  discover(g)
-  onward(g)
-  discover(g)
-  onward(g)
+  const g = fresh('journey', 1, 13, 'normal', undefined, 'timberwatch')
   assert.equal(g.frontier, 5)
   assert.ok(g.camp)
   assert.equal(g.party.length, 0)
@@ -174,6 +141,6 @@ test('coach progress is stored per browser, filters unknown ids and respects ski
   const ctx = coachContext(g, { hero: heroFor(g), deployOpen: true })
   const skipped = coachStepFor(ctx, { done: [], skipped: true })
   assert.equal(skipped.step, null)
-  const dismissed = coachStepFor(ctx, { done: ['ravine-deploy'], skipped: false })
+  const dismissed = coachStepFor(ctx, { done: ['ravine-deploy', 'ravine-build'], skipped: false })
   assert.equal(dismissed.step, null)
 })

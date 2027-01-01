@@ -4,7 +4,7 @@ import { readCatalog } from './catalog.mjs'
 import { configure, rules, waveSize } from './public/config.js'
 import { fresh, act as rawAct, step, snapshotState, restoreState, buildingCap, builtBuilds, START } from './public/game.js'
 import { relocatePreview, towerTotals } from './public/actions.js'
-import { beginWave, onward, depart } from './public/state.js'
+import { beginWave, depart } from './public/state.js'
 import { buildableAt, specialAt, x, y, H } from './public/world.js'
 import { towerSelection, reconcileSelection, SELECTION } from './public/selection.js'
 import { resolveGroup, storeGroup } from './public/groups.js'
@@ -153,7 +153,7 @@ test('focus fire validates stable identities, entire selections, land and target
   }), 'Worker required')
 })
 
-test('focus fire clears on land change and credits kills to the tower owner', () => {
+test('focus fire clears after a kill and credits kills to the tower owner', () => {
   const g = workerGame()
   start(g)
   g.spawned = waveSize(g)
@@ -176,12 +176,6 @@ test('focus fire clears on land change and credits kills to the tower owner', ()
   const restored = fresh('forest', 1, 6)
   assert.equal(restoreState(restored, saved), true)
   assert.equal(restored.towers[0].focusId ?? null, null)
-  // Journey onward clears old marks.
-  const j = fresh('journey', 1, 6)
-  assert.equal(act(j, { kind: 'deploy', type: -1 }), undefined)
-  j.towers.push({ id: 3, i: 10 * 31 + 8, type: 0, level: 0, owner: 1, hp: 100, max: 100, spent: 10, ready: 0, focusId: 4 })
-  onward(j)
-  assert.equal(j.towers.every(t => t.focusId == null), true)
 })
 
 test('rush construction halves a site while the worker works, catches odd builds and respects pacing', () => {
@@ -480,17 +474,6 @@ test('relocation rejects blocked arrivals without changing the route, cancels sa
   assert.equal(restoreState(old, legacy), true)
   assert.equal(old.towerMove, null)
   assert.equal(old.combatMoveUsed, false)
-  // Onward clears pending moves before archiving.
-  const j = fresh('journey', 1, 6)
-  assert.equal(act(j, { kind: 'deploy', type: -1 }), undefined)
-  j.gold = 100
-  const jt = { id: 77, i: 10 * 31 + 10, type: 0, level: 0, owner: 1, hp: 100, max: 100, spent: 10, ready: 0 }
-  j.towers.push(jt)
-  j.towerMove = { id: 77, player: 1, from: jt.i, to: 10 * 31 + 14, stage: 'approach' }
-  j.combatMoveUsed = true
-  onward(j)
-  assert.equal(j.towerMove, null)
-  assert.equal(j.combatMoveUsed, false)
 })
 
 test('blocked destinations, destruction, travel interruption and planning-to-combat moves are handled safely', () => {

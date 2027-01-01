@@ -4,9 +4,7 @@ import { fresh, step, START, END, W, depart, snapshotState, restoreState } from 
 import { cell } from './public/world.js'
 import { station } from './public/units.js'
 import { rules, heroStats, heroArmor, skill, skillRank, item, xpForLevel, gainXp, awardXp, xpScale, expectedLevel, areasRevealed, waveSize } from './public/config.js'
-import { ruinTile } from './public/expedition.js'
 import { characterDamage, impact } from './public/combat.js'
-import { onward } from './public/state.js'
 import { act, start, deployAt, heroWorld, slots } from './tests/helpers.mjs'
 import { party, enemy } from './tests/hero.mjs'
 
@@ -580,15 +578,13 @@ test('bench XP requires a living active hero in range of each kill', () => {
   assert.equal(g.heroProgress[1].xp, 0)
 })
 
-test('new Journeys meet all Wardens together at the Sunken Road discovery', () => {
-  const g = fresh('journey', 1, 1)
-  assert.equal(act(g, { kind: 'deploy', type: -1 }, 1), undefined)
-  for (const frontier of [1, 2, 3]) {
-    assert.equal(act(g, { kind: 'discover', slot: frontier, i: ruinTile(g, frontier) }, 1), undefined)
-    assert.deepEqual(Object.keys(g.heroProgress).filter(key => Number(key) >= 0), [])
-    onward(g)
+test('campaign destinations meet all Wardens together on entering Sunken Road', () => {
+  for (const id of ['ravine', 'mosswood-pass', 'old-foundry']) {
+    const early = fresh('journey', 1, 1, 'normal', undefined, id)
+    assert.deepEqual(Object.keys(early.heroProgress).filter(key => Number(key) >= 0), [], id)
   }
-  assert.equal(act(g, { kind: 'discover', slot: 4, i: null }, 1), undefined)
+  const g = fresh('journey', 1, 1, 'normal', undefined, 'sunken-road')
+  assert.equal(act(g, { kind: 'deploy', type: -1 }, 1), undefined)
   for (let type = 0; type < rules.loadouts.heroes.length; type++)
     assert.equal(g.heroProgress[type]?.level, 1)
 })
@@ -633,7 +629,7 @@ test('XP gain soft-caps above the area expected level without a hard cap', () =>
 test('new Journeys expect level 4 at the first hero-siege on the Sunken Road', () => {
   const { levelsPerArea } = rules.loadouts.leveling
   const g = fresh('journey', 1, 1)
-  assert.equal(g.discovered, 0)
+  assert.equal(g.discovered, 1)
   for (const frontier of [1, 2, 3, 4]) {
     g.frontier = frontier
     assert.equal(areasRevealed(g), 1)
@@ -642,10 +638,6 @@ test('new Journeys expect level 4 at the first hero-siege on the Sunken Road', (
   g.frontier = 5
   assert.equal(areasRevealed(g), 2)
   assert.equal(expectedLevel(g), 2 * levelsPerArea)
-  // Older Journeys without discovery progress count from their first frontier.
-  delete g.discovered
-  g.frontier = 4
-  assert.equal(expectedLevel(g), 4 * levelsPerArea)
 })
 
 test('restoring a save repairs ultimate ranks above the level requirement and refunds points', () => {

@@ -3,9 +3,8 @@
 // calls the control/action phases at their original precedence points.
 import {
   rules, heroStats, skill, skillDef, skillRank, skillRankLevel, skillId, item, itemKind,
-  emptyCooldowns, INVENTORY_SIZE, saveHeroProgress, meetHeroes,
+  emptyCooldowns, INVENTORY_SIZE, saveHeroProgress,
 } from './config.js'
-import { availableCharacters, isHeroChoice, heroesAvailable, pending, ruinTile } from './expedition.js'
 import {
   isNamedHero, itemAt, freeSlot, placeItem, takeItem, spawnGroundItem, removeGroundItem,
   ensureGroundItems, GIVE_RANGE, PICKUP_REACH, DROP_RANGE,
@@ -29,23 +28,13 @@ import {
 } from './attack-ray.js'
 import { reap } from './rewards.js'
 import { isRookArena, rookDefeated } from './rook.js'
-import { completeRookArena, checkpoints } from './state.js'
+import { completeRookArena } from './state.js'
 import { UNHANDLED, busy, enqueue } from './command-utils.js'
 import { runTowerUpgradeCommand, runBuildCommand } from './command-construction.js'
 
 // Setup commands run before the respawn gate.
 export function runHeroSetupCommand(g, command, h) {
   const { kind, slot = 0, i } = command
-  if (kind === 'discover') {
-    if (!h.active || h.respawn) return 'Deploy first'
-    if (!pending(g) || !Number.isInteger(slot) || slot !== g.frontier || slot < 1 || slot > 4 ||
-        (slot <= 3 ? i !== ruinTile(g, slot) : i != null)) return 'No discovery here'
-    g.discovered = slot
-    const checkpoint = checkpoints.get(g)
-    if (checkpoint) checkpoint.discovered = slot
-    if (heroesAvailable(g)) meetHeroes(g)
-    return
-  }
   if (kind === 'learn') {
     if (isBuilderType(h.type)) return 'Heroes only'
     if (!Number.isInteger(slot) || slot < 0 || slot > 3) return 'Invalid action'

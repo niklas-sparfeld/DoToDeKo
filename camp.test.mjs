@@ -5,7 +5,7 @@ import {
   capture, ticketStart, bleedTicks, deathTicket, respawnTicks, flags, flagOwner, contested, controlledFlags, surface,
   rifleRadius, crouchEye, contactMemory, deathMemory,
 } from './public/camp-map.js'
-import { onward, retreat } from './public/state.js'
+import { retreat } from './public/state.js'
 import { areaOf, W, sectorEnd, sectorStart, sectorWidth } from './public/world.js'
 import { drawCampMinimap, teamColors } from './public/camp-minimap.js'
 import { createDraft } from './public/draft.js'
@@ -210,7 +210,7 @@ test('the wider camp has three flags that capture, contest, flip and drain ticke
   assert.deepEqual(controlledFlags(c), [1, 2])
 })
 
-test('a tied ticket race waits for the next flag lead and replay resets the countdown', () => {
+test('a tied ticket race waits for the next flag lead and practice rematch resets the countdown', () => {
   const g = battle(10), c = g.camp, [a, ...rest] = g.party
   for (const f of rest) Object.assign(f, { a: 2, b: 10 })
   for (const flag of c.flags) { flag.progress = 0; flag.inside = [0, 0] }
@@ -246,7 +246,7 @@ test('each death costs its team a ticket and drains the pool like Battlefield', 
   assert.equal(c.tickets[1], ticketStart - deathTicket)
 })
 
-test('older camp saves migrate to the wider three-flag battlefield', () => {
+test('older single-flag camp saves are rejected without migrating state', () => {
   const before = battle(1)
   const raw = JSON.parse(JSON.stringify(snapshotState(before).game))
   raw.width = W
@@ -256,14 +256,9 @@ test('older camp saves migrate to the wider three-flag battlefield', () => {
   raw.camp.flag = 0
   raw.camp.inside = [0, 0]
   const restored = fresh()
-  assert.equal(restoreState(restored, { game: raw, checkpoint: null }), true)
-  assert.equal(restored.width, 2 * W)
-  assert.deepEqual(restored.blocks, [1, 1])
-  assert.equal(restored.party.length, 0)
-  assert.deepEqual(restored.camp.flags.map(f => f.id), ['A', 'B', 'C'])
-  assert.equal(restored.next.length, restored.width * 21)
-  assert.ok(restored.next[sectorStart(restored)] >= 0)
-  assert.equal(act(restored, { kind: 'deploy', type: 'ranger' }), undefined)
+  assert.equal(restoreState(restored, { game: raw, checkpoint: null }), false)
+  assert.equal(restored.area, 'ravine')
+  assert.equal(restored.camp, undefined)
 })
 
 test('solo battle is deterministic across a saved game and bots can win', () => {
@@ -470,29 +465,23 @@ test('camp minimap draws spectator teammates and uses the viewer team enemy colo
   assert.equal(own.at(-1).fill, teamColors[1], 'own marker uses the viewer team colour')
 })
 
-test('the Ranger can cross into the siege sector and Timberwatch remains after victory', () => {
-  const g = fresh('journey', 1, 42)
-  for (let i = 0; i < 4; i++) onward(g)
+test('Timberwatch keeps its isolated width and victory in place', () => {
+  const g = fresh('journey', 1, 42, 'normal', undefined, 'timberwatch')
+  assert.equal(g.standalone, 'timberwatch')
   assert.equal(g.area, 'camp')
-  assert.equal(g.width, W * 6)
+  assert.equal(g.width, 2 * W)
+  assert.deepEqual(g.blocks, [5, 5])
   assert.equal(sectorWidth(g), 2 * W)
-  assert.equal(sectorStart(g, 4), sectorEnd(g, 5) + 1)
-  assert.equal(g.next[sectorStart(g)] >= 0, true)
+  assert.equal(g.camp.flags.length, 3)
   assert.equal(act(g, { kind: 'deploy', type: 'ranger' }), undefined)
-  const f = g.party[0]
-  for (let n = 0; n < 42; n++) {
-    act(g, { kind: 'campInput', input: { ...input, forward: -1 } })
-    step(g)
-  }
-  assert.equal(areaOf(g, f.i), 'ruins')
-  assert.equal(f.i, sectorEnd(g) + 1)
+  step(g)
   g.camp.winner = 0
-  act(g, { kind: 'finishCamp' })
-  assert.equal(g.width, W * 7)
-  assert.equal(sectorWidth(g, 5), 2 * W)
-  assert.equal(sectorStart(g, 5), sectorEnd(g, 6) + 1)
-  assert.equal(areaOf(g, sectorStart(g, 5)), 'camp')
-  assert.equal(areaOf(g, sectorStart(g, 4)), 'ruins')
+  g.camp.tickets[1] = 0
+  assert.equal(act(g, { kind: 'finishCamp' }), undefined)
+  assert.equal(g.width, 2 * W)
+  assert.equal(g.area, 'camp')
+  assert.equal(g.camp.winner, 0)
+  assert.equal(g.party.length, 1)
 })
 
 test('holding all three flags drains faster but does not end Timberwatch instantly', () => {

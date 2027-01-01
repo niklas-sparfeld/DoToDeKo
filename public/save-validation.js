@@ -15,7 +15,6 @@ import { validPing } from './ping.js'
 import { isBuilderType } from './builders.js'
 import { characterAvailable } from './expedition.js'
 import { resolveMode, findWorld } from './modes.js'
-import { validContinuation } from './continuation.js'
 import { WATCH_TRADE_IDS } from './watch-trades.js'
 import { SPRENGLPATZ_ID, TRENCHWORKS_ID, isSprengplatz, isTrenchworks } from './world-policy.js'
 import { validateTrenchState } from './trench-ground.js'
@@ -85,25 +84,20 @@ function validWorldScaling(scaling) {
 function validCamp(c) {
   if (c == null) return true
   if (!isRecord(c)) return false
-  if (c.fighters !== undefined) return true
-  if (c.flags !== undefined) {
-    if (!Array.isArray(c.flags) || !c.flags.every(f =>
-      isRecord(f) && Number.isFinite(f.progress) &&
-      Array.isArray(f.inside) && f.inside.length === 2 && f.inside.every(Number.isFinite))) return false
-    if (!Array.isArray(c.bots) || !c.bots.every(isRecord)) return false
-    if (!Array.isArray(c.tickets) || c.tickets.length !== 2 ||
-        !c.tickets.every(v => Number.isFinite(v) && v >= 0)) return false
-    if (c.bleed !== undefined &&
-        (!Array.isArray(c.bleed) || c.bleed.length !== 2 ||
-         !c.bleed.every(v => Number.isFinite(v) && v >= 0))) return false
-    for (const key of ['captures', 'eliminations'])
-      if (c[key] !== undefined &&
-          (!Array.isArray(c[key]) || c[key].length !== 2 ||
-           !c[key].every(v => Number.isInteger(v) && v >= 0))) return false
-    if (!Number.isFinite(c.time)) return false
-  }
-  if (Array.isArray(c.bots) && !c.bots.every(isRecord)) return false
-  if (c.bots !== undefined && !Array.isArray(c.bots)) return false
+  if (!Array.isArray(c.flags) || c.flags.length !== 3 || !c.flags.every(f =>
+    isRecord(f) && Number.isFinite(f.progress) &&
+    Array.isArray(f.inside) && f.inside.length === 2 && f.inside.every(Number.isFinite))) return false
+  if (!Array.isArray(c.bots) || !c.bots.every(isRecord)) return false
+  if (!Array.isArray(c.tickets) || c.tickets.length !== 2 ||
+      !c.tickets.every(v => Number.isFinite(v) && v >= 0)) return false
+  if (c.bleed !== undefined &&
+      (!Array.isArray(c.bleed) || c.bleed.length !== 2 ||
+       !c.bleed.every(v => Number.isFinite(v) && v >= 0))) return false
+  for (const key of ['captures', 'eliminations'])
+    if (c[key] !== undefined &&
+        (!Array.isArray(c[key]) || c[key].length !== 2 ||
+         !c[key].every(v => Number.isInteger(v) && v >= 0))) return false
+  if (!Number.isFinite(c.time)) return false
   if (Array.isArray(c.shots) && !c.shots.every(isRecord)) return false
   if (c.shots !== undefined && !Array.isArray(c.shots)) return false
   if (Array.isArray(c.intel) && !c.intel.every(isRecord)) return false
@@ -122,23 +116,8 @@ function validGreatwoodMask(value) {
   return typeof value === 'string' && value.length === GREATWOOD_MASK_CHARS && /^[0-9a-f]+$/.test(value)
 }
 
-export function validSavedCamp(camp, allowedBranches = []) {
-  if (!isRecord(camp)) return false
-  if (camp.savedCamp !== undefined || camp.branch !== undefined) return false
-  for (const key of ['greatwood', 'threeWatches', 'forkedPath', 'ironwood', 'gatheringStorm'])
-    if (camp[key] !== undefined &&
-        (!allowedBranches.includes(key) || !isRecord(camp[key]))) return false
-  if (!Number.isInteger(camp.width) || camp.width < W || camp.width % W !== 0) return false
-  if (!Number.isInteger(camp.seed) || camp.seed < 0 || camp.seed > 0xffffffff) return false
-  if (!Array.isArray(camp.party) || !camp.party.every(isRecord)) return false
-  if (!Array.isArray(camp.towers) || !Array.isArray(camp.units) || !Array.isArray(camp.allies)) return false
-  return true
-}
-
-const validForestBounds = state => state.continuation ? validContinuation(state) : state.width === forestWidth(state)
-const validForestParent = (state, allowed) => state.savedCamp === undefined
-  ? typeof state.standalone === 'string'
-  : validSavedCamp(state.savedCamp, allowed)
+const validForestBounds = state => state.width === forestWidth(state)
+const validForestParent = state => state.savedCamp === undefined && typeof state.standalone === 'string'
 
 export function validGreatwoodState(state) {
   if (state.branch !== GREATWOOD_ID || state.branchVersion !== GREATWOOD_VERSION) return false
@@ -150,8 +129,7 @@ export function validGreatwoodState(state) {
       state.frontier < 1 || state.frontier > 10) return false
   if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
-  if (!validForestParent(state, ['threeWatches', 'forkedPath', 'ironwood', 'gatheringStorm'])) return false
-  if (state.gates !== undefined && typeof state.gates !== 'boolean') return false
+  if (!validForestParent(state)) return false
   const gw = state.greatwood
   if (!isRecord(gw) || gw.version !== GREATWOOD_VERSION) return false
   if (!validGreatwoodMask(gw.explored) || !validGreatwoodMask(gw.sight)) return false
@@ -214,8 +192,7 @@ export function validThreeWatchesState(state) {
       state.frontier < 1 || state.frontier > 10) return false
   if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
-  if (!validForestParent(state, ['greatwood', 'forkedPath', 'ironwood', 'gatheringStorm'])) return false
-  if (state.gates !== undefined && typeof state.gates !== 'boolean') return false
+  if (!validForestParent(state)) return false
   const tw = state.threeWatches
   if (!isRecord(tw) || tw.version !== THREE_WATCHES_VERSION) return false
   if (!validGreatwoodMask(tw.explored) || !validGreatwoodMask(tw.sight)) return false
@@ -256,8 +233,7 @@ export function validForkedPathState(state) {
       state.frontier < 1 || state.frontier > 10) return false
   if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
-  if (!validForestParent(state, ['greatwood', 'threeWatches', 'ironwood', 'gatheringStorm'])) return false
-  if (state.gates !== undefined && typeof state.gates !== 'boolean') return false
+  if (!validForestParent(state)) return false
   const fp = state.forkedPath
   if (!isRecord(fp) || fp.version !== FORKED_PATH_VERSION) return false
   if (!validGreatwoodMask(fp.explored) || !validGreatwoodMask(fp.sight)) return false
@@ -301,8 +277,7 @@ export function validIronwoodState(state) {
       state.frontier < 1 || state.frontier > 10) return false
   if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
-  if (!validForestParent(state, ['greatwood', 'threeWatches', 'forkedPath', 'gatheringStorm'])) return false
-  if (state.gates !== undefined && typeof state.gates !== 'boolean') return false
+  if (!validForestParent(state)) return false
   const iw = state.ironwood
   if (!isRecord(iw) || iw.version !== IRONWOOD_VERSION) return false
   if (!validGreatwoodMask(iw.explored) || !validGreatwoodMask(iw.sight)) return false
@@ -385,8 +360,7 @@ export function validGatheringStormState(state) {
       state.frontier < 1 || state.frontier > 10) return false
   if (state.routeVersion !== 1) return false
   if (state.light !== undefined || state.camp !== undefined) return false
-  if (!validForestParent(state, ['greatwood', 'threeWatches', 'forkedPath', 'ironwood'])) return false
-  if (state.gates !== undefined && typeof state.gates !== 'boolean') return false
+  if (!validForestParent(state)) return false
   const gs = state.gatheringStorm
   if (!isRecord(gs) || gs.version !== GATHERING_STORM_VERSION) return false
   if (!validGreatwoodMask(gs.explored) || !validGreatwoodMask(gs.sight)) return false
@@ -457,6 +431,7 @@ export function validGatheringStormState(state) {
 export function storedGame(state) {
   if (state?.forestRevision !== undefined && state.forestRevision !== FOREST_REVISION) return false
   if (!isRecord(state)) return false
+  if (state.savedCamp !== undefined || state.continuation !== undefined) return false
   const branch = state.branch !== undefined
   if (branch && state.branch === GREATWOOD_ID) {
     if (!validGreatwoodState(state)) return false
@@ -550,7 +525,6 @@ export function storedGame(state) {
       } else if (l.location !== 'blind' && !['timberwatch', 'west', 'east'].includes(l.location)) return false
       // Old Blind End saves are accepted only so restoreWorld can reset them to Rook.
     }
-    if (state.gates && (state.mode !== 'journey' || stage !== 10)) return false
   }
   if (state.discovered !== undefined &&
       (!Number.isInteger(state.discovered) || state.discovered < 0 || state.discovered > 4)) return false

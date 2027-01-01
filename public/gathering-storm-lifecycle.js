@@ -33,7 +33,6 @@ import {
 } from './save-normalize.js'
 import { saveCheckpoint } from './checkpoints.js'
 import { freshForestBase } from './fresh.js'
-import { suspendCamp, forestOrigin, completeForestBranch } from './forest-state.js'
 
 const ROAD_IDS = GATHERING_STORM_ROADS.map(road => road.id)
 
@@ -323,7 +322,6 @@ export function restoreGatheringStormWorld(world) {
   world.area = 'forest'
   world.width = forestWidth(world)
   world.height = forestDepth(world)
-  delete world.continuation
   world.branch = GATHERING_STORM_ID
   world.branchVersion = GATHERING_STORM_VERSION
   world.routeVersion = 1
@@ -487,12 +485,11 @@ function clearOtherBranchStates(g) {
   delete g.blocks
   delete g.savedLanes
   delete g.laneStart
-  delete g.continuation
 }
 
 export function enterGatheringStorm(g, { seed, party = g.party, revision = FOREST_REVISION, standalone = null } = {}) {
   if (isGatheringStorm(g)) return g
-  const camp = forestOrigin(g, 'gatheringStorm', standalone)
+  const camp = g
   const branchMeta = g.gatheringStorm && typeof g.gatheringStorm === 'object' ? g.gatheringStorm : null
   const completed = !!(branchMeta && Number(branchMeta.version) === GATHERING_STORM_VERSION && branchMeta.completed)
   const campSeed = (camp.seed ?? 0) >>> 0
@@ -508,16 +505,13 @@ export function enterGatheringStorm(g, { seed, party = g.party, revision = FORES
   g.width = forestWidth(g)
   g.height = forestDepth(g)
   g.seed = chosenSeed
-  suspendCamp(g, camp, { standalone: !!standalone })
-  if (standalone) g.standalone = standalone
-  delete g.continuation
+  g.standalone = standalone ?? GATHERING_STORM_ID
   clearOtherBranchStates(g)
   g.depth = camp.depth ?? g.depth ?? 5
   g.frontier = camp.frontier ?? g.frontier ?? 10
   g.routeVersion = 1
-  if (camp.gates) g.gates = true
-  g.discovered = camp.discovered ?? g.discovered ?? 4
-  g.firstCamp = camp.firstCamp ?? g.firstCamp
+  g.discovered = 4
+  g.firstCamp = 5
   g.difficulty = camp.difficulty ?? g.difficulty ?? 'normal'
   if (!Number.isInteger(g.aiLevel)) g.aiLevel = 1
   if (!Number.isFinite(g.aiXp)) g.aiXp = 0
@@ -591,11 +585,6 @@ export function enterGatheringStorm(g, { seed, party = g.party, revision = FORES
   refreshRaiderRoute(g)
   saveCheckpoint(g)
   return g
-}
-
-export function leaveGatheringStorm(g) {
-  if (!isGatheringStorm(g) || !g.savedCamp) return false
-  return completeForestBranch(g, 'gatheringStorm', GATHERING_STORM_VERSION)
 }
 
 export function freshGatheringStorm(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION, { standalone = null } = {}) {

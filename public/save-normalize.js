@@ -1,8 +1,5 @@
 import { rules, normalizeInventory } from './config.js'
-import {
-  W, H, boardTiles, isGreatwood, areaAt, sectorStart, sectorEnd, localTile, sectorOf,
-  lanePath, fieldCell,
-} from './world.js'
+import { boardTiles, isGreatwood, fieldCell } from './world.js'
 import { refreshRaiderRoute, walkRoute, closestGround } from './pathing.js'
 import { pointOpen } from './navigation.js'
 import { WORKER, BLUEPRINT } from './builders.js'
@@ -117,35 +114,6 @@ export function normalizeBlueprintState(g) {
       kind: 'blueprint', planned: true, request: typeof raw.request === 'string' ? raw.request.slice(0, 80) : '' })
   }
   g.blueprintJobs = jobs
-}
-
-export function restoreRavines(world) {
-  if (world.mode !== 'journey' && world.area !== 'ravine') return
-  const journey = world.mode === 'journey'
-  const last = journey ? world.frontier : world.depth
-  for (let depth = journey ? 1 : last; depth <= last; depth++) {
-    if (world.savedLanes?.[depth]) continue
-    if (journey && areaAt(depth, world) !== 'ravine') continue
-    const reverse = journey && depth < world.frontier
-    const start = sectorStart(world, depth), end = sectorEnd(world, depth)
-    const goal = reverse ? start : end
-    const path = []
-    let at = reverse ? end : start
-    while (at >= 0 && at < world.next.length && path.length < W * H) {
-      if (journey && sectorOf(world, at) !== depth) break
-      path.push(localTile(world, at))
-      if (at === goal) {
-        if (reverse) path.reverse()
-        const current = lanePath(world.seed, 'ravine', depth)
-        if (path.length !== current.length || path.some((id, i) => id !== current[i])) {
-          world.savedLanes ??= {}
-          world.savedLanes[depth] = path
-        }
-        break
-      }
-      at = world.next[at]
-    }
-  }
 }
 
 export function normalizeMoveState(g) {

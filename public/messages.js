@@ -59,7 +59,6 @@ const exact = new Map([
   ['Unknown difficulty', 'unknownDifficulty'],
   ['Difficulty locked for this world', 'difficultyLocked'],
   ['Deploy first', 'deployFirst'],
-  ['No discovery here', 'noDiscoveryHere'],
   ['Heroes only', 'heroesOnly'],
   ['Invalid action', 'invalidAction'],
   ['Skill maxed', 'skillMaxed'],

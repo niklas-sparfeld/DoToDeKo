@@ -1,14 +1,14 @@
 import { rules, heroStats, saveHeroProgress, loadHeroProgress, normalizeHeroProgress, meetHeroes, lockWorldScaling, buffTotal } from './config.js'
 import { normalizeGroundItems } from './inventory.js'
 import { normalizeExploration } from './explore.js'
-import { newCamp, releaseRanger, retreatRanger, reconcileCampRoster } from './camp.js'
+import { releaseRanger, retreatRanger, reconcileCampRoster } from './camp.js'
 import { ticketStart, bleedTicks } from './camp-map.js'
 import { normalizeRangerSkills, clearPlayerRangerSkills, resetRangerKit, savePlayerInventory, cancelRangerHold } from './rifle-skills.js'
 import { reconcileMixedFillers } from './rifle-fillers.js'
 import { setupLight, startLight, syncYardRoute } from './light.js'
 import { isRookArena, normalizeRookState, routRookArena } from './rook.js'
 import { syncLaneScaling } from './lane.js'
-import { W, randomSeed, sectorStart, sectorOf, isForestBoard } from './world.js'
+import { randomSeed, isForestBoard } from './world.js'
 import { refreshRaiderRoute } from './pathing.js'
 import { clearOrders, clearStatus, clearBuffs, retreatHero, station, revive } from './units.js'
 import { worldNumber, normalizePlayerStats } from './stats.js'
@@ -40,43 +40,23 @@ export {
   modes, endlessAreas, worldAllowsBlueprint, endlessWorlds, endlessWorldName,
   worldDefFor, resolveMode,
 } from './modes.js'
-import { prepareConnectedCamp } from './connected-journey.js'
-import { remapTiles } from './continuation.js'
-import { isRecord, storedGame, validSavedCamp, validGreatwoodState, validThreeWatchesState, validForkedPathState, validIronwoodState, validGatheringStormState } from './save-validation.js'
+import { isRecord, storedGame, validGreatwoodState, validThreeWatchesState, validForkedPathState, validIronwoodState, validGatheringStormState } from './save-validation.js'
 import {
-  sanitizeCatalogState, normalizeBlueprintState, restoreRavines, normalizeMoveState, restoreWalkers,
+  sanitizeCatalogState, normalizeBlueprintState, normalizeMoveState, restoreWalkers,
 } from './save-normalize.js'
-import { freshBase, freshConnectedJourney, onward, initializeAct1, closeAct1Economy } from './fresh.js'
-export { onward, closeAct1Economy } from './fresh.js'
-import {
-  restoreGreatwoodWorld, unfoldGreatwoodApproach, isLegacyGreatwoodSave,
-  replaceLegacyGreatwoodWorld, enterGreatwood, freshGreatwood,
-} from './greatwood-lifecycle.js'
-export { enterGreatwood, leaveGreatwood, freshGreatwood } from './greatwood-lifecycle.js'
-import {
-  restoreThreeWatchesWorld, enterThreeWatches, freshThreeWatches, beginThreeWatches,
-} from './three-watches-lifecycle.js'
-export {
-  enterThreeWatches, leaveThreeWatches, freshThreeWatches, beginThreeWatches,
-} from './three-watches-lifecycle.js'
-import {
-  restoreForkedPathWorld, enterForkedPath, freshForkedPath, beginForkedPath,
-} from './forked-path-lifecycle.js'
-export {
-  enterForkedPath, leaveForkedPath, freshForkedPath, beginForkedPath,
-} from './forked-path-lifecycle.js'
-import {
-  restoreIronwoodWorld, enterIronwood, freshIronwood, beginIronwood,
-} from './ironwood-lifecycle.js'
-export {
-  enterIronwood, leaveIronwood, freshIronwood, beginIronwood,
-} from './ironwood-lifecycle.js'
-import {
-  restoreGatheringStormWorld, enterGatheringStorm, freshGatheringStorm, beginGatheringStorm,
-} from './gathering-storm-lifecycle.js'
-export {
-  enterGatheringStorm, leaveGatheringStorm, freshGatheringStorm, beginGatheringStorm,
-} from './gathering-storm-lifecycle.js'
+import { freshBase, freshCampaignBoard, onward, initializeAct1 } from './fresh.js'
+export { onward } from './fresh.js'
+import { findCampaignDestination } from './campaign.js'
+import { restoreGreatwoodWorld, freshGreatwood } from './greatwood-lifecycle.js'
+export { freshGreatwood } from './greatwood-lifecycle.js'
+import { restoreThreeWatchesWorld, freshThreeWatches, beginThreeWatches } from './three-watches-lifecycle.js'
+export { freshThreeWatches, beginThreeWatches } from './three-watches-lifecycle.js'
+import { restoreForkedPathWorld, freshForkedPath, beginForkedPath } from './forked-path-lifecycle.js'
+export { freshForkedPath, beginForkedPath } from './forked-path-lifecycle.js'
+import { restoreIronwoodWorld, freshIronwood, beginIronwood } from './ironwood-lifecycle.js'
+export { freshIronwood, beginIronwood } from './ironwood-lifecycle.js'
+import { restoreGatheringStormWorld, freshGatheringStorm, beginGatheringStorm } from './gathering-storm-lifecycle.js'
+export { freshGatheringStorm, beginGatheringStorm } from './gathering-storm-lifecycle.js'
 
 export const builtBuilds = (g, player) => usesBuildingShares(g)
   ? buildingSlotUsage(g)?.bySeat.get(player)?.built ?? 0
@@ -89,61 +69,6 @@ export const builtBuilds = (g, player) => usesBuildingShares(g)
 // Retained for callers that still use the old charge names.
 export const usedBuilds = builtBuilds
 
-function isLegacyWorld10(world) {
-  if (world.branch !== undefined || world.routeVersion !== 1 || world.depth !== 10) return false
-  if (world.mode === 'journey' && world.frontier !== 10) return false
-  if (world.mode === 'endless' && world.act1Economy === 1 && world.frontier !== 10) return false
-  return !isRookArena(world)
-}
-
-// Old saves in World 10 restart at the beginning of the Rook arena. Earlier
-// lands, exploration, hero progress and the deployed party carry over.
-function resetWorld10(world) {
-  const journey = world.mode === 'journey'
-  const isolated = world.mode === 'endless'
-  const currentSector = i => isolated
-    ? true
-    : !Number.isInteger(i) || sectorOf(world, i) === world.frontier
-  world.towers = journey ? (world.towers ?? []).filter(t => !currentSector(t.i)) : []
-  world.allies = journey ? (world.allies ?? []).filter(u => !currentSector(u.i)) : []
-  world.units = []
-  world.shots = []
-  world.pings = []
-  world.notices = []
-  world.noticeSerial = 0
-  world.blueprintJobs = []
-  world.blueprintRequests = []
-  world.towerMove = null
-  world.combatMoveUsed = false
-  delete world.rook
-  delete world.gates
-  delete world.worldScaling
-  world.cleared = false
-  world.phase = 'plan'
-  world.countdown = 0
-  world.wave = 0
-  world.waveStart = 0
-  world.spawned = 0
-  world.reviveAt = 0
-  world.epoch = (Number.isInteger(world.epoch) ? world.epoch : 0) + 1
-  setupLight(world, { preserveGold: true })
-  if (isAct1(world)) initializeAct1(world)
-  else world.gold = Math.max(world.gold, rules.wave.act1Gold?.[9] ?? 0)
-  refreshRaiderRoute(world)
-  for (const h of world.party ?? []) {
-    h.active = true
-    h.respawn = 0
-    h.ready = world.tick
-    if (Array.isArray(h.cool)) h.cool.fill(0)
-    else h.cool = [0, 0, 0, 0]
-    if (Array.isArray(h.itemCool)) h.itemCool.fill(0)
-    clearOrders(h)
-    clearStatus(h)
-    clearBuffs(h)
-    revive(world, h)
-  }
-}
-
 function restoreWorld(saved) {
   const world = structuredClone(saved)
   if (world.mode === 'maul') {
@@ -152,7 +77,6 @@ function restoreWorld(saved) {
   }
   if (world.branch === GREATWOOD_ID) {
     if (!validGreatwoodState(world)) throw new Error('Unknown mode')
-    unfoldGreatwoodApproach(world)
     return restoreGreatwoodWorld(world)
   }
   if (world.branch === THREE_WATCHES_ID) {
@@ -194,34 +118,6 @@ function restoreWorld(saved) {
     world.countdown = 0
     world.wave = 0
   }
-  if (!rangeWorld && world.mode === 'journey' && !world.firstCamp) {
-    world.firstCamp = world.frontier + ['camp', 'ruins', 'forest', 'ravine'].indexOf(world.area)
-    delete world.forestStart
-  }
-  // Only legacy saves encode the shape of the cut in their routing table.
-  if (!world.diagonalRoutes) {
-    if (!rangeWorld) {
-      restoreRavines(world)
-      if (world.mode !== 'camp') refreshRaiderRoute(world)
-    }
-    world.diagonalRoutes = true
-  }
-  // Old detached battles had no position on the map. Resume at the camp reveal.
-  if (!rangeWorld && world.camp?.fighters) {
-    delete world.camp
-    if (world.mode === 'journey') onward(world)
-    else return fresh('camp', 1, world.seed)
-  }
-  if (!rangeWorld && world.camp && !world.camp.flags) {
-    // Pre-expansion battles restart at the new spawn points. Keep the treasury and previous lands.
-    world.blocks = [world.frontier, ...Array.from({ length: world.frontier }, (_, i) => world.frontier - i)]
-    world.party = []
-    remapTiles(world, world.width, world.width + W)
-    world.width += W
-    world.phase = 'plan'
-    world.camp = newCamp(world)
-    refreshRaiderRoute(world)
-  }
   if (!rangeWorld && world.camp) {
     const c = world.camp
     if (!Array.isArray(c.bleed) || c.bleed.length !== 2 || !c.bleed.every(Number.isFinite))
@@ -253,8 +149,7 @@ function restoreWorld(saved) {
   world.playerStats = normalizePlayerStats(world.playerStats)
   ensureNotices(world)
   if (world.light) world.light.deaths ??= []
-  if (isLegacyWorld10(world)) resetWorld10(world)
-  else if (isRookArena(world)) normalizeRookState(world)
+  if (isRookArena(world)) normalizeRookState(world)
   if (rangeWorld) {
     normalizeRangeState(world)
     world.pings = world.pings.filter(p => validPing(p, world))
@@ -280,36 +175,15 @@ export function restoreState(g, snapshot) {
   if (saved != null && (!isRecord(saved) || saved.mode !== game.mode ||
       saved.branch !== game.branch || saved.world !== game.world ||
       saved.seed !== game.seed)) return false
-  if (isLegacyGreatwoodSave(game)) {
-    if (!validSavedCamp(game.savedCamp, ['threeWatches', 'forkedPath', 'ironwood', 'gatheringStorm']) ||
-        (saved != null && !isLegacyGreatwoodSave(saved))) return false
-    let world
-    try {
-      world = replaceLegacyGreatwoodWorld(game)
-    } catch {
-      return false
-    }
-    install(g, world)
-    checkpoints.delete(g)
-    saveCheckpoint(g)
-    return true
-  }
   if (!storedGame(game)) return false
-  const branch = game.branch !== undefined
-  let checkpointInput = saved
-  if (saved != null) {
-    if (branch && saved.savedCamp === undefined)
-      checkpointInput = { ...saved, savedCamp: game.savedCamp }
-    if (!storedGame(checkpointInput)) return false
-  }
+  if (saved != null && !storedGame(saved)) return false
   if (saved != null &&
       (game.act1Economy !== saved.act1Economy ||
        game.buildingShares !== saved.buildingShares)) return false
   let world, checkpoint
   try {
     world = restoreWorld(game)
-    checkpoint = checkpointInput ? restoreWorld(checkpointInput) : null
-    if (checkpoint && isForestBoard(checkpoint)) delete checkpoint.savedCamp
+    checkpoint = saved ? restoreWorld(saved) : null
   } catch {
     return false
   }
@@ -322,19 +196,19 @@ export function restoreState(g, snapshot) {
 
 
 const forestBoards = new Map([
-  [GREATWOOD_ID, { fresh: freshGreatwood, enter: enterGreatwood }],
-  [THREE_WATCHES_ID, { fresh: freshThreeWatches, enter: enterThreeWatches }],
-  [FORKED_PATH_ID, { fresh: freshForkedPath, enter: enterForkedPath }],
-  [IRONWOOD_ID, { fresh: freshIronwood, enter: enterIronwood }],
-  [GATHERING_STORM_ID, { fresh: freshGatheringStorm, enter: enterGatheringStorm }],
+  [GREATWOOD_ID, freshGreatwood],
+  [THREE_WATCHES_ID, freshThreeWatches],
+  [FORKED_PATH_ID, freshForkedPath],
+  [IRONWOOD_ID, freshIronwood],
+  [GATHERING_STORM_ID, freshGatheringStorm],
 ])
 
 export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficulty = 'normal', area, world, extra = {}) {
   const direct = forestBoards.get(isRecord(mode) ? mode.mode : mode)
   if (direct) {
-    if (isRecord(mode)) return direct.fresh(mode.seed ?? randomSeed(), mode.difficulty ?? 'normal',
+    if (isRecord(mode)) return direct(mode.seed ?? randomSeed(), mode.difficulty ?? 'normal',
       mode.endless === true ? 'endless' : 'journey')
-    return direct.fresh(seed, difficulty)
+    return direct(seed, difficulty)
   }
   if (isRecord(mode)) {
     const options = mode
@@ -355,60 +229,21 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
   mode = resolved.mode
   if (resolved.world === SPRENGLPATZ_ID) return freshRangeState(seed, difficulty)
   const forest = forestBoards.get(resolved.world)
-  if (forest) {
-    if (mode === 'journey' && !extra.standalone) {
-      const g = freshConnectedJourney(seed, difficulty, 'blind-end')
-      completeRookArena(g)
-      return forest.enter(prepareConnectedCamp(g, resolved.world), { seed: seed >>> 0 })
-    }
-    return forest.fresh(seed, difficulty, mode, undefined, { standalone: extra.standalone })
+  if (forest) return forest(seed, difficulty, mode, undefined, { standalone: extra.standalone })
+  if (mode === 'journey' && !extra.local) {
+    const destination = findCampaignDestination(resolved.world ?? 'ravine')
+    if (destination?.local) return freshCampaignBoard(destination.local, seed, difficulty)
   }
-  if (mode === 'journey' && !extra.local) return freshConnectedJourney(seed, difficulty, resolved.world)
   return freshBase(mode, depth, seed, difficulty, resolved.area, resolved.world, extra)
-}
-
-// Run on the first peaceful tick, including when loading a cleared save.
-// The Rook victory checkpoint remains a valid Act I save in its own right.
-export function extendWest(g) {
-  if (g.standalone) return false
-  if (g.mode !== 'journey' || !g.gates || g.frontier !== 10 || g.phase !== 'plan') return false
-  if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) return false
-  if (isGreatwood(g)) {
-    if (!g.continuation || !g.greatwood.secured || !g.savedCamp) return false
-    enterThreeWatches(g)
-  } else {
-    if (!g.light || g.width <= W) return false
-    g.area = 'camp'
-    g.depth = 5
-    g.light.location = 'timberwatch'
-    for (const [index, h] of g.party.entries()) {
-      clearOrders(h)
-      const tile = sectorStart(g, 5) + 5 - index % 3 + [0, -1, 1][Math.floor(index / 3) % 3] * g.width
-      Object.assign(h, station(tile, g.width), { hp: heroStats(h).hp, respawn: 0 })
-      if (h.type === 'ranger')
-        Object.assign(h, { input: null, yaw: 0, pitch: 0, z: 0, vz: 0, grounded: true })
-    }
-    enterGreatwood(g)
-  }
-  if (g.continuation && !g.wave && g.phase === 'plan' && !g.greatwood?.secured && !g.threeWatches?.secured && !g.forkedPath?.secured && !g.ironwood?.secured && !g.gatheringStorm?.secured) {
-    g.continuation.approach = true
-    saveCheckpoint(g)
-  }
-  return true
 }
 
 export function completeRookArena(g) {
   if (!isRookArena(g) || !g.rook || g.rook.defeated) return
   routRookArena(g)
-  const journey = g.mode === 'journey'
-  const awarding = journey && !g.gates && !g.standalone
-  if (journey && !g.gates && !g.standalone) g.gates = true
   g.cleared = true
   g.phase = 'plan'
   g.countdown = 0
   g.spawned = 0
-  if (awarding && isAct1(g)) closeAct1Economy(g)
-  if (journey && !g.standalone) saveCheckpoint(g)
 }
 
 export function beginWave(g) {
@@ -578,19 +413,7 @@ export function restoreCheckpoint(g) {
   }
   const present = new Set(g.party.map(p => p.player))
   const lostParty = g.party.map(p => ({ player: p.player, type: p.type }))
-  const savedCamp = isForestBoard(g) ? g.savedCamp : null
   const restored = structuredClone(saved)
-  const restoreBranch = (branch, version) => {
-    if (savedCamp !== undefined) restored.savedCamp = structuredClone(savedCamp)
-    else delete restored.savedCamp
-    restored.branch = branch
-    restored.branchVersion = version
-  }
-  if (isGreatwood(g)) restoreBranch(GREATWOOD_ID, GREATWOOD_VERSION)
-  else if (isThreeWatches(g)) restoreBranch(THREE_WATCHES_ID, THREE_WATCHES_VERSION)
-  else if (isForkedPath(g)) restoreBranch(FORKED_PATH_ID, FORKED_PATH_VERSION)
-  else if (isIronwood(g)) restoreBranch(IRONWOOD_ID, IRONWOOD_VERSION)
-  else if (isGatheringStorm(g)) restoreBranch(GATHERING_STORM_ID, GATHERING_STORM_VERSION)
   restored.party = restored.party.filter(p => present.has(p.player))
   restored.pings = []
   normalizeRangerSkills(restored)

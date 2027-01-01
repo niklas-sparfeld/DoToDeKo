@@ -4,7 +4,7 @@ import { isRookArena, rookBoss, rookPhaseLabel, rookBriefing } from './rook.js'
 const clamp01 = n => Math.max(0, Math.min(1, n))
 
 export function rookHudState(g) {
-  if (!isRookArena(g) || !g.rook || g.gates || g.rook.defeated) return null
+  if (!isRookArena(g) || !g.rook || g.rook.defeated) return null
   const boss = rookBoss(g)
   if (!boss) return null
   const max = Math.max(1, boss.max || 1)

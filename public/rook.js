@@ -241,7 +241,7 @@ export function normalizeRookState(g) {
     boss.task = 'boss'
     boss.boss = true
     rook.bossId = boss.id
-  } else if (!rook.defeated && !g.gates) {
+  } else if (!rook.defeated) {
     const center = cell(ROOK_CENTER.a, ROOK_CENTER.b, g.width)
     const max = Math.max(1, Math.round(rookMaxHp(g)))
     const fresh = {
@@ -890,7 +890,7 @@ export function routRookArena(g) {
 export function rookBriefing(g) {
   if (!isRookArena(g)) return ROOK_BRIEFING
   const rook = g.rook
-  if (!rook || rook.defeated || g.gates) return 'Rook is down. Both refuge roads are open.'
+  if (!rook || rook.defeated) return 'Rook is down. Both refuge roads are open.'
   if (g.phase !== 'play') return ROOK_BRIEFING
   const phase = rook.phase ?? 0
   if (rook.act?.kind === 'doubleSlam') return 'Double slam marked · wait for the second impact'

@@ -1,7 +1,7 @@
 import { FOREST_REVISION, rebalancedForest } from './forest-layout.js'
 import { forestWidth, forestDepth } from './world.js'
 import { rules, heroStats, saveHeroProgress, normalizeHeroProgress, meetHeroes } from './config.js'
-import { W, x, y, WOODS, northWidth, roadRise, hashSeed, randomSeed, boardHeight, boardTiles, greatwoodKeepTile, isGreatwood } from './world.js'
+import { x, y, hashSeed, randomSeed, boardTiles, greatwoodKeepTile, isGreatwood } from './world.js'
 import {
   isBuilderType,
 } from './builders.js'
@@ -19,15 +19,13 @@ import { GREATWOOD_ID, GREATWOOD_VERSION, GREATWOOD_WIDTH, GREATWOOD_HEIGHT } fr
 import {
   newGreatwoodState, updateGreatwoodVision, greatwoodTuning, greatwoodOpeningStartTiles,
 } from './greatwood.js'
-import { validContinuation, continuationOld, northOrigin, remapToContinuation, remapPositions } from './continuation.js'
-import { isRecord, validParty, validSavedCamp } from './save-validation.js'
+import { isRecord } from './save-validation.js'
 import {
   sanitizeCatalogState, normalizeBlueprintState,
   normalizeMoveState, restoreWalkers,
 } from './save-normalize.js'
 import { saveCheckpoint } from './checkpoints.js'
 import { freshForestBase } from './fresh.js'
-import { suspendCamp, forestOrigin, completeForestBranch } from './forest-state.js'
 
 export function restoreGreatwoodWorld(world) {
   const saved = world.greatwood ?? {}
@@ -36,15 +34,8 @@ export function restoreGreatwoodWorld(world) {
   if (world.mode === 'endless') world.world = GREATWOOD_ID
   else delete world.world
   world.area = 'forest'
-  const continuous = validContinuation(world) ||
-    (world.continuation !== undefined && isRecord(world.continuation) && isRecord(world.continuation.old))
-  if (continuous) {
-    world.height = boardHeight(world)
-  } else {
-    world.width = forestWidth(world)
-    world.height = forestDepth(world)
-    delete world.continuation
-  }
+  world.width = forestWidth(world)
+  world.height = forestDepth(world)
   world.branch = GREATWOOD_ID
   world.branchVersion = GREATWOOD_VERSION
   world.routeVersion = 1
@@ -91,64 +82,6 @@ export function restoreGreatwoodWorld(world) {
   return world
 }
 
-// Version 1 patrol saves are retired with their map and wave rules. Keep the
-// party, progression and suspended Camp, but restart the outing in the new
-// Greatwood from its opening clearing.
-export function isLegacyGreatwoodSave(state) {
-  if (!isRecord(state) || state.branch !== GREATWOOD_ID) return false
-  return state.branchVersion === 1 && state.greatwood?.version === 1 &&
-    ['journey', 'endless'].includes(state.mode) && state.area === 'forest' &&
-    Number.isInteger(state.seed) && state.seed >= 0 && state.seed <= 0xffffffff &&
-    Array.isArray(state.party) && state.party.every(h => h?.type === 'ranger'
-      ? Number.isInteger(h.player) && h.player > 0 : validParty(h, state))
-}
-
-export function replaceLegacyGreatwoodWorld(saved) {
-  const mode = saved.mode === 'endless' ? 'endless' : 'journey'
-  const difficulty = rules.wave.difficulties?.[saved.difficulty] ? saved.difficulty : 'normal'
-  const seed = Number.isInteger(saved.seed) ? saved.seed >>> 0 : 0
-  const world = freshGreatwood(seed, difficulty, mode)
-  if (isRecord(saved.savedCamp) && validSavedCamp(saved.savedCamp, ['threeWatches', 'forkedPath', 'ironwood', 'gatheringStorm']))
-    world.savedCamp = structuredClone(saved.savedCamp)
-  world.branch = GREATWOOD_ID
-  world.branchVersion = GREATWOOD_VERSION
-  world.mode = mode
-  if (mode === 'endless') world.world = GREATWOOD_ID
-  else delete world.world
-  world.difficulty = difficulty
-  for (const key of ['frontier', 'depth', 'firstCamp']) {
-    if (Number.isInteger(saved[key]) && saved[key] >= 1) world[key] = saved[key]
-  }
-  world.routeVersion = 1
-  world.act1Economy = 1
-  if (saved.gates) world.gates = true
-  if (Number.isInteger(saved.discovered)) world.discovered = saved.discovered
-  if (isRecord(saved.heroProgress)) world.heroProgress = structuredClone(saved.heroProgress)
-  if (isRecord(saved.playerStats)) world.playerStats = structuredClone(saved.playerStats)
-  if (isRecord(saved.exploration)) world.exploration = structuredClone(saved.exploration)
-  world.party = Array.isArray(saved.party) ? structuredClone(saved.party) : []
-  for (const h of world.party) {
-    h.active = h.active !== false
-    h.respawn = 0
-    h.ready = 0
-    if (Array.isArray(h.cool)) h.cool.fill(0)
-    if (Array.isArray(h.itemCool)) h.itemCool.fill(0)
-    clearOrders(h)
-    clearStatus(h)
-    clearBuffs(h)
-    if (h.type === 'ranger') resetRangerKit(h)
-  }
-  normalizeHeroProgress(world)
-  if (heroesAvailable(world)) meetHeroes(world)
-  normalizeRangerSkills(world)
-  if (world.camp) reconcileCampRoster(world)
-  seatPartyAtOpening(world)
-  refreshRaiderRoute(world)
-  updateGreatwoodVision(world)
-  for (const h of world.party) saveHeroProgress(world, h)
-  return world
-}
-
 function seatPartyAtOpening(g) {
   const used = new Set()
   const party = [...(g.party ?? [])]
@@ -183,82 +116,43 @@ function surfaceGround(g, a, b) {
   return 0
 }
 
-// A save made while walking out of Camp can still use the folded map.
-// Keep the seed, inventory and discoveries, and muster at the new gate.
-// Leave running battles and construction in their original coordinate space.
-export function unfoldGreatwoodApproach(g) {
-  const c = g.continuation
-  if (c?.version !== 1 || !c.approach || !c.old.fold || g.wave || g.phase !== 'plan' ||
-      g.towers.some(t => !t.fixed) || g.blueprintJobs?.length || g.blueprintRequests?.length) return
-  const { fold, ...old } = c.old
-  const left = northOrigin(old), yOffset = GREATWOOD_HEIGHT + WOODS
-  const width = northWidth(old, 1)
-  remapPositions(g, width, false, (a, b) => {
-    if (a < c.left) return [a + left, b]
-    const col = a - c.left, row = b - c.yOffset
-    return row < -WOODS ? [fold - 1 - col, yOffset + row + roadRise] : [fold + col, yOffset + row]
-  })
-  g.continuation = { version: 2, left, yOffset, old, forests: [], approach: true }
-  g.width = width
-  g.height = boardHeight(g)
-  for (const ring of g.greatwood.rings) ring.a += left
-  for (const [index, h] of g.party.entries()) {
-    clearOrders(h)
-    const tile = (yOffset + 10 + [0, -1, 1][Math.floor(index / 3) % 3]) * width + fold + 5 - index % 3
-    Object.assign(h, station(tile, width))
-    if (h.type === 'ranger') Object.assign(h, { yaw: 0, input: null, z: 0, vz: 0, grounded: true })
-  }
-  g.pings = []
-}
-
 export function enterGreatwood(g, { seed, revision = FOREST_REVISION, standalone = null } = {}) {
   if (isGreatwood(g)) return g
-  const camp = forestOrigin(g, 'greatwood', standalone)
   const branchMeta = g.greatwood && typeof g.greatwood === 'object' ? g.greatwood : null
   const completed = !!(branchMeta && Number(branchMeta.version) === GREATWOOD_VERSION && branchMeta.completed)
-  const campSeed = (camp.seed ?? 0) >>> 0
-  const chosenSeed = Number.isInteger(seed) ? seed >>> 0 : hashSeed(campSeed, 0x6777)
+  const chosenSeed = Number.isInteger(seed) ? seed >>> 0 : hashSeed((g.seed ?? 0) >>> 0, 0x6777)
   const layout = { forestRevision: revision }
   const tuning = greatwoodTuning(layout)
-  const parent = camp
-  const continuous = !standalone && camp.mode === 'journey' && camp.width > W && camp.frontier >= 10
-  const oldMeta = continuous ? continuationOld(camp) : null
-  const left = continuous ? northOrigin(oldMeta, layout) : 0
-  const yOffset = forestDepth(layout) + WOODS
-  const width = continuous ? northWidth(oldMeta, 1, rebalancedForest(layout)) : forestWidth(layout)
-  if (continuous) remapToContinuation(g, oldMeta, 0, yOffset, width)
-  // Keep the parent Journey's depth/frontier/routeVersion and gates untouched.
   if (revision) g.forestRevision = revision
   else delete g.forestRevision
   g.branch = GREATWOOD_ID
   g.branchVersion = GREATWOOD_VERSION
-  g.mode = parent.mode === 'endless' ? 'endless' : 'journey'
+  g.mode = g.mode === 'endless' ? 'endless' : 'journey'
   if (g.mode === 'endless') g.world = GREATWOOD_ID
   else delete g.world
   g.area = 'forest'
-  g.width = width
-  g.height = boardHeight(g)
-  if (continuous) {
-    g.continuation = { version: 2, left, yOffset, old: oldMeta, forests: [] }
-  } else delete g.continuation
+  g.width = forestWidth(layout)
+  g.height = forestDepth(layout)
   g.seed = chosenSeed
-  suspendCamp(g, camp, { standalone: !!standalone })
-  if (standalone) g.standalone = standalone
+  g.standalone = standalone ?? GREATWOOD_ID
   delete g.light
   delete g.camp
   delete g.blocks
   delete g.savedLanes
   delete g.laneStart
+  const found = Array.isArray(g.exploration?.found) ? structuredClone(g.exploration.found) : []
+  const heroProgress = g.heroProgress && typeof g.heroProgress === 'object'
+    ? structuredClone(g.heroProgress) : {}
+  const party = Array.isArray(g.party) ? g.party : []
   g.greatwood = newGreatwoodState(g, { completed })
   g.greatwood.secured = false
   g.greatwood.completed = completed
-  g.depth = parent.depth
-  g.frontier = parent.frontier
+  g.depth = 5
+  g.frontier = 10
   g.routeVersion = 1
-  if (parent.gates) g.gates = true
-  g.discovered = parent.discovered ?? g.discovered
-  g.firstCamp = parent.firstCamp ?? g.firstCamp
-  g.difficulty = parent.difficulty ?? g.difficulty ?? 'normal'
+  g.discovered = 4
+  g.firstCamp = 5
+  if (!rules.wave.difficulties?.[g.difficulty]) g.difficulty = 'normal'
   if (!Number.isInteger(g.aiLevel)) g.aiLevel = 1
   if (!Number.isFinite(g.aiXp)) g.aiXp = 0
   if (!Number.isFinite(g.laneGold)) g.laneGold = 0
@@ -280,22 +174,16 @@ export function enterGreatwood(g, { seed, revision = FOREST_REVISION, standalone
   g.reviveAt = 0
   g.cleared = false
   g.serial = 0
+  g.towerSerial = 0
+  g.itemSerial = 0
   g.noticeSerial = 0
   g.blueprintSerial = 0
   g.blueprintBatchSerial = 0
   g.blueprintRequests = []
   g.blueprintJobs = []
-  if (!continuous) {
-    g.towerSerial = 0
-    g.itemSerial = 0
-    g.towers = []
-    g.allies = []
-    g.groundItems = []
-  } else {
-    g.units = []
-    g.allies = (g.allies ?? []).filter(u => u.structure)
-    g.blueprintRequests = []
-  }
+  g.towers = []
+  g.allies = []
+  g.groundItems = []
   g.units = []
   g.shots = []
   g.pings = []
@@ -305,42 +193,15 @@ export function enterGreatwood(g, { seed, revision = FOREST_REVISION, standalone
   g.worldScaling = undefined
   g.relics = undefined
   delete g.relics
-  if (!continuous) {
-    g.exploration = {
-      explored: {},
-      found: Array.isArray(parent.exploration?.found) ? structuredClone(parent.exploration.found) : [],
-    }
-    g.heroProgress = parent.heroProgress && typeof parent.heroProgress === 'object'
-      ? structuredClone(parent.heroProgress) : {}
-    g.party = Array.isArray(parent.party) ? structuredClone(parent.party) : []
-  } else {
-    g.exploration = {
-      explored: g.exploration?.explored && typeof g.exploration.explored === 'object'
-        ? structuredClone(g.exploration.explored) : {},
-      found: Array.isArray(g.exploration?.found) ? structuredClone(g.exploration.found)
-        : Array.isArray(parent.exploration?.found) ? structuredClone(parent.exploration.found) : [],
-    }
-    g.heroProgress = g.heroProgress && typeof g.heroProgress === 'object'
-      ? g.heroProgress : {}
-    g.party = Array.isArray(g.party) ? g.party : []
-  }
+  g.exploration = { explored: {}, found }
+  g.heroProgress = heroProgress
+  g.party = party
   for (const h of g.party) {
     h.active = h.active !== false
     h.respawn = 0
-    if (continuous) {
-      clearOrders(h); clearStatus(h); clearBuffs(h)
-      h.ready = 0
-      h.destination = null
-      h.attackMove = null
-      h.patrol = null
-      h.follow = null
-      h.target = null
-      if (Array.isArray(h.cool)) h.cool.fill(0)
-      if (Array.isArray(h.itemCool)) h.itemCool.fill(0)
-    }
   }
   g.next = Array(boardTiles(g)).fill(-1)
-  if (!continuous) seatPartyAtOpening(g)
+  seatPartyAtOpening(g)
   normalizeHeroProgress(g)
   if (heroesAvailable(g)) meetHeroes(g)
   normalizeRangerSkills(g)
@@ -349,11 +210,6 @@ export function enterGreatwood(g, { seed, revision = FOREST_REVISION, standalone
   updateGreatwoodVision(g)
   saveCheckpoint(g)
   return g
-}
-
-export function leaveGreatwood(g) {
-  if (!isGreatwood(g) || !g.savedCamp) return false
-  return completeForestBranch(g, 'greatwood', GREATWOOD_VERSION)
 }
 
 export function freshGreatwood(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION, { standalone = null } = {}) {

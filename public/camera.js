@@ -554,7 +554,7 @@ export function worldRegion(g, focus = null) {
     width: sectorWidth(g, depth),
     depth,
     area: areaAt(depth, g),
-    current: depth === (g.gates ? g.depth : g.frontier),
+    current: depth === g.frontier,
   }
 }
 

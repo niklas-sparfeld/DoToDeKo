@@ -1,5 +1,4 @@
 import { saveHeroProgress } from './config.js'
-import { isForestBoard } from './world.js'
 
 // Journey checkpoints live outside the serialized state. Each area reveal saves
 // one; a loss restores its world, then respawns present seats at that world's
@@ -20,13 +19,6 @@ export function install(g, state) {
 export function saveCheckpoint(g) {
   for (const h of g.party) saveHeroProgress(g, h)
   const saved = structuredClone(g)
-  // Branch checkpoints hold only the battlefield wave start, never the
-  // suspended Camp snapshot or recursive run containers.
-  if (isForestBoard(g)) {
-    delete saved.savedCamp
-    delete saved.run
-    delete saved.connections
-  }
   checkpoints.set(g, saved)
 }
 

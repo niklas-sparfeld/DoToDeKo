@@ -7,7 +7,6 @@ import { mapAt, buildableAt, isIronwood, sectorEnd } from './public/world.js'
 import { ironwoodUnlocked, gladeSquareSites } from './public/ironwood-map.js'
 import { tradeFor, tradeLocked } from './public/watch-trades.js'
 import { availableCharacters } from './public/expedition.js'
-import { legalCamp, enterForestFromCamp, winGreatwood, winThreeWatches, secureForkedPath, play } from './tests/forest.mjs'
 import { act, deploy, stand, findSite, findStand, build, finishConstruction } from './tests/three-watches.mjs'
 import { ironwoodSquareTiles } from './public/ironwood.js'
 
@@ -21,46 +20,9 @@ function squareAnchor(g) {
   return null
 }
 
-test('Camp opens The Ironwood only after a recorded Forked Path victory', () => {
-  const camp = legalCamp({
-    seed: 7, difficulty: 'normal',
-    roles: [[1, -1], [2, -1]],
-  })
-  const seats = camp.party.map(h => h.player)
-  winGreatwood(camp)
-  winThreeWatches(camp)
-  assert.equal(ironwoodUnlocked(camp), false)
-  enterForestFromCamp(camp, 'forked-path')
-  assert.equal(play(camp, { kind: 'departGate', type: 'ironwood' }), 'Trail locked')
-  secureForkedPath(camp)
-  assert.equal(ironwoodUnlocked(camp), true)
-  assert.equal(play(camp, { kind: 'departGate', type: 'ironwood' }), undefined)
-  assert.equal(isIronwood(camp), true)
-  assert.equal(camp.gold, rules.wave.forestRebalance.ironwood.gold)
-  assert.equal(camp.hp, rules.wave.ironwood.hearts)
-  assert.equal(camp.countdown, rules.wave.ironwood.planTicks)
-  assert.ok(Number.isInteger(camp.seed) && camp.seed >= 0)
-  assert.deepEqual(availableCharacters(camp), [-1, -2])
-  assert.equal(camp.forkedPath, undefined)
-  assert.equal(camp.threeWatches, undefined)
-  assert.equal(camp.greatwood, undefined)
-  assert.deepEqual(camp.party.map(h => h.player), seats)
-  camp.gold = 321
-  const restored = {}
-  assert.equal(restoreState(restored, JSON.parse(JSON.stringify(snapshotState(camp)))), true)
-  assert.equal(restored.branch, 'ironwood')
-  assert.equal(restored.gold, 321)
-})
-
-test('Ironwood seed is fresh from Forked Path and retry keeps seed, trade, branches and weapon', () => {
-  const camp = legalCamp({ seed: 7, difficulty: 'normal', roles: [[1, -1]] })
-  winGreatwood(camp)
-  winThreeWatches(camp)
-  enterForestFromCamp(camp, 'forked-path')
-  const forkSeed = camp.seed
-  secureForkedPath(camp)
-  assert.equal(play(camp, { kind: 'departGate', type: 'ironwood' }), undefined)
-  assert.notEqual(camp.seed, forkSeed)
+test('Ironwood retry keeps seed, trade, branches and weapon', () => {
+  const camp = freshIronwood(7)
+  deploy(camp, -1, 1)
   const firstSeed = camp.seed
   assert.equal(act(camp, { kind: 'trade', type: 'bowyer' }), undefined)
   camp.gold = 1500

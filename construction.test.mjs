@@ -4,10 +4,9 @@ import { readCatalog } from './catalog.mjs'
 import { configure, rules } from './public/config.js'
 import { fresh, act as rawAct, step, preview } from './public/game.js'
 import { evaluateBlueprint, planPreview, plannedBuilds, relocatePreview } from './public/actions.js'
-import { freshGreatwood, onward } from './public/state.js'
+import { freshGreatwood } from './public/state.js'
 import { buildingSlotUsage } from './public/building-slots.js'
-import { buildableAt, boardTiles, fieldTile, laneAt, sectorOf, START, x, y } from './public/world.js'
-import { ruinTile } from './public/expedition.js'
+import { buildableAt, boardTiles, fieldTile, laneAt, START, x, y } from './public/world.js'
 import { greatwoodExplored } from './public/greatwood-vision.js'
 
 configure(readCatalog())
@@ -44,16 +43,6 @@ test('shared cell rules reject the same terrain, visibility and land restriction
   assert.ok(unexplored != null, 'found unexplored forest ground')
   rejectEverywhere(fog, unexplored, 'Explore this ground first', requests)
 
-  const land = fresh('journey', 1, 7)
-  assert.equal(act(land, { kind: 'deploy', type: -1 }, 1), undefined)
-  assert.equal(act(land, { kind: 'deploy', type: -2 }, 2), undefined)
-  assert.equal(act(land, { kind: 'discover', slot: 1, i: ruinTile(land, 1) }, 1), undefined)
-  onward(land)
-  const earlier = [...Array(boardTiles(land)).keys()]
-    .find(i => buildableAt(land, i) && sectorOf(land, i) !== land.frontier)
-  assert.ok(earlier != null, 'found buildable ground in an earlier land')
-  rejectEverywhere(land, earlier, 'Earlier lands keep their towers', requests)
-
   const moving = fresh('forest', 1, 6)
   assert.equal(act(moving, { kind: 'deploy', type: -1 }, 1), undefined)
   const tower = { id: 90, i: START + 10, type: 0, level: 0, owner: 1, hp: 100, max: 100, spent: 10, ready: 0 }
@@ -71,18 +60,17 @@ test('shared tower availability and slot checks agree across previews and execut
   const blueprint = g.party.find(p => p.player === 2)
   const site = [...Array(boardTiles(g)).keys()].find(i => buildableAt(g, i))
 
-  assert.equal(preview(g, site, 0, worker), 'Unlock this tower first')
-  assert.equal(planPreview(g, site, 0, worker), 'Unlock this tower first')
-  assert.equal(evaluateBlueprint(g, blueprint, [{ i: site, type: 0 }]).error, 'Unlock this tower first')
-  assert.equal(act(g, { kind: 'build', i: site, type: 0 }, 1), 'Unlock this tower first')
-  assert.equal(act(g, { kind: 'blueprint', requestId: 'locked', cells: [{ i: site, type: 0 }] }, 2), 'Unlock this tower first')
+  assert.equal(preview(g, site, 2, worker), 'Unlock this tower first')
+  assert.equal(planPreview(g, site, 2, worker), 'Unlock this tower first')
+  assert.equal(evaluateBlueprint(g, blueprint, [{ i: site, type: 2 }]).error, 'Unlock this tower first')
+  assert.equal(act(g, { kind: 'build', i: site, type: 2 }, 1), 'Unlock this tower first')
+  assert.equal(act(g, { kind: 'blueprint', requestId: 'locked', cells: [{ i: site, type: 2 }] }, 2), 'Unlock this tower first')
 
   assert.equal(preview(g, site, 999, worker), 'Unknown tower')
   assert.equal(planPreview(g, site, 999, worker), 'Unknown tower')
   assert.equal(evaluateBlueprint(g, blueprint, [{ i: site, type: 999 }]).error, 'Unknown tower')
   assert.equal(act(g, { kind: 'build', i: site, type: 999 }, 1), 'Unknown tower')
 
-  assert.equal(act(g, { kind: 'discover', slot: 1, i: ruinTile(g, 1) }, 1), undefined)
   g.gold = 1000
   const accepted = []
   for (let i = 0; i < boardTiles(g) && accepted.length < 3; i++) {

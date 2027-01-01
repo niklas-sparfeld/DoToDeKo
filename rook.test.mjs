@@ -731,9 +731,9 @@ test('Rook has the tall jagged black fighter model, health bar wiring and readab
   assert.ok(Math.abs(state.ratio - 0.5) < 0.01)
   g.rook.phase = 2
   assert.equal(rookHudState(g).phaseLabel, 'Phase III')
-  g.gates = true
+  g.rook.defeated = true
   assert.equal(rookHudState(g), null)
-  delete g.gates
+  g.rook.defeated = false
 
   // The overhead floor overlay draws every attack without depending on the world.
   const c = new Proxy({}, {

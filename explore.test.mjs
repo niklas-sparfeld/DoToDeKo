@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { validate } from './catalog.mjs'
 import { configure, rules, range, buffTotal } from './public/config.js'
 import { fresh, step, snapshotState, restoreState, START, W } from './public/game.js'
-import { onward } from './public/state.js'
 import { walkRoute } from './public/pathing.js'
 import { H, FIELD_H, WOODS, fieldCell, globalTile, x, y, sectorMap, buildableAt } from './public/world.js'
 import { isHidden, sightRadius, revealAround } from './public/explore.js'
@@ -84,12 +83,7 @@ test('Sunken Road and Old Foundry glades grant caches and survive restore', () =
   try {
     for (const make of [
       () => fresh('ruins', 1, 6),
-      () => {
-        const g = fresh('journey', 1, 6)
-        onward(g)
-        onward(g)
-        return g
-      },
+      () => fresh('journey', 1, 6, 'normal', undefined, 'old-foundry'),
     ]) {
       const g = make()
       g.countdown = 100000
@@ -118,11 +112,7 @@ test('glades in worlds before heroes roll buffs or gold and never drop ground it
   try {
     for (const make of [
       () => fresh('forest', 1, 6),
-      () => {
-        const g = fresh('journey', 1, 6)
-        onward(g)
-        return g
-      },
+      () => fresh('journey', 1, 6, 'normal', undefined, 'mosswood-pass'),
     ]) {
       const g = make()
       g.countdown = 100000
@@ -276,15 +266,14 @@ test('vision stops at the first trunk, closed corners and the sight radius', () 
     assert.equal(y(fieldCell(8, b)), b)
 })
 
-test('southern glade stays explored after Journey remapping and save restore', () => {
-  const g = fresh('journey', 1, 42)
-  onward(g)
+test('isolated Mosswood glade stays explored after save restore', () => {
+  const g = fresh('journey', 1, 42, 'normal', undefined, 'mosswood-pass')
+  assert.equal(g.standalone, 'mosswood-pass')
   g.countdown = 100000
   assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
   const site = sectorMap(g.seed, 'forest', 2, undefined, g.routeVersion).explore.sites[1]
   walkToSite(g, site)
   assert.equal(g.exploration.found[0].site, '2:S')
-  onward(g)
   const restored = fresh()
   assert.equal(restoreState(restored, snapshotState(g)), true)
   const i = globalTile(restored, site.local, 2)

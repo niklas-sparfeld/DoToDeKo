@@ -2,12 +2,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, step, START, END, W, x, depart, snapshotState, restoreState, sectorEnd, builtBuilds } from './public/game.js'
 import { plannedBuilds, ghostBlocked } from './public/actions.js'
-import { buildingCap, onward, retreat } from './public/state.js'
+import { retreat } from './public/state.js'
 import { rules, waveSize, heroStats, configure } from './public/config.js'
 import { treeAt, y } from './public/world.js'
 import { validate } from './catalog.mjs'
 import { start, heroWorld, act as play } from './tests/helpers.mjs'
-import { discover, tile, move, walkTo, forestSave } from './tests/journey.mjs'
+import { move } from './tests/journey.mjs'
 
 test('deployment reserves heroes during cooldown and leaves other players in control', () => {
   const g = heroWorld('forest')
@@ -97,37 +97,6 @@ test('built counter totals personal buildings across waves and sales', () => {
   assert.equal(builtBuilds(g, 1), 2)
 })
 
-test('unused Journey building slots carry over to the next frontier', () => {
-  const original = rules,
-    c = structuredClone(original)
-  c.wave.buildingSlots = [2, 2, ...Array(8).fill(0)]
-  validate(c)
-  try {
-    configure(c)
-    const g = fresh('journey', 1, 1)
-    delete g.act1Economy // Legacy cumulative-slot Journey
-    assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
-    discover(g)
-    walkTo(g, tile(g, 1, START + 14 + W))
-    assert.equal(buildingCap(g), 2)
-    assert.equal(play(g, { kind: 'build', i: tile(g, 1, START + 14) }), undefined)
-    assert.equal(builtBuilds(g, 1), 1)
-
-    onward(g)
-    discover(g)
-    assert.equal(g.frontier, 2)
-    assert.equal(buildingCap(g), 4)
-    walkTo(g, tile(g, 2, START + 8))
-    assert.equal(play(g, { kind: 'build', i: tile(g, 2, START + 6) }), undefined)
-    assert.equal(play(g, { kind: 'build', i: tile(g, 2, START + 6 + W) }), undefined)
-    assert.equal(play(g, { kind: 'build', i: tile(g, 2, START + 6 + 2 * W) }), undefined)
-    assert.equal(builtBuilds(g, 1), 4)
-    assert.equal(play(g, { kind: 'build', i: tile(g, 2, START + 6 + 3 * W) }), 'Building limit reached')
-  } finally {
-    configure(original)
-  }
-})
-
 test('slot ownership survives departures, sales and snapshot restores', () => {
   const g = fresh('ruins')
   play(g, { kind: 'deploy', type: -1 })
@@ -174,18 +143,6 @@ test('idle characters retreat to the nearest spawn point and clear orders', () =
   assert.equal(h.slowTicks, 0)
   assert.equal(h.vulnTicks, 0)
   assert.equal(h.shieldTicks, 0)
-})
-
-test('an idle character in an older Journey sector retreats to that sector keep', () => {
-  const g = forestSave(6)
-  onward(g)
-  assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)
-  const h = g.party[0]
-  const at = tile(g, 1, START + 28)
-  Object.assign(h, { i: at, to: at, a: x(at, g.width), b: y(at, g.width), destination: null })
-  assert.equal(retreat(g, 1), true)
-  assert.equal(h.i, sectorEnd(g, 1) - 2)
-  assert.notEqual(h.i, sectorEnd(g) - 2)
 })
 
 test('planning sales refund gold and free the owner slot after disconnect', () => {

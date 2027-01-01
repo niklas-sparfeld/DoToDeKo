@@ -1,7 +1,7 @@
 import {
   H, W, x, y, cell, fieldCell, forestMargin, WOODS, position, treeAt, laneAt,
   pads, areaOf, areaAt, globalTile, sectorStart, sectorEnd, sectorMap, yardBarricades,
-  fieldTile, forestX, isContinuation,
+  fieldTile, forestX,
 } from './world.js'
 import { t } from './i18n.js'
 import { rules, enemy, itemTint } from './config.js'
@@ -32,7 +32,7 @@ function terrainColor(g, i, boardMap = null) {
   if (boardMap ? boardMap.tree[i] : treeAt(g, i)) return wooded
   const area = areaOf(g, i)
   const col = x(i, g.width)
-  const row = y(i, g.width) - (isContinuation(g) && (g.continuation.version === 2 || col >= g.continuation.left) ? g.continuation.yOffset : 0)
+  const row = y(i, g.width)
   if (area === 'ruins') {
     return row < 0 || row >= H ? meadow : ruinsEarth
   }

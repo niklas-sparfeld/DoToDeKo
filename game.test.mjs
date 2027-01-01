@@ -1,5 +1,5 @@
 import { worldProgressionIndex } from './public/modes.js'
-import { ruinTile, availableCharacters, areaName } from './public/expedition.js'
+import { availableCharacters, areaName } from './public/expedition.js'
 import { rules, waveSize, currentWave, waves, waveScale } from './public/config.js'
 const PRICE = rules.towers[0].levels[0].cost
 import test from 'node:test'
@@ -7,20 +7,21 @@ import assert from 'node:assert/strict'
 import {
   fresh, step, START, END, W, buildingCap, builtBuilds, buildTime, restoreState, snapshotState, endlessWorlds,
 } from './public/game.js'
-import { cell, x, y } from './public/world.js'
+import { cell, x, y, forestWidth } from './public/world.js'
 import { content } from './public/i18n.js'
-import { onward } from './public/state.js'
 import { act, start, deployAt, heroWorld, slots } from './tests/helpers.mjs'
 
 function deployed(type = -1, offset = 6, seed) {
   return deployAt(type === -1 ? fresh('forest', 1, seed) : heroWorld('forest', seed), type, offset)
 }
 
-test('new runs default to Journey and reject the retired mode without resetting play', () => {
+test('new runs default to an isolated Journey destination and reject mode switching', () => {
   const g = fresh()
   assert.equal(g.mode, 'journey')
+  assert.equal(g.standalone, 'ravine')
   const before = structuredClone(g)
-  assert.equal(act(g, { kind: 'mode', mode: 'classic' }), 'Unknown mode')
+  assert.equal(act(g, { kind: 'mode', mode: 'classic' }), 'Action unavailable')
+  assert.equal(act(g, { kind: 'mode', mode: 'endless', area: 'forest' }), 'Action unavailable')
   assert.deepEqual(g, before)
   assert.throws(() => fresh('classic'), /Unknown mode/)
 })
@@ -134,7 +135,7 @@ test('Journey can start at any selected world and Greatwood runs in both modes',
   assert.equal(foundry.depth, 3)
   assert.equal(foundry.area, 'ravine')
   assert.equal(foundry.difficulty, 'hard')
-  assert.equal(foundry.discovered, 4)
+  assert.equal(foundry.discovered, 3)
   assert.equal(foundry.blueprint, true)
   assert.equal(areaName(foundry), 'Hügel-TD')
   const timberwatch = fresh('journey', 1, 7, 'normal', undefined, 'timberwatch')
@@ -172,41 +173,37 @@ test('Journey can start at any selected world and Greatwood runs in both modes',
   assert.equal(waveScale(endless).cycle, 1)
 })
 
-test('Journey starts at later branch worlds with predecessor worlds and a full Camp', () => {
+test('later campaign destinations start as isolated boards without nested Camp snapshots', () => {
   const rook = fresh('journey', 1, 7, 'normal', undefined, 'blind-end')
+  assert.equal(rook.standalone, 'blind-end')
   assert.equal(rook.frontier, 10)
-  assert.equal(rook.width, 11 * W)
-  assert.equal(rook.blocks.length, 11)
+  assert.equal(rook.width, W)
+  assert.equal(rook.blocks, undefined)
+  assert.equal(rook.savedCamp, undefined)
+  assert.equal(rook.continuation, undefined)
+  assert.equal(rook.gates, undefined)
   assert.equal(act(rook, { kind: 'deploy', type: -1 }), undefined)
   assert.equal(act(rook, { kind: 'start' }), undefined)
   rook.units.find(u => u.arenaBoss).hp = 0
   step(rook)
-  assert.ok(rook.gates)
-  step(rook)
-  assert.equal(rook.branch, 'greatwood')
-  assert.equal(rook.depth, 5)
-  assert.equal(rook.area, 'forest')
-  assert.equal(rook.savedCamp.width, 11 * W)
-  assert.equal(rook.savedCamp.frontier, 10)
-  assert.equal(rook.savedCamp.depth, 5)
-  assert.equal(rook.savedCamp.area, 'camp')
-  assert.equal(rook.savedCamp.blocks.length, 11)
-  assert.ok(rook.savedCamp.gates)
+  assert.equal(rook.cleared, true)
+  assert.equal(rook.branch, undefined)
+  assert.equal(rook.gates, undefined)
+  assert.equal(rook.savedCamp, undefined)
 
-  for (const [id, completed] of [['greatwood', false], ['three-watches', true]]) {
+  for (const id of ['greatwood', 'three-watches']) {
     const g = fresh('journey', 1, 7, 'normal', undefined, id)
+    assert.equal(g.standalone, id)
     assert.equal(g.branch, id)
-    assert.equal(g.savedCamp.width, 11 * W)
-    assert.equal(g.savedCamp.frontier, 10)
-    assert.equal(g.savedCamp.depth, 5)
-    assert.equal(g.savedCamp.area, 'camp')
-    assert.equal(g.savedCamp.blocks.length, 11)
-    assert.ok(g.savedCamp.gates)
-    assert.equal(g.savedCamp.greatwood?.completed === true, completed)
+    assert.equal(g.savedCamp, undefined)
+    assert.equal(g.continuation, undefined)
+    assert.equal(g.gates, undefined)
+    assert.equal(g.width, forestWidth(g))
     const saved = JSON.parse(JSON.stringify(snapshotState(g)))
     const restored = {}
     assert.equal(restoreState(restored, saved), true)
     assert.equal(restored.branch, id)
+    assert.equal(restored.standalone, id)
     const before = JSON.stringify(snapshotState(g))
     assert.notEqual(act(g, { kind: 'returnCamp' }), undefined)
     assert.equal(JSON.stringify(snapshotState(g)), before)
@@ -221,7 +218,6 @@ function run(g) {
 }
 test('empty map loses and can restart', () => {
   const g = deployAt(fresh())
-  assert.equal(act(g, { kind: 'discover', slot: 1, i: ruinTile(g, 1) }), undefined)
   run(g)
   assert.equal(g.phase, 'lost')
   const seed = g.seed
@@ -365,10 +361,9 @@ test('waves start automatically when the countdown ends and can be started early
   assert.equal(journey.phase, 'play')
 })
 
-test('countdowns always advance without deployed players or discovery', () => {
+test('countdowns always advance without deployed players', () => {
   const g = fresh()
   assert.equal(g.party.length, 0)
-  assert.equal(g.discovered, 0)
   for (let n = 0; n < 10; n++) step(g)
   assert.equal(g.countdown, rules.wave.countdown - 10)
   for (let n = 10; n < rules.wave.countdown; n++) step(g)
@@ -467,35 +462,17 @@ test('exploration buffs stack construction speed, basic attack cooldown and pros
   step(g)
   assert.equal(h.ready, tick + Math.max(3, rules.loadouts.heroes[0].delay - 2))
 
-  const journey = fresh('journey', 1, 7)
-  assert.equal(act(journey, { kind: 'deploy', type: -1 }), undefined)
-  journey.exploration.found = [
-    { site: 'test:5', treasure: 'prospector' },
-    { site: 'test:6', treasure: 'prospector' },
-  ]
-  onward(journey)
-  assert.equal(journey.gold, rules.wave.act1Gold[1] + 40)
 })
 
-test('legacy journeys without newer fields restore and migrate', () => {
-  const legacy = fresh('forest', 1, 6)
-  legacy.mode = 'journey'
-  delete legacy.discovered
-  delete legacy.firstCamp
-  delete legacy.diagonalRoutes
-  delete legacy.heroProgress
-  delete legacy.reviveAt
-  const restored = fresh()
-  assert.equal(restoreState(restored, { game: legacy, checkpoint: legacy }), true)
-  assert.equal(restored.firstCamp, 3)
-  assert.equal(restored.area, 'forest')
-  const ruins = fresh('ruins', 1, 6)
-  delete ruins.laneStart
-  delete ruins.reviveAt
-  ruins.tick = 40
-  const restoredRuins = fresh()
-  assert.equal(restoreState(restoredRuins, { game: ruins, checkpoint: null }), true)
-  assert.equal(restoredRuins.laneStart, 40)
+test('current destination boards and practice worlds round-trip without historical repair', () => {
+  for (const [mode, world] of [['journey', undefined], ['endless', 'forest'], ['endless', 'ruins']]) {
+    const g = mode === 'journey' ? fresh('journey', 1, 6) : fresh(mode, 1, 6, 'normal', undefined, world)
+    const seeded = JSON.parse(JSON.stringify(snapshotState(g)))
+    const restored = {}
+    assert.equal(restoreState(restored, { game: seeded.game, checkpoint: seeded.checkpoint }), true)
+    for (const key of ['mode', 'area', 'world', 'depth', 'frontier', 'seed', 'gold', 'party', 'towers'])
+      assert.deepEqual(restored[key], g[key], key)
+  }
 })
 
 test('pause freezes simulation while management controls keep working', () => {

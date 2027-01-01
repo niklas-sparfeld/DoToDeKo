@@ -2,8 +2,7 @@ import { FOREST_REVISION, rebalancedForest } from './forest-layout.js'
 import { forestWidth, forestDepth } from './world.js'
 import { rules, heroStats, normalizeHeroProgress, meetHeroes } from './config.js'
 import {
-  W, x, y, WOODS, northWidth, roadWidth, hashSeed, randomSeed, boardHeight, boardTiles,
-  greatwoodKeepTile, isGreatwood, isThreeWatches,
+  x, y, hashSeed, randomSeed, boardTiles, greatwoodKeepTile, isThreeWatches,
 } from './world.js'
 import { GREATWOOD_ID, GREATWOOD_VERSION, GREATWOOD_WIDTH, GREATWOOD_HEIGHT } from './greatwood-map.js'
 import { THREE_WATCHES_ID, THREE_WATCHES_VERSION } from './three-watches-map.js'
@@ -26,10 +25,8 @@ import {
   sanitizeCatalogState, normalizeBlueprintState,
   normalizeMoveState, restoreWalkers,
 } from './save-normalize.js'
-import { validContinuation, continuationOld, northOrigin, remapToContinuation } from './continuation.js'
 import { saveCheckpoint } from './checkpoints.js'
 import { freshForestBase } from './fresh.js'
-import { suspendCamp, forestOrigin, completeForestBranch } from './forest-state.js'
 
 function normalizeWatchTrades(raw) {
   const out = {}
@@ -60,15 +57,8 @@ export function restoreThreeWatchesWorld(world) {
   if (world.mode === 'endless') world.world = THREE_WATCHES_ID
   else delete world.world
   world.area = 'forest'
-  const continuous = validContinuation(world) ||
-    (world.continuation !== undefined && isRecord(world.continuation) && isRecord(world.continuation.old))
-  if (continuous) {
-    world.height = boardHeight(world)
-  } else {
-    world.width = forestWidth(world)
-    world.height = forestDepth(world)
-    delete world.continuation
-  }
+  world.width = forestWidth(world)
+  world.height = forestDepth(world)
   world.branch = THREE_WATCHES_ID
   world.branchVersion = THREE_WATCHES_VERSION
   world.routeVersion = 1
@@ -153,66 +143,36 @@ function seatPartyAtKeep(g) {
 
 export function enterThreeWatches(g, { seed, party = g.party, revision = FOREST_REVISION, standalone = null } = {}) {
   if (isThreeWatches(g)) return g
-  const expanding = !standalone && isGreatwood(g) && !!g.continuation && g.greatwood.secured
-  const camp = forestOrigin(expanding ? g.savedCamp : g, 'threeWatches', standalone)
-  if (expanding) camp.greatwood = { version: GREATWOOD_VERSION, completed: true }
   const branchMeta = g.threeWatches && typeof g.threeWatches === 'object' ? g.threeWatches : null
   const completed = !!(branchMeta && Number(branchMeta.version) === THREE_WATCHES_VERSION && branchMeta.completed)
-  const campSeed = (camp.seed ?? 0) >>> 0
-  const chosenSeed = Number.isInteger(seed) ? seed >>> 0 : hashSeed(campSeed, 0x7457)
-  const parent = camp
-  const continuous = !standalone && camp.mode === 'journey' && camp.width > W && camp.frontier >= 10
-  const oldMeta = expanding ? g.continuation.old : continuous ? continuationOld(camp) : null
-  const legacy = expanding && g.continuation.version === 1
-  if (legacy) revision = undefined
-  const layout = { forestRevision: revision }
-  const previous = expanding ? g : layout
-  const previousDepth = forestDepth(previous)
-  const left = legacy ? 2 * GREATWOOD_WIDTH : continuous ? northOrigin(oldMeta, layout) : 0
-  const yOffset = legacy ? 67 : forestDepth(layout) + previousDepth + WOODS
-  const width = legacy ? left + roadWidth(oldMeta) : continuous
-    ? northWidth(oldMeta, 2, rebalancedForest(layout), rebalancedForest(layout) && !rebalancedForest(previous))
-    : forestWidth(layout)
-  const previousGreatwoodSeed = expanding ? g.seed : Number.isInteger(previous.seed)
-    ? previous.seed >>> 0 : hashSeed(campSeed, 0x6777)
-  const previousLeft = continuous && !legacy ? northOrigin(oldMeta, previous) : GREATWOOD_WIDTH
-  const previousRevision = previous.forestRevision
-  if (legacy) remapToContinuation(g, null, GREATWOOD_WIDTH, 0, width)
-  else if (expanding) remapToContinuation(g, null, 0, forestDepth(layout), width)
-  else if (continuous) remapToContinuation(g, oldMeta, 0, yOffset, width)
+  const chosenSeed = Number.isInteger(seed) ? seed >>> 0 : hashSeed((g.seed ?? 0) >>> 0, 0x7457)
   if (revision) g.forestRevision = revision
   else delete g.forestRevision
   g.branch = THREE_WATCHES_ID
   g.branchVersion = THREE_WATCHES_VERSION
-  g.mode = parent.mode === 'endless' ? 'endless' : 'journey'
+  g.mode = g.mode === 'endless' ? 'endless' : 'journey'
   if (g.mode === 'endless') g.world = THREE_WATCHES_ID
   else delete g.world
   g.area = 'forest'
-  g.width = width
-  g.height = boardHeight(g)
-  if (continuous) {
-    g.continuation = {
-      version: legacy ? 1 : 2, left, yOffset, old: oldMeta,
-      forests: [{ branch: GREATWOOD_ID, seed: previousGreatwoodSeed,
-        left: previousLeft, ...(legacy ? {} : { top: forestDepth(layout) }),
-        ...(previousRevision ? { forestRevision: previousRevision } : {}) }],
-    }
-  } else delete g.continuation
+  g.width = forestWidth({ forestRevision: revision })
+  g.height = forestDepth({ forestRevision: revision })
   g.seed = chosenSeed
-  suspendCamp(g, camp, { standalone: !!standalone })
-  if (standalone) g.standalone = standalone
+  g.standalone = standalone ?? THREE_WATCHES_ID
   delete g.light
   delete g.camp
   delete g.blocks
   delete g.savedLanes
   delete g.laneStart
-  g.depth = parent.depth
-  g.frontier = parent.frontier
+  delete g.greatwood
+  const found = Array.isArray(g.exploration?.found) ? structuredClone(g.exploration.found) : []
+  const heroProgress = g.heroProgress && typeof g.heroProgress === 'object'
+    ? structuredClone(g.heroProgress) : {}
+  g.depth = 5
+  g.frontier = 10
   g.routeVersion = 1
-  if (parent.gates) g.gates = true
-  g.discovered = parent.discovered ?? g.discovered
-  g.firstCamp = parent.firstCamp ?? g.firstCamp
-  g.difficulty = parent.difficulty ?? g.difficulty ?? 'normal'
+  g.discovered = 4
+  g.firstCamp = 5
+  if (!rules.wave.difficulties?.[g.difficulty]) g.difficulty = 'normal'
   if (!Number.isInteger(g.aiLevel)) g.aiLevel = 1
   if (!Number.isFinite(g.aiXp)) g.aiXp = 0
   if (!Number.isFinite(g.laneGold)) g.laneGold = 0
@@ -237,20 +197,16 @@ export function enterThreeWatches(g, { seed, party = g.party, revision = FOREST_
   g.reviveAt = 0
   g.cleared = false
   g.serial = 0
+  g.towerSerial = 0
+  g.itemSerial = 0
   g.noticeSerial = 0
   g.blueprintSerial = 0
   g.blueprintBatchSerial = 0
   g.blueprintRequests = []
   g.blueprintJobs = []
-  if (!continuous) {
-    g.towerSerial = 0
-    g.itemSerial = 0
-    g.towers = []
-    g.allies = []
-    g.groundItems = []
-  } else {
-    g.allies = (g.allies ?? []).filter(u => u.structure)
-  }
+  g.towers = []
+  g.allies = []
+  g.groundItems = []
   g.units = []
   g.shots = []
   g.pings = []
@@ -260,25 +216,9 @@ export function enterThreeWatches(g, { seed, party = g.party, revision = FOREST_
   g.worldScaling = undefined
   g.relics = undefined
   delete g.relics
-  if (!continuous) {
-    g.exploration = {
-      explored: {},
-      found: Array.isArray(parent.exploration?.found) ? structuredClone(parent.exploration.found) : [],
-    }
-    g.heroProgress = parent.heroProgress && typeof parent.heroProgress === 'object'
-      ? structuredClone(parent.heroProgress) : {}
-    g.party = Array.isArray(party) ? structuredClone(party) : []
-  } else {
-    g.exploration = {
-      explored: g.exploration?.explored && typeof g.exploration.explored === 'object'
-        ? structuredClone(g.exploration.explored) : {},
-      found: Array.isArray(g.exploration?.found) ? structuredClone(g.exploration.found)
-        : Array.isArray(parent.exploration?.found) ? structuredClone(parent.exploration.found) : [],
-    }
-    g.heroProgress = g.heroProgress && typeof g.heroProgress === 'object'
-      ? g.heroProgress : {}
-    g.party = Array.isArray(g.party) ? g.party : []
-  }
+  g.exploration = { explored: {}, found }
+  g.heroProgress = heroProgress
+  g.party = Array.isArray(party) ? structuredClone(party) : []
   for (const h of g.party) {
     h.active = h.active !== false
     h.respawn = 0
@@ -292,30 +232,15 @@ export function enterThreeWatches(g, { seed, party = g.party, revision = FOREST_
       delete h.windup
       h.cool = [0, 0, 0, 0]
     }
-    if (expanding) h.hp = heroStats(h).hp
-    if (continuous) {
-      clearOrders(h); clearStatus(h); clearBuffs(h)
-      h.ready = 0
-      h.destination = null
-      h.attackMove = null
-      h.patrol = null
-      h.follow = null
-      h.target = null
-    }
   }
   g.next = Array(boardTiles(g)).fill(-1)
-  if (!continuous) seatPartyAtKeep(g)
+  seatPartyAtKeep(g)
   normalizeHeroProgress(g)
   if (heroesAvailable(g)) meetHeroes(g)
   normalizeRangerSkills(g)
   refreshRaiderRoute(g)
   saveCheckpoint(g)
   return g
-}
-
-export function leaveThreeWatches(g) {
-  if (!isThreeWatches(g) || !g.savedCamp) return false
-  return completeForestBranch(g, 'threeWatches', THREE_WATCHES_VERSION)
 }
 
 export function freshThreeWatches(seed = randomSeed(), difficulty = 'normal', mode = 'journey', revision = FOREST_REVISION, { standalone = null } = {}) {

@@ -7,7 +7,6 @@ import {
 import {
   fresh, step, snapshotState, restoreState, START, W, x, y, sectorEnd,
 } from './public/game.js'
-import { onward } from './public/state.js'
 import { spawnGroundItem, nearbyGiveTargets, GIVE_RANGE, DROP_RANGE } from './public/inventory.js'
 import { walkRoute } from './public/pathing.js'
 import { treeAt } from './public/world.js'
@@ -105,17 +104,18 @@ test('the 2x2 pack uses all four slots and ignores extra saved cells', () => {
   assert.equal(carried.itemCool.length, 4)
 })
 
-test('ground items follow the party through journey remaps, saves and validation', () => {
-  const g = fresh('journey', 1, 6)
+test('ground items stay local on an isolated destination through saves and validation', () => {
+  const g = fresh('journey', 1, 6, 'normal', undefined, 'mosswood-pass')
   g.countdown = 100000
   const pile = spawnGroundItem(g, 4, 12, 10)
   assert.ok(pile.id > 0)
-  onward(g)
   assert.equal(g.frontier, 2)
+  assert.equal(g.area, 'forest')
+  assert.equal(g.width, W)
   assert.equal(g.groundItems.length, 1)
   assert.deepEqual(
     { id: g.groundItems[0].id, item: g.groundItems[0].item, a: g.groundItems[0].a, b: g.groundItems[0].b },
-    { id: pile.id, item: 4, a: 12 + W, b: 10 },
+    { id: pile.id, item: 4, a: 12, b: 10 },
   )
   const saved = JSON.parse(JSON.stringify(snapshotState(g)))
   const restored = fresh('journey', 1, 99)
