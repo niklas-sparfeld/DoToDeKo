@@ -98,11 +98,11 @@ async function run(browser, name) {
   let server, page
   try {
     const state = join(dir, 'state.json')
-    writeFileSync(state, JSON.stringify({ version: 5, runs: [campaignScenario(name)] }))
+    writeFileSync(state, JSON.stringify({ version: 5, messages: [], runs: [campaignScenario(name)] }))
     server = await startServer(state, {}, [])
     page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
     const errors = []
-    page.on('pageerror', e => { errors.push(e.message); console.error(e.message) })
+    page.on('pageerror', e => { errors.push(e.message); console.error(e.stack) })
     page.on('console', message => {
       if (/WebGL shader failed|clay shader failed/.test(message.text())) errors.push(message.text())
     })

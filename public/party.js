@@ -65,26 +65,24 @@ export function removePartyMember(party, seat) {
   return member
 }
 
-function normalizeCampaign(raw) {
-  const campaign = raw == null ? emptyCampaignRecord() : raw
+function normalizeCampaign(campaign) {
   if (!isRecord(campaign)) throw new Error('Invalid campaign record')
-  if (campaign.version !== undefined && campaign.version !== CAMPAIGN_VERSION)
+  if (campaign.version !== CAMPAIGN_VERSION)
     throw new Error('Unsupported campaign record version')
-  if (campaign.heroProgress !== undefined && !isRecord(campaign.heroProgress))
+  if (!isRecord(campaign.heroProgress))
     throw new Error('Invalid campaign hero progress')
-  if (campaign.playerStats !== undefined && !isRecord(campaign.playerStats))
+  if (!isRecord(campaign.playerStats))
     throw new Error('Invalid campaign player stats')
-  if (campaign.unlocked !== undefined &&
-      (!Array.isArray(campaign.unlocked) || !campaign.unlocked.every(id => typeof id === 'string')))
+  if (!Array.isArray(campaign.unlocked) || !campaign.unlocked.every(id => typeof id === 'string'))
     throw new Error('Invalid campaign unlocks')
-  if (campaign.records !== undefined && !isRecord(campaign.records))
+  if (!isRecord(campaign.records))
     throw new Error('Invalid campaign records')
-  if (campaign.attempts !== undefined && !isRecord(campaign.attempts))
+  if (!isRecord(campaign.attempts))
     throw new Error('Invalid campaign attempts')
-  if (campaign.reveals !== undefined && !isRecord(campaign.reveals))
+  if (!isRecord(campaign.reveals))
     throw new Error('Invalid campaign reveals')
   const reveals = {}
-  for (const [key, rawReveal] of Object.entries(campaign.reveals ?? {})) {
+  for (const [key, rawReveal] of Object.entries(campaign.reveals)) {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(key) || key.length > 64)
       throw new Error('Invalid campaign reveal key')
     if (!isRecord(rawReveal) || rawReveal.source !== key ||
@@ -104,7 +102,7 @@ function normalizeCampaign(raw) {
     }
   }
   const attempts = {}
-  for (const [key, rawAttempt] of Object.entries(campaign.attempts ?? {})) {
+  for (const [key, rawAttempt] of Object.entries(campaign.attempts)) {
     const attempt = normalizeAttempt(rawAttempt, { key, requireSnapshot: true })
     if (attemptKey(attempt.destination, attempt.variant) !== key)
       throw new Error('Invalid campaign attempt key')
@@ -142,10 +140,10 @@ function normalizeCampaign(raw) {
   }
   return {
     version: CAMPAIGN_VERSION,
-    heroProgress: clone(campaign.heroProgress ?? {}),
-    playerStats: clone(campaign.playerStats ?? {}),
-    unlocked: [...new Set(campaign.unlocked ?? [])],
-    records: clone(campaign.records ?? {}),
+    heroProgress: clone(campaign.heroProgress),
+    playerStats: clone(campaign.playerStats),
+    unlocked: [...new Set(campaign.unlocked)],
+    records: clone(campaign.records),
     attempts,
     reveals,
     suggestions,
@@ -156,7 +154,7 @@ function normalizeCampaign(raw) {
 export function normalizePartyRecord(raw, { serial = 0 } = {}) {
   if (!isRecord(raw)) throw new Error('Invalid party record')
   if (raw.version !== PARTY_VERSION) throw new Error('Unsupported party record version')
-  if (!rules?.wave?.difficulties?.[raw.difficulty]) throw new Error('Unknown party difficulty')
+  if (!Object.hasOwn(rules.wave.difficulties, raw.difficulty)) throw new Error('Unknown party difficulty')
   if (!Array.isArray(raw.members)) throw new Error('Invalid party members')
   const seen = new Set()
   let maxSeat = Number.isInteger(serial) && serial > 0 ? serial : 0

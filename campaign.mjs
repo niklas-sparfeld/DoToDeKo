@@ -270,16 +270,18 @@ export function clearCampaignTransient(game) {
 export function restoreCampaignSnapshot(destination, snapshot, difficulty) {
   const game = campaignBoardFor(destination, snapshot.seed, difficulty)
   function checkBoard(board) {
-    if (board?.standalone !== destination.id || board.savedCamp || board.continuation ||
+    if (board?.standalone !== destination.id || board.savedCamp !== undefined || board.continuation !== undefined ||
         board.mode !== game.mode || board.area !== game.area || board.branch !== game.branch ||
-        board.world !== game.world || board.width !== game.width)
+        board.world !== game.world || board.width !== game.width || board.height !== game.height ||
+        board.depth !== game.depth || board.frontier !== game.frontier ||
+        board.seed !== game.seed || board.difficulty !== game.difficulty ||
+        !!board.camp !== !!game.camp || !!board.light !== !!game.light)
       throw new Error('Board does not match destination')
   }
   checkBoard(snapshot.game)
   if (snapshot.checkpoint != null) checkBoard(snapshot.checkpoint)
   if (!restoreState(game, { game: snapshot.game, checkpoint: snapshot.checkpoint ?? null }))
     throw new Error('Could not restore attempt')
-  game.difficulty = difficulty
   ensureBattleStats(game)
   return game
 }
@@ -289,6 +291,7 @@ export function validateParkedAttempt(attempt) {
   if (!destination) throw new Error('Unknown destination in parked attempt')
   if (destination.mode !== attempt.mode)
     throw new Error('Parked attempt mode does not match destination')
+  if (!attempt.checkpoint) throw new Error('Missing parked checkpoint')
   restoreCampaignSnapshot(destination, attempt, attempt.difficulty)
   return destination
 }

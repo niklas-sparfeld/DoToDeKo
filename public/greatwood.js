@@ -1,5 +1,4 @@
 import { forestColumn, forestRow } from './forest-layout.js'
-import { forestDepth } from './world.js'
 import { rules, buffTotal, heroStats, enemy, waveScale, difficultyAttack, currentWave, waves, waveSize } from './config.js'
 import {
   x, y, position, mapAt, treeAt, boardHeight, boardTiles, greatwoodKeepTile, greatwoodEntryTile,
@@ -425,7 +424,7 @@ export function moveGreatwoodPatrols(g) {
     if (paths[u.i] < 0) {
       const [na, nb] = closestGround(paths, u, u.a, u.b, g)
       u.a = na; u.b = nb
-      u.i = u.to = fieldCell(na, nb, g.width, forestDepth(g))
+      u.i = u.to = fieldCell(na, nb, g.width, g.height)
     }
     if (Math.hypot(ring.a - u.a, ring.b - u.b) <= 0.12) {
       u.a = ring.a; u.b = ring.b
@@ -451,7 +450,7 @@ export function moveGreatwoodPatrols(g) {
     const na = u.a + dx / d * distance
     const nb = u.b + dy / d * distance
     slide(g, paths, u, na, nb)
-    u.i = fieldCell(u.a, u.b, g.width, forestDepth(g)) ?? u.i
+    u.i = fieldCell(u.a, u.b, g.width, g.height) ?? u.i
     const ahead = paths[u.i] >= 0 ? paths[u.i] : u.to
     u.to = Number.isInteger(ahead) && ahead >= 0 && ahead !== u.i ? ahead : u.i
     u.facing = Math.atan2(dx, dy)
@@ -807,14 +806,14 @@ export function keepSpawnTiles(g) {
   const col = keep % g.width, row = Math.floor(keep / g.width)
   const offsets = [[-2, 0], [-1, 0], [-3, 0], [-2, -1], [-2, 1], [-3, -1], [-3, 1], [-4, 0], [-4, -1], [-4, 1]]
   return offsets.map(([da, db]) => ({ col: col + da, row: row + db }))
-    .filter(p => p.col >= 0 && p.col < g.width && p.row >= 0 && p.row < forestDepth(g))
+    .filter(p => p.col >= 0 && p.col < g.width && p.row >= 0 && p.row < g.height)
     .map(p => p.row * g.width + p.col)
 }
 
 export function ringSpawnTiles(g, ring) {
   const offsets = [[3, 0], [3, -1], [3, 1], [4, 0], [4, -1], [4, 1], [2, 2], [2, -2], [5, 0]]
   return offsets.map(([da, db]) => [ring.a + da, ring.b + db])
-    .filter(([a, b]) => a >= 1 && a < g.width - 1 && b >= 1 && b < forestDepth(g) - 1)
+    .filter(([a, b]) => a >= 1 && a < g.width - 1 && b >= 1 && b < g.height - 1)
     .map(([a, b]) => b * g.width + a)
 }
 export function greatwoodOpeningStartTiles(g, h) {
@@ -828,7 +827,7 @@ export function greatwoodOpeningStartTiles(g, h) {
   const out = []
   for (const [da, db] of offsets) {
     const a = forestColumn(GREATWOOD_MIDPOINT.a + da), b = forestRow(GREATWOOD_MIDPOINT.b + db)
-    if (a < 1 || a >= g.width - 1 || b < 1 || b >= forestDepth(g) - 1) continue
+    if (a < 1 || a >= g.width - 1 || b < 1 || b >= g.height - 1) continue
     const i = b * g.width + a
     if (!map.tree[i]) out.push(i)
   }
@@ -838,7 +837,7 @@ export function greatwoodOpeningStartTiles(g, h) {
 export function clearingSpawnTiles(g) {
   const offsets = [[5, -2], [5, 2], [6, -1], [6, 1], [7, 0], [4, -3], [4, 3], [3, 0], [2, -2], [2, 2]]
   return offsets.map(([da, db]) => [forestColumn(GREATWOOD_MIDPOINT.a) + da, forestRow(GREATWOOD_MIDPOINT.b) + db])
-    .filter(([a, b]) => a >= 1 && a < g.width - 1 && b >= 1 && b < forestDepth(g) - 1)
+    .filter(([a, b]) => a >= 1 && a < g.width - 1 && b >= 1 && b < g.height - 1)
     .map(([a, b]) => b * g.width + a)
 }
 
@@ -992,7 +991,7 @@ export function greatwoodRevive(g, h, reserved = new Set(), { forcedSite = null 
         for (let da = -radius; da <= radius; da++) {
           if (Math.max(Math.abs(da), Math.abs(db)) !== radius) continue
           const col = kc + da, row = kr + db
-          if (col < 0 || col >= g.width || row < 0 || row >= forestDepth(g)) continue
+          if (col < 0 || col >= g.width || row < 0 || row >= g.height) continue
           const tile = row * g.width + col
           if (spawnTileOpen(g, h, tile, paths, reserved)) { fallback = tile; break }
         }

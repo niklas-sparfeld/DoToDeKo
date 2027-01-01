@@ -2,9 +2,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readCatalog } from './catalog.mjs'
 import { configure } from './public/config.js'
+import { towerDescription } from './public/choices.js'
 import { towerInfo } from './public/towerInfo.js'
 
 configure(readCatalog())
+test('the construction catalog can render before the first board arrives', () => {
+  assert.match(towerDescription(0), /Basis-Turm/)
+})
+
 const watch = { type: 0, level: 0, rangeBonus: 0.6, i: 0 }
 
 test('selection and upgrade preview use effective range and seconds', () => {

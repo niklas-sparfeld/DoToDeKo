@@ -20,7 +20,12 @@ export function copyProject(dir) {
 
 // Seed unlocked roads before startup. Launch and readiness still go through HTTP.
 export function seedMap(file, name = 'Test party') {
-  const run = { id: 'party', kind: 'campaign', stage: 'map', name, party: createPartyRecord() }
+  const run = {
+    id: 'party', kind: 'campaign', stage: 'map', name, party: createPartyRecord(),
+    createdAt: 1, lastPlayedAt: 1, playedMs: 0, createdBy: '', lastPlayedBy: '',
+    serial: 0, transition: 0, active: false, started: true,
+    attempt: null, game: null, checkpoint: null,
+  }
   const state = { version: 5, runs: [run], messages: [] }
   seedCampaignRoute(state, run.id, 'ironwood', 'normal')
   writeFileSync(file, JSON.stringify(state))

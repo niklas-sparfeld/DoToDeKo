@@ -1,3 +1,4 @@
+import { FOREST_WIDTH, FOREST_HEIGHT } from './forest-layout.js'
 import { rules, meetHeroes, buffTotal } from './config.js'
 import { emptyExploration } from './explore.js'
 import { newCamp } from './camp.js'
@@ -45,32 +46,7 @@ export function freshBase(mode = 'journey', depth = 1, seed = randomSeed(), diff
     ...(blueprint ? { blueprint: true } : {}),
     ...(mode === 'endless' && resolved.world ? { world: resolved.world } : {}),
     seed: seed >>> 0,
-    party: [], heroProgress: {}, playerStats: {}, exploration: emptyExploration(), allies: [], serial: 0, towerSerial: 0, reviveAt: 0, cleared: false,
-    phase: 'plan',
-    paused: false,
-    countdown: rules.wave.countdown,
-    gold: rules.wave.gold,
-    hp: rules.wave.hearts,
-    tick: 0,
-    wave: 0,
-    epoch: 0,
-    waveStart: 0,
-    spawned: 0,
-    towers: [],
-    units: [],
-    next: Array(W * H).fill(-1),
-    shots: [],
-    pings: [],
-    notices: [],
-    noticeSerial: 0,
-    groundItems: [],
-    itemSerial: 0,
-    blueprintJobs: [],
-    blueprintSerial: 0,
-    blueprintBatchSerial: 0,
-    blueprintRequests: [],
-    towerMove: null,
-    combatMoveUsed: false,
+    ...initialState(W * H),
   }
   if (area === 'camp') {
     g.blocks = local ? [depth, depth] : selectedEndless ? [depth, depth] : [1, 1]
@@ -100,19 +76,48 @@ export function freshBase(mode = 'journey', depth = 1, seed = randomSeed(), diff
   return g
 }
 
-export function freshForestBase(seed, difficulty, mode, world, standalone) {
-  const g = freshBase('journey', 1, seed, difficulty)
-  g.frontier = 10
-  g.depth = 5
-  delete g.personalGold
-  g.gold = 0
-  g.towers = []
-  if (mode === 'endless') {
-    g.mode = 'endless'
-    g.world = world
+function initialState(tiles) {
+  return {
+    party: [], heroProgress: {}, playerStats: {}, exploration: emptyExploration(), allies: [], serial: 0, towerSerial: 0, reviveAt: 0, cleared: false,
+    phase: 'plan',
+    paused: false,
+    countdown: rules.wave.countdown,
+    gold: rules.wave.gold,
+    hp: rules.wave.hearts,
+    tick: 0,
+    wave: 0,
+    epoch: 0,
+    waveStart: 0,
+    spawned: 0,
+    towers: [],
+    units: [],
+    next: Array(tiles).fill(-1),
+    shots: [],
+    pings: [],
+    notices: [],
+    noticeSerial: 0,
+    groundItems: [],
+    itemSerial: 0,
+    blueprintJobs: [],
+    blueprintSerial: 0,
+    blueprintBatchSerial: 0,
+    blueprintRequests: [],
+    towerMove: null,
+    combatMoveUsed: false,
   }
-  if (standalone) g.standalone = standalone
-  return g
+}
+
+export function freshForestBase(seed, difficulty, mode, branch, standalone) {
+  if (!Number.isInteger(seed)) throw new Error('Invalid seed')
+  if (!Object.hasOwn(rules.wave.difficulties, difficulty)) throw new Error('Unknown difficulty')
+  return {
+    ...initialState(FOREST_WIDTH * FOREST_HEIGHT),
+    mode, area: 'forest', branch, standalone: standalone ?? branch,
+    ...(mode === 'endless' ? { world: branch } : {}),
+    seed: seed >>> 0, difficulty, depth: 5, frontier: 10,
+    width: FOREST_WIDTH, height: FOREST_HEIGHT, blueprint: true,
+    aiLevel: 1, aiXp: 0, laneGold: 0, laneStart: 0,
+  }
 }
 
 // Independent single-sector campaign board. Sets the Journey's real local

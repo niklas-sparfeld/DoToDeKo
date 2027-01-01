@@ -117,6 +117,14 @@ test('current state rejects unsupported versions, malformed boards and compatibi
     }
 
     const mutations = [
+      ['missing serial', state => { delete state.runs[0].serial }, /incomplete run metadata/],
+      ['missing campaign', state => { delete state.runs[0].party.campaign }, /invalid party record/],
+      ['missing attempts', state => { delete state.runs[0].party.campaign.attempts }, /invalid campaign attempts/i],
+      ['invalid chat history', state => { state.messages.unshift(null) }, /invalid message/],
+      ['missing checkpoint', state => { delete state.runs[0].checkpoint }, /no checkpoint/],
+      ['wrong mode', state => { state.runs[0].attempt.mode = 'maul' }, /attempt mode/],
+      ['wrong seed', state => { state.runs[0].attempt.seed++ }, /does not match destination/],
+      ['wrong stage', state => { state.runs[0].checkpoint.frontier++ }, /does not match destination/],
       ['corrupt board', state => { state.runs[0].game.party = [null] }, /Saved run 1 .*invalid/],
       ['corrupt checkpoint', state => { state.runs[0].checkpoint.party = [null] }, /Saved run 1 .*invalid/],
       ['compatibility attempt', state => {

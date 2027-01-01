@@ -1,5 +1,4 @@
 import { forestRow, forestColumn } from './forest-layout.js'
-import { forestWidth, forestDepth } from './world.js'
 import { rules, buffTotal } from './config.js'
 import { x, worldCell, mapAt, greatwoodKeepTile, greatwoodLocal, greatwoodGlobal, activeForestTile } from './world.js'
 import { isGreatwood, greatwoodMaskBit, setGreatwoodMaskBits, GREATWOOD_CLEARING } from './greatwood-map.js'
@@ -36,7 +35,7 @@ function towerTileSet(g) {
 }
 
 function structureBlocks(g, map, towers) {
-  const width = forestWidth(g), depth = forestDepth(g)
+  const width = g.width, depth = g.height
   const extra = new Set()
   for (const u of g.allies ?? []) if (u.structure && Number.isInteger(u.i)) extra.add(u.i)
   return (col, row, sourceTile) => {
@@ -63,7 +62,7 @@ export function updateGreatwoodVision(g) {
   if (!isGreatwood(g) || !g.greatwood) return
   const map = mapAt(g, 0)
   const towers = towerTileSet(g)
-  const width = forestWidth(g), depth = forestDepth(g)
+  const width = g.width, depth = g.height
   const seen = new Uint8Array(width * depth)
   const base = rules.exploration?.sight ?? 3.2
   const bodySight = base + buffTotal(g, 'vision')

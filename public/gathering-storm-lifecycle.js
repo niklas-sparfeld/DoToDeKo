@@ -1,35 +1,20 @@
-import { forestWidth, forestDepth } from './world.js'
-import { rules, heroStats, normalizeHeroProgress, meetHeroes } from './config.js'
-import {
-  x, y, hashSeed, randomSeed, boardTiles,
-  greatwoodKeepTile, isGatheringStorm,
-} from './world.js'
-import { GREATWOOD_WIDTH, GREATWOOD_HEIGHT, GREATWOOD_MASK_CHARS } from './greatwood-map.js'
-import {
-  GATHERING_STORM_ID, GATHERING_STORM_VERSION, GATHERING_STORM_ROADS,
-} from './gathering-storm-map.js'
-import {
-  newGatheringStormState, gatheringStormRounds,
-} from './gathering-storm.js'
+import { rules, normalizeHeroProgress, meetHeroes } from './config.js'
+import { randomSeed, boardTiles, isGatheringStorm } from './world.js'
+import { GREATWOOD_MASK_CHARS } from './greatwood-map.js'
+import { GATHERING_STORM_ID, GATHERING_STORM_VERSION, GATHERING_STORM_ROADS } from './gathering-storm-map.js'
+import { newGatheringStormState, gatheringStormRounds } from './gathering-storm.js'
 import { recipeState } from './ironwood.js'
 import { WATCH_TRADE_IDS } from './watch-trades.js'
-import { keepSpawnTiles } from './greatwood.js'
 import { normalizeExploration } from './explore.js'
 import { normalizeGroundItems } from './inventory.js'
 import { ensureNotices } from './notices.js'
 import { heroesAvailable } from './expedition.js'
 import { normalizeRangerSkills } from './rifle-skills.js'
-import { reconcileCampRoster } from './camp.js'
 import { normalizePlayerStats } from './stats.js'
 import { refreshRaiderRoute } from './pathing.js'
 import { validPing } from './ping.js'
-import { station, clearOrders, clearStatus, clearBuffs } from './units.js'
-import { WORKER, isBuilderType } from './builders.js'
 import { isRecord } from './save-validation.js'
-import {
-  sanitizeCatalogState, normalizeBlueprintState,
-  normalizeMoveState, restoreWalkers,
-} from './save-normalize.js'
+import { sanitizeCatalogState, normalizeBlueprintState, normalizeMoveState, restoreWalkers } from './save-normalize.js'
 import { saveCheckpoint } from './checkpoints.js'
 import { freshForestBase } from './fresh.js'
 
@@ -313,24 +298,8 @@ function normalizePulses(raw) {
 }
 
 export function restoreGatheringStormWorld(world) {
-  const saved = world.gatheringStorm ?? {}
+  const saved = world.gatheringStorm
   const base = newGatheringStormState(world, { completed: !!saved.completed })
-  world.mode = world.mode === 'endless' ? 'endless' : 'journey'
-  if (world.mode === 'endless') world.world = GATHERING_STORM_ID
-  else delete world.world
-  world.area = 'forest'
-  world.width = forestWidth(world)
-  world.height = forestDepth(world)
-  world.branch = GATHERING_STORM_ID
-  delete world.light
-  delete world.camp
-  delete world.blocks
-  delete world.savedLanes
-  delete world.laneStart
-  delete world.greatwood
-  delete world.threeWatches
-  delete world.forkedPath
-  delete world.ironwood
   const tuning = { ...base.tuning, ...(isRecord(saved.tuning) ? saved.tuning : {}) }
   if (!Array.isArray(tuning.trades) || !tuning.trades.length) tuning.trades = base.tuning.trades
   if (!Array.isArray(tuning.recipes) || !tuning.recipes.length) tuning.recipes = base.tuning.recipes
@@ -391,9 +360,7 @@ export function restoreGatheringStormWorld(world) {
     explored,
     sight: explored,
   }
-  world.party = Array.isArray(world.party) ? world.party : []
   world.pings = Array.isArray(world.pings) ? world.pings.filter(p => validPing(p, world)) : []
-  if (!rules.wave.difficulties?.[world.difficulty]) world.difficulty = 'normal'
   if (!Number.isFinite(world.reviveAt)) world.reviveAt = 0
   if (!world.gatheringStorm.secured && world.gatheringStorm.phase === 'completed')
     world.gatheringStorm.phase = 'plan'
@@ -435,152 +402,25 @@ export function restoreGatheringStormWorld(world) {
   ensureNotices(world)
   if (heroesAvailable(world)) meetHeroes(world)
   normalizeRangerSkills(world)
-  if (world.camp) reconcileCampRoster(world)
   world.playerStats = normalizePlayerStats(world.playerStats)
   if (!validSavedRoute || towerBefore !== towerAfter) refreshRaiderRoute(world)
   else restoreWalkers(world)
   return world
 }
 
-function seatPartyAtKeep(g) {
-  const tiles = keepSpawnTiles(g)
-  const used = new Set()
-  for (const h of g.party ?? []) {
-    let tile = null
-    for (const candidate of tiles) {
-      if (used.has(candidate)) continue
-      tile = candidate
-      break
-    }
-    if (tile == null) tile = tiles[used.size % tiles.length] ?? greatwoodKeepTile(g)
-    used.add(tile)
-    const a = x(tile, g.width), b = y(tile, g.width)
-    Object.assign(h, station(tile, g.width), { a, b, hp: heroStats(h).hp, respawn: 0, active: h.active !== false })
-    h.i = h.to = tile
-    clearOrders(h)
-    clearStatus(h)
-    clearBuffs(h)
-    h.ready = 0
-    if (Array.isArray(h.cool)) h.cool.fill(0)
-    if (Array.isArray(h.itemCool)) h.itemCool.fill(0)
-    if (!isBuilderType(h.type)) {
-      h.type = WORKER
-      delete h.inventory
-      delete h.itemCool
-      delete h.z
-      delete h.team
-      delete h.input
-      delete h.windup
-      h.cool = [0, 0, 0, 0]
-    }
-  }
-}
-
-function clearOtherBranchStates(g) {
-  delete g.light
-  delete g.camp
-  delete g.blocks
-  delete g.savedLanes
-  delete g.laneStart
-}
-
-export function enterGatheringStorm(g, { seed, party = g.party, standalone = null } = {}) {
-  if (isGatheringStorm(g)) return g
-  const camp = g
-  const branchMeta = g.gatheringStorm && typeof g.gatheringStorm === 'object' ? g.gatheringStorm : null
-  const completed = !!(branchMeta && Number(branchMeta.version) === GATHERING_STORM_VERSION && branchMeta.completed)
-  const campSeed = (camp.seed ?? 0) >>> 0
-  const chosenSeed = Number.isInteger(seed) ? seed >>> 0 : hashSeed(campSeed, 0x5374)
-  g.branch = GATHERING_STORM_ID
-  g.mode = camp.mode === 'endless' ? 'endless' : 'journey'
-  if (g.mode === 'endless') g.world = GATHERING_STORM_ID
-  else delete g.world
-  g.area = 'forest'
-  g.width = forestWidth(g)
-  g.height = forestDepth(g)
-  g.seed = chosenSeed
-  g.standalone = standalone ?? GATHERING_STORM_ID
-  clearOtherBranchStates(g)
-  g.depth = camp.depth ?? g.depth ?? 5
-  g.frontier = camp.frontier ?? g.frontier ?? 10
-  g.difficulty = camp.difficulty ?? g.difficulty ?? 'normal'
-  if (!Number.isInteger(g.aiLevel)) g.aiLevel = 1
-  if (!Number.isFinite(g.aiXp)) g.aiXp = 0
-  if (!Number.isFinite(g.laneGold)) g.laneGold = 0
-  if (!Number.isFinite(g.laneStart)) g.laneStart = 0
-  g.blueprint = true
-  g.gatheringStorm = newGatheringStormState(g, { completed })
-  g.gatheringStorm.secured = false
-  g.gatheringStorm.completed = completed
-  delete g.personalGold
-  g.gold = g.gatheringStorm.tuning.gold
-  g.hp = g.gatheringStorm.tuning.hearts
-  g.tick = 0
-  g.wave = 0
-  g.epoch = 0
-  g.spawned = 0
-  g.waveStart = 0
-  g.phase = 'plan'
-  g.paused = false
+export function freshGatheringStorm(seed = randomSeed(), difficulty = 'normal', mode = 'journey', { standalone = null } = {}) {
+  const g = freshForestBase(seed, difficulty, mode, GATHERING_STORM_ID, standalone)
+  g.gatheringStorm = newGatheringStormState(g)
+  const tuning = g.gatheringStorm.tuning
+  g.gold = tuning.gold
+  g.hp = tuning.hearts
   g.countdown = 0
-  g.reviveAt = 0
-  g.cleared = false
-  g.serial = 0
-  g.towerSerial = 0
-  g.itemSerial = 0
-  g.noticeSerial = 0
-  g.blueprintSerial = 0
-  g.blueprintBatchSerial = 0
-  g.blueprintRequests = []
-  g.blueprintJobs = []
-  g.towers = []
-  g.allies = []
-  g.groundItems = []
-  g.units = []
-  g.shots = []
-  g.pings = []
-  g.notices = []
-  g.towerMove = null
-  g.combatMoveUsed = false
-  g.worldScaling = undefined
-  g.relics = undefined
-  delete g.relics
-  g.exploration = {
-    explored: {},
-    found: Array.isArray(camp.exploration?.found) ? structuredClone(camp.exploration.found) : [],
-  }
-  g.heroProgress = camp.heroProgress && typeof camp.heroProgress === 'object'
-    ? structuredClone(camp.heroProgress) : {}
-  g.party = Array.isArray(party) ? structuredClone(party) : []
-  for (const h of g.party) {
-    h.active = h.active !== false
-    h.respawn = 0
-    if (!isBuilderType(h.type)) {
-      h.type = WORKER
-      delete h.inventory
-      delete h.itemCool
-      delete h.z
-      delete h.team
-      delete h.input
-      delete h.windup
-      h.cool = [0, 0, 0, 0]
-    }
-  }
-  g.next = Array(boardTiles(g)).fill(-1)
-  seatPartyAtKeep(g)
   normalizeHeroProgress(g)
-  if (heroesAvailable(g)) meetHeroes(g)
+  meetHeroes(g)
   normalizeRangerSkills(g)
   refreshRaiderRoute(g)
   saveCheckpoint(g)
   return g
-}
-
-export function freshGatheringStorm(seed = randomSeed(), difficulty = 'normal', mode = 'journey', { standalone = null } = {}) {
-  if (!Number.isInteger(seed)) throw new Error('Invalid seed')
-  if (!rules.wave.difficulties?.[difficulty]) throw new Error('Unknown difficulty')
-  const g = freshForestBase(seed, difficulty, mode, GATHERING_STORM_ID, standalone)
-  return enterGatheringStorm(g, { seed: seed >>> 0, standalone })
 }
 
 export function beginGatheringStorm(g) {

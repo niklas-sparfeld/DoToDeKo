@@ -286,7 +286,7 @@ export function forkedPathPlacementWarning(g, tile, type) {
   if (!isForkWorld(g) || !Number.isInteger(tile)) return null
   const def = rules.towers[type]
   if (!def) return null
-  const width = g.width ?? FORKED_PATH_WIDTH_FALLBACK
+  const width = g.width
   const col = tile % width, row = Math.floor(tile / width)
   if (isAuraTower(type)) {
     const aura = def.levels[0]?.aura
@@ -327,7 +327,7 @@ export function forkedPathPlacementWarning(g, tile, type) {
     }
   }
   const map = mapAt(g, 0)
-  for (let b = Math.max(0, row - Math.ceil(radius)); b <= Math.min((map.height ?? 63) - 1, row + Math.ceil(radius)); b++) {
+  for (let b = Math.max(0, row - Math.ceil(radius)); b <= Math.min(map.height - 1, row + Math.ceil(radius)); b++) {
     for (let a = Math.max(0, col - Math.ceil(radius)); a <= Math.min(width - 1, col + Math.ceil(radius)); a++) {
       if (Math.hypot(a - col, b - row) > radius) continue
       if (map.pathMask?.[b * width + a]) return null
@@ -335,7 +335,6 @@ export function forkedPathPlacementWarning(g, tile, type) {
   }
   return 'No road in reach'
 }
-const FORKED_PATH_WIDTH_FALLBACK = 63
 
 // ---------- timing / scripts / warnings ----------
 

@@ -133,7 +133,6 @@ export function tickItemCooldowns(g) {
 }
 
 export function validGroundItems(value) {
-  if (value === undefined) return true
   if (!Array.isArray(value)) return false
   return value.every((entry) =>
     entry && typeof entry === 'object' && !Array.isArray(entry) &&

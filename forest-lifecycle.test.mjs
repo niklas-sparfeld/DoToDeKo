@@ -104,6 +104,13 @@ test('all forests round-trip saves and checkpoints while keeping coordinates, ro
     assert.equal(restored.difficulty, before.difficulty)
     assert.equal(restored.width, before.width)
     assert.equal(restored.height, before.height)
+    const partial = structuredClone(saved)
+    delete partial.checkpoint.height
+    assert.equal(restoreState(restored, partial), false, spec.id + ' requires checkpoint dimensions')
+    const branch = saved.game[spec.stateKey]
+    const schedule = branch.waves ?? branch.tuning.rounds
+    schedule.pop()
+    assert.equal(restoreState(restored, saved), false, spec.id + ' rejects truncated encounters')
     assert.equal(restored.gold, 211)
     assert.deepEqual(partyCoords(restored), before.coords)
     assert.equal(restored.savedCamp, undefined)

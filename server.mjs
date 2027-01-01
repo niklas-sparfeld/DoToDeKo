@@ -1210,23 +1210,27 @@ const isPlainRecord = value => value !== null && typeof value === 'object' && !A
 function prepareCampaignRun(saved, label) {
   if (!['map', 'briefing', 'active', 'result'].includes(saved.stage))
     throw new Error(label + ' has an unknown campaign stage')
-  if (saved.stage === 'map' && saved.game != null)
+  if (!Number.isInteger(saved.serial) || saved.serial < 0 ||
+      !Number.isInteger(saved.transition) || saved.transition < 0 ||
+      typeof saved.active !== 'boolean' || typeof saved.started !== 'boolean' ||
+      typeof saved.name !== 'string' || !cleanName(saved.name) ||
+      typeof saved.createdBy !== 'string' || typeof saved.lastPlayedBy !== 'string' ||
+      !Number.isFinite(saved.createdAt) || !Number.isFinite(saved.lastPlayedAt) ||
+      !Number.isFinite(saved.playedMs) || saved.playedMs < 0)
+    throw new Error(label + ' has invalid or incomplete run metadata')
+  if (saved.stage === 'map' && saved.game !== null)
     throw new Error(label + ' has a map stage with a saved board')
-  if (saved.stage === 'map' && saved.checkpoint != null)
+  if (saved.stage === 'map' && saved.checkpoint !== null)
     throw new Error(label + ' has a map stage with a saved checkpoint')
-  if (saved.stage === 'map' && saved.attempt != null)
+  if (saved.stage === 'map' && saved.attempt !== null)
     throw new Error(label + ' has a map stage with a saved attempt')
   if (saved.stage !== 'map' && !isPlainRecord(saved.game))
     throw new Error(label + ' has no saved game')
   if (saved.checkpoint != null && !isPlainRecord(saved.checkpoint))
     throw new Error(label + ' has an invalid checkpoint')
-  if (saved.transition !== undefined &&
-      (!Number.isInteger(saved.transition) || saved.transition < 0))
-    throw new Error(label + ' has an invalid transition revision')
-  const savedSerial = Number.isInteger(saved.serial) && saved.serial >= 0 ? saved.serial : 0
   let party
   try {
-    party = normalizePartyRecord(saved.party, { serial: savedSerial })
+    party = normalizePartyRecord(saved.party, { serial: saved.serial })
   } catch (error) {
     throw new Error(label + ' has an invalid party record: ' + error.message)
   }
@@ -1252,37 +1256,39 @@ function prepareCampaignRun(saved, label) {
       throw new Error(label + ' has an attempt status that does not match its stage')
     if (saved.stage === 'result' && !attempt.outcome)
       throw new Error(label + ' has a result stage without an outcome')
-    if (saved.stage !== 'active' && saved.checkpoint == null)
+    if (attempt.mode !== destination.mode)
+      throw new Error(label + ' has an attempt mode that does not match its destination')
+    if (saved.attempt.game !== undefined || saved.attempt.checkpoint !== undefined)
+      throw new Error(label + ' has unexpected nested attempt snapshots')
+    if (saved.checkpoint == null)
       throw new Error(label + ' has no checkpoint for its encounter')
     try {
       game = restoreCampaignSnapshot(destination, {
         seed: attempt.seed, game: saved.game, checkpoint: saved.checkpoint,
-      }, attempt.difficulty, attempt)
+      }, attempt.difficulty)
     } catch (error) {
       throw new Error(label + ' is invalid: could not be restored: ' + error.message)
     }
     ensureBattlePlayers(game, party.members.map(member => member.seat))
     attempt.checkpoint = snapshotState(game, { clone: false }).checkpoint ?? null
   }
-  const now = Date.now()
-  const name = cleanName(saved.name) || defaultName()
-  const createdAt = Number.isFinite(saved.createdAt) ? saved.createdAt : now
-  const lastPlayedAt = Number.isFinite(saved.lastPlayedAt) ? saved.lastPlayedAt : createdAt
-  const playedMs = Number.isFinite(saved.playedMs) && saved.playedMs >= 0 ? saved.playedMs : 0
   const run = {
     id: saved.id,
-    name, createdAt, lastPlayedAt, playedMs,
+    name: cleanName(saved.name),
+    createdAt: saved.createdAt,
+    lastPlayedAt: saved.lastPlayedAt,
+    playedMs: saved.playedMs,
     createdBy: cleanNickname(saved.createdBy),
     lastPlayedBy: cleanNickname(saved.lastPlayedBy),
     kind: 'campaign',
     stage: saved.stage,
-    transition: Number.isInteger(saved.transition) && saved.transition >= 0 ? saved.transition : 0,
+    transition: saved.transition,
     party,
     attempt,
-    serial: partyRecordSerial(party, savedSerial),
+    serial: partyRecordSerial(party, saved.serial),
     game,
     active: saved.stage === 'active' && saved.active === true,
-    started: typeof saved.started === 'boolean' ? saved.started : true,
+    started: saved.started,
     ready: new Set(),
     names: new Map(),
     skins: new Map(),
@@ -1300,7 +1306,7 @@ function prepareCampaignRun(saved, label) {
 
 function prepareLoadedState(saved) {
   if (!Array.isArray(saved.runs)) throw new Error('Saved world has no runs list')
-  if (saved.messages !== undefined && !Array.isArray(saved.messages))
+  if (!Array.isArray(saved.messages))
     throw new Error('Saved world has an invalid messages list')
   const prepared = []
   const ids = new Set()
@@ -1315,14 +1321,12 @@ function prepareLoadedState(saved) {
     ids.add(run.id)
     prepared.push(run)
   }
-  const restoredMessages = []
-  if (Array.isArray(saved.messages)) {
-    for (const m of saved.messages.slice(-historyLimit)) {
-      if (['chat', 'system', 'info', 'presence'].includes(m?.kind) && Number.isFinite(m.at) &&
-          typeof m.text === 'string' && typeof m.player === 'string') restoredMessages.push(m)
-    }
+  for (const [index, m] of saved.messages.entries()) {
+    if (!['chat', 'system', 'info', 'presence'].includes(m?.kind) || !Number.isFinite(m.at) ||
+        typeof m.text !== 'string' || typeof m.player !== 'string')
+      throw new Error('Saved world has an invalid message at index ' + index)
   }
-  return { prepared, restoredMessages }
+  return { prepared, restoredMessages: saved.messages.slice(-historyLimit) }
 }
 
 function applyLoadedState({ prepared, restoredMessages }) {

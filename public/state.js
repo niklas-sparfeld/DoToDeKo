@@ -25,7 +25,7 @@ import { FORKED_PATH_ID, FORKED_PATH_VERSION, isForkedPath } from './forked-path
 import { IRONWOOD_ID, IRONWOOD_VERSION, isIronwood } from './ironwood-map.js'
 import { GATHERING_STORM_ID, GATHERING_STORM_VERSION, isGatheringStorm } from './gathering-storm-map.js'
 import { SPRENGLPATZ_ID, TRENCHWORKS_ID, isSprengplatz, isTrenchworks } from './world-policy.js'
-import { freshMaul, validMaulState, normalizeMaulState, isMaulMatch, departMaul, retreatMaul } from './maul.js'
+import { freshMaul, normalizeMaulState, isMaulMatch, departMaul, retreatMaul } from './maul.js'
 import { normalizeTrenchState, validateTrenchState } from './trench-ground.js'
 import { freshRangeState, normalizeRangeState, resetRange, retreatRange } from './range.js'
 import { newGreatwoodState, updateGreatwoodVision, prepareGreatwoodWave } from './greatwood.js'
@@ -39,7 +39,7 @@ import { endlessAreas, resolveMode } from './modes.js'
 export {
   endlessWorlds, endlessWorldName, worldDefFor, resolveMode,
 } from './modes.js'
-import { isRecord, storedGame, validGreatwoodState, validThreeWatchesState, validForkedPathState, validIronwoodState, validGatheringStormState } from './save-validation.js'
+import { isRecord, storedGame } from './save-validation.js'
 import {
   sanitizeCatalogState, normalizeBlueprintState, normalizeMoveState, restoreWalkers,
 } from './save-normalize.js'
@@ -65,32 +65,13 @@ export const builtBuilds = (g, player) => usesBuildingShares(g)
       ? act1LocalTowers(g).filter(t => t.owner === player).length
       : g.towers.filter(t => t.owner === player).length
 
-function restoreWorld(saved) {
-  const world = structuredClone(saved)
-  if (world.mode === 'maul') {
-    if (!validMaulState(world)) throw new Error('Unknown mode')
-    return normalizeMaulState(world)
-  }
-  if (world.branch === GREATWOOD_ID) {
-    if (!validGreatwoodState(world)) throw new Error('Unknown mode')
-    return restoreGreatwoodWorld(world)
-  }
-  if (world.branch === THREE_WATCHES_ID) {
-    if (!validThreeWatchesState(world)) throw new Error('Unknown mode')
-    return restoreThreeWatchesWorld(world)
-  }
-  if (world.branch === FORKED_PATH_ID) {
-    if (!validForkedPathState(world)) throw new Error('Unknown mode')
-    return restoreForkedPathWorld(world)
-  }
-  if (world.branch === IRONWOOD_ID) {
-    if (!validIronwoodState(world)) throw new Error('Unknown mode')
-    return restoreIronwoodWorld(world)
-  }
-  if (world.branch === GATHERING_STORM_ID) {
-    if (!validGatheringStormState(world)) throw new Error('Unknown mode')
-    return restoreGatheringStormWorld(world)
-  }
+function restoreWorld(world) {
+  if (world.mode === 'maul') return normalizeMaulState(world)
+  if (world.branch === GREATWOOD_ID) return restoreGreatwoodWorld(world)
+  if (world.branch === THREE_WATCHES_ID) return restoreThreeWatchesWorld(world)
+  if (world.branch === FORKED_PATH_ID) return restoreForkedPathWorld(world)
+  if (world.branch === IRONWOOD_ID) return restoreIronwoodWorld(world)
+  if (world.branch === GATHERING_STORM_ID) return restoreGatheringStormWorld(world)
   if (world.branch !== undefined) throw new Error('Unknown mode')
   const resolved = resolveMode(world.mode, world.area, world.world)
   if (!resolved) throw new Error('Unknown mode')

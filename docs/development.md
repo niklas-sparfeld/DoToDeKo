@@ -252,7 +252,7 @@ context. Truncation is always explicit and gives a way to narrow or expand.
 
 ```sh
 node tools/context.mjs outline public/state.js
-node tools/context.mjs symbol enterGreatwood
+node tools/context.mjs symbol freshGreatwood
 node tools/context.mjs symbol beginCast
 node tools/context.mjs refs beginCast --file public/input.js
 node tools/context.mjs refs first-banner --file config/wave.json

@@ -1,3 +1,4 @@
+import { saveCheckpoint } from '../../public/checkpoints.js'
 import assert from 'node:assert/strict'
 import { act, snapshotState } from '../../public/game.js'
 import { rangerEye } from '../../public/camp-map.js'
@@ -31,6 +32,7 @@ export function save(name) {
   assert.ok(['rockets', 'trees', 'grenades'].includes(name))
   const g = campaignBoardFor(findCampaignDestination('sprengplatz'), 42, 'normal')
   assert.equal(act(g, { kind: 'deploy', type: 'ranger' }, undefined, 1), undefined)
+  saveCheckpoint(g)
   if (name === 'trees') {
     // Keep the first-person camera on the crown throughout each volley.
     const actor = g.party[0], dx = 7.5 - actor.a, dy = 3.5 - actor.b

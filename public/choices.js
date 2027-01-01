@@ -28,7 +28,7 @@ function towerDescriptionFor(g, type) {
   return towerDescriptionText(rules.towers[type])
 }
 function towerMarkTags(g, type, tower = null) {
-  if (!g.threeWatches) return []
+  if (!g?.threeWatches) return []
   const marks = [...new Set([towerTrade(type), ...(towerAuraBonus(g, tower)?.trades ?? [])].filter(Boolean))]
   return marks.length ? [{ icon: 'shield', text: t('commands.shotTrade', {
     trades: marks.map(trade => t('commands.tradeMark.' + trade)).join(' · '),

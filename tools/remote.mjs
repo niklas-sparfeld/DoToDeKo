@@ -36,7 +36,7 @@ async function bench(world, name, saved, destination, variant = null) {
   const workers = []
   let server, timeout
   try {
-    writeFileSync(state, JSON.stringify({ version: 5, runs }))
+    writeFileSync(state, JSON.stringify({ version: 5, messages: [], runs }))
     const observer = new URL('./remote/observer.mjs', import.meta.url)
     server = await startServer(state, { NODE_OPTIONS: '--import=' + observer.href })
     const base = 'http://127.0.0.1:' + server.port

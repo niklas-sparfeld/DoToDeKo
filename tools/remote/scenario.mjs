@@ -1,3 +1,4 @@
+import { saveCheckpoint } from '../../public/checkpoints.js'
 import assert from 'node:assert/strict'
 import { act, step, snapshotState } from '../../public/game.js'
 import { seededRandom, H } from '../../public/world.js'
@@ -72,6 +73,7 @@ export function fixture(world, seed, players) {
   const g = campaignBoardFor(destination, seed, 'normal')
   for (let seat = 1; seat <= players; seat++)
     assert.equal(act(g, { kind: 'deploy', type: camp ? 'ranger' : -1 }, undefined, seat), undefined)
+  saveCheckpoint(g)
   if (!camp) {
     // Skip the economy ramp. Scatter legal builds up to the current campaign
     // building-slot limit and populate the combat snapshot.

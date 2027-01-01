@@ -25,9 +25,8 @@ migrate deployed state. When behavior or stored fields change, update all
 internal callers together and delete the obsolete system, callers,
 configuration, tests and instructions.
 
-Predecessor support still present (connected Journey fixtures and historical
-save repairs) is scheduled for removal by
-[forward-only](docs/design/forward-only.md). Do not extend or restore it.
+The [forward-only cleanup](docs/design/forward-only.md) is complete. Keep
+historical save repairs and connected Journey fixtures retired.
 
 ## Workflow and publishing
 

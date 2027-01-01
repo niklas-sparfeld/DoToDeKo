@@ -1,6 +1,5 @@
 import { detectorRange } from './invisible.js'
 import { isResonatorDetector } from './watch-trades.js'
-import { forestWidth, forestDepth } from './world.js'
 import { gatheringStormPendingUnits } from './gathering-storm.js'
 import * as T from './vendor/three.module.min.js'
 import { t } from './i18n.js'
@@ -486,7 +485,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
         if (isHidden(g, i)) {
           // A continuous silhouette under fog, independent of hidden terrain.
           if (map.camp?.north) {
-            const edge = Math.min(x, forestWidth(g) - 1 - x, z, forestDepth(g) - 1 - z)
+            const edge = Math.min(x, g.width - 1 - x, z, g.height - 1 - z)
             const ripple = Math.sin(z * .31 + x * .26) + Math.cos(z * .14 - x * .37)
             const tone = Math.min(1, Math.max(.18, (edge + ripple + 1) / 7)) * (.8 + (i * 13 % 11) / 55)
             batch.at(x, z)(0, 0, 0, unit, 0, unit, '#203e35', tone)

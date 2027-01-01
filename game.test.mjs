@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import {
   fresh, step, START, END, W, buildingCap, builtBuilds, buildTime, restoreState, snapshotState, endlessWorlds,
 } from './public/game.js'
-import { cell, x, y, forestWidth } from './public/world.js'
+import { cell, x, y } from './public/world.js'
 import { content } from './public/i18n.js'
 import { act, start, deployAt, heroWorld, slots } from './tests/helpers.mjs'
 
@@ -196,7 +196,7 @@ test('later campaign destinations start as isolated boards without nested Camp s
     assert.equal(g.savedCamp, undefined)
     assert.equal(g.continuation, undefined)
     assert.equal(g.gates, undefined)
-    assert.equal(g.width, forestWidth(g))
+    assert.equal(g.width * g.height, g.next.length)
     const saved = JSON.parse(JSON.stringify(snapshotState(g)))
     const restored = {}
     assert.equal(restoreState(restored, saved), true)

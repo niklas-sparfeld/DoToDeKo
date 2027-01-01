@@ -85,8 +85,6 @@ export const gatheringStormMap = seed => generateGatheringStormMap(seed)
 
 // Width-only movement helpers must distinguish wrapped Journey rows, the
 // compact forest board and wide Camp/Maul boards.
-export const forestWidth = () => FOREST_WIDTH
-export const forestDepth = () => FOREST_HEIGHT
 export const isForestWidth = width => width === FOREST_WIDTH
 export const activeForestTile = (g, i) => {
   if (!isForestBoard(g)) return false
@@ -97,7 +95,7 @@ export const greatwoodLocal = (g, i) => {
   return i
 }
 export const greatwoodGlobal = (g, local) => {
-  if (!Number.isInteger(local) || local < 0 || local >= forestWidth(g) * forestDepth(g)) return -1
+  if (!Number.isInteger(local) || local < 0 || local >= FOREST_WIDTH * FOREST_HEIGHT) return -1
   return local
 }
 
