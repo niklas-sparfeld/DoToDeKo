@@ -1,6 +1,5 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { fresh, depart, step, snapshotState, restoreState } from './public/game.js'
 import {
   capture, ticketStart, bleedTicks, deathTicket, respawnTicks, flags, flagOwner, contested, controlledFlags, surface,
@@ -568,31 +567,6 @@ test('Rifleman deaths record their pose and old camp saves gain the fields', () 
   const restored = fresh()
   assert.equal(restoreState(restored, { game: raw, checkpoint: null }), true)
   assert.deepEqual(restored.camp.deaths, raw.camp.deaths)
-})
-
-test('Rifleman crouches with C only so Ctrl+W cannot close the window', () => {
-  const client = readFileSync(new URL('./public/camp-client.js', import.meta.url), 'utf8')
-  const keydown = client.slice(client.indexOf("document.addEventListener('keydown'"), client.indexOf("document.addEventListener('keyup'"))
-  assert.match(client, /const crouching = \(\) => keys\.has\('KeyC'\)/)
-  assert.doesNotMatch(client, /ControlLeft|ControlRight/)
-  assert.match(keydown, /if \(!me \|\| e\.metaKey \|\| e\.ctrlKey\) return/)
-  assert.doesNotMatch(keydown, /e\.preventDefault\(\)\s*\n\s*if \(e\.altKey/)
-  assert.doesNotMatch(keydown, /KeyQ/)
-  assert.match(keydown, /!e\.altKey && !e\.repeat && e\.code === 'KeyE'/)
-  assert.match(keydown, /!e\.altKey && !e\.repeat && \(e\.code === 'KeyB' \|\| \(e\.key \?\? ''\)\.toLowerCase\(\) === 'b'\)/)
-  assert.match(client, /const ctrlClick = e\.ctrlKey && e\.button === 2/)
-  const input = readFileSync(new URL('./public/input.js', import.meta.url), 'utf8')
-  assert.match(input, /const hKey = \(e\.key\.toLowerCase\(\) === 'h' \|\| e\.code === 'KeyH'\) && !e\.repeat && !e\.altKey && !e\.metaKey/)
-})
-
-test('fullscreen Keyboard Lock captures overhead hero skill keys in Chromium', () => {
-  const client = readFileSync(new URL('./public/camp-client.js', import.meta.url), 'utf8')
-  const start = client.indexOf('const lockedKeys = [')
-  const keys = client.slice(start, client.indexOf(']', start))
-  for (const key of ['KeyQ', 'KeyW', 'KeyE', 'KeyR']) assert.match(keys, new RegExp(`'${key}'`))
-  assert.doesNotMatch(client, /if \(app\.g\?\.hero\.type !== 'ranger'\) return/)
-  assert.match(client, /if \(document\.fullscreenElement\) lockKeyboard\(\)\s*else unlockKeyboard\(\)/)
-  assert.match(client, /if \(app\.g\?\.hero\?\.type === 'ranger'\) unlockKeyboard\(\)\s*else if \(document\.fullscreenElement\) lockKeyboard\(\)/)
 })
 
 test('releasing crouch under a low branch waits for standing clearance', () => {

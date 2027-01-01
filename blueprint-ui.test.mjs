@@ -1,5 +1,4 @@
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { readCatalog } from './catalog.mjs'
@@ -14,8 +13,6 @@ import { controls } from './tests/input.mjs'
 configure(readCatalog())
 
 const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
-
-const root = fileURLToPath(new URL('.', import.meta.url))
 
 const cellsOf = (tiles, type = 0) => tiles.map(i => ({ i, type }))
 
@@ -93,44 +90,6 @@ test('empty-hand Blueprint repair uses the nearby structure command', t => {
   assert.deepEqual(calls.map(call => call.slice(0, 2)), [['repair', null]])
   assert.equal(calls[0][2].id, 8)
   assert.ok(Number.isInteger(calls[0][2].seq))
-})
-
-test('blueprint UI exposes the icon bar, tools and live controls without status labels', () => {
-  const html = readFileSync(root + 'public/index.html', 'utf8')
-  const css = readFileSync(root + 'public/styles/commands.css', 'utf8')
-  for (const id of ['blueprintBar', 'blueprintQuickbar', 'blueprintTools', 'blueprintCopy', 'blueprintPaste',
-    'blueprintUpgradePlanner', 'blueprintDeconstruct'])
-    assert.match(html, new RegExp('id="' + id + '"'))
-  for (const id of ['blueprintCommands', 'blueprintBuildings', 'blueprintClear',
-    'blueprintRemoveGhosts', 'blueprintRobots', 'buildingsMenu', 'buildingsGrid', 'plannerConfirm',
-    'blueprintStatus', 'workerStatus'])
-    assert.doesNotMatch(html, new RegExp('id="' + id + '"'))
-  const healthAt = html.indexOf('id="healthBar"')
-  const barAt = html.indexOf('id="blueprintBar"')
-  const xpAt = html.indexOf('id="xpTrack"')
-  assert.ok(healthAt > 0 && barAt > healthAt && barAt < xpAt, 'blueprint bar sits directly right of the health bar')
-  const tools = html.slice(html.indexOf('id="blueprintTools"'), html.indexOf('</div>', html.indexOf('id="blueprintTools"')))
-  assert.equal((tools.match(/<button\b/g) ?? []).length, 4, 'copy, paste, upgrade and delete fill a 2x2 grid')
-  assert.deepEqual([...tools.matchAll(/id="(blueprint(?:Copy|Paste|UpgradePlanner|Deconstruct))"/g)].map(match => match[1]),
-    ['blueprintCopy', 'blueprintPaste', 'blueprintUpgradePlanner', 'blueprintDeconstruct'])
-  assert.match(tools, /id="blueprintCopy"[\s\S]*class="blueprint-tool clipboard copy"/)
-  assert.match(tools, /id="blueprintPaste"[\s\S]*class="blueprint-tool clipboard paste"/)
-  assert.match(tools, /id="blueprintUpgradePlanner"[\s\S]*class="blueprint-tool upgrade"/)
-  assert.match(tools, /id="blueprintDeconstruct"[\s\S]*class="blueprint-tool delete"/)
-  assert.match(css, /#blueprintQuickbar\s*\{[^}]*repeat\(6,\s*var\(--slot\)\)/s)
-  assert.match(css, /#blueprintTools\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*var\(--item-size\)\)/s)
-  assert.match(css, /#blueprintTools\s*\{[^}]*grid-template-rows:\s*repeat\(2,\s*var\(--item-size\)\)/s)
-  assert.match(css, /#blueprintTools\s*\{[^}]*gap:\s*var\(--item-gap\)/s)
-  assert.match(css, /#blueprintTools button\.blueprint-tool\s*\{[^}]*background:\s*transparent/s)
-  assert.match(css, /#blueprintTools \.blueprint-tool\.clipboard\s*\{[^}]*color:\s*#b8c2c7/s)
-  assert.match(css, /#blueprintTools \.blueprint-tool\.upgrade\s*\{[^}]*color:\s*#8bff7f/s)
-  assert.match(css, /#blueprintTools \.blueprint-tool\.delete\s*\{[^}]*color:\s*#ff857d/s)
-  assert.doesNotMatch(css, /\.blueprint-tool\.(?:clipboard|upgrade|delete)\s*\{[^}]*linear-gradient/s)
-  assert.doesNotMatch(css, /#(?:blueprintStatus|workerStatus)/)
-  assert.doesNotMatch(html, /id="newRunBlueprint"/)
-  for (const id of ['createRun', 'createRunForm', 'campaignStartArt', 'newRunDifficulty'])
-    assert.match(html, new RegExp('id="' + id + '"'))
-  assert.doesNotMatch(html, /name="newRunMode"|id="newRunWorlds"/)
 })
 
 test('blueprint quickbar always has six slots and reacts to the Watch trade choice', t => {
@@ -296,7 +255,6 @@ test('blueprint pointer controls stamp, paint, copy, paste, transform, undo and 
   app.g.blueprintJobs = [{ id: 12, batch: 3, player: 1, i: 1 * 31 + 8, type: 0, kind: 'blueprint', planned: true }]
   click(160, { clientY: 20, button: 2 })
   assert.deepEqual(calls.at(-1), ['blueprint', null, { action: 'remove', i: 1 * 31 + 8, jobId: 12 }])
-
 })
 
 test('Blueprint keeps turns, deduplicates backtracking and cancels HUD releases', t => {
@@ -435,29 +393,6 @@ test('Blueprint controls keep modal and editable precedence and cancel held inpu
   assert.equal(calls.at(-1)[2].b, 0)
 })
 
-test('Blueprint role behavior and panel stay in blueprint-ui while input dispatches events', () => {
-  const input = readFileSync(root + 'public/input.js', 'utf8')
-  const hud = readFileSync(root + 'public/hud.js', 'utf8')
-  const ui = readFileSync(root + 'public/blueprint-ui.js', 'utf8')
-  assert.match(ui, /export function createBlueprintControls\(/)
-  assert.match(ui, /export function createBlueprintHud\(/)
-  for (const owner of [
-    'function commitBlueprintCells(', 'function executePlannerSelection(', 'function sendBlueprintWalk(',
-    'function startBlueprintPointer(', 'function finishBlueprintPointer(', 'function handleRightClick(',
-  ]) assert.ok(ui.includes(owner), 'owner implementation ' + owner)
-  assert.match(input, /import \{ createBlueprintControls \} from '\.\/blueprint-ui\.js'/)
-  assert.match(input, /blueprint = createBlueprintControls\(app/)
-  for (const moved of [
-    'function commitBlueprintCells(', 'function executePlannerSelection(', 'function sendBlueprintWalk(',
-    'function startBlueprintPointer(', 'function finishBlueprintPointer(', 'function cancelBlueprintDrag(',
-    'function blueprintTileAt(',
-  ]) assert.equal(input.includes(moved), false, 'input no longer owns ' + moved)
-  assert.match(hud, /import \{ createBlueprintHud \} from '\.\/blueprint-ui\.js'/)
-  assert.match(hud, /const blueprintHud = createBlueprintHud\(/)
-  assert.doesNotMatch(hud, /blueprintQuickbarSlots/)
-  assert.match(ui, /blueprintQuickbarSlots/)
-})
-
 test('Blueprint Copy and Paste are separate buttons', t => {
   const { app, press, map, pointer } = controls(t, { blueprint: true })
   app.g.towers = [{ id: 1, i: 1 * 31 + 4, type: 0, level: 0, hp: 10, max: 10, spent: 10, owner: 1 }]
@@ -472,14 +407,6 @@ test('Blueprint Copy and Paste are separate buttons', t => {
   assert.equal(app.blueprint.hand.kind, 'layout', 'Paste recalls the latest layout')
   assert.equal(app.blueprint.copyBox, false)
   assert.equal(app.blueprintActions.copyOrPaste, undefined)
-})
-
-test('Blueprint command panel contains no explanatory status labels', () => {
-  const html = readFileSync(root + 'public/index.html', 'utf8')
-  const css = readFileSync(root + 'public/styles/commands.css', 'utf8')
-  assert.doesNotMatch(html, /id="(?:blueprintStatus|workerStatus|plannerConfirm)"/)
-  assert.doesNotMatch(html, /data-i18n="hud\.(?:blueprintLayoutHint|blueprintPaintHint|cell|sell|upgrade|removeGhost|goldNow|costNow|walkTo)/)
-  assert.doesNotMatch(css, /#(?:blueprintStatus|workerStatus)|\.planner-confirm/)
 })
 
 test('Deep Wood specialization and priority buttons issue working tower commands', t => {

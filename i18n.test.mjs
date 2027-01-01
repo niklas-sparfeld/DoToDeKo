@@ -1,8 +1,8 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { CAMPAIGN_MAIN_DESTINATIONS } from './public/campaign.js'
 import de from './public/locales/de.js'
 import {
@@ -68,21 +68,12 @@ test('missing German keys report and use an explicit fallback', () => {
   }
 })
 
-test('static markup is German from first paint without a language chooser or registration attributes', () => {
+test('the initial menu and help labels are German', () => {
   const html = readFileSync(join(root, 'public/index.html'), 'utf8')
   assert.match(html, /<html lang="de">/)
-  assert.doesNotMatch(html, /language-pending|languageChooser|language\.css|data-i18n|languageSettings|settingsLanguage|Language \/ Sprache/)
   assert.match(html, /id="menu" aria-label="Menü"/)
   assert.match(html, /id="help"[^>]*aria-label="So wird gespielt"/)
   assert.match(html, /id="openHowTo"[^>]*>[\s\S]*?So wird gespielt<\/span>/)
-  assert.match(html, /id="pointerSettings"/)
-  assert.ok(html.indexOf('id="pointerSettings"') < html.indexOf('id="soundSettings"'))
-  assert.doesNotMatch(html, /<link[^>]+language\.css/)
-  const client = readFileSync(join(root, 'public/client.js'), 'utf8')
-  assert.doesNotMatch(client, /restoreLanguage|setupLanguageGate|onLanguageChange|changeLanguage|languageChooser|settingsLanguage/)
-  assert.match(client, /requestAnimationFrame\(render\)\s*boot\(\)/)
-  const i18n = readFileSync(join(root, 'public/i18n.js'), 'utf8')
-  assert.doesNotMatch(i18n, /locales\/en|bramblewatch\.language|LANGUAGE_STORAGE|DICTIONARIES|changeLanguage|activateLanguage|readLanguagePreference|writeLanguagePreference|preferredBrowserLanguage|onLanguageChange|localeVersion/)
 })
 
 test('old language preferences are ignored without clearing profile or storage', async () => {
@@ -164,17 +155,6 @@ test('the German dictionary covers every authored catalog field', () => {
   }
   for (const key of expected) {
     assert.ok(hasTranslation(key), 'missing German catalog field ' + key)
-  }
-})
-
-test('retired story, journal and intro keys are absent from the dictionary', () => {
-  const retired = /^(journal\.|intro\.|content\.journal\.|content\.story\.|content\.storyLine\.)/
-  assert.deepEqual(Object.keys(de).filter(key => retired.test(key)), [])
-  for (const key of ['menu.storyHelp', 'menu.journal', 'menu.replayIntro', 'menu.replayEnding',
-    'hud.journal', 'hud.openJournal', 'hud.investigateOutpost', 'hud.noPlansUnlocked',
-    'bindings.journal', 'lobby.story', 'lobby.openStory', 'settings.language',
-    'settings.languageAria', 'language.title']) {
-    assert.equal(Object.hasOwn(de, key), false, 'retired German key ' + key)
   }
 })
 

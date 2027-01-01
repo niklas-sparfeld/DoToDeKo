@@ -1,65 +1,27 @@
-import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { controls } from './tests/input.mjs'
 import { camera } from './public/camera.js'
 import {
   DEFAULT_EDGE_SENSITIVITY, EDGE_BAND, MAX_EDGE_SENSITIVITY, MAX_FRAME_MS, MIN_EDGE_SENSITIVITY,
   PAN_SPEED, clampCursor, clampEdgeSensitivity, clampSensitivity, edgeIntent, inBounds,
-  moveLogicalCursor, panCamera, panVector, resolveCamera, supportsPointerLockRightClick,
+  moveLogicalCursor, panCamera, panVector, resolveCamera,
   wheelCameraAction, wheelDelta,
 } from './public/cursor.js'
 
 const rect = { left: 0, top: 0, right: 1279, bottom: 719 }
-const root = fileURLToPath(new URL('.', import.meta.url))
 
-test('battlefield click resumes confinement and Escape releases it without a header toggle', () => {
-  const html = readFileSync(join(root, 'public/index.html'), 'utf8')
-  assert.doesNotMatch(html, /id="confineCursor"/)
-  const input = readFileSync(join(root, 'public/input.js'), 'utf8')
-  assert.match(input, /window\.addEventListener\('pointerup',[\s\S]*?GAME_SURFACE_SELECTOR[\s\S]*?requestConfine\(\)/)
-  assert.match(input, /event\.code === 'Escape'[\s\S]*?releaseConfine\('escape'\)/)
-  assert.doesNotMatch(input, /confineCursor|PREFERRED_STORAGE/)
-  for (const file of ['public/client.js', 'public/hud.js', 'public/styles/overlays.css', 'public/styles/responsive.css']) {
-    assert.doesNotMatch(readFileSync(join(root, file), 'utf8'), /confineCursor/)
-  }
-})
-
-test('Firefox stays on the native cursor because pointer lock drops right-click orders', () => {
-  assert.equal(supportsPointerLockRightClick('Mozilla/5.0 (Macintosh; rv:140.0) Gecko/20100101 Firefox/140.0'), false)
-  assert.equal(supportsPointerLockRightClick('Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0'), false)
-  assert.equal(supportsPointerLockRightClick('Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/140.0 Safari/537.36'), true)
-  assert.equal(supportsPointerLockRightClick(''), true)
-  const input = readFileSync(join(root, 'public/input.js'), 'utf8')
-  const pointer = readFileSync(join(root, 'public/input-pointer.js'), 'utf8')
-  assert.match(pointer, /supportsPointerLockRightClick\(navigator\.userAgent\)/)
-  assert.match(pointer, /function requestConfine\(\) \{[\s\S]*?supportsPointerLockRightClick\(navigator\.userAgent\)/)
-  assert.match(pointer, /function lockAcquired\(\) \{[\s\S]*?supportsPointerLockRightClick\(navigator\.userAgent\)[\s\S]*?exitPointerLock/)
-  assert.match(input, /pointer\.requestConfine/)
-  assert.match(input, /pointer\.lockAcquired/)
-})
-
-test('locked pointer handlers keep Firefox compatibility mouse movement alive', () => {
-  const input = readFileSync(join(root, 'public/input.js'), 'utf8')
-  const handlers = {
-    pointermove: "window.addEventListener('pointermove'",
-    pointerdown: "window.addEventListener('pointerdown'",
-    pointerup: "window.addEventListener('pointerup'",
-    pointercancel: "window.addEventListener('pointercancel'",
-  }
-  for (const [type, marker] of Object.entries(handlers)) {
-    const start = input.indexOf(marker)
-    assert.ok(start >= 0, type)
-    const end = input.indexOf('}, true)', start)
-    assert.ok(end > start, type)
-    const block = input.slice(start, end)
-    assert.match(block, /isLocked\(\)/, type)
-    assert.doesNotMatch(block, /event\.preventDefault/, type)
-  }
-  const down = input.slice(input.indexOf(handlers.pointerdown), input.indexOf('}, true)', input.indexOf(handlers.pointerdown)))
-  assert.match(down, /handleLockedDown\(event\)/)
-  assert.match(input, /addEventListener\('mousemove',[\s\S]*?handleLockedMove\(event\)/)
+test('overhead input requests confinement on Chromium and preserves native Firefox right clicks', t => {
+  const { input, map } = controls(t)
+  let requests = 0
+  map.requestPointerLock = () => { requests++ }
+  t.mock.getter(navigator, 'userAgent', () => 'Mozilla/5.0 Firefox/140.0')
+  input.requestConfine()
+  assert.equal(requests, 0)
+  t.mock.restoreAll()
+  t.mock.getter(navigator, 'userAgent', () => 'Mozilla/5.0 Chrome/140.0 Safari/537.36')
+  input.requestConfine()
+  assert.equal(requests, 1)
 })
 
 test('confined cursor clamps each axis and discards boundary overflow', () => {

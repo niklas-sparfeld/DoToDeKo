@@ -1,6 +1,5 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { W, H, START, END } from './public/game.js'
 import { regionX, WOODS, fieldCell } from './public/world.js'
 import {
@@ -449,21 +448,6 @@ test('minimap view persists rotation, tilt, zoom, pan and region identity locall
   assert.deepEqual(clamped, { angle: 0.2, tilt: Math.PI / 9, zoom: 4, panX: 4, panY: 5, regionKey: 'x' })
   const flat = normalizeMinimapView({ angle: 0.2, tilt: 99, zoom: 0.1, panX: 4, panY: 5 })
   assert.deepEqual(flat, { angle: 0.2, tilt: 4 * Math.PI / 9, zoom: 1, panX: 0, panY: 0 })
-})
-
-test('client restores and persists camera and minimap state locally', () => {
-  const source = readFileSync(new URL('./public/client.js', import.meta.url), 'utf8')
-  const owner = readFileSync(new URL('./public/client-camera.js', import.meta.url), 'utf8')
-  assert.match(source, /createCameraPersistence\(\{ view, app, storage: cameraStorage \}\)/)
-  assert.match(source, /readMinimapView\(cameraStorage\)/)
-  assert.match(source, /cameraPersistence\.savedCamera\(\)\?\.scope === cameraScope\(snapshot\)/)
-  assert.match(source, /restoreCamera\(restored\)/)
-  assert.match(source, /addEventListener\('pagehide'/)
-  assert.match(owner, /readCameraView\(storage\)/)
-  assert.match(owner, /readMinimapView\(storage\)/)
-  assert.match(owner, /let savedCamera = storedCamera/)
-  assert.match(owner, /writeCameraView\(storage, pose\)/)
-  assert.match(owner, /writeMinimapView\(storage, minimapView\)/)
 })
 
 test('guided focus eases the pan and zoom together and yields to manual controls', () => {

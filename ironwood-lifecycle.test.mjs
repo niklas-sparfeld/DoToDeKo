@@ -86,27 +86,6 @@ test('Ironwood seed is fresh from Forked Path and retry keeps seed, trade, branc
   assert.equal(camp.towers.filter(t => t.weapon === camp.ironwood.weapons[0].id).length, 4)
 })
 
-test('Ironwood standalone and Endless modes restore without Camp', () => {
-  for (const mode of ['journey', 'endless']) {
-    const a = freshIronwood(88, 'hard', mode)
-    const b = freshIronwood(88, 'hard', mode)
-    assert.deepEqual(snapshotState(a), snapshotState(b))
-    assert.equal(a.mode, mode)
-    assert.equal(a.branch, 'ironwood')
-    if (mode === 'endless') assert.equal(a.world, 'ironwood')
-    const before = JSON.stringify(snapshotState(a))
-    assert.notEqual(act(a, { kind: 'returnCamp' }), undefined)
-    assert.equal(JSON.stringify(snapshotState(a)), before)
-    if (mode === 'endless') {
-      const restored = {}
-      assert.equal(restoreState(restored, JSON.parse(JSON.stringify(snapshotState(a)))), true)
-      assert.equal(restored.branch, 'ironwood')
-      assert.equal(restored.world, 'ironwood')
-      assert.equal(restored.mode, 'endless')
-    }
-  }
-})
-
 test('Ironwood mid-build recipe plans survive reload and complete deterministically', () => {
   const setup = () => {
     const g = freshIronwood(41)

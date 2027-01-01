@@ -1,4 +1,3 @@
-import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readCatalog } from './catalog.mjs'
@@ -13,7 +12,6 @@ import { start, act, deployAt, heroWorld } from './tests/helpers.mjs'
 import { controls } from './tests/input.mjs'
 
 configure(readCatalog())
-const root = fileURLToPath(new URL('.', import.meta.url))
 
 function placeHero(g, h, tile) {
   h.i = h.to = tile

@@ -151,24 +151,3 @@ test('Forked Path retry restores the wave checkpoint and keeps trades and branch
   const savedCheckpoint = snapshotState(g).checkpoint
   assert.equal('savedCamp' in savedCheckpoint, false)
 })
-
-test('Forked Path standalone and Endless modes restore without Camp', () => {
-  for (const mode of ['journey', 'endless']) {
-    const a = freshForkedPath(88, 'hard', mode)
-    const b = freshForkedPath(88, 'hard', mode)
-    assert.deepEqual(snapshotState(a), snapshotState(b))
-    assert.equal(a.mode, mode)
-    assert.equal(a.branch, 'forked-path')
-    if (mode === 'endless') assert.equal(a.world, 'forked-path')
-    const before = JSON.stringify(snapshotState(a))
-    assert.notEqual(act(a, { kind: 'returnCamp' }), undefined)
-    assert.equal(JSON.stringify(snapshotState(a)), before)
-    if (mode === 'endless') {
-      const restored = {}
-      assert.equal(restoreState(restored, JSON.parse(JSON.stringify(snapshotState(a)))), true)
-      assert.equal(restored.branch, 'forked-path')
-      assert.equal(restored.world, 'forked-path')
-      assert.equal(restored.mode, 'endless')
-    }
-  }
-})

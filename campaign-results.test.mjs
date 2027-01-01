@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { configure, rules, waves, waveSize } from './public/config.js'
@@ -56,21 +56,6 @@ test('campaign destinations supply concise German briefings with controls and mo
   assert.ok(campaignBriefingFor('mosswood-pass').steps.some(step =>
     step.textKey === 'content.progression.mosswood-pass.hint'))
   assert.ok(campaignBriefingFor('maul').steps.some(step => step.textKey === 'lobby.maulHint'))
-
-  const html = readFileSync('public/index.html', 'utf8')
-  const source = readFileSync('public/party-map.js', 'utf8')
-  for (const id of ['campaignBriefing', 'campaignBriefingSteps', 'campaignResult',
-    'campaignResultTeam', 'campaignResultPlayers', 'campaignResultRewards',
-    'campaignTradePicker', 'campaignTradeOptions']) {
-    assert.match(html, new RegExp('id="' + id + '"'))
-  }
-  assert.match(source, /fillBriefing\(briefing/)
-  assert.match(source, /renderResultSummary\(encounter, members\)/)
-  assert.doesNotMatch(html, /id="campaignHelp/)
-  const client = readFileSync('public/client.js', 'utf8')
-  const active = client.indexOf('partyMap?.updateActive(snapshot)')
-  const rifle = client.indexOf('camp.update()', client.indexOf('function handleSnapshot'))
-  assert.ok(active >= 0 && active < rifle, 'campaign controls must run before the Rifleman HUD returns')
 })
 
 test('battle counters resolve simultaneous kills once, separate events and restore with checkpoints', () => {

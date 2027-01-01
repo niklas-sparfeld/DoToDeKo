@@ -98,27 +98,6 @@ test('Gathering Storm seed is fresh from Ironwood and retry keeps seed, trade, b
   assert.equal(JSON.stringify(camp.gatheringStorm.army), checkpointArmy)
 })
 
-test('Gathering Storm standalone and Endless modes restore without Camp', () => {
-  for (const mode of ['journey', 'endless']) {
-    const a = freshGatheringStorm(88, 'hard', mode)
-    const b = freshGatheringStorm(88, 'hard', mode)
-    assert.deepEqual(snapshotState(a), snapshotState(b))
-    assert.equal(a.mode, mode)
-    assert.equal(a.branch, 'gathering-storm')
-    if (mode === 'endless') assert.equal(a.world, 'gathering-storm')
-    const before = JSON.stringify(snapshotState(a))
-    assert.notEqual(act(a, { kind: 'returnCamp' }), undefined)
-    assert.equal(JSON.stringify(snapshotState(a)), before)
-    if (mode === 'endless') {
-      const restored = {}
-      assert.equal(restoreState(restored, JSON.parse(JSON.stringify(snapshotState(a)))), true)
-      assert.equal(restored.branch, 'gathering-storm')
-      assert.equal(restored.world, 'gathering-storm')
-      assert.equal(restored.mode, 'endless')
-    }
-  }
-})
-
 test('Gathering Storm resumes reveal and fight, keeps readiness and grants, and never duplicates reveals', () => {
   const g = freshGatheringStorm(47)
   deploy(g, -1, 1)

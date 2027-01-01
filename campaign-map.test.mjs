@@ -174,23 +174,12 @@ test('destination states distinguish hidden, locked, available and completed wit
   assert.equal(campaignHasVictory(completed, 'ravine'), true)
 })
 
-test('every road and destination has a landscape anchor and inspection hooks', async () => {
+test('every campaign destination has a landscape anchor', async () => {
   const { sites, width, height } = await import('./public/campaign-landscape.js')
   for (const id of [...CAMPAIGN_MAIN_ROUTE, ...CAMPAIGN_OPTIONAL_DESTINATIONS]) {
     const [x, y] = sites[id]
     assert.ok(x > 0 && x < width && y > 0 && y < height, id)
   }
-  const { readFileSync } = await import('node:fs')
-  const html = readFileSync('public/index.html', 'utf8')
-  const source = readFileSync('public/party-map.js', 'utf8')
-  for (const id of ['partyMapDestinations', 'partyDestinationDetails', 'partyMapReveal', 'partyMapRoads']) {
-    assert.match(html, new RegExp('id="' + id + '"'))
-  }
-  assert.match(source, /renderRoads\(snapshot, allEntries, milestones\)/)
-  assert.match(source, /partyDestinationResumableBadge-/)
-  assert.match(source, /partyDestinationRecommendedBadge-/)
-  assert.match(source, /entry\.hidden &&/)
-  assert.match(source, /item\.dataset\.state = entry\.state/)
 })
 
 test('campaign relief builds finite clay geometry before and after the Timberwatch reveal', async () => {

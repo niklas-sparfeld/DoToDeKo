@@ -2,18 +2,9 @@ import { FOREST_WIDTH, FOREST_HEIGHT } from './public/forest-layout.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { freshGatheringStorm } from './public/state.js'
-import {
-  mapAt, buildableAt, boardTiles, boardRow, sectorEnd, sectorOf, localTile,
-  greatwoodEntryTile, isForestBoard, isForestMap, isGatheringStorm,
-  GATHERING_STORM_ROADS, GATHERING_STORM_KEEP, GATHERING_STORM_WIDTH,
-  GATHERING_STORM_HEIGHT, GATHERING_STORM_STRIP, deploymentSlot, formationPosition,
-} from './public/world.js'
-import {
-  gatheringStormMap, validateGatheringStormMap, gladeSquareSites,
-} from './public/gathering-storm-map.js'
-import { fresh } from './public/game.js'
+import { mapAt, buildableAt, boardTiles, sectorEnd, sectorOf, localTile, greatwoodEntryTile, GATHERING_STORM_ROADS, GATHERING_STORM_WIDTH, GATHERING_STORM_STRIP, deploymentSlot, formationPosition } from './public/world.js'
+import { gatheringStormMap, validateGatheringStormMap, gladeSquareSites } from './public/gathering-storm-map.js'
 import { isVisible, isHidden, isExplored } from './public/explore.js'
-import { walkRoute } from './public/pathing.js'
 
 test('Gathering Storm map validates the reserved deployment strip and three separated approaches for 100 seeds', () => {
   for (let seed = 0; seed < 100; seed++) {
@@ -70,17 +61,4 @@ test('Gathering Storm map validates the reserved deployment strip and three sepa
   assert.equal(isVisible(g, gladeTile), true)
   assert.equal(isHidden(g, gladeTile), false)
   assert.equal(isExplored(g, 1, gladeTile), true)
-})
-
-test('Gathering Storm shares forest queries and excludes Journey boards', () => {
-  const g = freshGatheringStorm(7)
-  assert.equal(isGatheringStorm(g), true)
-  assert.equal(isForestBoard(g), true)
-  assert.equal(isForestMap(mapAt(g, 0)), true)
-  for (const i of [0, 1, 3000, boardTiles(g) - 1])
-    assert.equal(boardRow(g, i), Math.floor(i / g.width))
-  assert.ok(walkRoute(g).some(value => value >= 0))
-  const journey = fresh('journey', 1, 7)
-  assert.equal(isForestBoard(journey), false)
-  assert.equal(isForestMap(mapAt(journey, 0)), false)
 })

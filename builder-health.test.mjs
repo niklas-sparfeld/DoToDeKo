@@ -168,24 +168,6 @@ function fakeDom(t) {
   return elements
 }
 
-test('the builder health bar lives at the top centre and is not in the vitals pane', () => {
-  const html = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8')
-  const topStart = html.indexOf('<div class="top-center">')
-  const topEnd = html.indexOf('<aside id="rosterPanel"', topStart)
-  const top = html.slice(topStart, topEnd)
-  assert.match(top, /id="builderHealth"/)
-  assert.match(top, /id="healthBar"/)
-  assert.ok(top.indexOf('id="builderHealth"') < top.indexOf('id="choices"'))
-
-  const vitalsStart = html.indexOf('<div class="vitals" id="vitals"')
-  const vitalsEnd = html.indexOf('<div id="workerCommands"', vitalsStart)
-  const vitals = html.slice(vitalsStart, vitalsEnd)
-  assert.doesNotMatch(vitals, /id="healthBar"/)
-  assert.doesNotMatch(vitals, /id="hpFill"/)
-  assert.doesNotMatch(vitals, /id="hpText"/)
-  assert.match(vitals, /id="heroHpTrack"/)
-})
-
 test('the HUD shows the top-centre health bar only while a builder is damaged or healing', t => {
   const elements = fakeDom(t)
   const g = builderArena()
@@ -229,17 +211,7 @@ test('the HUD shows the top-centre health bar only while a builder is damaged or
   assert.equal(elements.get('heroHpTrack').hidden, false)
 })
 
-test('the first-person health box drops the team Rifleman label and enlarges health info', t => {
-  const html = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8')
-  const vitalsStart = html.indexOf('<div class="vitals" id="vitals"')
-  const vitalsEnd = html.indexOf('<div id="workerCommands"', vitalsStart)
-  const vitals = html.slice(vitalsStart, vitalsEnd)
-  assert.doesNotMatch(vitals, /id="level"|id="roleGlyph"|role-glyph/)
-  const css = readFileSync(new URL('./public/styles/hud.css', import.meta.url), 'utf8')
-  assert.match(css, /body:has\(#camp:not\(\[hidden\]\)\) \.commands \.vitals\s*\{[^}]*min-width:\s*224px/s)
-  assert.match(css, /body:has\(#camp:not\(\[hidden\]\)\) \.vitals #heroHpTrack\s*\{[^}]*height:\s*24px/s)
-  assert.match(css, /body:has\(#camp:not\(\[hidden\]\)\) \.vitals #heroHpText\s*\{[^}]*font-size:\s*13px/s)
-
+test('the first-person health box shows Rifleman HP and active conditions', t => {
   const elements = fakeDom(t)
   const g = fresh('camp', 1, 7)
   assert.equal(act(g, { kind: 'deploy', type: 'ranger' }, 1), undefined)

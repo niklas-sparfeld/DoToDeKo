@@ -1,8 +1,5 @@
-import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { readCatalog } from './catalog.mjs'
 import { configure, rules } from './public/config.js'
 import { fresh } from './public/game.js'
@@ -13,7 +10,6 @@ import {
 import { hasKeyboardFocus, isButtonLike, isEditableTarget, isNativeActivation } from './public/keyboard.js'
 
 configure(readCatalog())
-const root = fileURLToPath(new URL('.', import.meta.url))
 
 test('Ctrl+C basic stat pages cycle Combat and Vitals with live hero values', () => {
   const g = fresh('forest', 1, 6)
@@ -65,27 +61,4 @@ test('keyboard helpers keep editable fields and keyboard-focused buttons native'
   assert.equal(isNativeActivation(button, 'Enter'), true)
   assert.equal(isNativeActivation(button, 'KeyQ'), false)
   assert.equal(hasKeyboardFocus({ matches: () => false, closest: () => null }), false)
-})
-
-test('completed League controls are wired without global context-menu capture', () => {
-  const html = readFileSync(join(root, 'public/index.html'), 'utf8')
-  const input = readFileSync(join(root, 'public/input.js'), 'utf8')
-  const overview = readFileSync(join(root, 'public/overview.js'), 'utf8')
-  const client = readFileSync(join(root, 'public/client.js'), 'utf8')
-  const hud = readFileSync(join(root, 'public/hud.js'), 'utf8')
-  const readme = readFileSync(join(root, 'README.md'), 'utf8')
-  assert.doesNotMatch(html, /window\.addEventListener\('contextmenu'/)
-  assert.match(input, /GAME_SURFACE_SELECTOR = '#map, #mini, #overview, #world, #woods, #camp'/)
-  assert.match(input, /contextmenu/)
-  assert.match(input, /matchesBinding\(bcode, bindings\.hero\.stats\)[\s\S]*cycleHeroBasicStats/)
-  assert.match(input, /return openMenu\?\.\(\)/)
-  assert.match(client, /basicStatsPage: 0/)
-  assert.match(client, /openMenu,/)
-  assert.doesNotMatch(html, /id="viewCenter"/)
-  assert.match(hud, /renderBasicStats/)
-  assert.match(html, /Strg\+C/)
-  assert.match(overview, /setOverviewHeld/)
-  assert.match(overview, /stopImmediatePropagation/)
-  assert.match(readme, /Ctrl\+C\*\* cycles/)
-  assert.match(readme, /hold \*\*Tab\*\*/i)
 })

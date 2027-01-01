@@ -1,11 +1,8 @@
-import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { drawPlayerBars, playerBarColor } from './public/player-bars.js'
 import { createCombatSoundTracker, isRoundStart } from './public/combat-audio.js'
 
-const root = fileURLToPath(new URL('.', import.meta.url))
 function fakeContext() {
   const calls = []
   const gradient = { addColorStop() {} }
@@ -42,27 +39,6 @@ test('projected Rifleman health bars draw above visible teammates and enemies', 
   assert.ok(ctx.calls.includes('fillRect'))
   drawPlayerBars(canvas, [], 640, 360)
   assert.ok(ctx.calls.filter(name => name === 'strokeText').length >= 2)
-  const css = readFileSync(root + 'public/styles/camp.css', 'utf8')
-  assert.match(css, /#campOverlay\s*\{[^}]*pointer-events:\s*none/s)
-  const html = readFileSync(root + 'public/index.html', 'utf8')
-  assert.match(html, /<section id="camp"[\s\S]*?<canvas id="campOverlay"/)
-  const scene = readFileSync(root + 'public/scene.js', 'utf8')
-  assert.match(scene, /function projectPlayerBars\(g, view, camera, pov\)/)
-  assert.match(scene, /hasLineOfSight\(g, eye, \{ a: f\.a, b: f\.b, z: base \+ height \* 0\.85 \}\)/)
-  assert.match(scene, /return pov \? projectPlayerBars\(g, view, camera, pov\) : null/)
-  const client = readFileSync(root + 'public/client.js', 'utf8')
-  assert.match(client, /drawPlayerBars\(campOverlay, bars, view\.w, view\.h\)/)
-  assert.match(client, /campOverlay\.hidden = false/)
-})
-
-test('first-person camp hides the stale overhead labels canvas', () => {
-  const css = readFileSync(root + 'public/styles/camp.css', 'utf8')
-  assert.match(
-    css,
-    /body:has\(#camp:not\(\[hidden\]\)\)\s*:is\([^)]*#map[^)]*\)\s*\{[^}]*display:\s*none\s*!important/s,
-  )
-  const html = readFileSync(root + 'public/index.html', 'utf8')
-  assert.ok(html.indexOf('<canvas id="map"') < html.indexOf('<section id="camp"'))
 })
 
 test('combat sound tracker plays every team shot, grenade throw and blast once', () => {
@@ -112,17 +88,6 @@ test('combat sound tracker plays every team shot, grenade throw and blast once',
   g.camp.shots.push({ time: 2, player: 1, team: 0, from: [10, 0.5, 10], to: [15, 0.5, 10] })
   tracker.update(g, 1)
   assert.equal(events.filter(([kind]) => kind === 'shot').length, 3, 'a restarted battle plays new shots again')
-
-  const audio = readFileSync(root + 'public/combat-audio.js', 'utf8')
-  assert.match(audio, /globalThis\.AudioContext \?\? globalThis\.webkitAudioContext/)
-  assert.match(audio, /audio\.shot\?\./)
-  assert.match(audio, /audio\.grenadeThrow\?\./)
-  assert.match(audio, /audio\.grenadeBlast\?\./)
-  assert.match(audio, /return g\?\.range \?\? g\?\.camp \?\? g\?\.greatwood\?\.rifle \?\? g\?\.light \?\? null/)
-  const client = readFileSync(root + 'public/client.js', 'utf8')
-  assert.match(client, /combatSounds\.update\(g, app\.seat\)/)
-  assert.match(client, /window\.addEventListener\('pointerdown', \(\) => soundEffects\.arm\(\)/)
-  assert.match(client, /window\.addEventListener\('keydown', \(\) => soundEffects\.arm\(\)/)
 })
 
 test('tower defense tracker plays tower fire and creep hit sounds once', () => {
@@ -168,14 +133,6 @@ test('tower defense tracker plays tower fire and creep hit sounds once', () => {
   tracker.update(g, 1)
   assert.equal(events.filter(([kind]) => kind === 'hit').length, 2, 'a killed creep still makes a hit sound')
   assert.equal(events.filter(([kind]) => kind === 'hit')[1][1].gone, true)
-
-  const sim = readFileSync(root + 'public/sim.js', 'utf8')
-  assert.match(sim, /g\.shots\.push\(\{\s*i:\s*t\.i,\s*tick:\s*g\.tick,/)
-  const audio = readFileSync(root + 'public/combat-audio.js', 'utf8')
-  assert.match(audio, /towerShot\(\{ kind = 'bolt'/)
-  assert.match(audio, /creepHit\(\{ gain = 1, pan = 0 \}/)
-  assert.match(audio, /audio\.towerShot\?\./)
-  assert.match(audio, /audio\.creepHit\?\./)
 })
 
 test('round start cue triggers once only for the same run moving from plan to play', () => {
@@ -189,15 +146,6 @@ test('round start cue triggers once only for the same run moving from plan to pl
   assert.equal(isRoundStart({ ...base, phase: 'lost' }, { ...base, phase: 'play' }), false)
   assert.equal(isRoundStart({ ...base, phase: 'plan' }, { ...base, phase: 'play', epoch: 1 }), true,
     'later waves in the same run start a new round')
-
-  const audio = readFileSync(root + 'public/combat-audio.js', 'utf8')
-  assert.match(audio, /roundStart\(\{ gain = 1 \} = \{\}\)/)
-  assert.match(audio, /Four low drum hits/)
-  assert.match(audio, /\[0\.72, 0\.36, 0\.78, 108, 36\]/)
-  assert.match(audio, /from: from \* 0\.55, to: Math\.max\(24, to \* 0\.62\)/)
-  assert.doesNotMatch(audio, /587\.33/)
-  const client = readFileSync(root + 'public/client.js', 'utf8')
-  assert.match(client, /if \(isRoundStart\(previous, snapshot\)\) combatAudio\.roundStart\(\)/)
 })
 
 test('range rockets and HE sound once across flight, contact, late join and reset', () => {

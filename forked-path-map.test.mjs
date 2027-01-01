@@ -2,11 +2,10 @@ import { FOREST_WIDTH, FOREST_HEIGHT } from './public/forest-layout.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { freshForkedPath } from './public/state.js'
-import { mapAt, buildableAt, boardTiles, boardRow, sectorEnd, sectorOf, localTile, greatwoodEntryTile, isForestBoard, isForestMap, isForkedPath, FORKED_PATH_ROADS, FORKED_PATH_KEEP, FORKED_PATH_WIDTH, FORKED_PATH_HEIGHT } from './public/world.js'
-import { fresh } from './public/game.js'
+import { mapAt, buildableAt, boardTiles, sectorEnd, sectorOf, localTile, greatwoodEntryTile, FORKED_PATH_ROADS } from './public/world.js'
 import { forkedPathMap, validateForkedPathMap } from './public/forked-path-map.js'
 import { isVisible, isHidden, isExplored } from './public/explore.js'
-import { routeFor, walkRoute } from './public/pathing.js'
+import { routeFor } from './public/pathing.js'
 
 function gladeTiles(source, glade) {
   const width = source.width
@@ -88,17 +87,4 @@ test('Forked Path middle route is a short straight while north and south stay lo
     assert.ok(middle < south - 8, `middle short seed ${seed}: ${middle} vs ${south}`)
     assert.equal(map.terrain.every(tile => tile === null), true)
   }
-})
-
-test('Forked Path shares forest queries and excludes Journey boards', () => {
-  const g = freshForkedPath(7)
-  assert.equal(isForkedPath(g), true)
-  assert.equal(isForestBoard(g), true)
-  assert.equal(isForestMap(mapAt(g, 0)), true)
-  for (const i of [0, 1, 3000, boardTiles(g) - 1])
-    assert.equal(boardRow(g, i), Math.floor(i / g.width))
-  assert.ok(walkRoute(g).some(value => value >= 0))
-  const journey = fresh('journey', 1, 7)
-  assert.equal(isForestBoard(journey), false)
-  assert.equal(isForestMap(mapAt(journey, 0)), false)
 })

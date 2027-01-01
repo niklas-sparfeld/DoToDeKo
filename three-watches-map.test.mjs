@@ -2,8 +2,7 @@ import { FOREST_WIDTH, FOREST_HEIGHT } from './public/forest-layout.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { freshThreeWatches, freshGreatwood } from './public/state.js'
-import { mapAt, buildableAt, boardTiles, boardRow, sectorEnd, sectorOf, localTile, greatwoodEntryTile, isForestBoard, isForestMap, THREE_WATCHES_ROADS, THREE_WATCHES_KEEP, THREE_WATCHES_WIDTH, THREE_WATCHES_HEIGHT } from './public/world.js'
-import { fresh } from './public/game.js'
+import { mapAt, buildableAt, boardTiles, sectorEnd, sectorOf, localTile, greatwoodEntryTile, THREE_WATCHES_ROADS } from './public/world.js'
 import { threeWatchesMap, validateThreeWatchesMap } from './public/three-watches-map.js'
 import { isVisible, isHidden, isExplored } from './public/explore.js'
 
@@ -71,16 +70,4 @@ test('Three Watches does not inherit or rewrite Greatwood terrain specials', () 
   for (const i of [0, 1, 3000, boardTiles(g) - 1]) assert.equal(mapAt(g, i), map)
   assert.equal(fills, 0, 'map lookups do not rewrite the terrain')
   map.terrain.fill = fill
-})
-
-test('shared forest board queries agree across both branch worlds and exclude Journey boards', () => {
-  for (const g of [freshGreatwood(7), freshThreeWatches(7)]) {
-    assert.equal(isForestBoard(g), true)
-    assert.equal(isForestMap(mapAt(g, 0)), true)
-    for (const i of [0, 1, 3000, boardTiles(g) - 1])
-      assert.equal(boardRow(g, i), Math.floor(i / g.width))
-  }
-  const journey = fresh('journey', 1, 7)
-  assert.equal(isForestBoard(journey), false)
-  assert.equal(isForestMap(mapAt(journey, 0)), false)
 })

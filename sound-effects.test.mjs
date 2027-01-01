@@ -152,17 +152,14 @@ test('settings persist mute and effect/ambience levels into the shared audio gra
   assert.deepEqual(readAudioSettings(storage), { muted: false, effects: 0.7, ambience: 0.25 })
 })
 
-test('the eight first-pass clips are small mono-friendly MP3s with a maintained source ledger', () => {
+test('sampled cues use budgeted MP3s with a maintained source ledger', () => {
   const files = new Set()
   for (const cue of Object.values(CUE_TABLE)) {
     for (const part of cue.parts ?? []) for (const file of part.files ?? []) files.add(file)
   }
-  assert.deepEqual([...files].sort(), [
-    'catch-a.mp3', 'catch-b.mp3', 'impact-a.mp3', 'peg-a.mp3', 'peg-b.mp3',
-    'scrape-a.mp3', 'timber-a.mp3', 'timber-b.mp3',
-  ])
+  assert.ok(files.size > 0)
   let total = 0
-  let mp3 = readFileSync(join(root, 'docs/audio-sources.md'), 'utf8')
+  const mp3 = readFileSync(join(root, 'docs/audio-sources.md'), 'utf8')
   for (const file of files) {
     const path = join(root, 'public/audio/sfx', file)
     assert.ok(existsSync(path), file + ' exists')
@@ -175,12 +172,6 @@ test('the eight first-pass clips are small mono-friendly MP3s with a maintained 
     assert.ok(mp3.includes('public/audio/sfx/' + file), file + ' is in the source ledger')
   }
   assert.ok(total < 250 * 1024, 'first pass stays under the 250 KB budget')
-  assert.match(mp3, /tools\/generate-sfx\.py/)
-  assert.match(mp3, /21 December 2026|2026-12-21/)
-  assert.match(mp3, /Original project asset/)
-  assert.match(mp3, /edit and distribute/)
-  const server = readFileSync(join(root, 'server.mjs'), 'utf8')
-  assert.match(server, /'\.mp3': 'audio\/mpeg'/)
 })
 
 test('cue playback alternates takes locally, falls back for failed files and never waits or replays late downloads', async () => {
@@ -502,51 +493,6 @@ test('net reports discrete action success and rejection while preserving receipt
   app.online = false
   assert.equal(await net.send('build', 11, { queue: false }), undefined)
   assert.equal(actions.length, 3, 'offline gestures are silent')
-})
-
-test('client, bells, settings and mix implement the controllable desktop sound path', () => {
-  const client = readFileSync(join(root, 'public/client.js'), 'utf8')
-  assert.match(client, /createSoundEffectTracker\(\{ sink: soundEffects/)
-  assert.match(client, /soundTracker\.update\(snapshot, \{ seat: app\.seat \}\)/)
-  assert.match(client, /onAction: result => soundTracker\.handleActionResult\(result\)/)
-  assert.match(client, /soundEffects\.setHidden\(document\.hidden\)/)
-  assert.match(client, /soundEffects\.setAmbience\(ambience\)/)
-  assert.doesNotMatch(client, /yieldToStory/)
-  assert.match(client, /soundEffects\.loadForRole\(/)
-  assert.match(client, /soundEffects\.loadForArea\(/)
-  assert.match(client, /bindSettingSlider\('effectsVolume'/)
-  assert.match(client, /bindSettingSlider\('ambienceVolume'/)
-  assert.match(client, /\$\('soundMuted'\)\.onchange/)
-  assert.match(client, /combatSounds\.update\(g, app\.seat\)/)
-
-  const html = readFileSync(join(root, 'public/index.html'), 'utf8')
-  assert.doesNotMatch(html, /id="soundMute"/)
-  assert.match(html, /id="soundSettings"/)
-  assert.match(html, /id="soundMuted" type="checkbox"/)
-  assert.match(html, /id="effectsVolume" type="range"/)
-  assert.match(html, /id="ambienceVolume" type="range"/)
-
-  const light = readFileSync(join(root, 'public/light-ui.js'), 'utf8')
-  assert.match(light, /combatAudio\.bell\(\{ delay, pan, pitch \}\)/)
-  assert.doesNotMatch(light, /new AudioContext\(\)/)
-  assert.match(light, /this\.stroke\(1\.3, -0\.85, 392\)/)
-  assert.match(light, /this\.stroke\(1\.65, 0\.85, 659\)/)
-
-  const audio = readFileSync(join(root, 'public/combat-audio.js'), 'utf8')
-  assert.match(audio, /const RAMP_SECONDS = 0\.03/)
-  assert.match(audio, /effectsBus\.connect\(master\)/)
-  assert.match(audio, /alertsBus\.connect\(master\)/)
-  assert.match(audio, /ambienceBus\.connect\(master\)/)
-  assert.match(audio, /bass\.type = 'lowshelf'/)
-  assert.match(audio, /bass\.frequency\.value = 155/)
-  assert.match(audio, /bass\.gain\.value = 7/)
-  assert.match(audio, /air\.gain\.value = -2/)
-  assert.match(audio, /duckEffects\(/)
-  assert.match(audio, /setHidden\(/)
-  assert.match(audio, /startAmbience\(/)
-  assert.match(audio, /playClip\(/)
-  assert.match(audio, /synthCue\(/)
-  assert.match(audio, /lostHeart/)
 })
 
 test('repeated input leaves ambience running and visibility suppression survives a tab switch', () => {

@@ -1,3 +1,4 @@
+import { worldProgressionIndex } from './public/modes.js'
 import { ruinTile, availableCharacters, areaName } from './public/expedition.js'
 import { rules, waveSize, currentWave, waves, waveScale } from './public/config.js'
 const PRICE = rules.towers[0].levels[0].cost
@@ -47,17 +48,10 @@ test('Endless chooses a world and rejects unknown worlds without resetting play'
 
 test('Endless offers every campaign world with its map, roster and rules', () => {
   const worlds = endlessWorlds()
-  assert.deepEqual(worlds.map(world => world.name), [
-    ...rules.progression.slice(0, 10).map(entry => entry.title),
-    rules.progression[11].title,
-    rules.progression[12].title,
-    rules.progression[13].title,
-    rules.progression[14].title,
-    rules.progression[15].title,
-    'Feldstellung',
-    'Sprengplatz',
-  ])
-  assert.equal(worlds.at(-1).id, 'sprengplatz')
+  const ids = worlds.map(world => world.id)
+  assert.equal(new Set(ids).size, ids.length)
+  for (const id of [...rules.worlds.map(world => world.id), 'trenchworks', 'sprengplatz'])
+    assert.ok(ids.includes(id), id)
   for (const world of worlds) {
     const g = fresh('endless', 1, 7, 'normal', undefined, world.id)
     assert.equal(g.mode, 'endless', world.id)
@@ -86,6 +80,7 @@ test('Endless offers every campaign world with its map, roster and rules', () =>
       assert.equal(restoredTrench.area, 'trenchworks')
       continue
     }
+    assert.equal(rules.progression[worldProgressionIndex(g)]?.id, world.id)
     if (world.id === 'greatwood') {
       assert.equal(g.branch, 'greatwood')
       assert.deepEqual(availableCharacters(g), [-1, -2, 0, 1, 2, 'ranger'])

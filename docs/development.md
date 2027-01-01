@@ -94,6 +94,17 @@ or narrow-viewport checks.
 
 ## Test loop
 
+Start with the player action and its observable outcome. Extend a server run,
+client interaction or seeded simulation that already reaches it. Keep a focused
+test when it exercises a distinct failure mode, such as a corrupt save, a
+geometry boundary or an interrupted command. Use the shared forest lifecycle
+cases for behavior common to the Deep Wood.
+
+When requirements change, replace or delete superseded assertions. Check
+whether a legacy case still has a supported caller or save format. Avoid
+copying catalog tables or matching implementation text, CSS and private
+function names. Check visual layout in the desktop browser.
+
 From the root, run relevant files while editing. On the host prefix each
 `node` command below with `mise x node@24.20.0 --`. Inside the VM use them directly.
 

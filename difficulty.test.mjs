@@ -1,6 +1,5 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { fresh, step, snapshotState, restoreState } from './public/game.js'
 import { act, start } from './tests/helpers.mjs'
 import { rules, difficultyAvailable, difficultyAttack, difficultyStats, waveScale } from './public/config.js'
@@ -58,12 +57,6 @@ test('a new Endless world can choose difficulty independently', () => {
   assert.equal(difficultyAvailable(g), true)
   assert.equal(act(g, { kind: 'difficulty', difficulty: 'brutal' }), undefined)
   assert.equal(g.difficulty, 'brutal')
-})
-
-test('difficulty is chosen once when creating a run', () => {
-  const html = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8')
-  assert.match(html, /id="newRunDifficulty"/)
-  assert.doesNotMatch(html, /id="difficulty(Button|Choices)?"/)
 })
 
 test('spawned enemies use the selected attack multiplier', () => {

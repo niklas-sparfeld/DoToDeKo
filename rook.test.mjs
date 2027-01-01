@@ -16,7 +16,6 @@ import { checkpoints } from './public/state.js'
 import { enemy } from './public/config.js'
 import { body, limb } from './public/voxels.js'
 import { rookHudState, drawRookFloor } from './public/rook-ui.js'
-import { readFileSync } from 'node:fs'
 import { reach } from './tests/journey.mjs'
 import { initParty, assignRoles, playCompanions, partyAction } from './companions.mjs'
 
@@ -816,7 +815,6 @@ test('an arena fight saves and restores mid-action, and AI companions cover buil
   }
 })
 
-
 test('Rook has the tall jagged black fighter model, health bar wiring and readable floor marks', () => {
   const boxes = []
   const block = (...args) => boxes.push(args)
@@ -849,13 +847,6 @@ test('Rook has the tall jagged black fighter model, health bar wiring and readab
   g.gates = true
   assert.equal(rookHudState(g), null)
   delete g.gates
-  const html = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8')
-  assert.match(html, /id="rookBar"/)
-  assert.match(html, /id="rookDivider1"/)
-  assert.match(html, /id="rookDivider2"/)
-  assert.match(html, /href="\/styles\/rook\.css"/)
-  const css = readFileSync(new URL('./public/styles/rook.css', import.meta.url), 'utf8')
-  assert.match(css, /rook-divider-break/)
 
   // The overhead floor overlay draws every attack without depending on the world.
   const c = new Proxy({}, {

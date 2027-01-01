@@ -26,7 +26,7 @@ const campFields = g => ({
   gold: g.gold,
 })
 
-test('both forests create deterministic seeded encounters with explicit roles, shares and connected routes', () => {
+test('all forests create deterministic seeded encounters with explicit roles, shares and connected routes', () => {
   for (const spec of FORESTS) {
     const options = { seed: 73, difficulty: 'hard', seats: [[1, -1], [2, -1], [3, -1]] }
     const a = freshEncounter(spec.id, options)
@@ -46,7 +46,7 @@ test('both forests create deterministic seeded encounters with explicit roles, s
   }
 })
 
-test('forest quintology keeps explored ground revealed regardless of the sight mask', () => {
+test('Deep Wood keeps explored ground revealed regardless of the sight mask', () => {
   for (const spec of FORESTS) {
     const g = freshEncounter(spec.id, { seed: 7, difficulty: 'normal', seats: [[1, -1]] })
     const state = g[spec.stateKey]
@@ -90,7 +90,7 @@ test('Camp has no gate or dropdown world selection; the continuous road enters G
   assert.equal(camp.continuation?.approach, true)
 })
 
-test('both forests round-trip saves and checkpoints while keeping coordinates, routes, shares and Camp data', () => {
+test('all forests round-trip saves and checkpoints while keeping coordinates, routes, shares and Camp data', () => {
   for (const spec of FORESTS) {
     const g = campDeparture(spec.id, {
       seed: 61, difficulty: 'hard', roles: [[1, -1], [2, -1]],
@@ -137,7 +137,7 @@ test('both forests round-trip saves and checkpoints while keeping coordinates, r
   }
 })
 
-test('both forests retry from the wave-start checkpoint with seeds, seats, routes and shares intact', () => {
+test('all forests retry from the wave-start checkpoint with seeds, seats, routes and shares intact', () => {
   for (const spec of FORESTS) {
     const g = freshEncounter(spec.id, {
       seed: 51, difficulty: 'brutal', seats: [[1, -1], [2, -1]],
@@ -211,7 +211,7 @@ test('forward forest transitions preserve Camp fields and completed siblings', (
   assert.deepEqual({ ...savedFields, gold: 0 }, { ...campState, gold: 0 })
 })
 
-test('both forests keep supported Endless worlds deterministic, shared and restorable without Camp', () => {
+test('all forests keep supported Endless worlds deterministic, shared and restorable without Camp', () => {
   for (const spec of FORESTS) {
     const options = {
       seed: 88, difficulty: 'nightmare', mode: 'endless', seats: [[1, -1], [2, -1]],

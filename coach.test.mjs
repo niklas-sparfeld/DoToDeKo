@@ -1,18 +1,13 @@
-import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { fresh, step } from './public/game.js'
 import { act, start } from './tests/helpers.mjs'
 import { onward } from './public/state.js'
 import { discover } from './tests/journey.mjs'
 import {
-  coachContext, coachStepFor, resolveCoachStep, coachSteps, coachStepIds,
+  coachContext, coachStepFor, resolveCoachStep,
   coachStorageKey, readCoachProgress, writeCoachProgress,
 } from './public/coach.js'
-
-const root = fileURLToPath(new URL('.', import.meta.url))
 
 function heroFor(g, seat = 1) {
   const h = g.party.find(p => p.player === seat)
@@ -181,24 +176,4 @@ test('coach progress is stored per browser, filters unknown ids and respects ski
   assert.equal(skipped.step, null)
   const dismissed = coachStepFor(ctx, { done: ['ravine-deploy'], skipped: false })
   assert.equal(dismissed.step, null)
-})
-
-test('guided tips are wired into the page, menu, client and stylesheet', () => {
-  assert.equal(coachStorageKey, 'bramblewatch.coach.v1')
-  assert.equal(new Set(coachStepIds).size, coachSteps.length)
-  assert.ok(coachSteps.every(step => step.frontier >= 1 && step.frontier <= 5))
-  const html = readFileSync(join(root, 'public/index.html'), 'utf8')
-  assert.match(html, /href="\/styles\/coach\.css"/)
-  assert.match(html, /id="replayGuide"/)
-  assert.match(html, /Tutorial-Tipps wiederholen/)
-  const client = readFileSync(join(root, 'public/client.js'), 'utf8')
-  assert.match(client, /from '\.\/coach\.js'/)
-  assert.match(client, /createCoach\(app/)
-  assert.match(client, /\$\('replayGuide'\)\.onclick/)
-  assert.match(client, /coach\?\.tick\(now\)/)
-  assert.match(client, /coach\?\.update\(true\)/)
-  const css = readFileSync(join(root, 'public/styles/coach.css'), 'utf8')
-  assert.match(css, /\.coach-spot/)
-  assert.match(css, /\.coach-card/)
-  assert.match(css, /prefers-reduced-motion/)
 })

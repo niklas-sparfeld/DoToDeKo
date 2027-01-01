@@ -1,7 +1,5 @@
-import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { readCatalog } from './catalog.mjs'
 import { configure, rules } from './public/config.js'
 import { fresh, act as rawAct, step } from './public/game.js'
@@ -9,14 +7,12 @@ import { evaluateBlueprint, plannedBuilds, towerTotals } from './public/actions.
 import { SELECTION, reconcileSelection, towerInspectSelection } from './public/selection.js'
 import { ghostRemovalSelection, plannerTowersInBox, quoteSale, quoteUpgrade } from './public/planners.js'
 import { controls } from './tests/input.mjs'
-import { defaultBindings, matchesBinding } from './public/bindings.js'
-import { createDraft } from './public/draft.js'
+import { createDraft, heroDisplayName } from './public/draft.js'
 import { freshGreatwood } from './public/state.js'
 import { x, y } from './public/world.js'
 
 configure(readCatalog())
 const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
-const root = fileURLToPath(new URL('.', import.meta.url))
 const ROW = Array.from({ length: 6 }, (_, n) => 1 * 31 + 4 + n)
 
 function blueprintGame(seed = 6) {
@@ -141,8 +137,6 @@ test('ghost removal toolbar and shortcuts use the previewed job ids and exit cle
     { id: 22, batch: 1, player: 1, i: ROW[1], type: 0, kind: 'blueprint', planned: true },
     { id: 23, batch: 1, player: 2, i: ROW[2], type: 0, kind: 'blueprint', planned: true },
   ]
-  const defaults = defaultBindings()
-  assert.equal(matchesBinding('KeyD', defaults.blueprint.removeGhosts), true)
   // Ctrl+D equips the tool; plain D remains walking right.
   press('d', true)
   assert.equal(app.blueprint.planner, 'removeGhosts')
@@ -404,9 +398,8 @@ test('Engineer empty-hand clicks inspect towers read-only while Foreman selectio
   assert.equal(foreman.calls.at(-1)[0], 'sell')
 })
 
-test('deployment dialog explains Foreman and Engineer choices and new shortcuts are bindable', t => {
+test('an Engineer can switch to Foreman from the deployment dialog', t => {
   const { app } = controls(t, { blueprint: true })
-  // Render the live dialog so initialization errors fail before checking its copy.
   const nodes = new Map()
   function element() {
     return {
@@ -422,26 +415,15 @@ test('deployment dialog explains Foreman and Engineer choices and new shortcuts 
     if (!nodes.has(id)) nodes.set(id, element())
     return nodes.get(id)
   }
-  const { draft, drafting } = createDraft(app, { send() {} })
+  const orders = []
+  const { draft, drafting } = createDraft(app, { send: (...args) => orders.push(args) })
   draft.open = true
   drafting()
   const text = node => [node.textContent, ...(node.children ?? []).map(text)].join(' ')
-  const roster = text(nodes.get('roster'))
-  const html = readFileSync(root + 'public/index.html', 'utf8')
-  const bindings = defaultBindings()
-  assert.equal(bindings.blueprint.removeGhosts, 'KeyD')
-  assert.equal(bindings.blueprint.upgradePlanner, 'KeyU')
-  assert.equal(bindings.blueprint.sellPlanner, 'KeyD')
-  assert.equal(bindings.builder.rush, 'KeyE')
-  assert.equal(bindings.builder.tower0, 'KeyY')
-  assert.equal(bindings.builder.tower3, 'KeyV')
-  assert.equal(bindings.builder.relocate, 'KeyX')
-  assert.equal(bindings.blueprint.menu, undefined)
-  for (const id of ['blueprintCopy', 'blueprintPaste', 'blueprintUpgradePlanner', 'blueprintDeconstruct'])
-    assert.match(html, new RegExp('id="' + id + '"'))
-  assert.doesNotMatch(html, /id="(?:blueprintBuildings|blueprintClear|blueprintRemoveGhosts|buildingsMenu|plannerConfirm)"/)
-  assert.match(roster, /Zieh ganze Turmreihen auf und kopiere Layouts/)
-  assert.match(roster, /Lass deine Türme ein Ziel fokussieren/)
-  assert.match(roster, /kopiere Layouts/)
-  assert.match(roster, /Ziel fokussieren, beschleunige den Bau oder versetze einzelne Türme/)
+  const descendants = node => [node, ...(node.children ?? []).flatMap(descendants)]
+  const roster = nodes.get('roster')
+  assert.ok(text(roster).includes(heroDisplayName(-2)))
+  const foreman = descendants(roster).find(node => node.onclick && text(node).includes(heroDisplayName(-1)))
+  foreman.onclick()
+  assert.deepEqual(orders, [['deploy', null, { type: -1 }]])
 })
