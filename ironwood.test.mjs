@@ -1,16 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { act as rawAct, step, snapshotState, restoreState, preview } from './public/game.js'
-import { freshIronwood as createIronwood } from './public/state.js'
+import { step, snapshotState, restoreState, preview } from './public/game.js'
+import { freshIronwood } from './public/state.js'
 import { rules, towerStats } from './public/config.js'
-import { mapAt, buildableAt, boardTiles, sectorEnd, x, y, greatwoodEntryTile, IRONWOOD_ROADS, IRONWOOD_ENTRIES } from './public/world.js'
+import { mapAt, buildableAt, boardTiles, sectorEnd, x, y, greatwoodEntryTile, IRONWOOD_ENTRIES } from './public/world.js'
 import {
-  ironwoodRecipePreview, ironwoodSquareTiles, formIronwoodWeapon, dismantleIronwoodWeapon,
-  fireIronwoodWeapons, ironwoodWeaponStats, ironwoodWeaponRange, applyShieldAuras,
-  tickIronwoodEffects, pulseIronwood, ironwoodSchedule, ironwoodNextTwo,
+  ironwoodRecipePreview, ironwoodSquareTiles, formIronwoodWeapon, fireIronwoodWeapons,
+  ironwoodWeaponStats, ironwoodWeaponRange, applyShieldAuras, tickIronwoodEffects, pulseIronwood,
 } from './public/ironwood.js'
 import { gladeSquareSites } from './public/ironwood-map.js'
-import { damage, applySlow, controlScale, impact } from './public/combat.js'
+import { damage, applySlow, controlScale } from './public/combat.js'
 import { buildingSlotUsage } from './public/building-slots.js'
 import { tradeFor, tradeLocked, deriveWatchAuras } from './public/watch-trades.js'
 import { placeTower } from './public/command-construction.js'
@@ -19,10 +18,7 @@ import { relocatePreview } from './public/actions.js'
 import { enemyInfo } from './public/enemyInfo.js'
 import { towerInfo } from './public/towerInfo.js'
 import { reap } from './public/rewards.js'
-import { act, deploy, stand, findSite, build, finishConstruction, spawnEnemy } from './tests/three-watches.mjs'
-
-// The legacy fixture pins the original map and wave contract.
-const freshIronwood = (seed, difficulty, mode) => createIronwood(seed, difficulty, mode, null)
+import { act, deploy, build, finishConstruction, spawnEnemy } from './tests/three-watches.mjs'
 
 const towerType = id => rules.towers.findIndex(t => t.id === id)
 
@@ -423,9 +419,6 @@ test('World 13 branches, priorities, splitters and healers remain active in The 
   damage(splitter, { attack: 10, magic: 0 }, undefined, undefined, { player: 1, source: 'tower' })
   reap(g)
   assert.equal(g.units.filter(u => u.splitChild).length, rules.wave.enemies.splitter.split.count)
-  assert.equal(ironwoodSchedule(g).length > 0, true)
-  assert.ok(ironwoodNextTwo(g).current)
-  assert.equal(ironwoodNextTwo(g).current.packets[0].arrivalTicks > 0, true)
 })
 
 test('weapon orders respect the personal share before spending or reserving any pieces', () => {

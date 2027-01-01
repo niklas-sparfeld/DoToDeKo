@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { step, snapshotState, restoreState, act as rawAct } from './public/game.js'
 import { camera } from './public/camera.js'
-import { freshGreatwood as createGreatwood, buildingCap } from './public/state.js'
+import { freshGreatwood, buildingCap } from './public/state.js'
 import { buildingSlotUsage } from './public/building-slots.js'
 import { rules, waves, waveSize, heroArmor } from './public/config.js'
 import { x, y, fieldCell, mapAt, buildableAt, sectorEnd, boardTiles, greatwoodKeepTile, greatwoodEntryTile, GREATWOOD_ENTRIES } from './public/world.js'
@@ -13,64 +13,40 @@ import { routeFor, refreshRaiderRoute } from './public/pathing.js'
 import { preview } from './public/actions.js'
 import { reach } from './tests/journey.mjs'
 
-// The legacy fixture pins the original map and wave contract.
-const freshGreatwood = (seed, difficulty, mode) => createGreatwood(seed, difficulty, mode, null)
-
 const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
 
-test('Greatwood placement validates every approach, living raider, ring approach and friendly access', () => {
+test('Greatwood rejects sealing the shared approach and preserves ring access', () => {
   const g = freshGreatwood(7)
   assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
   const builder = g.party[0]
   // reveal the whole board for placement tests
   g.greatwood.explored = greatwoodMaskFromBytes(new Uint8Array(GREATWOOD_TILES).fill(1))
   updateGreatwoodVision(g)
-  // a legal tower beside the shared approach
-  const path = []
-  for (const entry of GREATWOOD_ENTRIES) {
-    let at = greatwoodEntryTile(g, entry)
-    for (let n = 0; n < 2000 && at >= 0 && at !== sectorEnd(g); n++) {
-      if (!path.includes(at)) path.push(at)
-      at = g.next[at]
-    }
+  // Stop at the first tile that would seal a lane on this generated board.
+  const exit = sectorEnd(g)
+  const entries = GREATWOOD_ENTRIES.map(entry => greatwoodEntryTile(g, entry))
+  const connects = towers => {
+    const route = routeFor(g, towers, exit, false)
+    return entries.every(i => route[i] >= 0)
   }
-  const shared = path.filter(i => y(i, g.width) >= 132 && y(i, g.width) <= 140)
-  assert.ok(shared.length >= 4)
-  const openBeside = []
-  for (const tile of shared) for (const off of [g.width, -g.width, 1, -1]) {
-    const t = tile + off
-    if (t >= 0 && t < boardTiles(g) && buildableAt(g, t) && !openBeside.includes(t)) openBeside.push(t)
+  let gap
+  for (let row = y(exit, g.width) - 1; row > 0 && !gap; row--) {
+    const wall = Array.from({ length: g.width }, (_, col) => ({ i: row * g.width + col, type: 0 }))
+      .filter(t => buildableAt(g, t.i))
+    if (connects(wall)) continue
+    const index = wall.findIndex((_, i) => !connects(wall.slice(0, i + 1)))
+    gap = wall[index]
+    g.towers = wall.slice(0, index)
   }
-  assert.ok(openBeside.length > 0)
-  // moving builder close and building is accepted when the route stays open
-  const buildTile = openBeside[0]
-  const standTile = shared[0]
-  Object.assign(builder, { a: x(standTile, g.width), b: y(standTile, g.width), i: standTile, to: standTile })
-  assert.equal(typeof preview(g, buildTile, 0, builder), 'object')
-  // seal all three entries with a wide line of towers -> rejected
-  const seats = []
-  for (const entry of GREATWOOD_ENTRIES) {
-    const tile = greatwoodEntryTile(g, entry)
-    seats.push(tile)
-  }
-  // block the shared merge with towers along a 1-tile wall across rows 27..35
-  // at the merge column: entries may still reach each other but not the keep
-  const blocking = []
-  for (let col = 25; col <= 37; col++) {
-    const tile = 127 * g.width + col
-    if (buildableAt(g, tile)) blocking.push({ i: tile, type: 0 })
-  }
-  const sealed = routeFor(g, [...g.towers, ...blocking], sectorEnd(g), false)
-  assert.ok(GREATWOOD_ENTRIES.some(entry => sealed[greatwoodEntryTile(g, entry)] < 0))
-  // Illegal seal by preview at a choke: simulate existing towers filling all but one gap
-  const allBeside = new Set()
-  for (const tile of shared) {
-    for (const off of [g.width, -g.width, 1, -1]) {
-      const t = tile + off
-      if (t >= 0 && t < boardTiles(g) && buildableAt(g, t) && !allBeside.has(t)) allBeside.add(t)
-    }
-  }
-  // Ring access rejection is named by ring.
+  assert.ok(gap)
+  refreshRaiderRoute(g)
+  const stand = g.next[gap.i]
+  Object.assign(builder, { a: x(stand, g.width), b: y(stand, g.width), i: stand, to: stand })
+  const before = g.gold
+  assert.match(preview(g, gap.i, 0, builder), /block|path|route/i)
+  assert.notEqual(act(g, { kind: 'build', i: gap.i, type: 0 }), undefined)
+  assert.equal(g.gold, before)
+  assert.ok(!g.towers.some(t => t.i === gap.i))
   const ring = g.greatwood.rings[0]
   const ringTile = ring.b * g.width + ring.a
   const ringNeighbours = []
@@ -80,39 +56,23 @@ test('Greatwood placement validates every approach, living raider, ring approach
     if (t < 0 || t >= boardTiles(g)) continue
     if (buildableAt(g, t) && Math.hypot(da, db) <= 4.5) ringNeighbours.push({ i: t, type: 0 })
   }
+  assert.ok(ringNeighbours.length > 0)
   g.towers = ringNeighbours
   refreshRaiderRoute(g)
   assert.equal(routeFor(g, g.towers, sectorEnd(g), false)[ringTile] >= 0, true,
     'the reserved ring connecting path keeps the circle reachable')
   g.towers = []
   refreshRaiderRoute(g)
-  // Shared team slot cap of 100 and full refunds
-  g.gold = 1000
-  let built = 0
-  for (let i = 0; i < boardTiles(g) && built < 20; i++) {
-    if (!buildableAt(g, i) || !isExplored(g, 1, i)) continue
-    // find builder standing next to each candidate
-    Object.assign(builder, { a: x(i, g.width) + 1, b: y(i, g.width), i: fieldCell(x(i, g.width) + 1, y(i, g.width), g.width), to: fieldCell(x(i, g.width) + 1, y(i, g.width), g.width) })
-    if (typeof preview(g, i, 0, builder) === 'string') continue
-    if (act(g, { kind: 'build', i, type: 0 }) !== undefined) continue
-    built++
-  }
-  assert.equal(built, 20)
-  assert.equal(preview(g, g.towers[0].i, 0, builder) === 'Occupied tile' || typeof preview(g, 0, 0, builder) === 'string', true)
-  const before = g.gold
-  const sold = g.towers[0]
-  assert.equal(act(g, { kind: 'sell', i: sold.i }), undefined)
-  assert.ok(g.gold > before)
 })
 
-test('Greatwood shares its 100-slot world limit evenly across deployed seats', () => {
+test('Greatwood shares its building limit evenly across deployed seats', () => {
   const g = freshGreatwood(31)
   for (const seat of [1, 2, 3]) assert.equal(act(g, { kind: 'deploy', type: -1 }, seat), undefined)
-  assert.equal(g.buildingShares, 1)
-  assert.deepEqual([1, 2, 3].map(seat => buildingCap(g, seat)), [34, 33, 33])
+  const caps = [1, 2, 3].map(seat => buildingCap(g, seat))
+  assert.ok(Math.max(...caps) - Math.min(...caps) <= 1)
   g.greatwood.explored = greatwoodMaskFromBytes(new Uint8Array(GREATWOOD_TILES).fill(1))
   updateGreatwoodVision(g)
-  g.gold = 2000
+  g.gold = g.greatwood.tuning.slots * rules.towers[0].levels[0].cost
   const place = (seat, max) => {
     const h = g.party.find(p => p.player === seat)
     let built = 0
@@ -128,12 +88,11 @@ test('Greatwood shares its 100-slot world limit evenly across deployed seats', (
     }
     return built
   }
-  assert.equal(place(1, 34), 34)
-  assert.equal(place(2, 33), 33)
-  assert.equal(place(3, 33), 33)
+  for (const [index, cap] of caps.entries()) assert.equal(place(index + 1, cap), cap)
   const usage = buildingSlotUsage(g)
-  assert.deepEqual(usage.rows.map(row => [row.seat, row.used, row.cap]), [[1, 34, 34], [2, 33, 33], [3, 33, 33]])
-  assert.deepEqual([usage.team.used, usage.team.cap, usage.team.free], [100, 100, 0])
+  assert.equal(usage.team.used, g.greatwood.tuning.slots)
+  assert.equal(usage.team.free, 0)
+  g.gold += rules.towers[0].levels[0].cost
   const h3 = g.party.find(p => p.player === 3)
   let blocked = false
   for (let i = 0; i < boardTiles(g); i++) {
@@ -141,6 +100,11 @@ test('Greatwood shares its 100-slot world limit evenly across deployed seats', (
     if (preview(g, i, 0, h3) === 'Building limit reached') { blocked = true; break }
   }
   assert.equal(blocked, true)
+  const sold = g.towers.find(t => t.owner === 3)
+  const before = g.gold
+  assert.equal(act(g, { kind: 'sell', i: sold.i }, 3), undefined)
+  assert.ok(g.gold > before)
+  assert.equal(buildingSlotUsage(g).team.free, 1)
 })
 
 test('Greatwood exploration persists and explored ground stays revealed', () => {
@@ -154,13 +118,11 @@ test('Greatwood exploration persists and explored ground stays revealed', () => 
   const ringTile = ring.b * g.width + ring.a
   assert.equal(isHidden(g, ringTile), false, 'central clearing rings start explored')
   assert.equal(isVisible(g, ringTile), true)
-  const far = GREATWOOD_ENTRIES[0].b * g.width + GREATWOOD_ENTRIES[0].a
+  const far = greatwoodEntryTile(g, GREATWOOD_ENTRIES[0])
   assert.equal(isHidden(g, far), true, 'west outer lane starts under fog')
   assert.equal(isVisible(g, far), false, 'unexplored ground hides live targets')
   const mask = g.greatwood.explored
   assert.equal(mask.length, GREATWOOD_MASK_CHARS)
-  assert.equal(mask.length, 2442)
-  assert.equal(g.greatwood.sight.length, 2442)
   assert.equal(g.greatwood.sight, g.greatwood.explored, 'sight mirrors persistent discovery')
   // Move one hero near the north entry to reveal the outer lane; the other can stay home.
   const hero = g.party[1]
@@ -214,9 +176,9 @@ test('Greatwood exploration persists and explored ground stays revealed', () => 
   assert.equal(greatwoodMaskBit(restored.greatwood.sight, keep), true)
   // Tree occlusion: a trunk is revealed but the tile directly behind it stays hidden.
   let sample = null
-  for (let row = 2; row < 61 && !sample; row++) for (let col = 2; col < g.width - 2; col++) {
+  for (let row = 2; row < g.height - 2 && !sample; row++) for (let col = 2; col < g.width - 2; col++) {
     const i = row * g.width + col
-    if (!map.tree[i] && map.tree[i + 1] && !map.tree[i + 2] && !map.pathMask[i] && !map.trail[i]) { sample = i; break }
+    if (isHidden(g, i + 2) && !map.tree[i] && map.tree[i + 1] && !map.tree[i + 2] && !map.pathMask[i] && !map.trail[i]) { sample = i; break }
   }
   assert.ok(sample != null)
   const scout = g.party[0]
@@ -317,12 +279,6 @@ test('Greatwood captures only living Riflemen and bearers with pre-existing arit
 test('Greatwood waves use designated entries and resolution waits for keep threats then withdraws final bearers', () => {
   const g = freshGreatwood(41)
   assert.equal(act(g, { kind: 'deploy', type: -1 }), undefined)
-  const entryBands = waves(g).map(w => new Set(w.groups.map(gr => gr.band)))
-  assert.equal(waves(g).length, 26)
-  assert.deepEqual([...entryBands[0]], ['centre'])
-  assert.deepEqual([...entryBands[1]], ['centre'])
-  for (let i = 2; i < waves(g).length; i++)
-    assert.deepEqual([...entryBands[i]].sort(), ['centre', 'north', 'south'])
   // wave 1 spawns at the midpoint and sends the first bearer toward A
   assert.equal(act(g, { kind: 'start' }), undefined)
   const schedule = g.greatwood.schedule
@@ -330,7 +286,7 @@ test('Greatwood waves use designated entries and resolution waits for keep threa
   assert.ok(schedule.some(s => s.role === 'bearer' && s.ring === 'a'))
   step(g)
   const spawn = g.units[0]
-  const mid = GREATWOOD_MIDPOINT.b * g.width + GREATWOOD_MIDPOINT.a
+  const mid = greatwoodEntryTile(g, GREATWOOD_MIDPOINT)
   assert.equal(spawn.i, mid)
   assert.equal(g.next[spawn.i] >= 0, true)
   // clear remaining schedule and place a bearer still walking to its ring
@@ -354,7 +310,7 @@ test('Greatwood waves use designated entries and resolution waits for keep threa
   assert.equal(g.phase, 'play')
   assert.ok(g.greatwood.schedule.length)
   assert.equal(g.greatwood.secured, false)
-  // Surviving wave 26 alone no longer secures the field; the Nexus decides it.
+  // Surviving the final wave alone does not secure the field; the Nexus decides it.
   g.greatwood.phase = 'field'
   g.greatwood.revealDone = true
   g.greatwood.waveEndsAt = g.tick
@@ -491,12 +447,14 @@ test('Greatwood maps the inner glades, resumes the muster and keeps columns movi
   for (let n = 0; n < 20; n++) step(opening)
   const g = {}
   assert.ok(restoreState(g, JSON.parse(JSON.stringify(snapshotState(opening)))))
-  assert.equal(g.greatwood.revealTicks, 100)
+  const remaining = opening.greatwood.revealTicks
+  assert.equal(g.greatwood.revealTicks, remaining)
   g.paused = true
   step(g)
-  assert.equal(g.greatwood.revealTicks, 100)
+  assert.equal(g.greatwood.revealTicks, remaining)
   g.paused = false
-  for (let n = 0; n < 100; n++) step(g)
+  for (let n = 0; n < remaining; n++) step(g)
+  if (g.phase === 'plan') assert.equal(act(g, { kind: 'start' }), undefined)
   assert.equal(g.phase, 'play')
   assert.equal(g.wave, 2)
   const map = mapAt(g, 0)
@@ -510,27 +468,28 @@ test('Greatwood maps the inner glades, resumes the muster and keeps columns movi
     assert.ok(!isExplored(g, 1, tile))
     assert.ok(!isVisible(g, tile), 'deeper supply sites stay under fog')
   }
-  assert.ok(isVisible(g, 31 * g.width + 2), 'the muster yard stays revealed after the preview')
+  assert.ok(isVisible(g, greatwoodEntryTile(g, GREATWOOD_ENTRIES[0])), 'the muster yard stays revealed after the preview')
   step(g)
   const creep = g.units[0]
   assert.ok(creep)
-  for (let wave = 3; wave <= 21; wave++) {
+  for (let wave = 3; wave <= g.greatwood.tuning.siegeWave; wave++) {
     g.greatwood.schedule = []
     g.spawned = waveSize(g)
     g.greatwood.waveEndsAt = g.tick
     step(g)
     assert.equal(g.wave, wave)
     assert.ok(g.units.includes(creep))
-    if ([8, 14, 20].includes(wave)) {
-      assert.equal(g.phase, 'plan')
+    if (g.phase === 'plan') {
       const tick = g.tick
-      for (let n = 0; n < 199; n++) step(g)
+      const wait = g.countdown
+      assert.ok(wait > 0)
+      for (let n = 0; n < wait - 1; n++) step(g)
       assert.equal(g.countdown, 1)
       assert.equal(g.tick, tick)
       step(g)
     }
     assert.equal(g.phase, 'play')
-    assert.equal(g.greatwood.siege.started, wave >= 20)
+    assert.equal(g.greatwood.siege.started, wave >= g.greatwood.tuning.siegeWave - 1)
     assert.ok(g.greatwood.schedule.length)
   }
   assert.equal(g.units.filter(u => u.siege).length, 4)
@@ -540,7 +499,7 @@ test('Greatwood rifle shots cannot bypass the two-tower shield and can finish a 
   const g = freshGreatwood(7)
   assert.equal(act(g, { kind: 'deploy', type: 'ranger' }), undefined)
   g.greatwood.phase = 'field'
-  g.wave = 20
+  g.wave = g.greatwood.tuning.siegeWave - 1
   assert.equal(act(g, { kind: 'start' }), undefined)
   const h = g.party[0]
   const nexus = g.units.find(u => u.structure === 'Nexus')

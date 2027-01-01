@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, realpathSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import {
-  analyzeJavaScript, loadDevelopmentIndex, lookupTestsForPath, outlineDeclarations, symbolInFile, worldDetails,
+  analyzeJavaScript, loadDevelopmentIndex, lookupTestsForPath, worldDetails,
 } from './tools/lib.mjs'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
@@ -20,21 +20,7 @@ function run(script, args, input = undefined) {
   })
 }
 
-test('context outlines nested functions, exported constants and multiline declarations', () => {
-  const inputOutline = outlineDeclarations('public/input.js', readFileSync(join(root, 'public/input.js'), 'utf8'))
-  const nested = inputOutline.find((item) => item.name === 'cancelPending')
-  assert.ok(nested, 'finds nested cancelPending')
-  assert.equal(nested.kind, 'function')
-  assert.ok(nested.indent > 0, 'nested functions are indented')
-  assert.ok(nested.endLine > nested.startLine)
-
-  const greatwood = symbolInFile('enterGreatwood', 'public/greatwood-lifecycle.js')
-  assert.equal(greatwood.length, 1)
-  assert.equal(greatwood[0].uncertain, false)
-  const lines = greatwood[0].text.split(/\r?\n/)
-  assert.match(lines[greatwood[0].startLine - 1], /export function enterGreatwood/)
-  assert.equal(lines[greatwood[0].endLine - 1].trim(), '}')
-
+test('context identifies multiline declarations and flags incomplete input', () => {
   const sample = [
     'export function multiline(',
     '  a,',
@@ -59,16 +45,51 @@ test('context outlines nested functions, exported constants and multiline declar
   assert.equal(broken.uncertain, true)
 })
 
-test('context CLI reports symbols, forest test families, limits and unknown names', () => {
-  const nested = run(contextCli, ['symbol', 'beginCast'])
+test('context CLI finds nested symbols, disambiguates files and clips long output', t => {
+  // Exercise the real CLI against a tiny checkout so unrelated game refactors
+  // cannot rename a fixture or accidentally introduce another matching symbol.
+  const dir = mkdtempSync(join(tmpdir(), 'bramble-context-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  cpSync(join(root, 'tools'), join(dir, 'tools'), { recursive: true })
+  const cli = realpathSync(join(dir, 'tools/context.mjs'))
+  writeFileSync(join(dir, 'one.js'), [
+    'export function runTask() {',
+    '  function nestedTask() {',
+    '    return 42',
+    '  }',
+    '  return nestedTask()',
+    '}',
+  ].join('\n'))
+  writeFileSync(join(dir, 'two.js'), 'export function runTask() {}\n')
+  writeFileSync(join(dir, 'data.json'), JSON.stringify({ padding: 'x'.repeat(500), needle: 42 }))
+  const nested = run(cli, ['symbol', 'nestedTask'])
   assert.equal(nested.status, 0, nested.stderr)
-  assert.match(nested.stdout, /public\/input-hero\.js:\d+-\d+ function beginCast/)
+  assert.match(nested.stdout, /one\.js:2-4/)
+  assert.match(nested.stdout, /return 42/)
+  assert.doesNotMatch(nested.stdout, /return nestedTask\(\)/)
+  const ambiguous = run(cli, ['symbol', 'runTask'])
+  assert.notEqual(ambiguous.status, 0)
+  assert.match(ambiguous.stdout, /one\.js/)
+  assert.match(ambiguous.stdout, /two\.js/)
+  const clipped = run(cli, ['symbol', 'runTask', 'one.js', '--lines', '2'])
+  assert.equal(clipped.status, 0, clipped.stderr)
+  assert.match(clipped.stdout, /truncated/)
+  assert.doesNotMatch(clipped.stdout, /return 42/)
+  const outline = run(cli, ['outline', 'one.js', '--limit', '1'])
+  assert.equal(outline.status, 0, outline.stderr)
+  assert.match(outline.stdout, /runTask/)
+  assert.doesNotMatch(outline.stdout, /nestedTask/)
+  assert.match(outline.stdout, /truncated/)
+  const refs = run(cli, ['refs', 'needle', '--file', 'data.json'])
+  assert.equal(refs.status, 0, refs.stderr)
+  assert.match(refs.stdout, /data\.json:1: .*needle.*42/)
+  assert.ok(!refs.stdout.includes('x'.repeat(500)))
+  const missing = run(cli, ['symbol', 'missingTask'])
+  assert.notEqual(missing.status, 0)
+  assert.match(missing.stderr, /No declaration named/)
+})
 
-  const greatwood = run(contextCli, ['symbol', 'enterGreatwood'])
-  assert.equal(greatwood.status, 0, greatwood.stderr)
-  assert.match(greatwood.stdout, /public\/greatwood-lifecycle\.js:\d+-\d+ function enterGreatwood/)
-  assert.match(greatwood.stdout, /^\s*\d+: export function enterGreatwood/m)
-
+test('context locates forest and server test families and rejects missing paths', () => {
   const greatwoodTests = lookupTestsForPath('public/greatwood.js')
   for (const file of ['greatwood.test.mjs', 'greatwood-map.test.mjs', 'greatwood-lifecycle.test.mjs', 'greatwood-balance.test.mjs', 'forest-lifecycle.test.mjs'])
     assert.ok(greatwoodTests.direct.some((item) => item.file === file), file)
@@ -81,33 +102,16 @@ test('context CLI reports symbols, forest test families, limits and unknown name
 
   const world = worldDetails('greatwood')
   assert.equal(world.world.id, 'greatwood')
-  assert.ok(world.rows.some((row) => row.heading === 'Greatwood forest'))
   assert.ok(world.tests.includes('greatwood.test.mjs'))
   assert.ok(world.tests.includes('greatwood-map.test.mjs'))
   assert.ok(world.tests.includes('greatwood-lifecycle.test.mjs'))
 
-  const limited = run(contextCli, ['outline', 'public/state.js', '--limit', '3'])
-  assert.equal(limited.status, 0)
-  assert.match(limited.stdout, /truncated: showing 3 of \d+ declarations/)
-  assert.match(limited.stdout, /--limit N or --full/)
-
-  const clippedSymbol = run(contextCli, ['symbol', 'createInput', '--lines', '3'])
-  assert.equal(clippedSymbol.status, 0)
-  assert.match(clippedSymbol.stdout, /truncated: symbol lines/)
-
-  const ambiguous = run(contextCli, ['symbol', 'stand'])
-  assert.notEqual(ambiguous.status, 0)
-  assert.match(ambiguous.stdout, /ambiguous: \d+ declarations named "stand"/)
-
-  const missing = run(contextCli, ['symbol', 'noSuchSymbolName'])
-  assert.notEqual(missing.status, 0)
-  assert.match(missing.stderr, /No declaration named/)
   const missingTests = run(contextCli, ['tests', 'public/no-such-file.js'])
   assert.notEqual(missingTests.status, 0)
   assert.match(missingTests.stderr, /Unknown path/)
 })
 
-test('compact references show the matching wave and focused checks cover split owners', () => {
+test('development index resolves test files and maps split owners', () => {
   const excluded = run(contextCli, ['outline', process.execPath])
   assert.notEqual(excluded.status, 0)
   assert.match(excluded.stderr, /Not a searchable project file/)
@@ -118,9 +122,6 @@ test('compact references show the matching wave and focused checks cover split o
         assert.ok(row.tests.includes(token.replace(/(\.test\.mjs)?$/, '.test.mjs')), row.heading + ' → ' + token)
     }
   }
-  const refs = run(contextCli, ['refs', 'first-banner', '--file', 'config/wave.json'])
-  assert.equal(refs.status, 0, refs.stderr)
-  assert.match(refs.stdout, /wave.json:1: .*first-banner.*interval.*line truncated/)
   for (const [file, tests] of [
     ['config/wave.json', ['greatwood-balance', 'three-watches-balance']],
     ['config/loadouts.json', ['hero', 'inventory']],

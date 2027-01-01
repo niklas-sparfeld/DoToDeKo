@@ -41,6 +41,15 @@ and [deployment](infra/README.md#deploying-changes) for VM access.
 
 ## Choosing checks
 
+- Treat tests as changeable. When requirements change, trace failing assertions
+  to a supported behavior or save format. Delete obsolete cases and update
+  changed expectations. Never add a production exception just to keep a test green.
+- Prefer extending an existing player flow through the real client, server or
+  seeded simulation. Add a lower-level case only for a distinct gap. Use current
+  boards by default and name legacy fixtures explicitly. Avoid checks against
+  source text, private names or copies of tuning tables. See the
+  [test loop](docs/development.md#test-loop).
+
 - While iterating, use the smallest relevant test files or focused
   `node tools/check.mjs --changed`. Run the regular publication check above
   once on the final revision. Avoid repeating it for intermediate edits.

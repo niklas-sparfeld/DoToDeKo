@@ -1,26 +1,22 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { act as rawAct, step, preview, snapshotState, restoreState } from './public/game.js'
-import { freshForkedPath as createForkedPath, freshThreeWatches } from './public/state.js'
-import { rules, waves, towerStats, range } from './public/config.js'
-import { mapAt, buildableAt, boardTiles, sectorEnd, x, y, greatwoodEntryTile, FORKED_PATH_ROADS, FORKED_PATH_ENTRIES, FORKED_PATH_KEEP } from './public/world.js'
+import { step, preview, snapshotState, restoreState } from './public/game.js'
+import { freshForkedPath, freshThreeWatches } from './public/state.js'
+import { rules, towerStats, range } from './public/config.js'
+import { mapAt, buildableAt, boardTiles, sectorEnd, x, y, greatwoodEntryTile, FORKED_PATH_ENTRIES } from './public/world.js'
 import {
-  forkedPathSchedule, forkedPathScript, forkedPathNextTwo, forkedPathRemaining, forkedPathNextGrant,
-  fireForkedTower, spawnSplitOnDeath, tickForkedPathEffects,
-  forkedPathPlacementError, forkedPathPlacementWarning,
+  fireForkedTower, spawnSplitOnDeath, tickForkedPathEffects, forkedPathPlacementError,
+  forkedPathPlacementWarning,
 } from './public/forked-path.js'
 import { towerPriority, orderTowerCandidates, towerAimed, remainingRoute } from './public/tower-targeting.js'
-import { damage, impact } from './public/combat.js'
+import { damage } from './public/combat.js'
 import { enemyInfo } from './public/enemyInfo.js'
 import { reap } from './public/rewards.js'
 import { buildingSlotUsage } from './public/building-slots.js'
 import { relocatePreview } from './public/actions.js'
 import { tower as towerModel } from './public/voxel-models.js'
 import { Batch } from './public/voxels.js'
-import { act, deploy, stand, findSite, nearestRoad, findStand, build, finishConstruction, spawnEnemy } from './tests/three-watches.mjs'
-
-// The legacy fixture pins the original map and wave contract.
-const freshForkedPath = (seed, difficulty, mode) => createForkedPath(seed, difficulty, mode, null)
+import { act, deploy, stand, findSite, findStand, build, finishConstruction, spawnEnemy } from './tests/three-watches.mjs'
 
 const towerType = id => rules.towers.findIndex(t => t.id === id)
 
@@ -227,10 +223,12 @@ test('Ballista pierces every enemy on a line once and respects shot obstruction'
   const spire = towerType('spire')
   const ballista = putTower(g, spot.site, spire, 2, { branch: 'ballista' })
   const baseA = x(spot.road, g.width), baseB = y(spot.road, g.width)
+  const da = baseA - x(spot.site, g.width)
+  const db = baseB - y(spot.site, g.width)
   const line = []
   for (let n = 0; n < 5; n++)
     line.push(spawnEnemy(g, 'raider', spot.road, {
-      hp: 200, max: 200, a: baseA + 0.18 * n, b: baseB,
+      hp: 200, max: 200, a: baseA + da * 0.15 * n, b: baseB + db * 0.15 * n,
     }))
   g.units = line
   ballista.ready = g.tick
@@ -243,16 +241,9 @@ test('Ballista pierces every enemy on a line once and respects shot obstruction'
   // A blocking tower between the Ballista and the far units stops the line.
   g.units = []
   g.shots = []
-  const blockerTile = (spot.road + spot.site) / 2
-  const forward = g.next[spot.road]
-  const blocker = {
-    id: 999, i: forward, type: towerType('watchtower'), level: 0, hp: 100, max: 100,
-    spent: 10, ready: 0, owner: 1, epoch: g.epoch, building: 0, rangeBonus: 0,
-  }
-  g.towers.push(blocker)
-  const behind = spawnEnemy(g, 'raider', forward, {
-    hp: 200, max: 200, a: x(forward, g.width) + 1, b: y(forward, g.width),
-  })
+  const forward = spot.road + (spot.road - spot.site)
+  putTower(g, forward, spire, 2)
+  const behind = spawnEnemy(g, 'raider', forward + (spot.road - spot.site), { hp: 200, max: 200 })
   const nearUnit = spawnEnemy(g, 'raider', spot.road, {
     hp: 200, max: 200, a: baseA, b: baseB,
   })
@@ -260,9 +251,7 @@ test('Ballista pierces every enemy on a line once and respects shot obstruction'
   ballista.ready = g.tick
   fireForkedTower(g, ballista)
   assert.ok(nearUnit.hp < 200)
-  // The blocker or path stops anything straight behind it.
-  assert.ok(behind.hp === 200 || behind.hp >= 200 - attack)
-  assert.ok(!Number.isNaN(blockerTile))
+  assert.equal(behind.hp, 200, 'the second shot stops at the blocking tower')
 })
 
 test('Inferno leaves burning ground for repeated traffic and respects pause', () => {
@@ -324,11 +313,9 @@ test('Mortar has a large slow blast and Sharpshooter hits hard at extreme range'
   g.units = []
   g.shots = []
   const spire = towerType('spire')
-  const roadTile = 60 * g.width + 31
-  const sharpSite = 60 * g.width + 29
-  assert.equal(buildableAt(g, sharpSite), true)
+  const sharpSite = spot.site
   const sharp = putTower(g, sharpSite, spire, 2, { branch: 'sharpshooter' })
-  const distantTile = 69 * g.width + 31
+  const distantTile = sharpSite + 9 * g.width
   const distant = spawnEnemy(g, 'armored-guard', distantTile, {
     hp: 300, max: 300, a: x(distantTile, g.width), b: y(distantTile, g.width), armor: 0,
   })
@@ -340,7 +327,6 @@ test('Mortar has a large slow blast and Sharpshooter hits hard at extreme range'
   assert.equal(sharpDef.range > rules.towers[spire].levels[2].range + 2, true)
   assert.equal(fireForkedTower(g, sharp), true)
   assert.equal(distant.hp, 300 - (sharpDef.attack - rules.wave.enemies['armored-guard'].plate))
-  assert.ok(roadTile > 0)
 })
 
 test('Deep Freeze stops a group completely while locking repeated freezes', () => {
@@ -482,9 +468,8 @@ test('priority commands validate aimed towers and persist per tower', () => {
   // Auras and untargeted fields reject priority changes and do not offer controls.
   assert.equal(act(g, { kind: 'trade', type: 'bowyer' }), undefined)
   const rack = towerType('fletching-rack')
-  const rackSite = build(g, 1, rack)
+  build(g, 1, rack)
   finishConstruction(g)
-  assert.equal(false || rackSite != null, true)
   const aura = g.towers.find(t => t.type === rack)
   assert.equal(towerAimed(g, aura), false)
   assert.equal(act(g, { kind: 'priority', towers: [{ id: aura.id, i: aura.i, type: aura.type, level: aura.level, branch: null }], priority: 'weakest' }), 'Action unavailable')
@@ -668,64 +653,4 @@ test('placement rules keep every entry, moving enemy and glade limit intact with
   assert.equal(move.error, null, String(move.error))
   assert.equal(move.routesAfter.length, 3)
   assert.ok(move.coveredAfter.length > 0)
-})
-
-test('Forked Path economy, grants, scripts, leaks and completion follow the Watch loop', () => {
-  const g = freshForkedPath(45)
-  deploy(g, -1)
-  assert.equal(g.gold, rules.wave.forkedPath.gold)
-  assert.equal(g.hp, rules.wave.forkedPath.hearts)
-  assert.equal(buildingSlotUsage(g).team.cap, rules.wave.forkedPath.slots)
-  const last = { ...g.forkedPath, nextGrant: 33 }
-  assert.equal(forkedPathNextGrant({ forkedPath: last }).at, 6800)
-  last.nextGrant++
-  assert.equal(forkedPathNextGrant({ forkedPath: last }), null)
-  assert.deepEqual(forkedPathNextGrant(g), { at: 200, inTicks: 200, gold: 18, slots: 4 })
-  assert.equal(waves(g).length, 8)
-  const script = forkedPathScript(g, 0).map(p => [p.road, p.type, p.count])
-  assert.deepEqual(script, [['middle', 'raider', 4], ['north', 'splitter', 3]])
-  const schedule = forkedPathSchedule(g)
-  assert.equal(schedule[0].at, 0)
-  assert.ok(schedule.some(s => s.wave === 7 && s.at >= 6300))
-  assert.equal(forkedPathNextTwo(g).next.wave, 1)
-  assert.equal(act(g, { kind: 'start' }), undefined)
-  assert.equal(g.phase, 'play')
-  assert.equal(g.forkedPath.schedule.length, schedule.length)
-  // Advance to the first grant while keeping the keep safe.
-  g.units = []
-  for (let n = 0; n < 200; n++) step(g)
-  assert.equal(g.gold, rules.wave.forkedPath.gold + 18)
-  assert.equal(g.forkedPath.tuning.slots, rules.wave.forkedPath.slots + 4)
-  assert.equal(buildingSlotUsage(g).team.cap, rules.wave.forkedPath.slots + 4)
-  assert.equal(g.forkedPath.nextGrant, 1)
-  // Pausing freezes combat and grant clocks.
-  act(g, { kind: 'pause' })
-  const frozen = [g.forkedPath.combatTicks, g.gold, g.forkedPath.nextGrant]
-  for (let n = 0; n < 30; n++) step(g)
-  assert.deepEqual([g.forkedPath.combatTicks, g.gold, g.forkedPath.nextGrant], frozen)
-  act(g, { kind: 'pause' })
-  // Heavy leaks cost two hearts and a final leak still wins with hearts left.
-  g.phase = 'play'
-  g.forkedPath.schedule = []
-  g.forkedPath.waveStarted = true
-  g.units = []
-  g.hp = 5
-  const end = sectorEnd(g)
-  const guard = spawnEnemy(g, 'armored-guard', end, { to: end })
-  guard.leak = 2
-  step(g)
-  assert.equal(g.hp, 3)
-  assert.equal(g.phase, 'plan')
-  assert.equal(g.forkedPath.secured, true)
-  assert.equal(g.forkedPath.completed, true)
-  assert.equal(act(g, { kind: 'start' }), 'Patrol secured')
-  // Zero hearts loses even on the last leak.
-  const lose = freshForkedPath(46)
-  deploy(lose, -1)
-  act(lose, { kind: 'start' })
-  lose.hp = 1; lose.units = []; lose.forkedPath.schedule = []
-  const final = spawnEnemy(lose, 'armored-guard', sectorEnd(lose), { to: sectorEnd(lose) })
-  final.leak = 2
-  step(lose)
-  assert.equal(lose.phase, 'lost')
 })

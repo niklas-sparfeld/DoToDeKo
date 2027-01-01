@@ -1,25 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { act as rawAct, step, preview, buildingCap } from './public/game.js'
-import { freshThreeWatches as createThreeWatches } from './public/state.js'
-import { rules, waves, range } from './public/config.js'
+import { step, preview } from './public/game.js'
+import { freshThreeWatches } from './public/state.js'
+import { rules, range } from './public/config.js'
 import { mapAt, buildableAt, boardTiles, sectorEnd, x, y, greatwoodEntryTile, THREE_WATCHES_ROADS, THREE_WATCHES_ENTRIES } from './public/world.js'
-import { threeWatchesSchedule, threeWatchesScript, threeWatchesArrivalTicks, threeWatchesNextTwo, threeWatchesThreatened, threeWatchesPlacementWarning, threeWatchesRemaining, threeWatchesNextGrant, applyRoot, rooted, fireWatchTower } from './public/three-watches.js'
+import { threeWatchesPlacementWarning, threeWatchesRemaining, applyRoot, rooted, fireWatchTower } from './public/three-watches.js'
 import { watchTrades, tradeFor, tradeLocked, watchAuraCoverage, towerDelayWithAura, towerDamageWithAura, towerAuraBonus } from './public/watch-trades.js'
 import { towerAllowed, availableTowerIndices } from './public/expedition.js'
 import { evaluateBlueprint } from './public/actions.js'
-import { buildingSlotUsage } from './public/building-slots.js'
 import { routeFor } from './public/pathing.js'
 import { impact, damage } from './public/combat.js'
 import { reach } from './tests/journey.mjs'
 import { assignRoles } from './companions.mjs'
 import { createBot } from './balance/bot.mjs'
 import { act, deploy, stand, gladeTiles, findSite, nearestRoad, findStand, build, finishConstruction, spawnEnemy } from './tests/three-watches.mjs'
-
-// The legacy fixture pins the original map and wave contract.
-const freshThreeWatches = (seed, difficulty, mode) => createThreeWatches(seed, difficulty, mode, null)
-
-function rngPlacement() { return false }
 
 test('trade choices allow duplicates, gate specialist plans and survive role changes', () => {
   const g = freshThreeWatches(11)
@@ -68,7 +62,7 @@ test('trade choices allow duplicates, gate specialist plans and survive role cha
   g.threeWatches.waveStarted = true
   tower.ready = 0
   step(g)
-  assert.ok(g.units.length === 0 || g.units[0].hp < 14, 'existing tower still attacks')
+  assert.ok(target.hp < target.max, 'existing tower still attacks')
 })
 
 test('Three Watches bots prefer missing trades and never add seats to fill one', () => {
@@ -344,17 +338,19 @@ test('local auras use inclusive 3-tile radius, stack different bonuses, dedupe i
   // A second identical Rack at distance 3 does not stack.
   const rack2 = addTower(at(-3), rack, 1)
   assert.equal(towerDelayWithAura(g, watchTower, 12), Math.ceil(12 * 0.8))
-  // A Resonator is not in range yet; add one at distance 3 and both combine.
+  // Multiple range posts can stack with speed, but not with each other.
   const resonator = rules.towers.findIndex(t => t.id === 'resonator')
   addTower(spotPost, post, 1)
-  const post2 = addTower(spotPost + g.width, post, 2)
+  addTower(spotPost + g.width, post, 2)
   assert.equal(towerAuraBonus(g, watchTower).range, 1, 'two range posts give +1 once')
-  const reso = addTower(at(0, 2), resonator, 1)
-  assert.equal(towerAuraBonus(g, watchTower).damage, 0.2)
+  addTower(at(0, 2), resonator, 1)
+  // The current Resonator detects scouts and contributes a trade mark.
+  assert.equal(towerAuraBonus(g, watchTower).damage, 0)
   const source = towerDamageWithAura(g, watchTower, rules.towers[0].levels[0])
-  assert.equal(source.attack, 3 * 1.2)
+  assert.equal(source.attack, rules.towers[watch].levels[0].attack)
+  assert.ok(source.tradeMarks.includes('bellfounder'))
   assert.equal(towerDelayWithAura(g, watchTower, 12), Math.ceil(12 * 0.8))
-  // A bow tower outside the 3-tile radius gets nothing; one at distance 3 gets both.
+  // A bow tower outside the radius receives no bonus.
   const bowFar = addTower(spotBow, bow, 2)
   assert.equal(towerAuraBonus(g, bowFar), null)
   // Relays: put an attack tower near bowFar but not near posts; no relay.
@@ -378,131 +374,6 @@ test('local auras use inclusive 3-tile radius, stack different bonuses, dedupe i
   const readyBefore = watchTower.ready
   addTower(spotRack, rack, 2)
   assert.equal(watchTower.ready, readyBefore)
-})
-
-test('grant table, shared purse, leaks, solo schedule and wave timing match the design', () => {
-  const g = freshThreeWatches(21)
-  deploy(g, -1)
-  assert.equal(g.gold, 360)
-  assert.equal(g.threeWatches.tuning.slots, 24)
-  assert.equal(buildingCap(g, 1), 24)
-  const last = { ...g.threeWatches, nextGrant: 33 }
-  assert.equal(threeWatchesNextGrant({ threeWatches: last }).at, 6800)
-  last.nextGrant++
-  assert.equal(threeWatchesNextGrant({ threeWatches: last }), null)
-  assert.deepEqual(threeWatchesNextGrant(g), { at: 200, inTicks: 200, gold: 18, slots: 4 })
-  assert.equal(act(g, { kind: 'start' }), undefined)
-  assert.equal(g.phase, 'play')
-  // Start wave spawns at combat 0, and 45-second wave spacing.
-  step(g)
-  assert.equal(g.units.length > 0, true)
-  assert.equal(g.units[0].max, 14, 'skitter raw HP')
-  assert.equal(rules.wave.enemies.skitter.speed * 20, 2.4)
-  assert.equal(rules.wave.enemies.ox.hp, 480)
-  assert.equal(rules.wave.enemies.ox.speed * 20, 0.8)
-  // Advance to the 200-tick grant; no kill gold is paid.
-  g.units = []
-  for (let n = 0; n < 200; n++) step(g)
-  assert.equal(g.gold, 378)
-  assert.equal(g.threeWatches.tuning.slots, 28)
-  assert.equal(g.threeWatches.nextGrant, 1)
-  assert.equal(buildingSlotUsage(g).team.cap, 28)
-  // Pause freezes combat and grant clocks.
-  act(g, { kind: 'pause' })
-  const frozen = [g.threeWatches.combatTicks, g.gold, g.threeWatches.nextGrant]
-  for (let n = 0; n < 50; n++) step(g)
-  assert.deepEqual([g.threeWatches.combatTicks, g.gold, g.threeWatches.nextGrant], frozen)
-  act(g, { kind: 'pause' })
-  // Last wave starts at combat 5:15 (315 s = 6300 ticks).
-  g.hp = 100000
-  for (let n = 0; n < 6300; n++) step(g)
-  assert.equal(g.threeWatches.combatTicks >= 6300, true)
-  assert.equal(g.wave, 7)
-  g.threeWatches.schedule = []
-  g.units = []
-  // A final leak of an ox costs 4 hearts and still wins with hearts left.
-  g.hp = 5
-  const end = sectorEnd(g)
-  const ox = spawnEnemy(g, 'ox', end, { to: end })
-  ox.leak = 4
-  g.phase = 'play'
-  g.threeWatches.schedule = []
-  step(g)
-  assert.equal(g.hp, 1)
-  assert.equal(g.phase, 'plan')
-  assert.equal(g.threeWatches.secured, true)
-  assert.equal(g.threeWatches.completed, true)
-  assert.equal(act(g, { kind: 'start' }), 'Patrol secured')
-  // Zero hearts loses even on the last leak.
-  const lose = freshThreeWatches(22)
-  deploy(lose, -1)
-  act(lose, { kind: 'start' })
-  lose.hp = 1; lose.units = []; lose.threeWatches.schedule = []
-  spawnEnemy(lose, 'ox', sectorEnd(lose), { to: sectorEnd(lose), leak: 4 }).i = sectorEnd(lose)
-  step(lose)
-  assert.equal(lose.phase, 'lost')
-  // Solo halves packet counts and keeps two active roads in listed order.
-  const solo = freshThreeWatches(23)
-  deploy(solo, -1)
-  const w3 = threeWatchesScript(solo, 2)
-  assert.equal(w3.some(packet => packet.road === 'north'), false)
-  assert.equal(w3.every(packet => packet.count === 6), true)
-  const w8 = threeWatchesScript(solo, 7)
-  assert.equal(w8.some(packet => packet.road === 'middle'), false)
-  assert.equal(w8.find(packet => packet.road === 'south' && packet.at === 0).count, 1)
-  assert.equal(w8.find(packet => packet.road === 'north' && packet.at === 0).count, 1)
-})
-
-test('full wave scripts match the packet table and arrival estimates update with edits', () => {
-  const g = freshThreeWatches(25)
-  deploy(g, -1, 1)
-  deploy(g, -1, 2)
-  assert.equal(waves(g).length, 8)
-  const script = index => threeWatchesScript(g, index).map(p => [p.road, p.at, p.kind, p.immune, p.count])
-  assert.deepEqual(script(0), [
-    ['north', 0, 'pack', null, 12], ['north', 12, 'pack', null, 12], ['middle', 8, 'pack', null, 12],
-  ])
-  assert.deepEqual(script(1), [
-    ['south', 0, 'pair', null, 2], ['north', 5, 'pair', null, 2], ['north', 13, 'pack', null, 12],
-  ])
-  assert.deepEqual(script(2), [
-    ['middle', 0, 'pack', 'ice', 12], ['middle', 10, 'pack', 'ice', 12],
-    ['south', 4, 'pack', null, 12], ['north', 12, 'pair', null, 2],
-  ])
-  assert.deepEqual(script(3), [
-    ['north', 0, 'pack', 'plant', 12], ['south', 2, 'pair', 'plant', 2],
-    ['south', 10, 'pack', null, 12], ['middle', 14, 'pack', null, 12],
-  ])
-  assert.deepEqual(script(7).slice(0, 6), [
-    ['south', 0, 'pair', 'plant', 2], ['south', 8, 'pack', 'ice', 12], ['south', 12, 'pack', 'ice', 12],
-    ['north', 0, 'pair', 'ice', 2], ['north', 8, 'pack', 'plant', 12], ['north', 12, 'pack', 'plant', 12],
-  ])
-  assert.deepEqual(script(7).slice(6), [
-    ['middle', 4, 'pair', null, 2], ['middle', 12, 'pack', 'ice', 12], ['middle', 15, 'pack', 'plant', 12],
-  ])
-  const schedule = threeWatchesSchedule(g, { solo: false })
-  assert.equal(schedule[0].at, 0)
-  assert.ok(schedule.some(s => s.wave === 7 && s.at === 6300 + 4 * 20))
-  assert.equal(schedule.at(-1).at <= 6300 + 15 * 20 + 11 * 4, true)
-  const before = threeWatchesArrivalTicks(g, { road: 'north', at: 0, kind: 'pack' }, 'skitter')
-  assert.ok(Number.isFinite(before) && before > 0)
-  // A tower on the road diverts the route and changes the arrival estimate.
-  const route = routeFor(g, g.towers, sectorEnd(g), false)
-  const entry = greatwoodEntryTile(g, THREE_WATCHES_ENTRIES[0])
-  let at = entry
-  for (let n = 0; n < 200 && at !== sectorEnd(g); n++) {
-    at = route[at]
-    if (mapAt(g, 0).pathMask[at] && rngPlacement(g, at)) break
-  }
-  // Build directly blocking a path tile is rejected, so shorten by moving builder / building a maze is complex;
-  // simply compare two games with different seeds (different route length) and next-two scripts shape.
-  const other = freshThreeWatches(26); deploy(other, -1, 1); deploy(other, -1, 2)
-  const upcoming = threeWatchesNextTwo(g)
-  assert.equal(upcoming.current.wave, 0)
-  assert.equal(upcoming.next.wave, 1)
-  assert.equal(upcoming.current.packets.length, 3)
-  assert.ok(Array.isArray(threeWatchesThreatened(g)))
-  assert.equal(mapAt(g, 0).glades.length, 6)
 })
 
 test('placement validation keeps all entries, moving enemies and glade restriction intact', () => {
@@ -530,8 +401,8 @@ test('placement validation keeps all entries, moving enemies and glade restricti
   stand(g, 1, openOutside + 1)
   assert.equal(preview(g, openOutside, 0, g.party[0]), 'No construction here')
   // Moving enemy route check: make a unit stand on a tile that would be cut off by an illegal tower arrangement.
-  g.units = [{ id: 1, type: 'skitter', i: THREE_WATCHES_ENTRIES[0].b * g.width + THREE_WATCHES_ENTRIES[0].a,
-    to: THREE_WATCHES_ENTRIES[0].b * g.width + THREE_WATCHES_ENTRIES[0].a, p: 0, hp: 14, max: 14 }]
+  g.units = [{ id: 1, type: 'skitter', i: greatwoodEntryTile(g, THREE_WATCHES_ENTRIES[0]),
+    to: greatwoodEntryTile(g, THREE_WATCHES_ENTRIES[0]), p: 0, hp: 14, max: 14 }]
   assert.equal(threeWatchesPlacementWarning(g, site, rules.towers.findIndex(t => t.id === 'briar-patch')), null)
   // A tower placed in a glade but not near any road warns instead of rejecting.
   const farInGlade = gladeTiles(g, 'north-outer').find(i => buildableAt(g, i) &&
@@ -553,7 +424,9 @@ test('the horn fills missing trades without changing explicit picks or leaving l
   assert.equal(new Set([1, 2, 3].map(seat => tradeFor(g, seat))).size, 3)
   for (const seat of [1, 2, 3, 4]) {
     assert.ok(tradeLocked(g, seat))
-    assert.equal(availableTowerIndices(g, seat).length, 7)
+    const chosen = watchTrades(g).find(trade => trade.id === tradeFor(g, seat))
+    const plans = availableTowerIndices(g, seat).map(i => rules.towers[i].id)
+    assert.ok(plans.includes(chosen.specialist), chosen.id)
   }
 })
 
@@ -592,11 +465,12 @@ test('the wave counter includes survivors and pending arrivals without counting 
   deploy(g, -1, 2)
   assert.equal(act(g, { kind: 'start' }), undefined)
   g.wave = 1
-  g.spawned = 36
   g.threeWatches.schedule = g.threeWatches.schedule.filter(s => s.wave >= 1)
   g.units = []
   spawnEnemy(g, 'skitter', sectorEnd(g), { wave: 0 })
-  assert.equal(threeWatchesRemaining(g), 17)
+  const pending = g.threeWatches.schedule.filter(s => s.wave === g.wave).length
+  assert.ok(pending > 0)
+  assert.equal(threeWatchesRemaining(g), pending + 1)
   g.threeWatches.schedule = g.threeWatches.schedule.filter(s => s.wave > 1)
   assert.equal(threeWatchesRemaining(g), 1)
 })

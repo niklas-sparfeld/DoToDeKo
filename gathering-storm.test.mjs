@@ -1,38 +1,31 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { act as rawAct, step, snapshotState, restoreState } from './public/game.js'
-import { freshGatheringStorm as createGatheringStorm } from './public/state.js'
+import { step, snapshotState, restoreState } from './public/game.js'
+import { freshGatheringStorm } from './public/state.js'
 import { rules } from './public/config.js'
 import {
-  x, y, boardTiles, mapAt, buildableAt, GATHERING_STORM_STRIP,
-  GATHERING_STORM_ROADS, greatwoodEntryTile, sectorEnd, formationPosition,
+  x, y, boardTiles, mapAt, buildableAt, GATHERING_STORM_ROADS, greatwoodEntryTile, sectorEnd,
+  formationPosition,
 } from './public/world.js'
 import {
   inspectGatheringStormGroup, gatheringStormGroupRoute, gatheringStormRoundInfo,
-  gatheringStormPendingUnits, gatheringStormSettled, gatheringStormCanCommit,
-  gatheringStormRemaining, pickGatheringStormGroup, isGatheringStormNewcomer,
+  gatheringStormPendingUnits, gatheringStormSettled, isGatheringStormNewcomer,
 } from './public/gathering-storm.js'
 import { gladeSquareSites } from './public/gathering-storm-map.js'
 import {
-  ironwoodRecipePreview, formIronwoodWeapon, ironwoodSquareTiles, recipeState, ironwoodProposalSignature,
+  ironwoodRecipePreview, formIronwoodWeapon, ironwoodSquareTiles, recipeState,
+  ironwoodProposalSignature, applyShieldAuras,
 } from './public/ironwood.js'
 import { towerAimed } from './public/tower-targeting.js'
-import { applyShieldAuras, tickIronwoodEffects } from './public/ironwood.js'
 import { buildingSlotUsage } from './public/building-slots.js'
-import { routeFor } from './public/pathing.js'
-import { spawnSplitOnDeath } from './public/forked-path.js'
 import { enemyInfo } from './public/enemyInfo.js'
 import { act, deploy, stand, findSite, build } from './tests/three-watches.mjs'
 
-// The legacy fixture pins the original map and wave contract.
-const freshGatheringStorm = (seed, difficulty, mode) => createGatheringStorm(seed, difficulty, mode, null)
-
-const play = (g, command, player = 1) => rawAct(g, command, undefined, player)
 const STORM_ROADS = GATHERING_STORM_ROADS.map(road => road.id)
 const SURPRISES = ['runner', 'armored-guard', 'healer', 'splitter', 'shield-bearer', 'broodmother', 'colossus', 'storm-giant']
 
 function enterReveal(g) {
-  for (const h of g.party) assert.equal(play(g, { kind: 'ready' }, h.player), undefined)
+  for (const h of g.party) assert.equal(act(g, { kind: 'ready' }, h.player), undefined)
   return g.gatheringStorm.phase
 }
 
@@ -53,7 +46,7 @@ test('the visible starting army and seeded secret reinforcements stay separate a
   assert.equal(starting.type, 'raider')
   const info = inspectGatheringStormGroup(g, starting.id)
   assert.equal(info.type, 'raider')
-  assert.equal(info.count, 4)
+  assert.equal(info.count, starting.count)
   assert.equal(info.entry, starting.road)
   assert.equal(info.marchingOrder, starting.order)
   assert.ok(info.route.length > 0)
@@ -72,7 +65,7 @@ test('the visible starting army and seeded secret reinforcements stay separate a
   assert.deepEqual(same.gatheringStorm.secret, state.secret)
   assert.notDeepEqual(other.gatheringStorm.secret, state.secret)
   const schedule = state.secret.schedule
-  assert.equal(schedule.length, rules.wave.gatheringStorm.rounds.length)
+  assert.equal(schedule.length, gatheringStormRoundInfo(g).total)
   const seenTypes = new Set(state.army.map(group => group.type))
   const seenIds = new Set(state.army.map(group => group.id))
   for (const round of schedule) {
@@ -101,7 +94,7 @@ test('the visible starting army and seeded secret reinforcements stay separate a
   assert.ok(neighbor != null, 'a stand tile exists beside the route')
   const h = g.party[0]
   Object.assign(h, { i: neighbor, to: neighbor, a: x(neighbor, g.width), b: y(neighbor, g.width), destination: null })
-  assert.equal(play(g, { kind: 'build', i: site, type: 0 }, 1), undefined)
+  assert.equal(act(g, { kind: 'build', i: site, type: 0 }, 1), undefined)
   for (let n = 0; n < 800 && !(g.towers.some(tower => tower.i === site) && !g.towers.find(tower => tower.i === site).building); n++) step(g)
   assert.ok(g.towers.some(tower => tower.i === site), 'route-blocking tower completes in planning')
   const routeAfter = gatheringStormGroupRoute(g, starting)
@@ -115,16 +108,16 @@ test('readiness, committed edits, reveal, release spacing and round budget follo
   deploy(g, -1, 2)
   const state = g.gatheringStorm
   // An edit clears every ready seat.
-  assert.equal(play(g, { kind: 'trade', type: 'rigger' }, 1), undefined)
-  assert.equal(play(g, { kind: 'ready' }, 1), undefined)
-  assert.equal(play(g, { kind: 'trade', type: 'bowyer' }, 2), undefined)
+  assert.equal(act(g, { kind: 'trade', type: 'rigger' }, 1), undefined)
+  assert.equal(act(g, { kind: 'ready' }, 1), undefined)
+  assert.equal(act(g, { kind: 'trade', type: 'bowyer' }, 2), undefined)
   assert.deepEqual(state.ready, {})
   // Construction advances in untimed planning without passive gold.
   const gold = g.gold
   const site = findSite(g, 1, 0)
   assert.ok(site != null)
   stand(g, 2, site + 1)
-  assert.equal(play(g, { kind: 'build', i: site, type: 0 }, 2), undefined)
+  assert.equal(act(g, { kind: 'build', i: site, type: 0 }, 2), undefined)
   const tower = g.towers[0]
   const building = tower.building
   assert.ok(building > 0)
@@ -133,8 +126,8 @@ test('readiness, committed edits, reveal, release spacing and round budget follo
   assert.equal(g.gold, gold - rules.towers[0].levels[0].cost, 'planning pays no passive gold')
   assert.equal(gatheringStormSettled(g), false)
   // Ready seats wait for construction to settle, then commit atomically.
-  assert.equal(play(g, { kind: 'ready' }, 1), undefined)
-  assert.equal(play(g, { kind: 'ready' }, 2), undefined)
+  assert.equal(act(g, { kind: 'ready' }, 1), undefined)
+  assert.equal(act(g, { kind: 'ready' }, 2), undefined)
   assert.equal(state.phase, 'plan')
   for (let n = 0; n < 200 && state.phase === 'plan'; n++) step(g)
   assert.equal(state.phase, 'reveal')
@@ -156,14 +149,14 @@ test('readiness, committed edits, reveal, release spacing and round budget follo
     { kind: 'combine', recipe: 'thorn-battery', i: ironwoodSquareTiles(g, 0)[0] },
     { kind: 'markSquare', recipe: 'thorn-battery', i: 0 },
     { kind: 'deploy', type: -1 },
-  ]) assert.equal(play(g, command, 1), 'Round locked', command.kind)
+  ]) assert.equal(act(g, command, 1), 'Round locked', command.kind)
   // Pause and inspection stay available.
-  assert.equal(play(g, { kind: 'pause', paused: true }, 1), undefined)
+  assert.equal(act(g, { kind: 'pause', paused: true }, 1), undefined)
   assert.equal(g.paused, true)
   const pausedTick = g.tick
   step(g)
   assert.equal(g.tick, pausedTick)
-  assert.equal(play(g, { kind: 'pause', paused: false }, 1), undefined)
+  assert.equal(act(g, { kind: 'pause', paused: false }, 1), undefined)
   // Reveal ends by itself and releases the augmented army with spacing.
   enterFight(g)
   assert.equal(state.phase, 'fight')
@@ -194,7 +187,7 @@ test('readiness, committed edits, reveal, release spacing and round budget follo
   assert.equal(state.round, 1)
   assert.equal(g.phase, 'plan')
   assert.equal(JSON.stringify(state.army), rosterBefore, 'roster persists including leaked groups')
-  assert.equal(g.gold, goldBeforeResolve + rules.wave.gatheringStorm.roundGold)
+  assert.equal(g.gold, goldBeforeResolve + state.tuning.roundGold)
   assert.equal(state.roundCleared, 1)
   const goldAfterGrant = g.gold
   for (let n = 0; n < 100; n++) step(g)
@@ -214,20 +207,20 @@ test('pending proposals block locking until resolved and repeated ready clicks a
     player: 1, owners: [1], approved: [], declined: [], phase: g.phase,
     signature: ironwoodProposalSignature(g, proposalTiles), cost: 30, createdAt: 0,
   })
-  assert.equal(play(g, { kind: 'ready' }, 1), 'Resolve proposals')
+  assert.equal(act(g, { kind: 'ready' }, 1), 'Resolve proposals')
   assert.equal(state.phase, 'plan')
-  assert.equal(play(g, { kind: 'ready' }, 1), 'Resolve proposals')
+  assert.equal(act(g, { kind: 'ready' }, 1), 'Resolve proposals')
   state.proposals = []
-  assert.equal(play(g, { kind: 'ready' }, 1), undefined)
+  assert.equal(act(g, { kind: 'ready' }, 1), undefined)
   assert.equal(state.phase, 'reveal')
-  assert.equal(play(g, { kind: 'ready' }, 1), 'Round locked')
-  assert.equal(play(g, { kind: 'unready' }, 1), 'Round locked')
+  assert.equal(act(g, { kind: 'ready' }, 1), 'Round locked')
+  assert.equal(act(g, { kind: 'unready' }, 1), 'Round locked')
 })
 
 test('all weapons, branches and targeting remain available during planning', () => {
   const g = freshGatheringStorm(29)
   deploy(g, -1, 1)
-  assert.equal(play(g, { kind: 'trade', type: 'rigger' }, 1), undefined)
+  assert.equal(act(g, { kind: 'trade', type: 'rigger' }, 1), undefined)
   g.gold = 500
   const map = mapAt(g, 0)
   let anchor = null
@@ -256,7 +249,7 @@ test('all weapons, branches and targeting remain available during planning', () 
   assert.equal(recipeState(g).weapons.length, 1)
   const ordinary = { i: tiles[0] + 100, type: 2, level: 0, building: 0 }
   assert.equal(towerAimed(g, ordinary), true)
-  assert.equal(play(g, { kind: 'dismantle', weaponId: recipeState(g).weapons[0].id }, 1), undefined)
+  assert.equal(act(g, { kind: 'dismantle', weaponId: recipeState(g).weapons[0].id }, 1), undefined)
   assert.equal(recipeState(g).weapons.length, 0)
 })
 
@@ -348,7 +341,7 @@ test('boss leaks are fatal, escorts must be cleared, and shield aura protects wi
 test('reload resumes reveal and fight without duplicating money, units, reveals or schedules', () => {
   const g = freshGatheringStorm(41)
   deploy(g, -1, 1)
-  assert.equal(play(g, { kind: 'ready' }, 1), undefined)
+  assert.equal(act(g, { kind: 'ready' }, 1), undefined)
   const revealSnapshot = JSON.parse(JSON.stringify(snapshotState(g)))
   const revealRestored = {}
   assert.equal(restoreState(revealRestored, revealSnapshot), true)
