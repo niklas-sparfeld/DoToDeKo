@@ -9,6 +9,7 @@
 ## Pending plans and sign-off
 
 - [Forward-only cleanup · DeepSeek handoff](forward-only.md) sequences the retirement of save migration, connected Journey and legacy fixtures.
+- [Shared RTS simulation · DeepSeek handoff](shared-rts.md) follows forward-only cleanup. Extract shared mechanics and move Maul War onto one authoritative battlefield.
 
 - [Continuous party and campaign map](party-map/README.md) tracks current ownership, follow-up work and the original implementation receipts.
 
