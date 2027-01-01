@@ -12,7 +12,7 @@ export const root = fileURLToPath(new URL('..', import.meta.url))
 export const PASSWORD = 'test-password-123'
 
 export function copyProject(dir) {
-  for (const file of ['server.mjs', 'campaign.mjs', 'campaign-migrate.mjs', 'companions.mjs', 'balance/bot.mjs', 'catalog.mjs', 'cert.mjs', 'internetbs.mjs'])
+  for (const file of ['server.mjs', 'campaign.mjs', 'companions.mjs', 'balance/bot.mjs', 'catalog.mjs', 'cert.mjs', 'internetbs.mjs'])
     cpSync(join(root, file), join(dir, file))
   cpSync(join(root, 'public'), join(dir, 'public'), { recursive: true })
   cpSync(join(root, 'config'), join(dir, 'config'), { recursive: true })
@@ -215,15 +215,6 @@ export function readState(stateFile) {
 export function savedRun(stateFile, runId) {
   return readState(stateFile).runs.find(run => run.id === runId)
 }
-export function predecessorState(run, overrides = {}) {
-  return {
-    version: 4,
-    runs: [run],
-    messages: [],
-    ...overrides,
-  }
-}
-export const predecessorBackup = stateFile => stateFile + '.v4.bak'
 export async function expectStartupRejected(stateFile, pattern, env = {}) {
   let started = null
   let failure = null

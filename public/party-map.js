@@ -724,23 +724,6 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
       inspectedDestination = inspected ? destinationKey(inspected) : null
     }
     destinationsList.replaceChildren()
-    // A standalone save can predate the road to its destination. Recover
-    // only that attempt without revealing the locked landmark or variants.
-    const saved = $('partySavedAttempt')
-    saved.replaceChildren()
-    for (const attempt of snapshot.attempts ?? []) {
-      if (attempt.compatibility !== 'legacy' || entries.some(e => e.id === attempt.destination)) continue
-      const kind = attempt.resumable ? 'resume' : attempt.retryable ? 'retry' : null
-      if (!kind) continue
-      const label = destinationTitle({ id: attempt.destination }) + ' · ' +
-        t(kind === 'resume' ? 'party.resumeDestination' : 'party.retry')
-      saved.append(button(label, () => send(kind, null, { attemptId: attempt.id }), {
-        id: 'partySaved-' + attempt.destination,
-        disabled: !online || !snapshot.allowed?.[kind],
-        title: localizedReason(snapshot, kind, online),
-      }))
-    }
-    saved.hidden = !saved.childElementCount
     renderRoads(snapshot, allEntries, milestones)
     landscape ??= createLandscape($('campaignLandscape'), destinationsList, revealPanel, drawLandscape)
     landscape.render(snapshot, entries, arriving, revealAward)

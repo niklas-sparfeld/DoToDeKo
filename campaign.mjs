@@ -1,7 +1,7 @@
 // Server-side campaign encounter lifecycle: board creation, checkpoint
 // restore, party reconciliation, monotonic campaign rewards and terminal
 // result detection. Wire snapshots and commands stay in server.mjs.
-import { act, fresh, restoreState, snapshotState, resolveMode } from './public/game.js'
+import { act, fresh, restoreState, snapshotState } from './public/game.js'
 import { freshCampaignBoard } from './public/fresh.js'
 import { freshMaul, isMaulMatch } from './public/maul.js'
 import { checkpoints, saveCheckpoint } from './public/checkpoints.js'
@@ -267,25 +267,6 @@ export function clearCampaignTransient(game) {
   if (Array.isArray(game.pings)) game.pings = []
 }
 
-// Converted connected boards keep their original coordinates, routes, orders
-// and checkpoint. Only the lightweight carrier differs from an isolated board.
-export function restoreCompatibilitySnapshot(snapshot, difficulty) {
-  const saved = snapshot?.game
-  if (!isPlainRecord(saved)) throw new Error('Legacy attempt has no board')
-  const resolved = resolveMode(saved.mode, saved.area, saved.world)
-  if (!resolved) throw new Error('Unknown legacy mode')
-  // restoreState installs the entire board. Building a throwaway Journey here
-  // would replay reveals and could construct a second Camp during conversion.
-  const game = {}
-  if (!restoreState(game, { game: saved, checkpoint: snapshot.checkpoint ?? null }))
-    throw new Error('Could not restore attempt')
-  game.difficulty = difficulty
-  ensureBattleStats(game)
-  const seats = (game.party ?? []).map(h => h.player).filter(seat => Number.isInteger(seat) && seat > 0)
-  ensureBattlePlayers(game, seats)
-  return game
-}
-
 // Older saves can still be parked before the former ruin click. Keep their
 // board, treasury and checkpoint, and advance only the availability counter.
 function unlockCampaignBoard(game) {
@@ -296,16 +277,7 @@ function unlockCampaignBoard(game) {
   }
 }
 
-export function restoreCampaignSnapshot(destination, snapshot, difficulty, { compatibility = null } = {}) {
-  if (compatibility === 'legacy') {
-    for (const board of [snapshot.game, snapshot.checkpoint]) {
-      if (board != null && (board.standalone !== destination.id || board.savedCamp !== undefined))
-        throw new Error('Converted board does not match destination')
-    }
-    const game = restoreCompatibilitySnapshot(snapshot, difficulty)
-    unlockCampaignBoard(game)
-    return game
-  }
+export function restoreCampaignSnapshot(destination, snapshot, difficulty) {
   const game = campaignBoardFor(destination, snapshot.seed, difficulty)
   function checkBoard(board) {
     if (board?.standalone !== destination.id || board.savedCamp || board.continuation ||
@@ -326,10 +298,9 @@ export function restoreCampaignSnapshot(destination, snapshot, difficulty, { com
 export function validateParkedAttempt(attempt) {
   const destination = findCampaignDestination(attempt.destination, attempt.variant)
   if (!destination) throw new Error('Unknown destination in parked attempt')
-  const compatibility = attempt.compatibility === 'legacy' ? 'legacy' : null
-  if (!compatibility && destination.mode !== attempt.mode)
+  if (destination.mode !== attempt.mode)
     throw new Error('Parked attempt mode does not match destination')
-  restoreCampaignSnapshot(destination, attempt, attempt.difficulty, { compatibility })
+  restoreCampaignSnapshot(destination, attempt, attempt.difficulty)
   return destination
 }
 
