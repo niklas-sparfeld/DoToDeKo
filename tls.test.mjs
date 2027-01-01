@@ -755,7 +755,7 @@ test('server --https serves TLS, accepts only https origins and creates the A re
         Origin: `https://${host}:${port}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ mode: 'journey' }),
+      body: JSON.stringify({ mode: 'campaign' }),
     })
     assert.equal(created.status, 201)
     const run = JSON.parse(created.text)
