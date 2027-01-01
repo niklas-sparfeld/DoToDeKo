@@ -5,7 +5,6 @@ import { writeFileSync } from 'node:fs'
 import { readCatalog } from '../catalog.mjs'
 import { configure, rules } from '../public/config.js'
 import { fresh, act, step, maulSlotsAt, maulOrderCatalog } from '../public/game.js'
-import { boardForSide } from '../public/maul.js'
 
 import { MAUL_WIDTH as W, maulOffset } from '../public/world.js'
 const T = (col, row = 10) => row * W + col
@@ -98,18 +97,18 @@ const strategies = {
 
 function opponentAct(g, side, seat, strategyName, tick, state) {
   const plan = (strategies[strategyName] ?? strategies.mixed)(tick)
-  const board = boardForSide(g, side)
+  const towers = g.towers.filter(t => t.side === side)
   const sideState = g.maul.sides[side]
   const slots = maulSlotsAt(g, tick)
   const catalog = maulOrderCatalog(g)
   const countOrders = () => sideState.orders.length
   // Priority: build the fixed maze unless the strategy is pure economy.
   if (plan.towers && !g.maul.ordersClosed) {
-    const budgetTowers = board.towers.length < (plan.towers === 'one' ? 1 : FIXED_MAZE.length)
-    if (budgetTowers && !board.party.some(h => h.orders?.length)) {
+    const budgetTowers = towers.length < (plan.towers === 'one' ? 1 : FIXED_MAZE.length)
+    if (budgetTowers && !g.party.some(h => h.side === side && h.orders?.length)) {
       for (const [local, type] of FIXED_MAZE) {
         const tile = local + maulOffset(side)
-        if (board.towers.some(t => t.i === tile)) continue
+        if (towers.some(t => t.i === tile)) continue
         const cost = rules.towers[type].levels[0].cost
         if (sideState.gold < cost) break
         const error = act(g, { kind: 'build', i: tile, type }, undefined, seat)
@@ -120,7 +119,7 @@ function opponentAct(g, side, seat, strategyName, tick, state) {
   }
   if (g.maul.ordersClosed || g.maul.result) return
   // A distant order is charged on arrival. Keep its gold while the worker walks.
-  const pending = board.party.find(h => h.player === seat)?.orders?.find(o => o.kind === 'build')
+  const pending = g.party.find(h => h.player === seat)?.orders?.find(o => o.kind === 'build')
   const reserved = pending ? rules.towers[pending.type].levels[0].cost : 0
   // Fill free queue slots in the strategy's preferred order.
   while (countOrders() < slots) {
@@ -152,15 +151,15 @@ function runDuel({ seed, difficulty, style, opponent, captainSide, scout, greedy
   let decisions = 0
   for (let tick = 0; tick < maxTicks && !g.maul.result; tick++) {
     opponentAct(g, opponentSide, opponentSeat, opponent, g.tick, state)
-    const hpBeforeCaptain = captainSide === 0 ? g.hp : g.maul.rival.hp
-    const hpBeforeOpponent = opponentSide === 0 ? g.hp : g.maul.rival.hp
+    const hpBeforeCaptain = g.maul.sides[captainSide].hp
+    const hpBeforeOpponent = g.maul.sides[opponentSide].hp
     const t0 = performance.now()
     step(g)
     stepMs += performance.now() - t0
     decisions = g.maul.captain.decisions
-    if (firstLeakCaptain == null && (captainSide === 0 ? g.hp : g.maul.rival.hp) < hpBeforeCaptain)
+    if (firstLeakCaptain == null && (g.maul.sides[captainSide].hp) < hpBeforeCaptain)
       firstLeakCaptain = g.tick
-    if (firstLeakOpponent == null && (opponentSide === 0 ? g.hp : g.maul.rival.hp) < hpBeforeOpponent)
+    if (firstLeakOpponent == null && (g.maul.sides[opponentSide].hp) < hpBeforeOpponent)
       firstLeakOpponent = g.tick
     for (const side of [0, 1]) {
       const launch = g.maul.sides[side].launches.at(-1)
@@ -172,19 +171,19 @@ function runDuel({ seed, difficulty, style, opponent, captainSide, scout, greedy
   if (!g.maul.result) {
     g.maul.result = {
       winner: null, draw: true, reason: 'timeout', tick: g.tick,
-      lives: [g.hp, g.maul.rival.hp], timeout: true,
+      lives: g.maul.sides.map(team => team.hp), timeout: true,
     }
   }
   const result = g.maul.result
-  const board = side => boardForSide(g, side)
-  const sideInvestment = side => board(side).towers.reduce((sum, t) => sum + (t.spent ?? 0), 0)
+  const towers = side => g.towers.filter(t => t.side === side)
+  const sideInvestment = side => towers(side).reduce((sum, t) => sum + (t.spent ?? 0), 0)
   const sendSpend = side => g.maul.sides[side].launches
     .flatMap(launch => launch.orders)
     .reduce((sum, order) => sum + (order.cost ?? 0), 0)
   const income = side => rules.wave.maul.baseIncome + (g.maul.sides[side].income ?? 0)
   const slots = maulSlotsAt(g, g.tick)
-  const actualCaptainLoss = Math.max(0, rules.wave.maul.lives - board(captainSide).hp)
-  const actualOpponentLoss = Math.max(0, rules.wave.maul.lives - board(opponentSide).hp)
+  const actualCaptainLoss = Math.max(0, rules.wave.maul.lives - g.maul.sides[captainSide].hp)
+  const actualOpponentLoss = Math.max(0, rules.wave.maul.lives - g.maul.sides[opponentSide].hp)
   const prediction = g.maul.captain.lastPrediction
   return {
     seed, difficulty, style: style ?? g.maul.captain.style, opponent,
@@ -194,7 +193,7 @@ function runDuel({ seed, difficulty, style, opponent, captainSide, scout, greedy
     reason: result.reason,
     ticks: result.tick ?? g.tick,
     seconds: Math.round((result.tick ?? g.tick) / 20 * 100) / 100,
-    lives: { captain: board(captainSide).hp, opponent: board(opponentSide).hp },
+    lives: { captain: g.maul.sides[captainSide].hp, opponent: g.maul.sides[opponentSide].hp },
     firstLeak: { captainTick: firstLeakCaptain, opponentTick: firstLeakOpponent },
     income: { captain: income(captainSide), opponent: income(opponentSide) },
     incomeLead: income(captainSide) - income(opponentSide),
@@ -218,7 +217,7 @@ function runDuel({ seed, difficulty, style, opponent, captainSide, scout, greedy
     timeout: result.timeout === true,
     failedCaptainOrders: g.maul.sides[captainSide].rejected ?? 0,
     failedOpponentOrders: state.failedOrders,
-    towers: { captain: board(captainSide).towers.length, opponent: board(opponentSide).towers.length },
+    towers: { captain: towers(captainSide).length, opponent: towers(opponentSide).length },
   }
 }
 

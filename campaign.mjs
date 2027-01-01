@@ -158,11 +158,14 @@ export function reconcileCampaignMaul(party, game, { clearAllOrders = false } = 
   if (!Number.isInteger(captainSeat) || seats.has(captainSeat)) {
     const used = new Set([
       ...seats, ...(m.sides[0].seats ?? []), ...(m.sides[1].seats ?? []),
-      ...(game.party ?? []).map(h => h.player), ...(m.rival.party ?? []).map(h => h.player),
+      ...(game.party ?? []).map(h => h.player),
     ])
     const next = Math.max(1, ...used) + 1
-    const rivalActor = m.rival.party.find(h => h.player === captainSeat) ?? m.rival.party[0]
+    const rivalActor = game.party.find(h => h.side === 1)
     if (rivalActor) rivalActor.player = next
+    if (m.sides[1].towerMove) m.sides[1].towerMove.player = next
+    for (const t of game.towers) if (t.side === 1 && t.owner === captainSeat) t.owner = next
+    for (const order of m.sides[1].orders) if (order.issuer === captainSeat) order.issuer = next
     delete m.seatSides[String(captainSeat)]
     captainSeat = next
     m.sides[1].seat = next
@@ -172,8 +175,8 @@ export function reconcileCampaignMaul(party, game, { clearAllOrders = false } = 
   m.seatSides = {}
   for (const seat of seats) m.seatSides[String(seat)] = 0
   m.seatSides[String(captainSeat)] = 1
-  game.party = (game.party ?? []).filter(h => seats.has(h.player))
-  m.rival.party = (m.rival.party ?? []).filter(h => h.player === captainSeat)
+  game.party = game.party.filter(h => h.side === 1 ? h.player === captainSeat : seats.has(h.player))
+  if (!seats.has(m.sides[0].towerMove?.player)) m.sides[0].towerMove = null
   const choices = availableCharacters(game)
   const builder = choices[0] ?? -1
   for (const member of members) {
@@ -183,6 +186,7 @@ export function reconcileCampaignMaul(party, game, { clearAllOrders = false } = 
   }
   if (clearAllOrders) {
     for (const h of game.party) clearOrders(h)
+    for (const team of m.sides) team.towerMove = null
     refundMaulDrafts(game)
   }
 }
@@ -353,7 +357,7 @@ export function updateAttemptProgress(attempt, game) {
   if (objectiveKind === 'lives') {
     const result = game.maul?.result ?? null
     const target = Math.max(1, rules.wave.maul?.lives ?? 10)
-    const remaining = Number.isFinite(game.maul?.rival?.hp) ? Math.max(0, game.maul.rival.hp) : target
+    const remaining = Number.isFinite(game.maul?.sides[1].hp) ? Math.max(0, game.maul.sides[1].hp) : target
     const progress = Math.min(target, Math.max(0, target - remaining))
     attempt.objectives = [{
       id: 'duel', kind: 'lives', target, progress,
@@ -416,7 +420,7 @@ export function updateAttemptProgress(attempt, game) {
     wave: Number.isInteger(game.wave) ? game.wave : 0,
     highestWave: highestWave(game),
     survivalTicks: stats.activeTicks,
-    hearts: Number.isFinite(game.hp) ? game.hp : 0,
+    hearts: game.maul?.sides[0].hp ?? (Number.isFinite(game.hp) ? game.hp : 0),
     towers: Array.isArray(game.towers) ? game.towers.length : 0,
     team: stats.team,
     players,
@@ -426,8 +430,8 @@ export function updateAttemptProgress(attempt, game) {
   if (Array.isArray(game.camp?.captures)) counters.captures = game.camp.captures.slice()
   if (Array.isArray(game.camp?.eliminations)) counters.eliminations = game.camp.eliminations.slice()
   if (game.maul) {
-    counters.enemyLives = game.maul.rival?.hp ?? null
-    counters.lives = game.hp
+    counters.enemyLives = game.maul.sides[1].hp ?? null
+    counters.lives = game.maul.sides[0].hp
     counters.orders = game.maul.sides?.[0]?.orders?.length ?? 0
     counters.launches = game.maul.sides?.[0]?.launches?.length ?? 0
   }
@@ -452,7 +456,7 @@ function currentBests(attempt, game) {
   }
   const bests = {
     activeTicks: stats.activeTicks,
-    lives: Number.isFinite(game.hp) ? game.hp : 0,
+    lives: game.maul?.sides[0].hp ?? (Number.isFinite(game.hp) ? game.hp : 0),
   }
   if (attempt.mode === 'maul') {
     bests.sends = stats.team.sends

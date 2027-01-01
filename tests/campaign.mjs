@@ -93,7 +93,7 @@ export function finishSavedMaul(state, runId, winner = 0, reason = 'breach') {
     draw: winner == null,
     reason,
     tick: game.tick,
-    lives: [game.hp, game.maul.rival.hp],
+    lives: game.maul.sides.map(team => team.hp),
     timeout: reason === 'cutoff',
   }
   game.phase = 'lost'

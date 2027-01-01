@@ -9,7 +9,7 @@ import {
   maulSlotsAt, maulPreviewBuild, maulCaptainPlan,
 } from './public/game.js'
 import { buildingSlotUsage } from './public/building-slots.js'
-import { maulBoards, maulSeatSide } from './public/maul.js'
+import { maulSeatSide } from './public/maul.js'
 import { sectorStart, sectorEnd, x, y, MAUL_WIDTH as W, H, maulOffset } from './public/world.js'
 
 configure(readCatalog())
@@ -20,9 +20,10 @@ import { walk } from './public/sim.js'
 const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
 const T = (col, row = 10) => row * W + col
 
-function finishOrder(g, board = g) {
-  for (let i = 0; i < 1000 && board.party[0].orders.length; i++) walk(board, g.maul, { ...board, units: g.units })
-  assert.equal(board.party[0].orders.length, 0)
+function finishOrder(g, side = 0) {
+  const builder = g.party.find(h => h.side === side)
+  for (let i = 0; i < 1000 && builder.orders.length; i++) walk(g, g.maul)
+  assert.equal(builder.orders.length, 0)
 }
 
 function freshDuel(overrides = {}, seed = 42, difficulty = 'normal') {
@@ -38,12 +39,11 @@ function advanceTo(g, tick) {
 
 test('whole-map building: separate routes in one world; build, upgrade, route preview and blocked entrance', () => {
   const g = freshDuel()
-  const boards = maulBoards(g)
-  assert.equal(boards.length, 2)
+  assert.equal('rival' in g.maul, false)
   assert.equal(g.mode, 'maul')
   assert.equal(g.area, 'maul')
-  assert.equal(g.next[sectorStart(g.maul.rival)], -1)
-  assert.equal(g.maul.rival.next[sectorEnd(g)], -1)
+  assert.equal(g.maul.sides[0].next[g.maul.sides[1].entrance], -1)
+  assert.equal(g.maul.sides[1].next[sectorEnd(g)], -1)
   assert.equal(act(g, { kind: 'build', i: T(40), type: 0 }), 'No construction here')
   assert.ok(act(g, { kind: 'move', i: T(40) }))
   const h = g.party[0], from = h.a
@@ -53,15 +53,14 @@ test('whole-map building: separate routes in one world; build, upgrade, route pr
   assert.ok(h.a < from && h.a > 18)
   act(g, { kind: 'stop' })
   assert.equal(g.width, W)
-  assert.equal(g.next.length, W * H)
+  assert.equal(g.maul.sides[0].next.length, W * H)
   assert.equal(maulSeatSide(g, 1), 0)
   assert.equal(maulSeatSide(g, 2), 1)
-  assert.deepEqual(g.party.map(p => [p.player, p.type]), [[1, -1]])
-  assert.deepEqual(g.maul.rival.party.map(p => [p.player, p.type]), [[2, -1]])
+  assert.deepEqual(g.party.map(p => [p.player, p.type]), [[1, -1], [2, -1]])
   assert.equal(g.maul.sides[0].gold, rules.wave.maul.openingGold)
   assert.equal(g.maul.sides[1].gold, rules.wave.maul.openingGold)
-  assert.equal(g.hp, rules.wave.maul.lives)
-  assert.equal(g.maul.rival.hp, rules.wave.maul.lives)
+  assert.equal(g.maul.sides[0].hp, rules.wave.maul.lives)
+  assert.equal(g.maul.sides[1].hp, rules.wave.maul.lives)
   assert.deepEqual(g.maul.sides[0].seats, [1])
   assert.deepEqual(g.maul.sides[1].seats, [2])
   assert.deepEqual(maulOrderCatalog(g).filter(o => o.tier === 0).map(o => o.orderId),
@@ -107,7 +106,7 @@ test('whole-map building: separate routes in one world; build, upgrade, route pr
   const blocked = act(entrance, { kind: 'build', i: T(1, 10), type: 0 })
   assert.equal(blocked, 'Keep a path open')
   assert.equal(entrance.towers.length, 1)
-  assert.ok(entrance.next[sectorStart(entrance)] >= 0)
+  assert.ok(entrance.maul.sides[0].next[sectorStart(entrance)] >= 0)
 
   // A tile occupied by a moving column cannot be built upon.
   const crossing = freshDuel()
@@ -121,16 +120,16 @@ test('whole-map building: separate routes in one world; build, upgrade, route pr
 
 test('one proposed layout protects both keeps and the column between entrance and goal', () => {
   const g = freshDuel()
-  const rival = g.maul.rival
+  const rival = g.maul.sides[1]
   const west = defenseObjective(g)
-  const east = defenseObjective(rival, g.units)
+  const east = defenseObjective(g, 1)
   const tower = i => ({ i, type: 0 })
   const detour = tower(T(15))
   const plan = planDefenseRoutes(g, [detour], [west, east])
   assert.equal(plan.error, null)
-  assert.notDeepEqual(plan.routes.get(west.goal), g.next)
+  assert.notDeepEqual(plan.routes.get(west.goal), g.maul.sides[0].next)
   assert.deepEqual(plan.routes.get(east.goal), rival.next)
-  const entrance = sectorStart(rival)
+  const entrance = rival.entrance
   const blocked = [detour, tower(entrance + 1), tower(entrance + 1 - W)]
   assert.equal(planDefenseRoutes(g, blocked, [west, east]).error, 'Keep a path open')
 
@@ -145,7 +144,7 @@ test('one proposed layout protects both keeps and the column between entrance an
   while (g.tick < 1200 && g.units[0]?.i !== entrance + 12) step(g)
   assert.equal(g.units[0]?.i, entrance + 12)
   const before = snapshotState(g)
-  const result = planDefenseRoutes(g, pocket, [defenseObjective(g), defenseObjective(rival, g.units)])
+  const result = planDefenseRoutes(g, pocket, [defenseObjective(g), defenseObjective(g, 1)])
   assert.equal(result.error, 'Keep a path open')
   assert.deepEqual(snapshotState(g), before)
 })
@@ -261,25 +260,25 @@ test('leaks cost the displayed lives, kills grant no gold, XP or income, and sim
   assert.equal(act(g, { kind: 'send', orderId: 'patrol' }, 1), undefined)
   const rivalGold = g.maul.sides[1].gold
   const rivalIncome = g.maul.sides[1].income
-  const rivalXp = g.maul.rival.party[0].xp ?? 0
+  const rivalXp = g.party.find(h => h.side === 1).xp ?? 0
   advanceTo(g, 361)
   // No defense: three raiders leak and cost three lives.
-  while (g.units.length && g.maul.rival.hp > 0 && !g.maul.result) step(g)
-  assert.equal(g.maul.rival.hp, rules.wave.maul.lives - 3)
+  while (g.units.length && g.maul.sides[1].hp > 0 && !g.maul.result) step(g)
+  assert.equal(g.maul.sides[1].hp, rules.wave.maul.lives - 3)
   assert.equal(g.maul.sides[1].gold >= rivalGold, true)
   assert.equal(g.maul.sides[1].income, rivalIncome)
-  assert.equal(g.maul.rival.party[0].xp ?? 0, rivalXp)
+  assert.equal(g.party.find(h => h.side === 1).xp ?? 0, rivalXp)
 
   // A tower killing a group still pays no bounty, XP or extra income.
   const kill = freshDuel()
   assert.equal(act(kill, { kind: 'send', orderId: 'patrol' }, 1), undefined)
   // Put three spires on side 2's board with its opening purse.
   assert.equal(act(kill, { kind: 'build', i: T(5, 9) + maulOffset(1), type: 2 }, 2), undefined)
-  finishOrder(kill, kill.maul.rival)
+  finishOrder(kill, 1)
   assert.equal(act(kill, { kind: 'build', i: T(7, 9) + maulOffset(1), type: 2 }, 2), undefined)
-  finishOrder(kill, kill.maul.rival)
+  finishOrder(kill, 1)
   assert.equal(act(kill, { kind: 'build', i: T(9, 9) + maulOffset(1), type: 2 }, 2), undefined)
-  finishOrder(kill, kill.maul.rival)
+  finishOrder(kill, 1)
   advanceTo(kill, 361)
   const goldBefore = kill.maul.sides[1].gold
   const incomeBefore = kill.maul.sides[1].income
@@ -291,13 +290,13 @@ test('leaks cost the displayed lives, kills grant no gold, XP or income, and sim
   if (kill.tick < 600) {
     assert.equal(kill.maul.sides[1].gold, goldBefore)
     assert.equal(kill.maul.sides[1].income, incomeBefore)
-    assert.equal(kill.maul.rival.party[0].xp ?? 0, 0)
+    assert.equal(kill.party.find(h => h.side === 1).xp ?? 0, 0)
   }
 
   // Both sides send lethal columns to undefended keeps with three lives.
   const draw = freshDuel()
-  draw.hp = 3
-  draw.maul.rival.hp = 3
+  draw.maul.sides[0].hp = 3
+  draw.maul.sides[1].hp = 3
   assert.equal(act(draw, { kind: 'send', orderId: 'patrol' }, 1), undefined)
   assert.equal(act(draw, { kind: 'send', orderId: 'patrol' }, 2), undefined)
   let guard = 0
@@ -324,7 +323,7 @@ test('final stretch scales new groups, cutoff closes orders, finishes committed 
   const lives = freshDuel()
   lives.tick = rules.wave.maul.finalCutoffTick
   lives.maul.nextLockTick = lives.tick + rules.wave.maul.incomeTicks
-  lives.maul.rival.hp = 6
+  lives.maul.sides[1].hp = 6
   step(lives)
   assert.equal(lives.maul.result.winner, 0)
   assert.equal(lives.maul.result.lives[0], rules.wave.maul.lives)
@@ -335,7 +334,6 @@ test('final stretch scales new groups, cutoff closes orders, finishes committed 
   assert.equal(act(stretch, { kind: 'send', orderId: 'patrol' }, 1), undefined)
   assert.equal(act(stretch, { kind: 'send', orderId: 'patrol' }, 2), undefined)
   stretch.tick = rules.wave.maul.finalStretchTick
-  stretch.maul.rival.tick = stretch.tick
   stretch.maul.nextLockTick = stretch.tick
   step(stretch)
   assert.equal(stretch.maul.finalStretchAnnounced, true)
@@ -346,7 +344,6 @@ test('final stretch scales new groups, cutoff closes orders, finishes committed 
   stretch.maul.sides[0].gold = 200
   assert.equal(act(stretch, { kind: 'send', orderId: 'patrol' }, 1), undefined)
   stretch.tick = rules.wave.maul.finalStretchTick + rules.wave.maul.incomeTicks
-  stretch.maul.rival.tick = stretch.tick
   stretch.maul.nextLockTick = stretch.tick
   step(stretch)
   const second = stretch.maul.sides[0].launches.at(-1)
@@ -355,13 +352,13 @@ test('final stretch scales new groups, cutoff closes orders, finishes committed 
 
 test('one marching roster feeds both keeps and each captain sees its incoming column', () => {
   const g = freshDuel()
-  const rivalRoute = [...g.maul.rival.next]
+  const rivalRoute = [...g.maul.sides[1].next]
   const rivalGold = g.maul.sides[1].gold
   assert.equal(act(g, { kind: 'build', i: T(12), type: 0 }, 1), undefined)
-  assert.deepEqual(g.maul.rival.next, rivalRoute)
-  assert.equal(g.maul.rival.towers.length, 0)
+  assert.deepEqual(g.maul.sides[1].next, rivalRoute)
+  assert.equal(g.towers.filter(t => t.side === 1).length, 0)
   assert.equal(g.maul.sides[1].gold, rivalGold)
-  assert.notDeepEqual(g.next, rivalRoute)
+  assert.notDeepEqual(g.maul.sides[0].next, rivalRoute)
 
   assert.equal(act(g, { kind: 'send', orderId: 'patrol' }, 1), undefined)
   assert.equal(act(g, { kind: 'send', orderId: 'patrol' }, 2), undefined)
@@ -369,15 +366,15 @@ test('one marching roster feeds both keeps and each captain sees its incoming co
   step(g)
   advanceTo(g, 361)
   assert.deepEqual(new Set(g.units.map(u => u.side)), new Set([0, 1]))
-  assert.ok(!('units' in g.maul.rival))
+  assert.ok(!('units' in g.maul.sides[1]))
   for (const side of [0, 1]) {
     const observation = maulObservation(g, side)
-    const goal = sectorEnd(maulBoards(g)[side])
+    const goal = g.maul.sides[side].goal
     const incoming = g.units.filter(u => u.goalTile === goal)
     assert.ok(incoming.length && incoming.every(u => u.side !== side))
     assert.deepEqual(observation.own.units.map(u => u.id), incoming.map(u => u.id))
   }
-  assert.equal(g.maul.rival.next[sectorStart(g.maul.rival)] >= 0, true)
+  assert.equal(g.maul.sides[1].next[g.maul.sides[1].entrance] >= 0, true)
 })
 
 test('relocation only resynchronizes marchers assigned to the edited keep', () => {
@@ -389,12 +386,12 @@ test('relocation only resynchronizes marchers assigned to the edited keep', () =
   assert.ok(restoreState(control, snapshotState(g)))
   const tower = g.towers[0]
   assert.equal(act(g, { kind: 'relocate', id: tower.id, to: T(15, 9) }), undefined)
-  for (let n = 0; g.towerMove && n < 200; n++) {
+  for (let n = 0; g.maul.sides[0].towerMove && n < 200; n++) {
     step(g)
     step(control)
   }
   assert.equal(tower.i, T(15, 9))
-  const outgoing = game => game.units.filter(u => u.goalTile === sectorEnd(game.maul.rival))
+  const outgoing = game => game.units.filter(u => u.goalTile === game.maul.sides[1].goal)
   assert.ok(outgoing(g).length)
   assert.deepEqual(outgoing(g), outgoing(control))
 })
@@ -435,40 +432,65 @@ test('a mixed roster cannot sell, upgrade, rush or focus a foreign tower using i
   finishOrder(g)
   const tower = g.towers[0]
   assert.equal(act(g, { kind: 'joinSide', side: 1 }), undefined)
-  // Simulate both teams seeing the same entity before the board cutover.
-  g.maul.rival.towers.push(tower)
   const balances = g.maul.sides.map(team => team.gold)
   for (const kind of ['sell', 'upgrade', 'rush', 'clearFocus']) {
     assert.equal(act(g, { kind, id: tower.id, i: tower.i, side: 0 }), 'Not your tower')
   }
   assert.deepEqual(g.maul.sides.map(team => team.gold), balances)
   assert.equal(tower.level, 0)
-  assert.equal(g.maul.rival.towers.length, 1)
+  assert.equal(g.towers.length, 1)
+})
+
+test('builders share terrain but follow their own keep routes and relocate concurrently', () => {
+  const g = freshDuel()
+  for (const side of [0, 1]) {
+    const seat = side + 1
+    assert.ok(act(g, { kind: 'follow', follow: { player: 3 - seat } }, seat))
+    assert.ok(act(g, { kind: 'move', i: T(15) + maulOffset(1 - side) }, seat))
+    assert.equal(act(g, { kind: 'build', i: T(15) + maulOffset(side), type: 0 }, seat), undefined)
+  }
+  advanceTo(g, 240)
+  assert.equal(g.towers.length, 2)
+  for (const { id, side } of g.towers) {
+    assert.equal(act(g, { kind: 'relocate', id, to: T(16, 9) + maulOffset(side) }, side + 1), undefined)
+  }
+  step(g)
+  const copy = freshDuel()
+  assert.ok(restoreState(copy, snapshotState(g)))
+  assert.equal(act(copy, { kind: 'stop' }, 2), undefined)
+  assert.equal(copy.maul.sides[1].towerMove, null)
+  assert.ok(copy.maul.sides[0].towerMove)
+  for (const game of [g, copy]) {
+    advanceTo(game, 310)
+    assert.equal(game.towers.find(t => t.side === 0).i, T(16, 9))
+    assert.equal(game.towers.find(t => t.side === 1).i, (game === g ? T(16, 9) : T(15)) + maulOffset(1))
+    assert.deepEqual(game.maul.sides.map(s => s.combatMoveUsed), [true, game === g])
+    assert.ok(game.maul.sides.every(s => s.next[s.entrance] >= 0))
+  }
 })
 
 test('both armies share stable tower and marcher IDs through commands and combat restore', () => {
   const g = freshDuel()
-  const rival = g.maul.rival
   for (const side of [0, 1]) {
     const i = T(15) + maulOffset(side)
     assert.equal(act(g, { kind: 'build', i, type: 0 }, side + 1), undefined)
     assert.equal(act(g, { kind: 'send', orderId: 'patrol' }, side + 1), undefined)
   }
   advanceTo(g, rules.wave.maul.openingTicks + rules.wave.maul.musterTicks + 1)
-  const ids = game => [...game.units, ...maulBoards(game).flatMap(b => b.towers)].map(e => e.id)
+  const ids = game => [...game.units, ...game.towers].map(e => e.id)
   const live = ids(g)
   assert.ok(live.every(id => Number.isSafeInteger(id) && id > 0))
   assert.equal(new Set(live).size, live.length)
-  const tower = g.towers[0]
-  assert.ok(act(g, { kind: 'sell', id: rival.towers[0].id }))
-  assert.equal(g.towers[0], tower)
+  const tower = g.towers.find(t => t.side === 0)
+  assert.equal(act(g, { kind: 'sell', id: g.towers.find(t => t.side === 1).id }), 'Not your tower')
+  assert.equal(g.towers.length, 2)
   const focus = { kind: 'focus', i: tower.i }
   assert.equal(act(g, { ...focus, target: g.units.find(u => u.side === 0).id }), 'Target unavailable')
   assert.equal(act(g, { ...focus, target: g.units.find(u => u.side === 1).id }), undefined)
   const saved = snapshotState(g)
   const copy = freshDuel()
   assert.ok(restoreState(copy, saved))
-  assert.equal(copy.towers[0].focusId, copy.units.find(u => u.side === 1).id)
+  assert.equal(copy.towers.find(t => t.id === tower.id).focusId, copy.units.find(u => u.side === 1).id)
   const later = g.tick + rules.wave.maul.unitGapTicks + 1
   advanceTo(g, later)
   advanceTo(copy, later)
@@ -530,7 +552,7 @@ test('snapshots restore during muster and combat with identical deterministic re
   bad.game.maul.version = 99
   assert.equal(restoreState(fresh('maul', 1, 10), bad), false)
   const badRival = structuredClone(combat)
-  badRival.game.maul.rival.units = []
+  badRival.game.maul.sides[1].goal = badRival.game.maul.sides[0].goal
   assert.equal(restoreState(fresh('maul', 1, 11), badRival), false)
 })
 
@@ -554,7 +576,7 @@ test('filtered observation hides drafts, gold, cursors and captain intentions, a
     step(a)
     step(b)
   }
-  assert.deepEqual(a.maul.rival.towers, b.maul.rival.towers)
+  assert.deepEqual(a.towers, b.towers)
   assert.deepEqual(a.maul.sides[1].orders, b.maul.sides[1].orders)
   assert.deepEqual(a.maul.sides[1].launches, b.maul.sides[1].launches)
   assert.equal(a.maul.captain.rngState, b.maul.captain.rngState)
@@ -564,7 +586,6 @@ test('filtered observation hides drafts, gold, cursors and captain intentions, a
 function captainFixture(towers, { tick = 4000, gold = 120, style = 'mason', seed = 42 } = {}) {
   const g = freshDuel({ captainStyle: style }, seed)
   g.tick = tick
-  g.maul.rival.tick = tick
   g.maul.nextLockTick = (Math.floor(tick / rules.wave.maul.incomeTicks) + 1) * rules.wave.maul.incomeTicks
   g.maul.sides[0].gold = 300
   g.maul.sides[1].gold = gold
@@ -621,11 +642,11 @@ test('captain counterbuilds a revealed skitter pack and all styles still operate
     assert.equal(act(g, { kind: 'build', i: T(5), type: 0 }, 1), undefined)
     assert.equal(act(g, { kind: 'send', orderId: 'skitters' }, 1), undefined)
     advanceTo(g, rules.wave.maul.openingTicks + 240)
-    const rivalTowers = g.maul.rival.towers
+    const rivalTowers = g.towers.filter(t => t.side === 1)
     assert.ok(rivalTowers.length > 0,
       difficulty + ' should at least begin a visible defensive response')
     if (difficulty !== 'easy') assert.ok(rivalTowers.some(t => t.type === 1), 'Ember answers the skitter pack')
-    assert.equal(g.maul.rival.hp, rules.wave.maul.lives)
+    assert.equal(g.maul.sides[1].hp, rules.wave.maul.lives)
   }
   const styles = new Set(['saver', 'raider', 'mason'].map((style, index) => {
     const g = freshDuel({ captain: true, captainStyle: style }, 30 + index)
@@ -707,18 +728,13 @@ test('queued walking and construction survive a save and stop cancels pending wo
   assert.equal(copy.towers[0].building, 0)
 })
 
-test('retired narrow Maul boards reject on restore without changing the active duel', () => {
-  const g = freshDuel()
-  const saved = snapshotState(g)
-  for (const board of maulBoards(saved.game)) {
-    board.width = 31
-    board.next = Array(31 * H).fill(-1)
-    Object.assign(board.party[0], station(338, 31))
-  }
+test('a corrupted keep route rejects without changing the active duel', () => {
+  const saved = snapshotState(freshDuel())
+  saved.game.maul.sides[1].next.pop()
   const target = freshDuel()
   const before = structuredClone(target)
   assert.equal(restoreState(target, saved), false)
   assert.notEqual(target.maul.result, undefined)
   assert.equal(target.width, W)
-  assert.equal(target.maul.rival.width, W)
+  assert.deepEqual(target, before)
 })

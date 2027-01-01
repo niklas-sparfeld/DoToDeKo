@@ -1,3 +1,4 @@
+import { defenseState, defenseGoal, refreshDefenseRoute } from './defense-routes.js'
 // Construction command family: Foreman build/repair/rush/relocate previews and
 // execution, tower upgrade/sale quotes and Engineer Focus Fire. act stays the
 // public dispatcher; placement rules live in construction.js.
@@ -15,7 +16,7 @@ import { eligibleUpgradeTower, eligibleSaleTower, towerEntry } from './planners.
 import {
   moveDestination, towerMoving, cancelTowerMove, combatMoveAvailable, cancelRushForTower,
 } from './relocate.js'
-import { routeFor, refreshRaiderRoute, walkRoute } from './pathing.js'
+import { routeFor, walkRoute } from './pathing.js'
 import { pointOpen } from './navigation.js'
 import { hostileMarcher, near } from './combat.js'
 import { isVisible } from './explore.js'
@@ -38,7 +39,7 @@ const isBranchWorld = g => isForkedPath(g) || isIronwood(g) || isGatheringStorm(
 
 export function preview(g, i, type = 0, builder, ignoreOrder, account = g) {
   const prepaid = ignoreOrder?.prepaid === true
-  const cellError = constructionCellError(g, i)
+  const cellError = constructionCellError(g, i, builder?.side)
   if (cellError) return cellError
   if (!isBuilderType(builder?.type) || builder.respawn) return 'Builder required'
   const slotError = constructionSlotError(g, builder.player, 1, { ignore: ignoreOrder, countPlans: false })
@@ -48,21 +49,21 @@ export function preview(g, i, type = 0, builder, ignoreOrder, account = g) {
     if (towerError) return towerError
   } else if (!Number.isInteger(type) || !rules.towers?.[type]) return 'Unknown tower'
   const plans = plannedBuilds(g, ignoreOrder)
-  if (g.towers.some((t) => t.i === i) || plans.some((o) => o.i === i) || moveDestination(g) === i)
+  if (g.towers.some((t) => t.i === i) || plans.some((o) => o.i === i) || moveDestination(g, builder.side) === i)
     return 'Occupied tile'
   if (!prepaid && availableGold(account, builder.player) < rules.towers[type].levels[0].cost) return 'Need more gold'
   const crossing = crossingError(g, i)
   if (crossing) return crossing
   return withLeveledSite(g, i, leveling => {
     const towers = [...g.towers, { i, type }]
-    return sitePreview(g, towers, i, type, leveling)
+    return sitePreview(g, towers, i, type, leveling, null, builder.side)
   })
 }
 
-function sitePreview(g, towers, i, type, leveling, reserved) {
-  const { next, paths, error } = placementRoutes(g, towers, reserved)
+function sitePreview(g, towers, i, type, leveling, reserved, side) {
+  const { next, paths, error } = placementRoutes(g, towers, reserved, side)
   if (error) return error
-  for (const h of g.party) if (h.active && !h.respawn) {
+  for (const h of g.party) if (h.active && !h.respawn && (side == null || h.side === side)) {
     if (reserved?.has(h.i) || reserved?.has(h.to)) continue
     if (!reserved && h.type !== 'ranger' && Number.isFinite(h.a) && !pointOpen(g, paths, h.a, h.b))
       return heroStats(h).name + ' crossing'
@@ -92,7 +93,7 @@ function sitePreview(g, towers, i, type, leveling, reserved) {
 
 // Shift-queued plans skip gold and crossing checks: the ghost waits instead.
 export function planPreview(g, i, type = 0, builder) {
-  const cellError = constructionCellError(g, i)
+  const cellError = constructionCellError(g, i, builder?.side)
   if (cellError) return cellError
   if (!isBuilderType(builder?.type) || builder.respawn) return 'Builder required'
   const slotError = constructionSlotError(g, builder.player)
@@ -100,12 +101,12 @@ export function planPreview(g, i, type = 0, builder) {
   const towerError = constructionTowerError(g, type, builder.player)
   if (towerError) return towerError
   const plans = plannedBuilds(g)
-  if (g.towers.some((t) => t.i === i) || plans.some((o) => o.i === i) || moveDestination(g) === i)
+  if (g.towers.some((t) => t.i === i) || plans.some((o) => o.i === i) || moveDestination(g, builder.side) === i)
     return 'Occupied tile'
   return withLeveledSite(g, i, leveling => {
     const reserved = new Set([...plans.map((o) => o.i), i])
     const towers = [...g.towers, ...plans.map((o) => ({ i: o.i, type: o.type })), { i, type }]
-    return sitePreview(g, towers, i, type, leveling, reserved)
+    return sitePreview(g, towers, i, type, leveling, reserved, builder.side)
   })
 }
 
@@ -141,7 +142,7 @@ function pathTiles(next, start, end) {
 
 function reachableBuildSite(g, h, i, towers = g.towers) {
   if (!Number.isInteger(i)) return false
-  const paths = walkRoute(g, sectorEnd(g), towers)
+  const paths = walkRoute(g, defenseGoal(g, h.side), towers)
   const width = g.width
   for (let j = 0; j < paths.length; j++) {
     if (paths[j] < 0) continue
@@ -151,7 +152,8 @@ function reachableBuildSite(g, h, i, towers = g.towers) {
   return false
 }
 
-export function relocatePreview(g, h, towerId, to, { arrival = false, pending = g?.towerMove } = {}) {
+export function relocatePreview(g, h, towerId, to, { arrival = false, pending = g && defenseState(g, h?.side).towerMove } = {}) {
+  const state = g && defenseState(g, h?.side)
   const tower = g?.towers?.find(t => t.id === towerId)
   const result = {
     towerId: tower?.id ?? null, from: tower?.i ?? null, to,
@@ -159,8 +161,8 @@ export function relocatePreview(g, h, towerId, to, { arrival = false, pending = 
     oldTerrain: null, newTerrain: null,
     routeBefore: [], routeAfter: [], routeLengthBefore: 0, routeLengthAfter: 0,
     routeChanged: false,
-    phase: g?.phase ?? 'plan', combatMoveUsed: !!g?.combatMoveUsed,
-    combatMoveAvailable: g ? combatMoveAvailable(g) : false,
+    phase: g?.phase ?? 'plan', combatMoveUsed: !!state?.combatMoveUsed,
+    combatMoveAvailable: g ? combatMoveAvailable(g, h?.side) : false,
     error: null,
   }
   if (!g) return { ...result, error: 'Unknown land' }
@@ -192,10 +194,10 @@ export function relocatePreview(g, h, towerId, to, { arrival = false, pending = 
   if (tower.fixed) return { ...result, error: 'Fixed device' }
   if (isRecipeWorld(g) && tower.weapon != null) return { ...result, error: 'Combined in a weapon' }
   if (arrival && pending && tower.i !== pending.from) return { ...result, error: 'Selection changed' }
-  if (g.phase === 'play' && g.combatMoveUsed)
+  if (g.phase === 'play' && state.combatMoveUsed)
     return { ...result, error: 'No combat moves left this wave' }
   if (tower.building > 0) return { ...result, error: 'Tower is still building' }
-  const cellError = constructionCellError(g, to)
+  const cellError = constructionCellError(g, to, h.side)
   if (cellError) return { ...result, error: cellError }
   if (to === tower.i || g.towers.some(t => t !== tower && t.i === to))
     return { ...result, error: 'Occupied tile' }
@@ -209,10 +211,10 @@ export function relocatePreview(g, h, towerId, to, { arrival = false, pending = 
       : { i: t.i, type: t.type, level: t.level ?? 0 })
     const plannedTowers = plans.map(p => ({ i: p.i, type: p.type, level: 0 }))
     const towersForRoute = [...proposed, ...plannedTowers]
-    const beforeNext = Array.isArray(g.next) && g.next.length === boardTiles(g) ? g.next
-      : routeFor(g, g.towers, sectorEnd(g), false)
-    const { next: afterNext, paths, error: blocked } = placementRoutes(g, towersForRoute, new Set([to]))
-    const start = sectorStart(g), end = sectorEnd(g)
+    const beforeNext = Array.isArray(state.next) && state.next.length === boardTiles(g) ? state.next
+      : routeFor(g, g.towers, defenseGoal(g, h.side), false)
+    const { next: afterNext, paths, error: blocked } = placementRoutes(g, towersForRoute, new Set([to]), h.side)
+    const start = state.entrance ?? sectorStart(g), end = defenseGoal(g, h.side)
     result.routeBefore = pathTiles(beforeNext, start, end)
     result.routeAfter = pathTiles(afterNext, start, end)
     result.routeLengthBefore = result.routeBefore.length
@@ -221,7 +223,7 @@ export function relocatePreview(g, h, towerId, to, { arrival = false, pending = 
     if (blocked) return { ...result, error: blocked }
     const reserved = new Set(plans.map(p => p.i))
     for (const p of g.party) {
-      if (!p.active || p.respawn) continue
+      if (!p.active || p.respawn || (h.side != null && p.side !== h.side)) continue
       if (reserved.has(p.i) || reserved.has(p.to)) continue
       if (p.type !== 'ranger' && Number.isFinite(p.a) && !pointOpen(g, paths, p.a, p.b))
         return { ...result, error: heroStats(p).name + ' crossing' }
@@ -339,7 +341,7 @@ function manage(g, kind, i, selection, details = {}, h = null, account = g) {
     account.gold += sale
     for (const t of towers) cancelRushForTower(g, t.id)
     g.towers = g.towers.filter(t => !seen.has(t))
-    refreshRaiderRoute(g)
+    refreshDefenseRoute(g, h?.side)
     if (isRecipeWorld(g)) cleanupIronwoodProposals(g)
     return
   }
@@ -408,7 +410,7 @@ export function placeTower(g, h, i, type, next, {
     if (!leveled.changed && !leveled.already) {
       g.towers.pop()
       restoreGroundSnapshot(g, shallowSnap)
-      refreshRaiderRoute(g)
+      refreshDefenseRoute(g, h?.side)
       return
     }
   }
@@ -416,7 +418,7 @@ export function placeTower(g, h, i, type, next, {
     if (leveling.mode === 'shallow') {
       g.towers.pop()
       restoreGroundSnapshot(g, shallowSnap)
-      refreshRaiderRoute(g)
+      refreshDefenseRoute(g, h?.side)
     }
     return
   }
@@ -428,13 +430,13 @@ export function placeTower(g, h, i, type, next, {
     ...(leveling.mode === 'deep' ? { levelExtra: leveling.extraTicks } : {}),
   })
   if (leveling.mode !== 'shallow') g.towers.push(tower)
-  g.next = next
+  defenseState(g, h.side).next = next
   if (isRecipeWorld(g)) cleanupIronwoodProposals(g)
   return tower
 }
 
 // Worker orders before hero movement/casting: repair, relocate, rush and focus.
-export function runWorkerCommand(g, command, h, { account = g, field = g } = {}) {
+export function runWorkerCommand(g, command, h, { account = g } = {}) {
   const { kind, id, target, i, to, queue, action, clear, enemyId } = command
   if (kind === 'repair' && isBuilderType(h.type)) {
     const target = g.allies.find(u => u.structure && u.id === id)
@@ -449,14 +451,14 @@ export function runWorkerCommand(g, command, h, { account = g, field = g } = {})
   }
   if (kind === 'relocate' || kind === 'relocateTower' || kind === 'moveTower') {
     if (h.type !== WORKER) return 'Worker required'
-    if (g.towerMove) return 'A tower move is already in progress'
+    if (defenseState(g, h.side).towerMove) return 'A tower move is already in progress'
     const towerId = Number.isInteger(id) ? id : Number.isInteger(target) ? target : null
     const dest = Number.isInteger(i) ? i : Number.isInteger(to) ? to : null
-    const check = relocatePreview(field, h, towerId, dest, { pending: null })
+    const check = relocatePreview(g, h, towerId, dest, { pending: null })
     if (check.error) return check.error
     const tower = g.towers.find(t => t.id === towerId)
     replaceOrders(h)
-    g.towerMove = { id: tower.id, player: h.player, from: tower.i, to: dest, stage: 'approach' }
+    defenseState(g, h.side).towerMove = { id: tower.id, player: h.player, from: tower.i, to: dest, stage: 'approach' }
     h.orders.push({ kind: 'relocate', id: tower.id, to: dest })
     return
   }
@@ -584,7 +586,7 @@ export function runWorkerCommand(g, command, h, { account = g, field = g } = {})
     }
     if (!clearing) {
       if (!Number.isInteger(targetId)) return 'Choose an enemy'
-      const unit = field.units.find(u => u.id === targetId && u.hp > 0)
+      const unit = g.units.find(u => u.id === targetId && u.hp > 0)
       if (!unit || unit.reachedKeep || unit.structure || !isVisible(g, unit.i) ||
           !hostileMarcher(h.side ?? 0, unit)) return 'Target unavailable'
       for (const t of selected) t.focusId = targetId
@@ -611,19 +613,19 @@ export function runTowerUpgradeCommand(g, command, h, account = g) {
 }
 
 // Build command runs after hero movement/casting handling.
-export function runBuildCommand(g, command, h, { account = g, match, field = g } = {}) {
+export function runBuildCommand(g, command, h, { account = g, match } = {}) {
   const { kind, i, type = 0, queue, rush } = command
   if (kind !== 'build') return UNHANDLED
   if (isBlueprintType(h.type)) return 'Use the blueprint tool'
   if (rush === true && h.type !== WORKER) return 'Worker required'
   if (queue) {
-    const planned = planPreview(field, i, type, h)
+    const planned = planPreview(g, i, type, h)
     if (typeof planned === 'string') return planned
     const tradeError = reserveWatchTrade(g, h.player, type)
     if (tradeError) return tradeError
     return enqueue(h, { kind, i, type, planned: true, ...(rush === true ? { rush: true } : {}) })
   }
-  const next = preview(field, i, type, h, null, account)
+  const next = preview(g, i, type, h, null, account)
   if (typeof next === 'string') return next
   const tradeError = reserveWatchTrade(g, h.player, type)
   if (tradeError) return tradeError

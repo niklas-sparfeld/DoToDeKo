@@ -36,7 +36,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Gameplay sound effects | sound-effects, combat-audio | [sound plan](design/sound-effects.md), [sources](audio-sources.md), net, client | sound-effects, camp-overlay, last-light, server, server-runs |
 | Saves and retries | checkpoints, save-validation, save-normalize, state, `server.mjs` | fresh, forest lifecycles, campaign, party-map | journey-checkpoints, journey, server-persistence, server-runs, forked-path-lifecycle |
 | Last Light | light, light-ui | light-models | last-light |
-| Maul War duel and captain | [maul-war](design/maul-war.md), maul, maul-ui, world, sim, actions, state, server | pathing, gold, building-slots, attack-ray, combat, tower-fire, command-construction, balance/maul.mjs | maul, i18n, roster, server-runs |
+| Maul War duel and captain | [maul-war](design/maul-war.md), maul, maul-ui, world, sim, actions, state, server | defense-routes, pathing, gold, building-slots, relocate, combat, tower-fire, command-construction, balance/maul.mjs | maul, campaign-slice, campaign-results, roster, server-runs |
 | Sunken Road, Rook arena | lane, ai, rook, rook-map, rook-ui | config, pathing | lane, ai, rook, journey |
 | Timberwatch and Rifleman | camp, rifle, rifle-skills | camp-map, camp-client, camp-ai | camp, camp-overlay, rifle, rifle-skills |
 | Shots, splash, cover, friendly fire | tower-fire, combat, attack-ray, voxel-world | actions, sim | attack-ray, hero, collision, rifle-skills |

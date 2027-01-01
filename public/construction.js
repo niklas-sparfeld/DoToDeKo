@@ -48,10 +48,10 @@ export function constructionLandError(g, i) {
 }
 
 // Bounds, terrain, forest visibility and land restrictions in one place.
-export function constructionCellError(g, i) {
+export function constructionCellError(g, i, side) {
   const bounds = constructionBoundsError(g, i)
   if (bounds) return bounds
-  if (!buildableAt(g, i)) return laneAt(g, i) ? ravineHint : 'No construction here'
+  if (!buildableAt(g, i, side)) return laneAt(g, i) ? ravineHint : 'No construction here'
   if (isGreatwood(g) && !greatwoodExplored(g, i)) return 'Explore this ground first'
   return constructionLandError(g, i)
 }
@@ -117,8 +117,8 @@ export function inBuildRange(g, h, i) {
 
 // All construction paths test the same proposed terrain and tower layout.
 // Keep terrain-specific access constraints separate from raider routing.
-export function placementRoutes(g, towers, waiting) {
-  const objective = defenseObjective(g)
+export function placementRoutes(g, towers, waiting, side) {
+  const objective = defenseObjective(g, side)
   const forest = isForestBoard(g)
   const { routes, error } = planDefenseRoutes(g, towers, [objective], forest ? null : waiting)
   const next = routes.get(objective.goal)

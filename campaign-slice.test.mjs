@@ -198,9 +198,9 @@ test('campaign Maul uses the real duel, shared side, reserved captain and isolat
   assert.equal(g.maul.captain.difficulty, 'hard')
   const captainSeat = g.maul.sides[1].seat
   assert.ok(![1, 2].includes(captainSeat), 'captain owns a reserved seat outside the party')
-  assert.deepEqual(g.party.map(h => h.player), [1, 2])
+  assert.deepEqual(g.party.filter(h => h.side === 0).map(h => h.player), [1, 2])
   assert.deepEqual(g.maul.sides[0].seats, [1, 2])
-  assert.deepEqual(g.maul.rival.party.map(h => h.player), [captainSeat])
+  assert.deepEqual(g.party.filter(h => h.side === 1).map(h => h.player), [captainSeat])
   assert.equal(g.maul.sides[0].gold, 45)
   const opening = g.maul.sides[0].gold
   assert.equal(act(g, { kind: 'send', orderId: 'patrol' }, 2), undefined)
@@ -432,8 +432,8 @@ test('seeded post-Timberwatch campaign unlocks Maul, keeps captain and resumptio
     const captainSeat = a.snapshot.maul.sides[1].seat
     assert.ok(![1, 2].includes(captainSeat))
     assert.deepEqual(a.snapshot.maul.sides[0].seats, [1, 2])
-    assert.deepEqual(a.snapshot.maul.rival.party.map(actor => actor.player), [captainSeat])
-    assert.deepEqual(a.snapshot.party.map(actor => actor.player), [1, 2])
+    assert.deepEqual(a.snapshot.party.filter(h => h.side === 1).map(actor => actor.player), [captainSeat])
+    assert.deepEqual(a.snapshot.party.filter(h => h.side === 0).map(actor => actor.player), [1, 2])
     assert.equal(a.snapshot.gold, 45)
     assert.equal(await action(server.port, a, { kind: 'ready' }), 204)
     assert.equal(await action(server.port, b, { kind: 'ready' }), 204)
@@ -489,7 +489,7 @@ test('seeded post-Timberwatch campaign unlocks Maul, keeps captain and resumptio
     assert.equal(a.snapshot.maul.captain.enabled, true)
     const rematchCaptain = a.snapshot.maul.sides[1].seat
     assert.ok(![1, 2, carolSeat].includes(rematchCaptain))
-    assert.equal(rematchCaptain, a.snapshot.maul.rival.party[0].player)
+    assert.equal(rematchCaptain, a.snapshot.party.find(h => h.side === 1).player)
     assert.deepEqual(a.snapshot.maul.sides[0].seats.slice(0, 2), [1, 2])
     assert.equal(await action(server.port, a, { kind: 'ready' }), 204)
     assert.equal(await action(server.port, b, { kind: 'ready' }), 204)

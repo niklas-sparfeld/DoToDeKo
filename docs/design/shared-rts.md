@@ -17,6 +17,12 @@ Start a design by writing down a few player-visible interactions. For each, ask 
 
 A unit's owner, controller, available actions and current order answer different questions. Do not infer its enemies from the array it lives in or infer a destination from its team. Share operations across existing records where they make sense. A tower can use the same targeting rules as another weapon without gaining a walk order. Keep the last two examples as design probes until a real world needs more machinery.
 
+### Command groups
+
+A command group owns membership, a shared order queue and the policy for executing it. An independently commanded unit is a group of one. Units own capabilities, position, health, cooldowns, effects and local progress through an order. A shared order can let each member advance independently. A stunned creep must not stall its peers. Keep the interface able to support coordinated movement later.
+
+A saved selection or control group is a client shortcut. Selecting, recalling or editing it never changes simulation membership. A launch records payment and attribution. Neither a launch nor a team defines which units must keep receiving orders together.
+
 ## Current implementation boundary
 
 [March](../../public/march.js) advances groups of units toward assigned goals and marks arrivals. [Tower fire](../../public/tower-fire.js) takes a ready tower and encounter targeting and friendly-fire rules. Both ordinary defense and Maul use them. The opposite-goal case in [traversal](../../traversal.test.mjs) exercises two routes on the same terrain.
@@ -33,7 +39,9 @@ Maul towers and marchers draw from one saved match counter. Both viewers see the
 
 Maul now stores marchers and shots once. Each committed launch assigns a goal tile. [Movement](../../public/march.js) advances one roster against the goal-indexed routes. Arrivals charge the assigned keep before either team's towers fire. Both armies share targeting, death processing and status aging. Captains and placement checks select incoming units by objective. [The relocation test](../../maul.test.mjs) compares the other army with a control match.
 
-**Next** — Unify tower storage and builder navigation. Remove the temporary combined tower list and builder field views in the same cutover. The second board still owns its route, lives, towers, builders and relocation state. The client still switches home boards for team controls. Use both objectives for all affected edits when the divider can open. Collect relevant phase 1 comparisons before each change.
+Maul now creates one game. All builders use the same navigation and construction code on one tower layout. Each team owns an entrance, keep, lives, route and relocation allowance. Team authority follows the acting builder. The server projects local HUD values and hides opposing orders. There is no home-board swap. [The concurrent relocation test](../../maul.test.mjs) exercises save, restore and independent cancellation.
+
+**Next** — Implement command groups in phase 6. The current builders still own their queues and marchers carry their destinations. Preserve the closed divider in live Maul. Use both objectives for all affected edits in the phase 7 crossing example.
 
 ## Outcome
 
@@ -45,7 +53,7 @@ Prove this with two existing families. Maul War must run on one battlefield with
 
 ## Why start here
 
-At review, `freshMaul` in [maul.js](../../public/maul.js) creates two full games. One clock advances both through `tickMaulBoard`. [client.js](../../public/client.js) swaps the home board and combines rosters with negative opponent IDs. This gives cheap isolation because the normal game assumes one friendly party, one enemy list, one route destination and one budget. Simply joining arrays would break targeting, splash, route validation, spending and private observations.
+Before the cutover, `freshMaul` in [maul.js](../../public/maul.js) created two full games. One clock advanced both through `tickMaulBoard`. [client.js](../../public/client.js) swapped the home board and combined rosters with negative opponent IDs. This gave cheap isolation because the normal game assumes one friendly party, one enemy list, one route destination and one budget. Simply joining arrays would break targeting, splash, route validation, spending and private observations.
 
 Previously, [sim.js](../../public/sim.js) named individual trade forests in firing, breaches, clocks and completion. Keep those decisions in the selected scenario when adding further schedules.
 
@@ -99,7 +107,9 @@ A timed defense checks due work before movement and after advancing combat time.
 
 **Exit check** — Compare phase 1 runs. Exercise blocked movement, slow, stun, focus, splash, a lethal hit and an arrival on a firing tick. A shared mechanic fix must now reach ordinary TD and Maul through the same code.
 
-### 5. Cut Maul over end to end
+### 5. Cut Maul over end to end (implemented)
+
+Keep existing order execution during consolidation. Preserve stable actor identities and separate authorization, destinations and per-unit progress. Avoid new queues tied to a board, territory or unit type. The command-group model below is a design constraint here, with implementation after the cutover.
 
 - Replace the second `freshBase`, nested `maul.rival`, board getters, side-local entity counters and per-side tick with one game. Keep per-team ledgers, queues, controllers, objective references and launch state. Terrain separates the two territories. Explicit rules restrict building and commands.
 - Run captain decisions, order locking, income and launches in their established order. Advance both armies in the same passes. Resolve both objectives before deciding victory. Preserve simultaneous lethal draws, final stretch, committed launches after cutoff, refunds, duplicate request handling and issuer permissions.
@@ -110,9 +120,19 @@ A timed defense checks due work before movement and after advancing combat time.
 
 **Exit check** — Run Maul, roster, campaign results, persistence, streams and run tests. Restore during muster, active combat and an unfinished walk/build. Verify identical continuation, result and counters. Check co-op disconnect and reconnect, hidden drafts, shared queue ownership and captain behavior. In desktop multiplayer check both building counters beside gold, barracks grid, selection, walking and both armies on one field.
 
-### 6. Prove that authoring got easier
+### 6. Give command groups ownership of orders
 
-Add a small headless test using the real simulation and a test-only layout. Open a passage between two territories at a deterministic tick. Route opposing units through shared ground to different goals. Verify that each keeps its destination, only eligible enemies are targeted, splash respects allegiance, and a blocked placement cannot sever either required path. Save before opening and replay through combat. Keep this out of the playable catalogue.
+Use walking builders and TD marchers as the first two consumers. Give solo orders and multi-member orders the same deterministic path through submission, validation, execution, interruption and completion. Preserve existing player controls. Keep economic reservations and issuer credit independent of later membership changes.
+
+- Resolve targets by stable identity and authorize the full requested membership before mutation. A replacement order to a subset splits those members off. The remainder keeps its queue and progress. Define append, stop, death, departure and control transfer, including release of reservations exactly once and removal of empty groups.
+- Store shared intent once. Track each member's progress so an independent mover can reach the next order while a slower or stunned peer continues the previous one. Derive routes from goals. Keep local steering and targeting on the unit.
+- Serialize membership, queue and progress with strict reference checks. Replace the old queues and update snapshots, AI, controls and saved attempts together. Leave formation geometry, speed matching, regrouping and coordinated engagement for a later gameplay requirement. Add no placeholder implementations.
+
+**Exit check** — Exercise a solo builder, a multi-member send and a mixed-speed group on the same command path. Interrupt a subset, stun one member, remove another and replay from a mid-order save. Check that the others continue, selections never issue orders and no member executes twice.
+
+### 7. Prove that authoring got easier
+
+Add a small headless test using the real simulation and a test-only layout. Open a passage between two territories at a deterministic tick. Issue group orders to route opposing units through shared ground to different goals. Include a group of one. Verify that each keeps its destination, only eligible enemies are targeted, splash respects allegiance, and a blocked placement cannot sever either required path. Save before opening and replay through combat. Keep this out of the playable catalogue.
 
 **Acceptance** — The example supplies layout, teams, objectives, scheduled changes and orders. It adds no world-name checks or branches to shared systems, no alternate tick and no copied movement or combat. If it needs one, repair the missing boundary and repeat. Keep live Maul closed.
 

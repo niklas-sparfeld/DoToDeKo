@@ -43,7 +43,10 @@ differ and the accounts do not establish a popularity ranking.
 ## Team economy and authority
 
 The [shared RTS work](shared-rts.md) supersedes the original board design below.
-Each entry in `maul.sides` owns its gold, send reservations, income and seats.
+One game owns the terrain, clock, builders, towers, marchers and shots.
+Each entry in `maul.sides` owns its entrance, keep, lives, route, relocation
+allowance, gold, send reservations, income and seats. Use the acting builder's
+side for navigation and placement. Both teams see the same tower layout.
 Pass that account to construction and resolve it again for queued work.
 Both teams use the ordinary building share calculation. A tower's `side`
 controls allegiance and authorization. Its `owner` is the credited seat.
@@ -63,7 +66,7 @@ both keeps have taken damage. Captain views group marchers by destination.
 Construction checks physical occupancy across the field and tests connectivity
 for the affected goal. The closed divider keeps the other route independent.
 
-The save stores each purse once. The server exposes the viewer's balance
+The save stores each purse once. The server projects the viewer’s route, lives, relocation state and balance
 through the standard HUD gold field and removes both balances from the
 shared team records. The captain sees only its own purse. Changing this
 contract requires updating validation, the headless runner, campaign

@@ -76,7 +76,7 @@ export function createOrderChannel(app, { view, send, toast, overWorld }) {
   function friendlyAtScreen(g, clientX, clientY) {
     let best = null, bestDistance = Math.max(25, 17 * view.z)
     for (const p of g.party ?? []) {
-      if (p.player === app.seat || !p.active || p.respawn || !(p.hp > 0) || !Number.isFinite(p.a)) continue
+      if (p.player === app.seat || p.maulOpponent || !p.active || p.respawn || !(p.hp > 0) || !Number.isFinite(p.a)) continue
       const point = screenPoint(view, p.a, p.b, 0.45)
       const d = Math.hypot(clientX - point[0], clientY - point[1])
       if (d < bestDistance) { bestDistance = d; best = { kind: 'party', player: p.player } }
@@ -93,7 +93,7 @@ export function createOrderChannel(app, { view, send, toast, overWorld }) {
   function friendlyAtWorld(g, point) {
     let best = null, bestDistance = 1.05
     for (const p of g.party ?? []) {
-      if (p.player === app.seat || !p.active || p.respawn || !(p.hp > 0)) continue
+      if (p.player === app.seat || p.maulOpponent || !p.active || p.respawn || !(p.hp > 0)) continue
       const d = Math.hypot(p.a - point[0], p.b - point[1])
       if (d < bestDistance) { bestDistance = d; best = { kind: 'party', player: p.player } }
     }

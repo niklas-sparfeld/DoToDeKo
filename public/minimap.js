@@ -240,7 +240,7 @@ function drawMinimapMarkers(c, g, t) {
     const i = cell(...position(u, g.width), g.width)
     if (!targetableUnit(g, u) || !isVisible(g, i)) continue
     const [a, b] = pointOf(u)
-    markerBox(c, a, b, unit * 1.5, g.maul ? (u.side === g.maulBoard.side ? mint : '#ff785f') : enemy(u).color)
+    markerBox(c, a, b, unit * 1.5, g.maul ? (u.side === (g.maul.viewerSide ?? 0) ? mint : '#ff785f') : enemy(u).color)
   }
   for (const pile of g.groundItems ?? []) {
     if (!inRegion(region, pile.a, pile.b, g)) continue

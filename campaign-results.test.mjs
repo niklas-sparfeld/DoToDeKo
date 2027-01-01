@@ -183,7 +183,7 @@ test('Maul counters attribute sends, income, defended kills, friendly losses and
   const launch = g.maul.sides[0].launches[0]
   assert.ok(launch)
   const end = sectorEnd(g)
-  const rivalEnd = sectorEnd(g.maul.rival)
+  const rivalEnd = g.maul.sides[1].goal
   g.units = [makeUnit(g, 101, 0, 1, { side: 1, goalTile: end })]
   impact(g, g.units[0], { attack: 5 }, g.width, { player: 1, source: 'tower' })
   g.units.push({
@@ -205,29 +205,29 @@ test('Maul counters attribute sends, income, defended kills, friendly losses and
     ...makeUnit(g, 103, rivalEnd, 10, { side: 0, goalTile: rivalEnd, reachedKeep: true, leak: 2 }),
     launchId: launch.id, groupIndex: 0,
   }]
-  const rivalHp = g.maul.rival.hp
+  const rivalHp = g.maul.sides[1].hp
   step(g)
   stats = battleStatsSnapshot(g.battleStats)
   assert.equal(stats.team.livesTaken, 2)
   assert.equal(stats.players.find(row => row.seat === 2).livesTaken, 2)
-  assert.equal(g.maul.rival.hp, rivalHp - 2)
+  assert.equal(g.maul.sides[1].hp, rivalHp - 2)
   assert.equal(stats.team.kills, 1)
 
   g.units = [makeUnit(g, 104, end, 10, { side: 1, goalTile: end, reachedKeep: true, leak: 1 })]
-  const hp = g.hp
+  const hp = g.maul.sides[0].hp
   step(g)
   stats = battleStatsSnapshot(g.battleStats)
   assert.equal(stats.team.leaks, 1)
-  assert.equal(g.hp, hp - 1)
+  assert.equal(g.maul.sides[0].hp, hp - 1)
   assert.equal(stats.team.kills, 1)
 
-  g.maul.rival.hp = 1
+  g.maul.sides[1].hp = 1
   g.units = [{
     ...makeUnit(g, 105, rivalEnd, 10, { side: 0, goalTile: rivalEnd, reachedKeep: true, leak: 3 }),
     launchId: launch.id, groupIndex: 0,
   }]
   step(g)
-  assert.equal(g.maul.rival.hp, 0)
+  assert.equal(g.maul.sides[1].hp, 0)
   assert.equal(g.battleStats.team.livesTaken, 3, 'only remaining lives count on a lethal breach')
   assert.equal(g.battleStats.players[2].livesTaken, 3)
   const pausedTicks = g.battleStats.activeTicks
@@ -497,8 +497,7 @@ test('Maul draw keeps the record isolated, offers checkpoint retry and resets co
         team: { sends: 4, income: 12, livesTaken: 3, defended: 7 },
         players: { 1: { sends: 4, income: 12, livesTaken: 3, defended: 7 } },
       })
-      saved.game.hp = 3
-      saved.game.maul.rival.hp = 3
+      for (const team of saved.game.maul.sides) team.hp = 3
       finishSavedMaul(state, run.id, null, 'cutoff')
     })
     server = await startServer(stateFile)

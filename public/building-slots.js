@@ -55,15 +55,15 @@ export function controlsTower(g, actor, tower) {
   return g.mode !== 'maul' || (Number.isInteger(actor?.side) && tower.side === actor.side)
 }
 
-export function buildingSlotScope(g) {
+export function buildingSlotScope(g, side = g.maul?.viewerSide ?? 0) {
   if (!usesBuildingShares(g)) return null
   if (g?.mode === 'maul') {
     return {
       kind: 'maul',
-      side: g.maulBoard.side,
+      side,
       total: Math.max(0, rules.wave.maul?.buildingSlots ?? 12),
       active: true,
-      towers: (g.towers ?? []).filter(t => t && !t.fixed && t.side === g.maulBoard.side),
+      towers: (g.towers ?? []).filter(t => t && !t.fixed && t.side === side),
       local: () => true,
     }
   }
@@ -123,7 +123,7 @@ export function buildingSlotScope(g) {
   }
 }
 
-export function deployedSeatList(g, side = g.maulBoard?.side) {
+export function deployedSeatList(g, side = g.maul ? g.maul.viewerSide ?? 0 : undefined) {
   const seats = new Set()
   for (const h of g.party ?? [])
     if (Number.isInteger(h?.player) && h.player > 0 && (side == null || h.side === side)) seats.add(h.player)
@@ -141,8 +141,8 @@ export function allocateShares(seats, total) {
 // Derive per-seat and team usage together from standing towers and every
 // queued build order or blueprint ghost in the active world. `ignore` excludes
 // one executing order or job once while its placement is validated.
-export function buildingSlotUsage(g, ignore = null) {
-  const scope = buildingSlotScope(g)
+export function buildingSlotUsage(g, ignore = null, player) {
+  const scope = buildingSlotScope(g, g.maul?.seatSides[player])
   if (!scope) return null
   return slotUsageForScope(g, scope, ignore)
 }
@@ -192,7 +192,7 @@ export function slotUsageForScope(g, scope, ignore = null) {
 }
 
 export function buildingShareCap(g, player) {
-  const usage = buildingSlotUsage(g)
+  const usage = buildingSlotUsage(g, null, player)
   if (!usage) return 0
   if (!Number.isInteger(player)) return 0
   return usage.bySeat.get(player)?.cap ?? 0
@@ -201,7 +201,7 @@ export function buildingShareCap(g, player) {
 // Placement needs room in both the owner's share and the world team total.
 export function hasBuildingSlot(g, player, count = 1, ignore = null) {
   if (!Number.isInteger(count) || count < 0) return false
-  const usage = buildingSlotUsage(g, ignore)
+  const usage = buildingSlotUsage(g, ignore, player)
   if (!usage?.scope.active) return false
   const row = usage.bySeat.get(player)
   if (!row) return false

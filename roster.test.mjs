@@ -128,17 +128,13 @@ test('Maul counts pending builds and completed towers only for the local team', 
   assert.equal(act(g, { kind: 'deploy', type: -1 }, 3), undefined)
   const tile = 10 * g.width + 12
   assert.equal(act(g, { kind: 'build', i: tile, type: 0 }), undefined)
-  const rival = g.maul.rival
   assert.equal(act(g, { kind: 'build', i: tile + maulOffset(1), type: 0 }, 2), undefined)
-  const combined = () => resourceSlots({
-    ...g, party: [...g.party, ...rival.party], towers: [...g.towers, ...rival.towers],
-  })
-  const pending = combined()
+  const pending = resourceSlots(g)
   assert.deepEqual(pending.seats, [1, 3])
   assert.equal(pending.team.reserved, 1)
-  for (let n = 0; n < 200 && (!g.towers.length || !rival.towers.length); n++) step(g)
-  assert.equal(rival.towers.length, 1)
-  const usage = combined()
+  for (let n = 0; n < 200 && g.towers.length < 2; n++) step(g)
+  assert.equal(g.towers.filter(t => t.side === 1).length, 1)
+  const usage = resourceSlots(g)
   assert.equal(usage.team.built, 1)
   assert.equal(usage.team.reserved, 0)
   assert.equal(usage.bySeat.get(1).used, 1)

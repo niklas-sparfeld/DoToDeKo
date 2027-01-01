@@ -697,7 +697,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
       if (!targetableUnit(g, u)) continue
       if (!stats.heroFinish && !u.structure)
         bar(pointOf(u), u.z ?? elev(u.i), 1.16 * modelScale(stats), u.hp / u.max,
-          g.maul ? (u.side === g.maulBoard.side ? mint : '#ff785f') : stats.color)
+          g.maul ? (u.side === (g.maul.viewerSide ?? 0) ? mint : '#ff785f') : stats.color)
     }
     for (const u of g.allies)
       bar(pointOf(u), u.z ?? elev(u.i), u.structure ? 1.9 : 0.68, u.hp / u.max, '#57ffdf')

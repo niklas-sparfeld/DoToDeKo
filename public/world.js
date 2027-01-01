@@ -75,7 +75,9 @@ export const isForestMap = map => map?.branch === GREATWOOD_ID ||
 export const boardHeight = g => isForestBoard(g) ? FOREST_HEIGHT : H
 export const MAUL_WIDTH = W * 2 + 1
 export const maulOffset = side => side * (W + 1)
-export const maulBarracks = (g, side = g.maulBoard.side) => 7 * g.width + maulOffset(side) + W - 1
+export const maulEntrance = side => 10 * MAUL_WIDTH + maulOffset(side)
+export const maulKeep = side => maulEntrance(side) + W - 1
+export const maulBarracks = (g, side = (g.maul.viewerSide ?? 0)) => 7 * g.width + maulOffset(side) + W - 1
 export const boardTiles = g => (g?.width ?? W) * boardHeight(g)
 export const greatwoodMap = seed => generateGreatwoodMap(seed)
 export const threeWatchesMap = seed => generateThreeWatchesMap(seed)
@@ -847,7 +849,7 @@ export const modelScale = (stats) => ((unitWidth * 32) / 19) * (stats.size ?? 1)
 // Each new frontier opens on the enemy side (the left), shifting earlier sectors right.
 // Blocks are ordered left to right. A wide camp occupies two blocks at one depth.
 export const regionX = (depth, frontier = 1, g) =>
-  g?.maulBoard ? maulOffset(1 - depth) : isForestBoard(g) ? 0 : (g?.blocks ? g.blocks.indexOf(depth) : frontier - depth) * W
+  g?.maul ? maulOffset(1 - depth) : isForestBoard(g) ? 0 : (g?.blocks ? g.blocks.indexOf(depth) : frontier - depth) * W
 export const sectorWidth = (g, depth = g.frontier) =>
   isForestBoard(g) ? g.width : g.blocks && g.blocks.indexOf(depth) !== g.blocks.lastIndexOf(depth) ? 2 * W : W
 export const areas = ['ravine', 'forest', 'ruins', 'camp']
@@ -858,7 +860,7 @@ export function areaAt(depth, g) {
   return routeAreas[depth - 1] ?? g?.area ?? 'ravine'
 }
 export function sectorOf(g, i) {
-  if (g.maulBoard) return i % g.width > W ? 0 : 1
+  if (g.maul) return i % g.width > W ? 0 : 1
   if (isForestBoard(g)) return 1
   const width = g.width ?? W
   const block = Math.floor((i % width) / W)
@@ -867,7 +869,7 @@ export function sectorOf(g, i) {
   return blocks ? (blocks[block] ?? frontier - block) : frontier - block
 }
 export function localTile(g, i) {
-  if (g.maulBoard) return Math.floor(i / g.width) * W + (i % g.width) % (W + 1)
+  if (g.maul) return Math.floor(i / g.width) * W + (i % g.width) % (W + 1)
   if (isForestBoard(g)) return i
   const width = g.width ?? W
   return Math.floor(i / width) * W + (i % width) % W
@@ -898,7 +900,7 @@ export const forestEntries = g =>
   isGreatwood(g) ? GREATWOOD_ENTRIES : null
 
 export function sectorStart(g, depth = g.frontier) {
-  if (g.maulBoard) return 10 * g.width + maulOffset(g.maulBoard.side)
+  if (g.maul) return maulEntrance(g.maul.viewerSide ?? 0)
   const entries = forestEntries(g)
   if (entries) return greatwoodEntryTile(g, entries[1])
   return 10 * (g.width ?? W) + regionX(depth, Number.isInteger(g.frontier) ? g.frontier : 1, g)
@@ -1035,7 +1037,7 @@ export function mapAt(g, i) {
   return map
 }
 export function treeAt(g, i) {
-  if (g.maulBoard && (i % g.width === W || i === maulBarracks(g, 0) || i === maulBarracks(g, 1))) return true
+  if (g.maul && (i % g.width === W || i === maulBarracks(g, 0) || i === maulBarracks(g, 1))) return true
   if (!fieldTile(g, i)) return false
   return localTree(mapAt(g, i), localTile(g, i))
 }
@@ -1128,8 +1130,8 @@ export function buildable(area, i, seed = 0, depth = 1) {
   if (area === 'ravine') return sectorMap(seed, area, depth).lane[i] === 0
   return true
 }
-export function buildableAt(g, i) {
-  if (g.maulBoard && (sectorOf(g, i) !== 1 - g.maulBoard.side || i === sectorStart(g) || i === sectorEnd(g))) return false
+export function buildableAt(g, i, side = g.maul?.viewerSide ?? 0) {
+  if (g.maul && (sectorOf(g, i) !== 1 - side || i === maulEntrance(side) || i === maulKeep(side))) return false
   if (!Number.isInteger(i) || i < 0 || i >= boardTiles(g) || treeAt(g, i)) return false
   if (isForestBoard(g)) {
     if (!activeForestTile(g, i)) return false

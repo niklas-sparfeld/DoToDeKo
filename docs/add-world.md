@@ -6,6 +6,12 @@ in [docs/design](design/README.md) before making a branch playable. Start from
 [The Three Watches](design/three-watches.md) for a trade-based variation.
 
 Before writing a tick loop, check the [shared RTS operations and their current limits](design/shared-rts.md).
+[Maul](../public/maul.js) uses one game with a shared builder and tower roster.
+Use [defenseState and defenseGoal](../public/defense-routes.js) to resolve a
+builder's team route and keep. Selection groups remain client shortcuts.
+See the [command group plan](design/shared-rts.md#6-give-command-groups-ownership-of-orders)
+before adding new order queues.
+
 For a single keep, use the normal `g.next` and `marchRaiders(g)` path. For
 several keeps, put every marcher in `g.units` and assign its destination
 tile as `goalTile` at spawn. Keep allegiance separate from the destination.

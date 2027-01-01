@@ -425,7 +425,7 @@ export function storedGame(state) {
         /^[1-9]\d*$/.test(seat) && Number.isSafeInteger(Number(seat)) &&
         Number.isFinite(amount) && amount >= 0 && Number.isSafeInteger(amount * 2)) ||
       sharedGold(state) < 0)) return false
-  if ((state.mode !== 'maul' && !Number.isFinite(state.gold)) || !Number.isFinite(state.hp)) return false
+  if (state.mode !== 'maul' && (!Number.isFinite(state.gold) || !Number.isFinite(state.hp))) return false
   if (typeof state.difficulty !== 'string' || !Object.hasOwn(rules.wave.difficulties, state.difficulty)) return false
   if (!Number.isFinite(state.countdown)) return false
   if (!Number.isInteger(state.itemSerial) || state.itemSerial < 0) return false
@@ -442,8 +442,8 @@ export function storedGame(state) {
       (!Array.isArray(state.pings) || !state.pings.every(p => validPing(p, state)))) return false
   if (!validNotices(state.notices)) return false
   if (state.noticeSerial !== undefined && (!Number.isInteger(state.noticeSerial) || state.noticeSerial < 0)) return false
-  if (!Array.isArray(state.next) || state.next.length !== tiles ||
-      !state.next.every(v => Number.isInteger(v) && v >= -1 && v < tiles)) return false
+  if (state.mode !== 'maul' && (!Array.isArray(state.next) || state.next.length !== tiles ||
+      !state.next.every(v => Number.isInteger(v) && v >= -1 && v < tiles))) return false
   if (!validCamp(state.camp)) return false
   const stage = state.mode === 'journey' ? state.frontier : state.depth
   if (!branch && isRouteBoard(state) && stage >= 6) {

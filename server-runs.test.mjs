@@ -820,7 +820,8 @@ test('Maul War teammates share orders without taking over the captain on join or
     await waitFor(() => a.snapshot.party.some(h => h.player === c.seat))
     for (const tab of [a, b, c]) {
       assert.equal(tab.snapshot.maul.captain.enabled, true)
-      assert.equal(tab.snapshot.maul.rival.gold, 0)
+      assert.equal('rival' in tab.snapshot.maul, false)
+      assert.deepEqual(tab.snapshot.party.find(h => h.side === 1).orders, [])
       for (const team of tab.snapshot.maul.sides) assert.equal(Object.hasOwn(team, 'gold'), false)
       assert.deepEqual(tab.snapshot.maul.sides[1].orders, [])
       assert.equal(tab.snapshot.maul.sides[0].orders[0].issuer, b.seat)
@@ -845,10 +846,10 @@ test('launching Maul War keeps both human seats', async () => {
     b = await connect(server.port, { cookie, run: run.id })
     await beginRun(server.port, [a, b], 'maul')
     await waitFor(() => b.snapshot.maul && b.snapshot.party.some(h => h.player === b.seat))
-    const { captain, sides, rival } = b.snapshot.maul
+    const { captain, sides } = b.snapshot.maul
     assert.equal(captain.enabled, true)
     assert.notEqual(sides[1].seat, b.seat)
-    assert.equal(sides[1].seat, rival.party[0].player)
+    assert.equal(sides[1].seat, b.snapshot.party.find(h => h.side === 1).player)
   } finally {
     a?.close()
     b?.close()

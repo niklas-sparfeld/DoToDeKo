@@ -70,7 +70,7 @@ function buildTileGeometry(g, cache, i) {
   const depth = g.mode === 'journey' ? sector : g.depth ?? sector
   const localA = x(i, width) - x(sectorStart(g, sector), width)
   const row = y(i, width)
-  const tree = g.maulBoard ? treeAt(g, i) : localTree(map, local)
+  const tree = g.maul ? treeAt(g, i) : localTree(map, local)
   const obstacles = tree ? null : staticTileObstacles(g, i, area, sector, localA, row, map, local, cache.profile)
   const blocked = obstacles === null
   cache.boxes[i] = blocked ? null : obstacles
@@ -244,9 +244,9 @@ function syncRouteUnits(g, next) {
   }
 }
 
-export function refreshRaiderRoute(g, towers = g.towers, goal = sectorEnd(g)) {
+export function refreshRaiderRoute(g, towers = g.towers, goal = sectorEnd(g), state = g) {
   const route = raiderRouteFor(g, towers, goal)
-  g.next = route.next
+  state.next = route.next
   if (g.light?.location === 'yard') {
     g.light.breach = route.breach
     syncRouteUnits(g, route.next)

@@ -25,7 +25,6 @@ import { browserStorage } from './browser-storage.js'
 import { areas, createDraft, modeNames } from './draft.js'
 import { createHud } from './hud.js'
 import { createMaulUi } from './maul-ui.js'
-import { maulSeatSide } from './maul.js'
 import { createCameraPersistence } from './client-camera.js'
 import { createSettingsUi, settingsTabs } from './client-settings.js'
 import { createRestartController } from './client-runs.js'
@@ -578,7 +577,7 @@ function render(now) {
   coach?.tick(now)
   const g = app.g, hero = app.hero, pointer = app.pointer, drag = app.drag
   const motionFrame = g ? motion.frame(now) : null
-  const viewG = battlefieldView(motionFrame?.game ?? g)
+  const viewG = motionFrame?.game ?? g
   if (g) combatSounds.update(g, app.seat)
   if (g?.hero.type === 'ranger') {
     const pov = camp.controls(now, viewG?.hero)
@@ -798,29 +797,6 @@ function handleSession() {
   app.selection = noneSelection()
 }
 const rangeWireOwners = new WeakMap()
-function battlefieldView(g) {
-  if (g?.maul) {
-    // Render both armies together without exposing foreign orders to local selection.
-    const other = g.maul.rival
-    g = {
-      ...g,
-      party: [...g.party, ...other.party.map(h => ({ ...h, maulOpponent: true, orders: [] }))],
-      towers: [...g.towers, ...other.towers.map(t => ({ ...t, fixed: true }))],
-    }
-  }
-  return g
-}
-function maulHomeSnapshot(raw, seat) {
-  if (raw?.mode !== 'maul' || !raw.maul) return raw
-  if (maulSeatSide(raw, seat) === 0) return raw
-  const board = raw.maul.rival
-  return {
-    ...raw,
-    ...board,
-    mode: 'maul',
-    maul: { ...raw.maul, rival: raw },
-  }
-}
 function leaveCampaignOverlay() {
   if (!app.g) return
   releaseGameplayInput()
@@ -859,7 +835,7 @@ function frameStage(snapshot) {
   }
   frame.a += panel / (2 * frame.z)
   const hero = snapshot.party.find(p => p.player === app.seat) ?? { active: false, type: 0 }
-  renderWorld(battlefieldView({ ...snapshot, hero }), frame, snapshot.tick / 20, null, false)
+  renderWorld({ ...snapshot, hero }, frame, snapshot.tick / 20, null, false)
 }
 window.addEventListener('resize', () => {
   if (app.stageSnapshot) frameStage(app.stageSnapshot)
@@ -899,8 +875,7 @@ function enterPartyMap(snapshot) {
   partyMap?.update(snapshot)
   overview?.update()
 }
-function handleSnapshot(rawSnapshot) {
-  const snapshot = rawSnapshot.mode === 'maul' ? maulHomeSnapshot(rawSnapshot, app.seat) : rawSnapshot
+function handleSnapshot(snapshot) {
   if (snapshot.stage === 'map') {
     app.revision = snapshot.revision
     enterPartyMap(snapshot)

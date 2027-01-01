@@ -1,20 +1,21 @@
+import { defenseState } from './defense-routes.js'
 // Shared state helpers for moving one completed tower during a wave.
 import { halt } from './units.js'
 
-export function moveDestination(g) {
-  return Number.isInteger(g?.towerMove?.to) ? g.towerMove.to : null
+export function moveDestination(g, side) {
+  return defenseState(g, side).towerMove?.to ?? null
 }
 
 export function towerMoving(g, t) {
-  return !!(g?.towerMove && t && Number.isInteger(t.id) && g.towerMove.id === t.id)
+  return !!t && Number.isInteger(t.id) && defenseState(g, t.side).towerMove?.id === t.id
 }
 
 export function towerSilenced(g, t) {
-  return towerMoving(g, t) && g.towerMove.stage === 'carry'
+  return towerMoving(g, t) && defenseState(g, t.side).towerMove.stage === 'carry'
 }
 
-export function combatMoveAvailable(g) {
-  return g?.phase !== 'play' || !g?.combatMoveUsed
+export function combatMoveAvailable(g, side) {
+  return g?.phase !== 'play' || !defenseState(g, side).combatMoveUsed
 }
 
 export function combatMoveLabel(g) {
@@ -25,9 +26,10 @@ export function combatMoveLabel(g) {
 // Cancel a pending move without touching the surviving tower at its source.
 // The destination reservation disappears immediately and the source is active.
 export function cancelTowerMove(g, player = null, { clearOrders: clear = true } = {}) {
-  const move = g?.towerMove
+  const state = defenseState(g, g.maul?.seatSides[player])
+  const move = state.towerMove
   if (!move || (player != null && move.player !== player)) return false
-  g.towerMove = null
+  state.towerMove = null
   if (clear) {
     for (const h of g.party ?? []) {
       if (h.player !== move.player) continue

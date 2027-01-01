@@ -38,7 +38,8 @@ export function createMaulUi({ app, send, toast }) {
   function update() {
     const g = app.g, m = g?.maul
     if (!m) return reset()
-    const side = g.maulBoard.side
+    const side = m.viewerSide ?? 0
+    const builders = g.party.filter(h => h.side === side).length
     const home = m.sides[side], rival = m.sides[1 - side]
     const base = rules.wave.maul.baseIncome
     const slots = home.orders, capacity = maulSlotsAt(g, g.tick)
@@ -46,22 +47,22 @@ export function createMaulUi({ app, send, toast }) {
     income.hidden = score.hidden = false
     income.textContent = '+' + (base + home.income) + ' / Runde' + (pending ? ' (+' + pending + ')' : '')
     income.title = t('maul.nextPayout', { amount: base + home.income }) + ' · ' + t('maul.followingIncrease', { amount: pending })
-    score.textContent = 'Du ' + g.hp + ' ♥  ·  Gegner ' + m.rival.hp + ' ♥ (+' + (base + rival.income) + ')  ·  ⚔ ' + slots.length + '/' + capacity
+    score.textContent = 'Du ' + g.hp + ' ♥  ·  Gegner ' + rival.hp + ' ♥ (+' + (base + rival.income) + ')  ·  ⚔ ' + slots.length + '/' + capacity
     const recent = home.launches.findLast(launch => launch.orders.length)
     const report = recent?.orders.map(o => orderLabel(o.orderId, o.tier) + ' · ' +
       t('maul.groupFighting', { killed: o.killed, leaked: o.leaked, count: o.count })) ?? []
     score.title = ['Eigene Leben · Gegner und Einkommen · Kaserne (F2)', ...report].join('\n')
-    if (lastLives != null && lastLives > m.rival.hp) toast('Durchbruch! Gegner −' + (lastLives - m.rival.hp) + ' ♥')
-    lastLives = m.rival.hp
+    if (lastLives != null && lastLives > rival.hp) toast('Durchbruch! Gegner −' + (lastLives - rival.hp) + ' ♥')
+    lastLives = rival.hp
     panel.hidden = app.selection.kind !== 'barracks' || !g.hero.active || !!m.result
     if (panel.hidden) return
-    const signature = JSON.stringify([g.gold, app.seat, app.online, g.party.length, Math.floor(g.tick / 20), m.ordersClosed, slots])
+    const signature = JSON.stringify([g.gold, app.seat, app.online, builders, Math.floor(g.tick / 20), m.ordersClosed, slots])
     if (signature === previous) return
     previous = signature
-    const editable = o => g.party.length === 1 || o.issuer === app.seat
+    const editable = o => builders === 1 || o.issuer === app.seat
     const last = slots.findLast(editable)
     const disabled = !app.online || m.ordersClosed
-    const nextQueue = JSON.stringify([disabled, app.seat, g.party.length, slots])
+    const nextQueue = JSON.stringify([disabled, app.seat, builders, slots])
     if (queueKey !== nextQueue) {
       queueKey = nextQueue
       renderQueue()
@@ -71,7 +72,7 @@ export function createMaulUi({ app, send, toast }) {
       if (!slots.length) queue.textContent = t('maul.noOrders')
       for (const [index, o] of slots.entries()) {
         const row = el('div')
-        row.append(el('span', null, orderLabel(o.orderId, o.tier) + (g.party.length > 1 ? ' · P' + o.issuer : '')))
+        row.append(el('span', null, orderLabel(o.orderId, o.tier) + (builders > 1 ? ' · P' + o.issuer : '')))
         for (const [symbol, label, to] of [['↑', 'moveUp', index - 1], ['↓', 'moveDown', index + 1], ['×', 'cancelOrder', null]]) {
           const button = el('button', null, symbol)
           button.title = t('maul.' + label)

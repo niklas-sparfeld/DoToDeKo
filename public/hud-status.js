@@ -167,7 +167,7 @@ export function createStatusHud(app) {
     } else if (maul) {
       count.textContent = g.maul?.result
         ? tr('maul.result.final', { result: g.maul.result.draw ? tr('maul.result.draw')
-          : g.maul.result.winner === (g.maulBoard?.side ?? 0) ? tr('maul.result.win') : tr('maul.result.loss') })
+          : g.maul.result.winner === (g.maul.viewerSide ?? 0) ? tr('maul.result.win') : tr('maul.result.loss') })
         : g.maul.ordersClosed ? tr('maul.finalStretch') : tr('maul.attackIn', { seconds: Math.max(0, Math.ceil((g.maul.nextLockTick - g.tick) / 20)) })
     } else if (!g.light && !g.camp && !isForestBoard(g)) {
       const left = waveSize(g) - g.spawned + g.units.length

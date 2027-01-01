@@ -1389,12 +1389,16 @@ function maulWireFilter(game, seat, snapshot) {
   const m = game.maul
   if (!m) return snapshot
   const viewerSide = Number.isInteger(seat) ? maulSeatSide(game, seat) : 0
-  const rival = { ...m.rival }
-  // Project only the viewer's funds into the normal HUD wallet. Team
-  // records on the wire never include a second copy of either balance.
-  snapshot.gold = viewerSide === 0 ? m.sides[0].gold : 0
-  rival.gold = viewerSide === 1 ? m.sides[1].gold : 0
-  const sides = m.sides.map(({ gold, ...state }, side) => ({
+  const home = m.sides[viewerSide]
+  snapshot.gold = home.gold
+  snapshot.hp = home.hp
+  snapshot.next = home.next
+  snapshot.towerMove = home.towerMove
+  snapshot.combatMoveUsed = home.combatMoveUsed
+  snapshot.towers = game.towers.map(t => t.side === viewerSide ? t : { ...t, fixed: true })
+  snapshot.party = snapshot.party.map(h => h.side === viewerSide ? h :
+    { ...h, maulOpponent: true, orders: [], destination: null, follow: null, patrol: null })
+  const sides = m.sides.map(({ gold, next, towerMove, combatMoveUsed, ...state }, side) => ({
     ...state,
     orderSerial: side === viewerSide ? state.orderSerial : 0,
     orders: side === viewerSide ? state.orders.map(order => ({ ...order })) : [],
@@ -1412,7 +1416,7 @@ function maulWireFilter(game, seat, snapshot) {
   } : null
   snapshot.maul = {
     ...m,
-    rival,
+    viewerSide,
     sides,
     captain,
     seatSides: { ...(m.seatSides ?? {}) },
@@ -1753,6 +1757,7 @@ function cancelIdle(run, seat) {
 // players and roles until the next session starts.
 function scheduleIdle(run, seat) {
   if (!run.game || run.bots.has(seat) || !run.active) return
+  if (run.game.maul?.sides.some(team => team.controller === 'captain' && team.seat === seat)) return
   cancelIdle(run, seat)
   const timers = {}
   timers.retreat = setTimeout(() => {

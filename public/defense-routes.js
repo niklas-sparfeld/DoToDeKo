@@ -1,12 +1,27 @@
 // An objective groups entrances and active marchers by destination. Ownership
 // and spawn position do not determine the destination. Plans are transient.
 import { sectorStart, sectorEnd, forestEntries, greatwoodEntryTile, isGreatwood } from './world.js'
-import { routeFor } from './pathing.js'
+import { routeFor, refreshRaiderRoute } from './pathing.js'
 
-export function defenseObjective(g, units = g.units) {
-  const goal = sectorEnd(g)
+// Single-keep games own their route directly. A defending team can own
+// its own objective without duplicating terrain or any actor collections.
+export function defenseState(g, side = g.maul?.viewerSide ?? 0) {
+  return g.maul && g.maul.viewerSide !== side ? g.maul.sides[side] : g
+}
+
+export function defenseGoal(g, side) {
+  return defenseState(g, side).goal ?? sectorEnd(g)
+}
+
+export function refreshDefenseRoute(g, side) {
+  return refreshRaiderRoute(g, g.towers, defenseGoal(g, side), defenseState(g, side))
+}
+
+export function defenseObjective(g, side) {
+  const { units } = g
+  const goal = defenseGoal(g, side)
   const entries = forestEntries(g)
-  const entrances = entries ? entries.map(entry => greatwoodEntryTile(g, entry)) : [sectorStart(g)]
+  const entrances = entries ? entries.map(entry => greatwoodEntryTile(g, entry)) : [defenseState(g, side).entrance ?? sectorStart(g)]
   // Patrols follow their own orders. Greatwood's bearer does too.
   const marchers = !entries ? units.filter(u => !u.task && (u.goalTile == null || u.goalTile === goal))
     : isGreatwood(g) ? units.filter(u => u.task !== 'bearer') : units

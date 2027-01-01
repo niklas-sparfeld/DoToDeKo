@@ -17,6 +17,6 @@ export {
 export { preview, evaluateBlueprint, towerTotals, act, aim, relocatePreview, engineerRobotUsage } from './actions.js'
 export { step } from './sim.js'
 export {
-  freshMaul, isMaulMatch, isMaulBoard, maulBoards, boardForSide, maulSeatSide, maulObservation,
+  freshMaul, isMaulMatch, maulSeatSide, maulObservation,
   maulOrderCatalog, maulSlotsAt, maulPreviewBuild, maulCaptainPlan,
 } from './maul.js'

@@ -382,7 +382,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
   }
 
   function visibleDepths(g, view) {
-    if (g.maulBoard) return [1, 0]
+    if (g.maul) return [1, 0]
     if (g.mode !== 'journey' || g.frontier <= 1) return [g.frontier]
     let minU = Infinity, maxU = -Infinity
     for (const px of [0, view.w]) for (const py of [0, view.h]) {
@@ -816,7 +816,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       renderer.shadowMap.needsUpdate = true
     }
     const distance = depth => {
-      const start = g.maulBoard || g.mode === 'journey' ? regionX(depth, g.frontier, g) : 0
+      const start = g.maul || g.mode === 'journey' ? regionX(depth, g.frontier, g) : 0
       return Math.max(0, start - 0.5 - focus, focus - start - sectorWidth(g, depth) + 0.5)
     }
     depths.sort((a, b) => distance(a) - distance(b))
@@ -888,7 +888,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
         terrainGroups.set(depth, group)
         renderer.shadowMap.needsUpdate = true
       }
-      if (g.maulBoard || g.mode === 'journey') group.position.x = regionX(depth, g.frontier, g)
+      if (g.maul || g.mode === 'journey') group.position.x = regionX(depth, g.frontier, g)
       const explored = g.exploration?.explored?.[mapDepth] ?? ''
       const towers = g.towers.filter(t => towerDepth(g, t) === depth)
       const local = towers.map(t => ({ i: localIndex(g, t.i, depth) }))
@@ -946,7 +946,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
         details.delete(detailSlot)
         details.set(detailSlot, detail)
         detail.entrance.visible = depth === g.frontier
-        detail.exit.visible = g.maulBoard ? depth === 0 : g.mode !== 'journey' || depth === 1
+        detail.exit.visible = g.maul ? depth === 0 : g.mode !== 'journey' || depth === 1
       } else detail = null
       if (group.detail !== detail) {
         group.detail?.removeFromParent()
@@ -965,7 +965,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
         surface.explored = explored
       }
       syncBuildings(g, group, depth, towers)
-      if (group.portal) group.portal.visible = !!g.maulBoard || depth === g.frontier
+      if (group.portal) group.portal.visible = !!g.maul || depth === g.frontier
     }
     trimDetails(details, active, budget, disposeGroup)
   }
@@ -1066,7 +1066,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     )
   }
   function depthAtX(g, a) {
-    if (g.maulBoard) return a > W ? 0 : 1
+    if (g.maul) return a > W ? 0 : 1
     const block = Math.max(0, Math.min(g.width / W - 1, Math.floor((a + 0.5) / W)))
     return renderSector(g, block * W)
   }
@@ -1096,7 +1096,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     const [a, b] = position(u, width)
     const depth = depthAtX(g, a)
     const group = terrainGroups.get(depth)
-    const localA = g.maulBoard || g.mode === 'journey' ? a - regionX(depth, g.frontier, g) : a
+    const localA = g.maul || g.mode === 'journey' ? a - regionX(depth, g.frontier, g) : a
     const floor = group?.ground?.(localA, b) ?? 0
     const shot = ally && g.shots?.find((s) => s.from && Math.hypot(s.from[0] - a, s.from[1] - b) < 0.5 && s.i == null && !s.siege && s.target)
     const angle = shot
@@ -1523,7 +1523,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     }
     drawEffects(g, time, (a, b) => {
       const depth = depthAtX(g, a)
-      const local = g.maulBoard || g.mode === 'journey' ? a - regionX(depth, g.frontier, g) : a
+      const local = g.maul || g.mode === 'journey' ? a - regionX(depth, g.frontier, g) : a
       return terrainGroups.get(depth)?.ground?.(local, b) ?? elevationAt(g, cell(a, b, g.width))
     })
     const front = terrainGroups.get(g.frontier)
@@ -1669,7 +1669,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     const focus = pov ? pov.a : view.ground(view.a, view.b)[0]
     sync(g, depths, !!showGrid, focus, pixels * view.z, !!pov)
     if (isForestBoard(g)) followLight(focus, pov ? pov.b : view.ground(view.a, view.b)[1])
-    else followLight(pov ? pov.a : g.maulBoard || g.mode === 'journey' || g.camp ? view.ground(view.a, view.b)[0] : 15)
+    else followLight(pov ? pov.a : g.maul || g.mode === 'journey' || g.camp ? view.ground(view.a, view.b)[0] : 15)
     count = 0
     const { w, h } = view
     const scale = Math.min(1, Math.sqrt((software ? 380000 : 2400000) / (w * h)))
@@ -1685,7 +1685,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       const { i, type, valid } = preview
       if (valid) put(fort(type, 0, null, false), ghost, x(i, g.width), elevationAt(g, i), y(i, g.width))
     }
-    if (g.maulBoard) {
+    if (g.maul) {
       for (let row = 0; row < H; row++) {
         const tree = model('divider' + row % 3, box => {
           box(0, -8, 0, 64, 10, 64, '#45623a')

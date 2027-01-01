@@ -1,3 +1,4 @@
+import { defenseGoal } from './defense-routes.js'
 // Hero command family: setup (discovery/learning), movement and stance orders,
 // attacks, casts and inventory actions. act keeps the public dispatcher and
 // calls the control/action phases at their original precedence points.
@@ -95,7 +96,7 @@ export function runHeroControlCommand(g, command, h) {
       : follow && Number.isInteger(follow.id)
         ? g.allies?.find(u => u.id === follow.id)
         : null
-    if (!target || target === h) return 'Follow target gone'
+    if (!target || target === h || (h.side != null && h.side !== target.side)) return 'Follow target gone'
     if (Number.isInteger(follow.player)) {
       if (!target.active || target.respawn || !(target.hp > 0)) return 'Follow target unavailable'
     } else if (!(target.hp > 0)) return 'Follow target gone'
@@ -118,7 +119,7 @@ export function runHeroControlCommand(g, command, h) {
     }
     if (!Number.isFinite(pointA) || !Number.isFinite(pointB) || worldCell(g, pointA, pointB) !== tile)
       return 'Invalid point'
-    const paths = walkRoute(g)
+    const paths = walkRoute(g, defenseGoal(g, h.side))
     if (outsidePoint || paths[tile] < 0 || !reachablePoint(g, paths, pointA, pointB)) {
       if (!canApproach) return kind === 'patrol' ? 'Choose open ground' : 'Choose open ground'
       ;[pointA, pointB] = closestGround(paths, h, pointA, pointB, g)
@@ -502,7 +503,7 @@ export function runHeroActionCommand(g, command, h, context = {}) {
     }
     if (!Number.isFinite(a) || !Number.isFinite(b) || worldCell(g, a, b) !== i) return 'Invalid point'
     if (kind === 'move') {
-      const paths = walkRoute(g)
+      const paths = walkRoute(g, defenseGoal(g, h.side))
       if (outside || paths[i] < 0 || !reachablePoint(g, paths, a, b)) {
         if (!approach) return 'Choose open ground'
         ;[a, b] = closestGround(paths, h, a, b, g)
