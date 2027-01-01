@@ -21,7 +21,7 @@ const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
 const T = (col, row = 10) => row * W + col
 
 function finishOrder(g, board = g) {
-  for (let i = 0; i < 1000 && board.party[0].orders.length; i++) walk(board, g.maul)
+  for (let i = 0; i < 1000 && board.party[0].orders.length; i++) walk(board, g.maul, { ...board, units: g.units })
   assert.equal(board.party[0].orders.length, 0)
 }
 
@@ -113,7 +113,7 @@ test('whole-map building: separate routes in one world; build, upgrade, route pr
   const crossing = freshDuel()
   assert.equal(act(crossing, { kind: 'send', orderId: 'patrol' }, 1), undefined)
   advanceTo(crossing, 361)
-  const unit = crossing.maul.rival.units[0]
+  const unit = crossing.units[0]
   assert.ok(unit)
   const crossError = act(crossing, { kind: 'build', i: unit.to, type: 0 }, 2)
   assert.match(crossError, /crossing/i)
@@ -123,13 +123,13 @@ test('one proposed layout protects both keeps and the column between entrance an
   const g = freshDuel()
   const rival = g.maul.rival
   const west = defenseObjective(g)
-  const east = defenseObjective(rival)
+  const east = defenseObjective(rival, g.units)
   const tower = i => ({ i, type: 0 })
   const detour = tower(T(15))
   const plan = planDefenseRoutes(g, [detour], [west, east])
   assert.equal(plan.error, null)
-  assert.notDeepEqual(plan.columns[0].next, g.next)
-  assert.deepEqual(plan.columns[1].next, rival.next)
+  assert.notDeepEqual(plan.routes.get(west.goal), g.next)
+  assert.deepEqual(plan.routes.get(east.goal), rival.next)
   const entrance = sectorStart(rival)
   const blocked = [detour, tower(entrance + 1), tower(entrance + 1 - W)]
   assert.equal(planDefenseRoutes(g, blocked, [west, east]).error, 'Keep a path open')
@@ -142,10 +142,10 @@ test('one proposed layout protects both keeps and the column between entrance an
   pocket.push(tower(entrance + 10), tower(entrance + 16))
   assert.equal(planDefenseRoutes(g, pocket, [west, east]).error, null)
   assert.equal(act(g, { kind: 'send', orderId: 'patrol' }), undefined)
-  while (g.tick < 1200 && rival.units[0]?.i !== entrance + 12) step(g)
-  assert.equal(rival.units[0]?.i, entrance + 12)
+  while (g.tick < 1200 && g.units[0]?.i !== entrance + 12) step(g)
+  assert.equal(g.units[0]?.i, entrance + 12)
   const before = snapshotState(g)
-  const result = planDefenseRoutes(g, pocket, [west, defenseObjective(rival)])
+  const result = planDefenseRoutes(g, pocket, [defenseObjective(g), defenseObjective(rival, g.units)])
   assert.equal(result.error, 'Keep a path open')
   assert.deepEqual(snapshotState(g), before)
 })
@@ -210,17 +210,17 @@ test('muster delay, ordered releases with intervals, simultaneous lock and empty
   const launch = g.maul.sides[0].launches[0]
   const release = launch.lockTick + rules.wave.maul.musterTicks
   assert.equal(launch.nextReleaseTick, release)
-  assert.equal(g.maul.rival.units.length, 0)
+  assert.equal(g.units.length, 0)
   advanceTo(g, release - 1)
-  assert.equal(g.maul.rival.units.length, 0, 'no creep spawns during muster')
+  assert.equal(g.units.length, 0, 'no creep spawns during muster')
   advanceTo(g, release + 1)
-  assert.equal(g.maul.rival.units.length, 1)
-  assert.equal(g.maul.rival.units[0].type, 'raider')
+  assert.equal(g.units.length, 1)
+  assert.equal(g.units[0].type, 'raider')
   // Every unit in the first group dispatches before the next group begins.
   advanceTo(g, release + rules.wave.maul.groupIntervalTicks)
-  assert.equal(g.maul.rival.units.every(u => u.type === 'raider'), true)
+  assert.equal(g.units.every(u => u.type === 'raider'), true)
   advanceTo(g, release + rules.wave.maul.groupIntervalTicks + 1)
-  assert.ok(g.maul.rival.units.some(u => u.type === 'skitter'))
+  assert.ok(g.units.some(u => u.type === 'skitter'))
   assert.equal(g.maul.sides[0].launches.length, 1)
   assert.equal(g.maul.sides[1].launches.length, 1, 'both sides lock simultaneously even with empty orders')
   assert.equal(g.maul.sides[1].launches[0].orders.length, 0)
@@ -264,7 +264,7 @@ test('leaks cost the displayed lives, kills grant no gold, XP or income, and sim
   const rivalXp = g.maul.rival.party[0].xp ?? 0
   advanceTo(g, 361)
   // No defense: three raiders leak and cost three lives.
-  while (g.maul.rival.units.length && g.maul.rival.hp > 0 && !g.maul.result) step(g)
+  while (g.units.length && g.maul.rival.hp > 0 && !g.maul.result) step(g)
   assert.equal(g.maul.rival.hp, rules.wave.maul.lives - 3)
   assert.equal(g.maul.sides[1].gold >= rivalGold, true)
   assert.equal(g.maul.sides[1].income, rivalIncome)
@@ -353,7 +353,7 @@ test('final stretch scales new groups, cutoff closes orders, finishes committed 
   assert.ok(second.healthScale > first.healthScale)
 })
 
-test('boards are isolated: towers, routes, budgets and columns stay on their side', () => {
+test('one marching roster feeds both keeps and each captain sees its incoming column', () => {
   const g = freshDuel()
   const rivalRoute = [...g.maul.rival.next]
   const rivalGold = g.maul.sides[1].gold
@@ -368,11 +368,35 @@ test('boards are isolated: towers, routes, budgets and columns stay on their sid
   advanceTo(g, rules.wave.maul.openingTicks)
   step(g)
   advanceTo(g, 361)
-  assert.ok(g.maul.rival.units.length > 0)
-  assert.ok(g.maul.rival.units.every(u => u.side === 0))
-  assert.ok(g.units.length > 0)
-  assert.ok(g.units.every(u => u.side === 1))
+  assert.deepEqual(new Set(g.units.map(u => u.side)), new Set([0, 1]))
+  assert.ok(!('units' in g.maul.rival))
+  for (const side of [0, 1]) {
+    const observation = maulObservation(g, side)
+    const goal = sectorEnd(maulBoards(g)[side])
+    const incoming = g.units.filter(u => u.goalTile === goal)
+    assert.ok(incoming.length && incoming.every(u => u.side !== side))
+    assert.deepEqual(observation.own.units.map(u => u.id), incoming.map(u => u.id))
+  }
   assert.equal(g.maul.rival.next[sectorStart(g.maul.rival)] >= 0, true)
+})
+
+test('relocation only resynchronizes marchers assigned to the edited keep', () => {
+  const g = freshDuel()
+  assert.equal(act(g, { kind: 'build', i: T(15), type: 0 }), undefined)
+  for (const seat of [1, 2]) assert.equal(act(g, { kind: 'send', orderId: 'patrol' }, seat), undefined)
+  advanceTo(g, rules.wave.maul.openingTicks + rules.wave.maul.musterTicks + 1)
+  const control = freshDuel()
+  assert.ok(restoreState(control, snapshotState(g)))
+  const tower = g.towers[0]
+  assert.equal(act(g, { kind: 'relocate', id: tower.id, to: T(15, 9) }), undefined)
+  for (let n = 0; g.towerMove && n < 200; n++) {
+    step(g)
+    step(control)
+  }
+  assert.equal(tower.i, T(15, 9))
+  const outgoing = game => game.units.filter(u => u.goalTile === sectorEnd(game.maul.rival))
+  assert.ok(outgoing(g).length)
+  assert.deepEqual(outgoing(g), outgoing(control))
 })
 
 test('tower allegiance survives a builder changing sides and protects allies sharing the blast', () => {
@@ -431,7 +455,7 @@ test('both armies share stable tower and marcher IDs through commands and combat
     assert.equal(act(g, { kind: 'send', orderId: 'patrol' }, side + 1), undefined)
   }
   advanceTo(g, rules.wave.maul.openingTicks + rules.wave.maul.musterTicks + 1)
-  const ids = game => maulBoards(game).flatMap(b => [...b.towers, ...b.units].map(e => e.id))
+  const ids = game => [...game.units, ...maulBoards(game).flatMap(b => b.towers)].map(e => e.id)
   const live = ids(g)
   assert.ok(live.every(id => Number.isSafeInteger(id) && id > 0))
   assert.equal(new Set(live).size, live.length)
@@ -439,20 +463,26 @@ test('both armies share stable tower and marcher IDs through commands and combat
   assert.ok(act(g, { kind: 'sell', id: rival.towers[0].id }))
   assert.equal(g.towers[0], tower)
   const focus = { kind: 'focus', i: tower.i }
-  assert.equal(act(g, { ...focus, target: rival.units[0].id }), 'Target unavailable')
-  assert.equal(act(g, { ...focus, target: g.units[0].id }), undefined)
+  assert.equal(act(g, { ...focus, target: g.units.find(u => u.side === 0).id }), 'Target unavailable')
+  assert.equal(act(g, { ...focus, target: g.units.find(u => u.side === 1).id }), undefined)
   const saved = snapshotState(g)
   const copy = freshDuel()
   assert.ok(restoreState(copy, saved))
-  assert.equal(copy.towers[0].focusId, copy.units[0].id)
+  assert.equal(copy.towers[0].focusId, copy.units.find(u => u.side === 1).id)
   const later = g.tick + rules.wave.maul.unitGapTicks + 1
   advanceTo(g, later)
   advanceTo(copy, later)
   assert.ok(ids(copy).some(id => id > Math.max(...live)))
   assert.deepEqual(ids(copy), ids(g))
 
+  const redirected = structuredClone(saved)
+  redirected.game.units[0].goalTile = redirected.game.units[1].goalTile
+  assert.equal(restoreState(freshDuel(), redirected), false)
+  const wrongKeep = structuredClone(saved)
+  wrongKeep.game.maul.sides[0].launches[0].goalTile = sectorEnd(g)
+  assert.equal(restoreState(freshDuel(), wrongKeep), false)
   const collision = structuredClone(saved)
-  collision.game.maul.rival.units[0].id = tower.id
+  collision.game.units[0].id = tower.id
   assert.equal(restoreState(freshDuel(), collision), false)
   saved.game.maul.entitySerial = Math.max(...live) - 1
   assert.equal(restoreState(freshDuel(), saved), false)
@@ -471,12 +501,12 @@ test('snapshots restore during muster and combat with identical deterministic re
     step(clone)
   }
   assert.deepEqual(clone.maul.result, g.maul.result)
-  assert.deepEqual(clone.maul.rival.units, g.maul.rival.units)
+  assert.deepEqual(clone.units, g.units)
   assert.deepEqual(clone.maul.captain, g.maul.captain)
   // Restore again mid-combat with live units and pending releases.
   const combat = snapshotState(g)
   const wrongTeam = structuredClone(combat)
-  const marcher = wrongTeam.game.units[0] ?? wrongTeam.game.maul.rival.units[0]
+  const marcher = wrongTeam.game.units[0]
   marcher.side = 1 - marcher.side
   assert.equal(restoreState(freshDuel(), wrongTeam), false)
   const clone2 = fresh('maul', 1, 9)
@@ -500,7 +530,7 @@ test('snapshots restore during muster and combat with identical deterministic re
   bad.game.maul.version = 99
   assert.equal(restoreState(fresh('maul', 1, 10), bad), false)
   const badRival = structuredClone(combat)
-  badRival.game.maul.rival.units[0] = { bogus: true }
+  badRival.game.maul.rival.units = []
   assert.equal(restoreState(fresh('maul', 1, 11), badRival), false)
 })
 

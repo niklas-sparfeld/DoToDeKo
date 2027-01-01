@@ -5,18 +5,18 @@ import { resolveRaiderProfile } from './movement.js'
 import { directedEdge, walker } from './navigation.js'
 import { slowFactor } from './combat.js'
 
-// A single keep uses the live roster and g.next. Multiple objectives can
-// share this pass and its terrain costs without sharing a destination.
-export function marchRaiders(g, columns) {
+// Single-keep worlds use g.next. With several goals the same roster can
+// contain interleaved marchers, each following its assigned route once.
+export function marchRaiders(g, routes) {
   const march = beginMarch(g)
-  function advance(marchers, next, goal) {
-    for (const u of marchers) {
-      if (u.task || u.structure || !(u.hp > 0) || u.reachedKeep) continue
-      if (march(u, next, goal, enemy(u).speed)) u.reachedKeep = true
-    }
+  const home = sectorEnd(g)
+  for (const u of g.units) {
+    if (u.task || u.structure || !(u.hp > 0) || u.reachedKeep) continue
+    const goal = routes ? u.goalTile : home
+    const next = routes ? routes.get(goal) : g.next
+    if (!next) throw new Error('Missing raider route for goal ' + goal)
+    if (march(u, next, goal, enemy(u).speed)) u.reachedKeep = true
   }
-  if (!columns) return advance(g.units, g.next, sectorEnd(g))
-  for (const { marchers, next, goal } of columns) advance(marchers, next, goal)
 }
 
 function beginMarch(g) {

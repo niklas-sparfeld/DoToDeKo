@@ -515,6 +515,11 @@ test('Foreman focus, rush and relocate controls send the right actions', t => {
   app.selection = towerSelection([g.towers[0]])
   const col = enemyTile % g.width, row = Math.floor(enemyTile / g.width)
   const enemyX = 20 * col, enemyY = 20 * row
+  g.hero.side = g.units[0].side = 1
+  const before = calls.length
+  click(enemyX, { clientY: enemyY, button: 2 })
+  assert.equal(calls.length, before, 'a friendly send cannot receive a focus order')
+  g.units[0].side = 0
   click(enemyX, { clientY: enemyY, button: 2 })
   assert.equal(calls.at(-1)[0], 'focus')
   assert.equal(calls.at(-1)[2].target, 7)

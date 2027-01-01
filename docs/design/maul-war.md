@@ -56,6 +56,13 @@ groups and rendering. Builders use their player seat. Shots carry endpoints.
 The counter survives sales and deaths so a stale reference cannot acquire
 another entity after restore.
 
+Each launch records its destination keep in `goalTile`. The two armies share
+`g.units` and `g.shots`. March once, resolve all arrivals, fire both teams'
+towers, remove casualties and age survivor statuses. Evaluate victory after
+both keeps have taken damage. Captain views group marchers by destination.
+Construction checks physical occupancy across the field and tests connectivity
+for the affected goal. The closed divider keeps the other route independent.
+
 The save stores each purse once. The server exposes the viewer's balance
 through the standard HUD gold field and removes both balances from the
 shared team records. The captain sees only its own purse. Changing this
@@ -69,8 +76,8 @@ has one entrance, a broad building field with a few fixed rock outcrops for
 anchoring walls, and one keep. Generate one layout and give both sides the
 same terrain and tie breaks. Both clearings share one 63×21 coordinate system. Leave
 room for several switchbacks and a last line. No shooting across the forest.
-A friendly column carries your colors through the opposing maze. It is an
-ordinary hostile raider group to that board. It never fights other creeps.
+A friendly column carries your colors through the opposing maze. It is
+hostile to the opposing defenses. It never fights other creeps.
 Only purchased groups spawn. No scripted waves, heroes or siege in this test.
 
 1. Give both sides the same purse, lives, slots and basic Watchtower, Ember,
@@ -87,7 +94,7 @@ Only purchased groups spawn. No scripted waves, heroes or siege in this test.
    Allow reorder and full cancellation until lock. Commit each order once.
    A small guaranteed base payment always buys a basic send. No kill bounty,
    leak gold, XP, life theft or interest on banked cash. A leak costs the
-   defender the displayed lives. Resolve both boards before checking defeat
+   defender the displayed lives. Resolve both keeps before checking defeat
    each tick. Simultaneous lethal damage draws.
 4. Start with three group slots per launch, expanding on a public clock.
    This bounds compounding and makes pressure compete for space with income.
@@ -223,12 +230,12 @@ against two generalists. Defer human opponents until the duel works.
 ## Implementation order and gates
 
 1. **Headless duel.** Use one 20 Hz clock and global tile IDs, with a
-   route table and combat roster for each territory. Route to each keep via `public/pathing.js`. Route validated `act` commands by seat.
+   single combat roster and a route table for each keep. Route to each keep via `public/pathing.js`. Route validated `act` commands by seat.
    Keep the ledger in the mode using `public/gold.js` spending rules.
    In `public/sim.js` isolate the mode from campaign spawns, rewards and
-   completion. Serialize both boards, reservations, release cursors, clocks,
+   completion. Serialize the battlefield, reservations, release cursors, clock,
    seeds and bot intentions. Test cancellation at lock, duplicate orders,
-   simultaneous defeat, no-send draws, blocked paths, cross-board isolation
+   simultaneous defeat, no-send draws, blocked paths, team authority
    and identical replay after save during muster and combat.
 2. **Captain.** Share one policy between live play and the headless runner
    following [balance simulation](../balance-simulation.md). Test identical

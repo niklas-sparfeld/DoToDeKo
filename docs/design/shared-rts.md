@@ -31,7 +31,9 @@ A unit's owner, controller, available actions and current order answer different
 
 Maul towers and marchers draw from one saved match counter. Both viewers see the same positive IDs. [The two-army regression](../../maul.test.mjs) covers construction, simultaneous sends, foreign sell and focus commands, and continued allocation after restore.
 
-**Next** — Bring marchers into one roster. Give each launch a defending objective, route all marchers in one pass, and charge arrivals to the right keep. Keep side-specific observation and captain evaluation filtered by objective. Towers, builder navigation and the client home-board swap still depend on the split. Use both objectives for all affected edits when the divider can open. Collect relevant phase 1 comparisons before each change.
+Maul now stores marchers and shots once. Each committed launch assigns a goal tile. [Movement](../../public/march.js) advances one roster against the goal-indexed routes. Arrivals charge the assigned keep before either team's towers fire. Both armies share targeting, death processing and status aging. Captains and placement checks select incoming units by objective. [The relocation test](../../maul.test.mjs) compares the other army with a control match.
+
+**Next** — Unify tower storage and builder navigation. Remove the temporary combined tower list and builder field views in the same cutover. The second board still owns its route, lives, towers, builders and relocation state. The client still switches home boards for team controls. Use both objectives for all affected edits when the divider can open. Collect relevant phase 1 comparisons before each change.
 
 ## Outcome
 

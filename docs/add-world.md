@@ -7,15 +7,17 @@ in [docs/design](design/README.md) before making a branch playable. Start from
 
 Before writing a tick loop, check the [shared RTS operations and their current limits](design/shared-rts.md).
 For a single keep, use the normal `g.next` and `marchRaiders(g)` path. For
-several goals, group each entrance and its marchers by assigned destination.
-[Route planning](../public/defense-routes.js) accepts the entire candidate
-tower layout and a list of these objectives. Reject the proposal on any
-error. Use [placementRoutes](../public/construction.js) for the existing
-single-keep construction flow, which checks walker access as well.
+several keeps, put every marcher in `g.units` and assign its destination
+tile as `goalTile` at spawn. Keep allegiance separate from the destination.
+Give [planDefenseRoutes](../public/defense-routes.js) the proposed layout
+and each goal with its entrances and incoming marchers. Reject the entire
+proposal on any error. [placementRoutes](../public/construction.js) also
+checks builder access for single-goal edits.
 
-Pass accepted columns to `marchRaiders(g, columns)`. Keep rosters disjoint
-and refresh references after replacing a roster. Replan on terrain or
-layout changes. Never save transient plans. The scenario decides how to
+Pass the returned map of goal tiles to route tables to
+`marchRaiders(g, routes)` once per tick. Replan on terrain or layout changes.
+Store the accepted route arrays and rebuild the transient Map after restore.
+The scenario decides how to
 handle arrival. See [opposing routes on one field](../traversal.test.mjs)
 and [protecting both keeps during construction](../maul.test.mjs).
 

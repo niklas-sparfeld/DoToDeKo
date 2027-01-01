@@ -120,8 +120,8 @@ export function inBuildRange(g, h, i) {
 export function placementRoutes(g, towers, waiting) {
   const objective = defenseObjective(g)
   const forest = isForestBoard(g)
-  const { columns, error } = planDefenseRoutes(g, towers, [objective], forest ? null : waiting)
-  const { next } = columns[0]
+  const { routes, error } = planDefenseRoutes(g, towers, [objective], forest ? null : waiting)
+  const next = routes.get(objective.goal)
   if (error) return { next, error }
   const paths = walkRoute(g, objective.goal, towers, forest)
   const access = isGreatwood(g) ? clearingAccess(g, next, paths)

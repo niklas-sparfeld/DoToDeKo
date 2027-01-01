@@ -434,7 +434,7 @@ export function placeTower(g, h, i, type, next, {
 }
 
 // Worker orders before hero movement/casting: repair, relocate, rush and focus.
-export function runWorkerCommand(g, command, h, { account = g } = {}) {
+export function runWorkerCommand(g, command, h, { account = g, field = g } = {}) {
   const { kind, id, target, i, to, queue, action, clear, enemyId } = command
   if (kind === 'repair' && isBuilderType(h.type)) {
     const target = g.allies.find(u => u.structure && u.id === id)
@@ -452,7 +452,7 @@ export function runWorkerCommand(g, command, h, { account = g } = {}) {
     if (g.towerMove) return 'A tower move is already in progress'
     const towerId = Number.isInteger(id) ? id : Number.isInteger(target) ? target : null
     const dest = Number.isInteger(i) ? i : Number.isInteger(to) ? to : null
-    const check = relocatePreview(g, h, towerId, dest, { pending: null })
+    const check = relocatePreview(field, h, towerId, dest, { pending: null })
     if (check.error) return check.error
     const tower = g.towers.find(t => t.id === towerId)
     replaceOrders(h)
@@ -584,7 +584,7 @@ export function runWorkerCommand(g, command, h, { account = g } = {}) {
     }
     if (!clearing) {
       if (!Number.isInteger(targetId)) return 'Choose an enemy'
-      const unit = g.units.find(u => u.id === targetId && u.hp > 0)
+      const unit = field.units.find(u => u.id === targetId && u.hp > 0)
       if (!unit || unit.reachedKeep || unit.structure || !isVisible(g, unit.i) ||
           !hostileMarcher(h.side ?? 0, unit)) return 'Target unavailable'
       for (const t of selected) t.focusId = targetId
@@ -611,19 +611,19 @@ export function runTowerUpgradeCommand(g, command, h, account = g) {
 }
 
 // Build command runs after hero movement/casting handling.
-export function runBuildCommand(g, command, h, { account = g, match } = {}) {
+export function runBuildCommand(g, command, h, { account = g, match, field = g } = {}) {
   const { kind, i, type = 0, queue, rush } = command
   if (kind !== 'build') return UNHANDLED
   if (isBlueprintType(h.type)) return 'Use the blueprint tool'
   if (rush === true && h.type !== WORKER) return 'Worker required'
   if (queue) {
-    const planned = planPreview(g, i, type, h)
+    const planned = planPreview(field, i, type, h)
     if (typeof planned === 'string') return planned
     const tradeError = reserveWatchTrade(g, h.player, type)
     if (tradeError) return tradeError
     return enqueue(h, { kind, i, type, planned: true, ...(rush === true ? { rush: true } : {}) })
   }
-  const next = preview(g, i, type, h, null, account)
+  const next = preview(field, i, type, h, null, account)
   if (typeof next === 'string') return next
   const tradeError = reserveWatchTrade(g, h.player, type)
   if (tradeError) return tradeError

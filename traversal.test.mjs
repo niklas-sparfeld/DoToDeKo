@@ -92,15 +92,18 @@ test('marchers on the same field can pass each other toward opposite goals', () 
   const west = sectorStart(g), east = sectorEnd(g)
   const a = { type: 'raider', i: west, hp: 1, p: 0 }
   const b = { type: 'raider', i: east, hp: 1, p: 0 }
-  const { columns, error } = planDefenseRoutes(g, g.towers, [
+  a.goalTile = east
+  b.goalTile = west
+  g.units = [a, b]
+  const { routes, error } = planDefenseRoutes(g, g.towers, [
     { goal: east, entrances: [west], marchers: [a] },
     { goal: west, entrances: [east], marchers: [b] },
   ])
   assert.equal(error, null)
-  a.to = columns[0].next[west]
-  b.to = columns[1].next[east]
+  a.to = routes.get(east)[west]
+  b.to = routes.get(west)[east]
   for (let tick = 0; tick < 2000 && !(a.reachedKeep && b.reachedKeep); tick++)
-    marchRaiders(g, columns)
+    marchRaiders(g, routes)
   assert.ok(a.reachedKeep && b.reachedKeep)
   assert.equal(a.i, east)
   assert.equal(b.i, west)

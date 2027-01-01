@@ -2,13 +2,14 @@ import { grantGreatwoodGold } from './greatwood.js'
 import { attackRay, aimPoint, endpoints, exposed } from './attack-ray.js'
 import { pointOpen, slide, overlapsSite, reachablePoint } from './navigation.js'
 import { controlsTower } from './building-slots.js'
+import { defenseObjective } from './defense-routes.js'
 import { marchRaiders } from './march.js'
 import { fireStandardTower } from './tower-fire.js'
 import {
   rules, currentWave, waves, waveSize, waveScale, difficultyAttack, heroStats, heroSpeed, heroDamageScale,
   skill, enemy, item, buffTotal, attackTiming,
 } from './config.js'
-import { characterDamage, near, absorb, hurtHeroWithTower, applySlow, friendlyHeroes } from './combat.js'
+import { characterDamage, near, absorb, hurtHeroWithTower, applySlow, friendlyHeroes, hostileMarcher } from './combat.js'
 import { x, y, fieldCell, position, sectorStart, specialAt, boardTiles, boardHeight, isForestBoard, isGreatwood } from './world.js'
 import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath, refreshRaiderRoute, towerAt } from './pathing.js'
@@ -67,7 +68,7 @@ function onBuildSite(g, h, i) {
   return i === h.i || i === h.to || overlapsSite(h, i, g.width)
 }
 
-function runOrder(g, h, match) {
+function runOrder(g, h, match, field) {
   const account = match ? match.sides[h.side] : g
   const order = h.orders[0]
   const { i, kind, type } = order
@@ -138,7 +139,7 @@ function runOrder(g, h, match) {
     error = 'No route to build site'
   } else if (inBuildRange(g, h, i)) {
     halt(h)
-    const next = preview(g, i, type, h, order, account)
+    const next = preview(field, i, type, h, order, account)
     if (typeof next === 'string') {
       if (order.planned && waitingError(next)) return
       error = next
@@ -228,6 +229,7 @@ function acquireInReach(g, h) {
   const candidates = []
   for (const u of g.units) {
     if (!(u.hp > 0) || u.reachedKeep) continue
+    if (h.side != null && !hostileMarcher(h.side, u)) continue
     if (!targetableUnit(g, u)) continue
     if (attackError(g, u.id)) continue
     const [a, b] = position(u, g.width)
@@ -299,9 +301,9 @@ function tickRush(g, h) {
   return false
 }
 
-function syncUnitsToRoute(g) {
+function syncUnitsToRoute(g, units) {
   const width = g.width
-  for (const u of g.units) {
+  for (const u of defenseObjective(g, units).marchers) {
     if (u.task || u.structure || !Number.isInteger(u.i)) continue
     if (towerAt(g, u.i) || !(g.next[u.i] >= 0)) {
       const [na, nb] = closestGround(g.next, { a: u.a, b: u.b }, u.a, u.b, g)
@@ -319,7 +321,7 @@ function syncUnitsToRoute(g) {
   }
 }
 
-function tickRelocate(g, h, order) {
+function tickRelocate(g, h, order, field) {
   const move = g.towerMove
   if (!move || move.id !== order.id || move.player !== h.player) {
     h.orders = (h.orders ?? []).filter(o => o !== order)
@@ -359,7 +361,7 @@ function tickRelocate(g, h, order) {
   const dest = move.to
   if (inBuildRange(g, h, dest) && h.i !== dest && !overlapsSite(h, dest, g.width)) {
     halt(h)
-    const check = relocatePreview(g, h, tower.id, dest, { arrival: true })
+    const check = relocatePreview(field, h, tower.id, dest, { arrival: true })
     if (check.error) {
       cancelTowerMove(g)
       h.reason = check.error
@@ -393,7 +395,7 @@ function tickRelocate(g, h, order) {
     h.orders = (h.orders ?? []).filter(o => o !== order)
     halt(h)
     refreshRaiderRoute(g)
-    syncUnitsToRoute(g)
+    syncUnitsToRoute(g, field.units)
     return false
   }
   const goal = buildGoal(g, h, dest, order.goal2, true)
@@ -409,7 +411,7 @@ function tickRelocate(g, h, order) {
   return true
 }
 
-export function walk(g, match) {
+export function walk(g, match, field = g) {
   for (const h of g.party) {
     if (!h.active || h.respawn) continue
     if (isBlueprintType(h.type) && h.blueprintMove) {
@@ -428,7 +430,7 @@ export function walk(g, match) {
     }
     const relocateOrder = h.orders?.[0]
     if (relocateOrder?.kind === 'relocate') {
-      if (tickRelocate(g, h, relocateOrder)) continue
+      if (tickRelocate(g, h, relocateOrder, field)) continue
     }
     if (h.suspendTicks > 0) {
       h.suspendTicks--
@@ -473,7 +475,7 @@ export function walk(g, match) {
       continue
     }
     if (h.target != null) {
-      const target = g.units.find((u) => u.id === h.target && u.hp > 0)
+      const target = field.units.find((u) => u.id === h.target && u.hp > 0)
       if (!target) {
         h.target = null
         if (!h.attackMove && !h.patrol) {
@@ -492,7 +494,7 @@ export function walk(g, match) {
         continue
       }
     }
-    if ((h.attackMove || h.patrol) && acquireInReach(g, h)) continue
+    if ((h.attackMove || h.patrol) && acquireInReach(field, h)) continue
     if (h.attackMove) {
       if (!h.destination) {
         h.attackMove = null
@@ -517,7 +519,7 @@ export function walk(g, match) {
       continue
     }
     if (h.destination) travel(g, h, h.destination, heroSpeed(h))
-    else if (h.orders?.length) runOrder(g, h, match)
+    else if (h.orders?.length) runOrder(g, h, match, field)
     else if (isBlueprintType(h.type)) approachBlueprint(g, h)
   }
 }

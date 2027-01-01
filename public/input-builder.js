@@ -11,6 +11,7 @@ import { isGatheringStorm } from './gathering-storm-map.js'
 import { isThreeWatches } from './three-watches-map.js'
 import { tradeFor, tradeLocked, isWatchWorld } from './watch-trades.js'
 import { rules } from './config.js'
+import { hostileMarcher } from './combat.js'
 import { pickEnemy } from './camera.js'
 import { SELECTION, createSelection, towerSelection } from './selection.js'
 import { createGroups, cycleSubgroup, resolveGroup, storeGroup, towerTypes } from './groups.js'
@@ -73,6 +74,10 @@ export function createBuilderControls(app, {
   function sendFocus(targetId = null, scope = false) {
     const g = app.g
     if (!g || !app.online || ended() || g.hero?.type !== WORKER) return false
+    if (targetId != null && g.hero.side != null) {
+      const unit = g.units.find(u => u.id === targetId)
+      if (!unit || !hostileMarcher(g.hero.side, unit)) return toast(t('input.chooseVisibleEnemy'))
+    }
     const towers = selectedFocusTowers(scope)
     if (!towers.length) return false
     const payload = { towers: focusTowerEntries(towers) }
@@ -276,6 +281,7 @@ export function createBuilderControls(app, {
     if (!workerFocus()) return false
     const queue = queueOrder(e)
     const unit = mini ? nearestUnitAtWorld(g, point) : pickEnemy(g.units, world, view.z, g.party, g, view)
+    if (unit && g.hero?.side != null && !hostileMarcher(g.hero.side, unit)) return false
     const friendly = !unit
       ? (mini ? friendlyAtWorld(g, point) : friendlyAtScreen(g, e.clientX, e.clientY))
       : null

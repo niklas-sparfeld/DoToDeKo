@@ -805,9 +805,7 @@ function battlefieldView(g) {
     g = {
       ...g,
       party: [...g.party, ...other.party.map(h => ({ ...h, maulOpponent: true, orders: [] }))],
-      shots: [...g.shots, ...other.shots],
       towers: [...g.towers, ...other.towers.map(t => ({ ...t, fixed: true }))],
-      units: [...g.units, ...other.units],
     }
   }
   return g

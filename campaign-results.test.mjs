@@ -184,13 +184,13 @@ test('Maul counters attribute sends, income, defended kills, friendly losses and
   assert.ok(launch)
   const end = sectorEnd(g)
   const rivalEnd = sectorEnd(g.maul.rival)
-  g.units = [makeUnit(g, 101, 0, 1, { side: 1 })]
+  g.units = [makeUnit(g, 101, 0, 1, { side: 1, goalTile: end })]
   impact(g, g.units[0], { attack: 5 }, g.width, { player: 1, source: 'tower' })
-  g.maul.rival.units = [{
-    ...makeUnit(g, 102, 0, 1, { side: 0 }),
+  g.units.push({
+    ...makeUnit(g, 102, 0, 1, { side: 0, goalTile: rivalEnd }),
     launchId: launch.id, groupIndex: 0,
-  }]
-  impact(g.maul.rival, g.maul.rival.units[0], { attack: 5 }, g.width,
+  })
+  impact(g, g.units[1], { attack: 5 }, g.width,
     { side: 1, player: g.maul.sides[1].seat, source: 'tower' }, null)
   step(g)
   stats = battleStatsSnapshot(g.battleStats)
@@ -201,9 +201,8 @@ test('Maul counters attribute sends, income, defended kills, friendly losses and
   assert.equal(stats.players.find(row => row.seat === 2).friendlyKills, 1)
   assert.equal(stats.team.kills, 1)
 
-  g.units = []
-  g.maul.rival.units = [{
-    ...makeUnit(g, 103, rivalEnd, 10, { side: 0, reachedKeep: true, leak: 2 }),
+  g.units = [{
+    ...makeUnit(g, 103, rivalEnd, 10, { side: 0, goalTile: rivalEnd, reachedKeep: true, leak: 2 }),
     launchId: launch.id, groupIndex: 0,
   }]
   const rivalHp = g.maul.rival.hp
@@ -214,8 +213,7 @@ test('Maul counters attribute sends, income, defended kills, friendly losses and
   assert.equal(g.maul.rival.hp, rivalHp - 2)
   assert.equal(stats.team.kills, 1)
 
-  g.units = [makeUnit(g, 104, end, 10, { side: 1, reachedKeep: true, leak: 1 })]
-  g.maul.rival.units = []
+  g.units = [makeUnit(g, 104, end, 10, { side: 1, goalTile: end, reachedKeep: true, leak: 1 })]
   const hp = g.hp
   step(g)
   stats = battleStatsSnapshot(g.battleStats)
@@ -224,8 +222,8 @@ test('Maul counters attribute sends, income, defended kills, friendly losses and
   assert.equal(stats.team.kills, 1)
 
   g.maul.rival.hp = 1
-  g.maul.rival.units = [{
-    ...makeUnit(g, 105, rivalEnd, 10, { side: 0, reachedKeep: true, leak: 3 }),
+  g.units = [{
+    ...makeUnit(g, 105, rivalEnd, 10, { side: 0, goalTile: rivalEnd, reachedKeep: true, leak: 3 }),
     launchId: launch.id, groupIndex: 0,
   }]
   step(g)
