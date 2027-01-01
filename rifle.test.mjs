@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { fresh, step } from './public/game.js'
 import { act } from './tests/helpers.mjs'
 import { eyeOf, heightOf } from './public/camp-map.js'
-import { RIFLE, WEAPONS, rifleSpread } from './public/rifle.js'
+import { RIFLE, WEAPONS, ensureRangerWeapon, rifleSpread } from './public/rifle.js'
 
 const input = { yaw: -Math.PI / 2, pitch: 0, forward: 0, right: 0, fire: false }
 function battle(players = 10, { arm = true } = {}) {
@@ -98,13 +98,30 @@ test('locational damage rewards headshots and penalises leg shots', () => {
 })
 
 
-test('Riflemen start with pistol and knife and can buy a primary at spawn', () => {
+test('fresh ranger kits start with pistol and knife while missing ammunition initializes the current kit', () => {
   const g = battle(1, { arm: false }), f = g.party[0]
   assert.equal(f.weapon, 'pistol')
   assert.equal(f.primary, null)
+  assert.equal(f.meleeItem, 'knife')
   assert.equal(f.grenades.flash, 0)
   assert.equal(f.grenades.explosive, 0)
   assert.equal(f.ammo, WEAPONS.pistol.magazine)
+  assert.equal(f.ammoByGun.ak, RIFLE.magazine)
+  const bot = g.camp.bots.find(actor => actor.team === 1)
+  assert.equal(bot.weapon, 'pistol')
+  assert.equal(bot.primary, null)
+  assert.equal(bot.ammo, WEAPONS.pistol.magazine)
+  for (const actor of [
+    { type: 'ranger' },
+    { type: 'ranger', team: 0, slot: 3 },
+    { type: 'ranger', team: 1, player: 4 },
+  ]) {
+    ensureRangerWeapon(actor)
+    assert.equal(actor.weapon, 'pistol')
+    assert.equal(actor.primary, null)
+    assert.equal(actor.ammoByGun.pistol, WEAPONS.pistol.magazine)
+    assert.equal(actor.ammoByGun.ak, RIFLE.magazine)
+  }
   assert.equal(act(g, { kind: 'buy', item: 'ak' }, 1), undefined)
   assert.equal(f.primary, 'ak')
   assert.equal(f.weapon, 'ak')

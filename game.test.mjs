@@ -484,13 +484,11 @@ test('legacy journeys without newer fields restore and migrate', () => {
   delete legacy.firstCamp
   delete legacy.diagonalRoutes
   delete legacy.heroProgress
-  legacy.placements = { 1: 2 }
   delete legacy.reviveAt
   const restored = fresh()
   assert.equal(restoreState(restored, { game: legacy, checkpoint: legacy }), true)
   assert.equal(restored.firstCamp, 3)
   assert.equal(restored.area, 'forest')
-  assert.equal(restored.placements, undefined)
   const ruins = fresh('ruins', 1, 6)
   delete ruins.laneStart
   delete ruins.reviveAt

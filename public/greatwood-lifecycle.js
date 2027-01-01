@@ -22,7 +22,7 @@ import {
 import { validContinuation, continuationOld, northOrigin, remapToContinuation, remapPositions } from './continuation.js'
 import { isRecord, validParty, validSavedCamp } from './save-validation.js'
 import {
-  clearLegacyBuilds, migrateLegacyRelics, sanitizeCatalogState, normalizeBlueprintState,
+  sanitizeCatalogState, normalizeBlueprintState,
   normalizeMoveState, restoreWalkers,
 } from './save-normalize.js'
 import { saveCheckpoint } from './checkpoints.js'
@@ -74,8 +74,6 @@ export function restoreGreatwoodWorld(world) {
   world.pings = Array.isArray(world.pings) ? world.pings.filter(p => validPing(p, world)) : []
   if (!rules.wave.difficulties?.[world.difficulty]) world.difficulty = 'normal'
   if (!Number.isFinite(world.reviveAt)) world.reviveAt = 0
-  clearLegacyBuilds(world)
-  migrateLegacyRelics(world)
   sanitizeCatalogState(world)
   normalizeBlueprintState(world)
   normalizeMoveState(world)

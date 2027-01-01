@@ -26,7 +26,7 @@ import { station, clearOrders, clearStatus, clearBuffs } from './units.js'
 import { WORKER, isBuilderType } from './builders.js'
 import { isRecord } from './save-validation.js'
 import {
-  clearLegacyBuilds, migrateLegacyRelics, sanitizeCatalogState, normalizeBlueprintState,
+  sanitizeCatalogState, normalizeBlueprintState,
   normalizeMoveState, restoreWalkers,
 } from './save-normalize.js'
 import { saveCheckpoint } from './checkpoints.js'
@@ -280,8 +280,6 @@ export function restoreIronwoodWorld(world) {
   world.pings = Array.isArray(world.pings) ? world.pings.filter(p => validPing(p, world)) : []
   if (!rules.wave.difficulties?.[world.difficulty]) world.difficulty = 'normal'
   if (!Number.isFinite(world.reviveAt)) world.reviveAt = 0
-  clearLegacyBuilds(world)
-  migrateLegacyRelics(world)
   const validSavedRoute = Array.isArray(world.next) &&
     world.next.length === boardTiles(world) &&
     world.next.every(value => Number.isInteger(value) && value >= -1 &&

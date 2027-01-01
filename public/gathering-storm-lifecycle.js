@@ -28,7 +28,7 @@ import { station, clearOrders, clearStatus, clearBuffs } from './units.js'
 import { WORKER, isBuilderType } from './builders.js'
 import { isRecord } from './save-validation.js'
 import {
-  clearLegacyBuilds, migrateLegacyRelics, sanitizeCatalogState, normalizeBlueprintState,
+  sanitizeCatalogState, normalizeBlueprintState,
   normalizeMoveState, restoreWalkers,
 } from './save-normalize.js'
 import { saveCheckpoint } from './checkpoints.js'
@@ -405,8 +405,6 @@ export function restoreGatheringStormWorld(world) {
   if (world.phase !== 'lost') {
     world.phase = ['reveal', 'fight'].includes(world.gatheringStorm.phase) ? 'play' : 'plan'
   }
-  clearLegacyBuilds(world)
-  migrateLegacyRelics(world)
   const validSavedRoute = Array.isArray(world.next) &&
     world.next.length === boardTiles(world) &&
     world.next.every(value => Number.isInteger(value) && value >= -1 &&

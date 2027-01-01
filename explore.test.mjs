@@ -255,20 +255,6 @@ test('lesser treasures grant gold and the catalog validates their amounts and we
   }
 })
 
-test('legacy relic saves migrate into exploration buffs', () => {
-  const saved = JSON.parse(JSON.stringify(snapshotState(fresh('forest', 1, 6))))
-  saved.game.relics = [1, 2, 3]
-  delete saved.game.exploration
-  const restored = fresh('ruins')
-  assert.equal(restoreState(restored, saved), true)
-  assert.equal(restored.relics, undefined)
-  assert.equal(restored.reward, undefined)
-  assert.equal(buffTotal(restored, 'build'), 1)
-  assert.equal(buffTotal(restored, 'strike'), 2)
-  assert.equal(buffTotal(restored, 'coin'), 3)
-  assert.equal(restored.exploration.found.length, 6)
-})
-
 test('vision stops at the first trunk, closed corners and the sight radius', () => {
   const g = fresh('forest', 1, 42)
   const map = sectorMap(42, 'forest', 1)

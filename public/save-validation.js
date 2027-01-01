@@ -91,13 +91,8 @@ function validCamp(c) {
       isRecord(f) && Number.isFinite(f.progress) &&
       Array.isArray(f.inside) && f.inside.length === 2 && f.inside.every(Number.isFinite))) return false
     if (!Array.isArray(c.bots) || !c.bots.every(isRecord)) return false
-    // Older saves tracked climbing points in score; current saves track the
-    // Battlefield-style ticket countdown in tickets and bleed remainders.
-    if (c.score !== undefined &&
-        (!Array.isArray(c.score) || c.score.length !== 2 || !c.score.every(Number.isFinite))) return false
-    if (c.tickets !== undefined &&
-        (!Array.isArray(c.tickets) || c.tickets.length !== 2 ||
-         !c.tickets.every(v => Number.isFinite(v) && v >= 0))) return false
+    if (!Array.isArray(c.tickets) || c.tickets.length !== 2 ||
+        !c.tickets.every(v => Number.isFinite(v) && v >= 0)) return false
     if (c.bleed !== undefined &&
         (!Array.isArray(c.bleed) || c.bleed.length !== 2 ||
          !c.bleed.every(v => Number.isFinite(v) && v >= 0))) return false
@@ -105,7 +100,6 @@ function validCamp(c) {
       if (c[key] !== undefined &&
           (!Array.isArray(c[key]) || c[key].length !== 2 ||
            !c[key].every(v => Number.isInteger(v) && v >= 0))) return false
-    if (c.tickets === undefined && c.score === undefined) return false
     if (!Number.isFinite(c.time)) return false
   }
   if (Array.isArray(c.bots) && !c.bots.every(isRecord)) return false

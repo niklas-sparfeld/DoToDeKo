@@ -44,8 +44,7 @@ import { prepareConnectedCamp } from './connected-journey.js'
 import { remapTiles } from './continuation.js'
 import { isRecord, storedGame, validSavedCamp, validGreatwoodState, validThreeWatchesState, validForkedPathState, validIronwoodState, validGatheringStormState } from './save-validation.js'
 import {
-  sanitizeCatalogState, normalizeBlueprintState, clearLegacyBuilds, migrateLegacyRelics,
-  restoreRavines, migrateLegacyLoot, normalizeMoveState, restoreWalkers, stripLegacySaveFields,
+  sanitizeCatalogState, normalizeBlueprintState, restoreRavines, normalizeMoveState, restoreWalkers,
 } from './save-normalize.js'
 import { freshBase, freshConnectedJourney, onward, initializeAct1, closeAct1Economy } from './fresh.js'
 export { onward, closeAct1Economy } from './fresh.js'
@@ -195,7 +194,6 @@ function restoreWorld(saved) {
     world.countdown = 0
     world.wave = 0
   }
-  const legacyLoot = world.groundItems === undefined
   if (!rangeWorld && world.mode === 'journey' && !world.firstCamp) {
     world.firstCamp = world.frontier + ['camp', 'ruins', 'forest', 'ravine'].indexOf(world.area)
     delete world.forestStart
@@ -226,13 +224,6 @@ function restoreWorld(saved) {
   }
   if (!rangeWorld && world.camp) {
     const c = world.camp
-    if (!Array.isArray(c.tickets)) {
-      const legacy = Array.isArray(c.score) ? c.score : [0, 0]
-      c.tickets = legacy.map(v => Math.max(1, Math.round(ticketStart *
-        (1 - Math.max(0, Math.min(1, (Number.isFinite(v) ? v : 0) / 1200))))))
-      c.bleed = [0, 0]
-    }
-    delete c.score
     if (!Array.isArray(c.bleed) || c.bleed.length !== 2 || !c.bleed.every(Number.isFinite))
       c.bleed = [0, 0]
     c.bleed = c.bleed.map(v => Math.max(0, Math.min(bleedTicks - 1, Math.floor(v))))
@@ -252,15 +243,12 @@ function restoreWorld(saved) {
   if (!rules.wave.difficulties?.[world.difficulty]) world.difficulty = 'normal'
   if (world.area === 'ruins' && !Number.isInteger(world.laneStart)) world.laneStart = world.tick
   if (!Number.isFinite(world.reviveAt)) world.reviveAt = 0
-  clearLegacyBuilds(world)
-  migrateLegacyRelics(world)
   sanitizeCatalogState(world)
   normalizeBlueprintState(world)
   normalizeMoveState(world)
   normalizeExploration(world)
   normalizeHeroProgress(world)
   normalizeGroundItems(world)
-  if (legacyLoot) migrateLegacyLoot(world)
   if (heroesAvailable(world)) meetHeroes(world)
   world.playerStats = normalizePlayerStats(world.playerStats)
   ensureNotices(world)
@@ -287,12 +275,8 @@ function restoreWorld(saved) {
 export function restoreState(g, snapshot) {
   if (!isRecord(snapshot?.game)) return false
   const game = structuredClone(snapshot.game)
-  stripLegacySaveFields(game)
   let saved = snapshot.checkpoint
-  if (isRecord(saved)) {
-    saved = structuredClone(saved)
-    stripLegacySaveFields(saved)
-  }
+  if (isRecord(saved)) saved = structuredClone(saved)
   if (saved != null && (!isRecord(saved) || saved.mode !== game.mode ||
       saved.branch !== game.branch || saved.world !== game.world ||
       saved.seed !== game.seed)) return false
@@ -607,20 +591,16 @@ export function restoreCheckpoint(g) {
   else if (isForkedPath(g)) restoreBranch(FORKED_PATH_ID, FORKED_PATH_VERSION)
   else if (isIronwood(g)) restoreBranch(IRONWOOD_ID, IRONWOOD_VERSION)
   else if (isGatheringStorm(g)) restoreBranch(GATHERING_STORM_ID, GATHERING_STORM_VERSION)
-  const legacyLoot = restored.groundItems === undefined
   restored.party = restored.party.filter(p => present.has(p.player))
   restored.pings = []
   normalizeRangerSkills(restored)
   if (restored.camp) reconcileCampRoster(restored)
   if (isRookArena(restored)) normalizeRookState(restored)
-  clearLegacyBuilds(restored)
-  migrateLegacyRelics(restored)
   sanitizeCatalogState(restored)
   normalizeMoveState(restored)
   normalizeExploration(restored)
   normalizeHeroProgress(restored)
   normalizeGroundItems(restored)
-  if (legacyLoot) migrateLegacyLoot(restored)
   if (heroesAvailable(restored)) meetHeroes(restored)
   ensureNotices(restored)
   if (isGreatwood(restored)) {

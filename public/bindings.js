@@ -112,33 +112,17 @@ export function eventKeyCode(event) {
   return normalizeBindingCode(event.code || event.key || '')
 }
 
-// Old default builder keys migrate once when profiles still hold them.
-const LEGACY_BUILDER_KEYS = {
-  tower0: { KeyQ: 'KeyY' },
-  tower1: { KeyW: 'KeyX' },
-  tower2: { KeyE: 'KeyC' },
-  tower3: { KeyR: 'KeyV' },
-  repair: { KeyA: 'KeyR' },
-  rush: { KeyT: 'KeyE' },
-}
-
 export function normalizeBindings(data) {
   const base = defaultBindings()
   if (!data || typeof data !== 'object') return base
   for (const group of BINDING_GROUPS) {
     const stored = data[group.role]
     if (!stored || typeof stored !== 'object') continue
-    const legacyBuilder = group.role === 'builder' &&
-      !Object.hasOwn(stored, 'trade0') && !Object.hasOwn(stored, 'trade1')
     for (const item of group.items) {
       if (!Object.hasOwn(stored, item.id)) continue
       const value = stored[item.id]
       if (typeof value !== 'string') continue
-      const normalized = normalizeBindingCode(value)
-      const migrated = legacyBuilder ? LEGACY_BUILDER_KEYS[item.id]?.[normalized] : null
-      const oldFollow = group.role === 'common' && item.id === 'follow' && normalized === 'KeyY'
-      const oldAlerts = group.role === 'builder' && item.id === 'alerts' && normalized === 'Space'
-      base[group.role][item.id] = migrated ?? (oldFollow ? 'Space' : oldAlerts ? 'KeyB' : normalized)
+      base[group.role][item.id] = normalizeBindingCode(value)
     }
   }
   return base

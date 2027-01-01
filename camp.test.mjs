@@ -266,19 +266,6 @@ test('older camp saves migrate to the wider three-flag battlefield', () => {
   assert.equal(act(restored, { kind: 'deploy', type: 'ranger' }), undefined)
 })
 
-test('old score saves convert to Battlefield ticket pools', () => {
-  const before = battle(1)
-  const raw = JSON.parse(JSON.stringify(snapshotState(before).game))
-  raw.camp.score = [600, 300]
-  delete raw.camp.tickets
-  delete raw.camp.bleed
-  const restored = fresh()
-  assert.equal(restoreState(restored, { game: raw, checkpoint: null }), true)
-  assert.equal(restored.camp.score, undefined)
-  assert.deepEqual(restored.camp.tickets, [150, 225])
-  assert.deepEqual(restored.camp.bleed, [0, 0])
-})
-
 test('solo battle is deterministic across a saved game and bots can win', () => {
   const g = battle()
   ticks(g, 150)

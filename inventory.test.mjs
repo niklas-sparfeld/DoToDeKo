@@ -127,37 +127,6 @@ test('ground items follow the party through journey remaps, saves and validation
   assert.equal(restoreState(fresh('journey'), bad), false)
 })
 
-test('old saves keep equipped items and place unlocked unequipped finds near the keep', () => {
-  const g = heroWorld('forest', 6)
-  assert.equal(act(g, { kind: 'deploy', type: 0 }, 1), undefined)
-  const rowan = g.party[0]
-  Object.assign(rowan, { level: 3, xp: 10, learned: { pin: 1 }, item: 4 })
-  delete rowan.inventory
-  delete rowan.itemCool
-  g.heroProgress[0] = { level: 3, xp: 10, points: 1, learned: { pin: 1 }, item: 4 }
-  g.heroProgress[1] = { level: 1, xp: 0, points: 1, learned: {}, item: 0 }
-  g.exploration.found = [
-    { site: '1:N', treasure: 'moonfang' },
-    { site: '1:S', treasure: 'wardplate' },
-    { site: '2:N', treasure: 'rally-horn' },
-  ]
-  delete g.groundItems
-  delete g.itemSerial
-  const restored = heroWorld('forest', 7)
-  assert.equal(restoreState(restored, { game: structuredClone(g), checkpoint: null }), true)
-  const carried = restored.party.find((p) => p.type === 0)
-  assert.deepEqual(carried.inventory, slots(4))
-  assert.equal(carried.level, 3)
-  assert.equal(act(restored, { kind: 'deploy', type: 1 }, 3), undefined)
-  assert.deepEqual(restored.party.find((p) => p.type === 1).inventory, slots(2))
-  assert.deepEqual(restored.groundItems.map((entry) => entry.item).sort((a, b) => a - b), [5, 7])
-  const end = sectorEnd(restored)
-  for (const entry of restored.groundItems) {
-    assert.equal(entry.a, x(end, restored.width))
-    assert.equal(entry.b, y(end, restored.width))
-  }
-})
-
 test('walking over ground items picks them up; drops stay until someone claims them', () => {
   const { g, rowan, vela } = party3()
   const startA = rowan.a, startB = rowan.b

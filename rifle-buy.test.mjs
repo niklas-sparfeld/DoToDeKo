@@ -248,17 +248,24 @@ test('switching, scope, throws, flash occlusion and explosive blasts obey the ki
   assert.equal(shielded.hp, 100, 'cover blocks the blast')
 })
 
-test('respawns keep primary and unspent grenades, save round trips and old AK saves migrate', () => {
+test('respawns keep primary and unspent grenades and current reloads round-trip', () => {
   const g = battle(), f = g.party[0]
   place(g, f, 56, 10)
   assert.equal(act(g, { kind: 'buy', item: 'ak' }, 1), undefined)
   assert.equal(act(g, { kind: 'buy', item: 'explosive' }, 1), undefined)
-  f.ammoByGun.ak = 7; f.grenades.flash = 1
-  const copy = fresh()
+  f.ammoByGun.ak = 7; f.reload = 20; f.grenades.flash = 1
+  const copy = {}
   assert.ok(restoreState(copy, JSON.parse(JSON.stringify(snapshotState(g)))))
   assert.equal(copy.party[0].primary, 'ak')
+  assert.equal(copy.party[0].weapon, 'ak')
   assert.equal(copy.party[0].ammoByGun.ak, 7)
+  assert.equal(copy.party[0].ammo, 7)
+  assert.equal(copy.party[0].reload, 20)
   assert.equal(copy.party[0].grenades.explosive, 1)
+  for (let i = 0; i < 20; i++) step(copy)
+  assert.equal(copy.party[0].reload, 0)
+  assert.equal(copy.party[0].ammoByGun.ak, RIFLE.magazine)
+  assert.equal(copy.party[0].ammo, RIFLE.magazine)
   f.hp = 0; f.respawn = 2
   step(g); step(g)
   assert.equal(f.hp, 100)
@@ -267,23 +274,6 @@ test('respawns keep primary and unspent grenades, save round trips and old AK sa
   assert.equal(f.ammo, RIFLE.magazine)
   assert.equal(f.grenades.flash, 1)
   assert.equal(f.grenades.explosive, 1)
-  // Old save with implicit AK preserves its magazine and reload state.
-  const old = battle()
-  const raw = JSON.parse(JSON.stringify(snapshotState(old)))
-  const h = raw.game.party[0]
-  h.ammo = 19; h.reload = 4; h.cooldown = 3
-  for (const key of ['weapon', 'ammoByGun', 'primary', 'grenades', 'lastWeapon', 'scope', 'trigger', 'fireQueued', 'semiHeld']) delete h[key]
-  h.grenadeCool = 120; h.flareCool = 40
-  const restored = {}
-  assert.ok(restoreState(restored, raw))
-  const hero = restored.party[0]
-  assert.equal(hero.primary, 'ak')
-  assert.equal(hero.weapon, 'ak')
-  assert.equal(hero.ammo, 19)
-  assert.equal(hero.reload, 4)
-  assert.equal(hero.cooldown, 3)
-  assert.equal(hero.grenadeCool, undefined)
-  assert.equal(hero.flareCool, undefined)
 })
 
 test('merged rank tables keep both sides at least 5v5 in Timberwatch', () => {

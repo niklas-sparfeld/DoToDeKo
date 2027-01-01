@@ -543,8 +543,6 @@ test('server frees building slots after combat sales across disconnects and rest
     const afterRestart = savedRun(stateFile, run.id).game
     assert.equal(afterRestart.towers.length, 1)
     assert.equal(afterRestart.towers[0].owner, 1)
-    assert.equal(afterRestart.placements, undefined)
-    assert.equal(afterRestart.party.find(p => p.player === 1).used, undefined)
   } finally {
     tab?.close()
     keeper?.close()

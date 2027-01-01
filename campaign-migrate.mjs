@@ -15,7 +15,6 @@ import { findWorld, legacyWorldForArea } from './public/modes.js'
 import { deepWood } from './public/deep-wood.js'
 import { normalizePlayerStats } from './public/stats.js'
 import { DEFAULT_SKIN, normalizeSkin } from './public/skins.js'
-import { stripLegacySaveFields } from './public/save-normalize.js'
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const clone = value => structuredClone(value)
@@ -47,6 +46,18 @@ const validDifficulty = value => typeof value === 'string' &&
 
 function cleanId(value) {
   return String(value ?? '').replace(/[^A-Za-z0-9_.:-]/g, '-').slice(0, 48) || 'run'
+}
+
+// Format 4 can carry retired parked snapshots and gate records. Drop those
+// fields before converting or validating the snapshot.
+function stripLegacySaveFields(state, depth = 0) {
+  if (!isRecord(state) || depth > 16) return
+  for (const key of Object.keys(BRANCH_KEYS)) {
+    const meta = state[key]
+    if (isRecord(meta)) delete meta.parked
+  }
+  if (isRecord(state.gates)) state.gates = true
+  if (isRecord(state.savedCamp)) stripLegacySaveFields(state.savedCamp, depth + 1)
 }
 
 function legacyAttemptId(runId, destination, suffix) {
@@ -302,7 +313,11 @@ function convertLegacyRun(raw, { now = Date.now() } = {}) {
   const difficulty = validDifficulty(source.difficulty) ? source.difficulty
     : validDifficulty(raw.difficulty) ? raw.difficulty : 'normal'
   // Check the original before dropping the Camp board or a forest parent.
-  restoreCompatibilitySnapshot({ game: source, checkpoint: sourceCheckpoint }, difficulty)
+  const check = clone(source)
+  stripLegacySaveFields(check)
+  const checkCheckpoint = sourceCheckpoint == null ? null : clone(sourceCheckpoint)
+  if (checkCheckpoint) stripLegacySaveFields(checkCheckpoint)
+  restoreCompatibilitySnapshot({ game: check, checkpoint: checkCheckpoint }, difficulty)
   const snapshot = destination ? cleanSnapshot(source, destination) : null
   const checkpoint = destination
     ? (sourceCheckpoint ? cleanSnapshot(sourceCheckpoint, destination) : clone(snapshot))

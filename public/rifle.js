@@ -183,39 +183,15 @@ export function syncAmmo(h) {
   h.ammo = AMMO_GUNS.includes(id) ? (h.ammoByGun?.[id] ?? 0) : 0
 }
 
-function clampAmmo(value, max) {
-  if (!Number.isInteger(value)) return max
-  return Math.max(0, Math.min(max, value))
-}
-
 export function ensureRangerWeapon(h, options = undefined) {
   if (!h) return
   const launcher = allowsLauncher(options)
-  const legacy = !h.ammoByGun
-  if (legacy) {
-    // Old in-progress saves used one implicit AK. Preserve its magazine
-    // count, reload, cooldown and recoil while adding the four-slot kit.
-    const oldAk = Number.isInteger(h.ammo) || h.type !== 'ranger' || h.task === 'bearer' ||
-      h.team != null && h.player == null
-    if (oldAk && h.weapon === undefined) {
-      h.ammoByGun = {
-        ak: clampAmmo(Number.isInteger(h.ammo) ? h.ammo : RIFLE.magazine, RIFLE.magazine),
-        awp: WEAPONS.awp.magazine,
-        pump: WEAPONS.pump.magazine,
-        pistol: WEAPONS.pistol.magazine,
-      }
-      h.primary = 'ak'
-      h.weapon = 'ak'
-    } else {
-      h.ammoByGun = {
-        ak: RIFLE.magazine, awp: WEAPONS.awp.magazine,
-        pump: WEAPONS.pump.magazine, pistol: WEAPONS.pistol.magazine,
-      }
-      if (!validPrimary(h.primary, launcher)) h.primary = null
-      if (!validItem(h.weapon, launcher) || isGrenade(h.weapon)) h.weapon = h.primary ?? 'pistol'
+  if (!h.ammoByGun || typeof h.ammoByGun !== 'object') {
+    h.ammoByGun = {
+      ak: RIFLE.magazine, awp: WEAPONS.awp.magazine,
+      pump: WEAPONS.pump.magazine, pistol: WEAPONS.pistol.magazine,
     }
   }
-  if (!h.ammoByGun || typeof h.ammoByGun !== 'object') h.ammoByGun = {}
   if (h.meleeItem !== 'shovel' && h.meleeItem !== 'knife') h.meleeItem = 'knife'
   for (const gun of GUNS) {
     const max = WEAPONS[gun].magazine

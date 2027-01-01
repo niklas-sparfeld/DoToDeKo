@@ -136,10 +136,8 @@ test('slot ownership survives departures, sales and snapshot restores', () => {
   assert.equal(builtBuilds(g, 1), 1)
   depart(g, 1)
   const saved = JSON.parse(JSON.stringify(snapshotState(g)))
-  saved.game.placements = { 1: 4 }
   const restored = fresh('forest')
   assert.equal(restoreState(restored, saved), true)
-  assert.equal(restored.placements, undefined)
   assert.equal(play(restored, { kind: 'deploy', type: -1 }), undefined)
   assert.equal(builtBuilds(restored, 1), 1)
   assert.equal(play(g, { kind: 'deploy', type: -1 }), undefined)

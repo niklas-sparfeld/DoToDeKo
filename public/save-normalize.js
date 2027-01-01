@@ -1,9 +1,7 @@
 import { rules, normalizeInventory } from './config.js'
-import { normalizeGroundItems, spawnGroundItem } from './inventory.js'
-import { ensureExploration } from './explore.js'
 import {
   W, H, boardTiles, isGreatwood, areaAt, sectorStart, sectorEnd, localTile, sectorOf,
-  lanePath, x, y, fieldCell,
+  lanePath, fieldCell,
 } from './world.js'
 import { refreshRaiderRoute, walkRoute, closestGround } from './pathing.js'
 import { pointOpen } from './navigation.js'
@@ -11,20 +9,6 @@ import { WORKER, BLUEPRINT } from './builders.js'
 import { characterAvailable } from './expedition.js'
 import { isRecord, isTile } from './save-validation.js'
 import { isSprengplatz, isTrenchworks } from './world-policy.js'
-
-const BRANCH_SAVE_KEYS = ['greatwood', 'threeWatches', 'forkedPath', 'ironwood', 'gatheringStorm']
-
-// Drop retired parked-battle snapshots and collapse the old gate record to the
-// boolean "Camp road open" marker when loading older saves.
-export function stripLegacySaveFields(state, depth = 0) {
-  if (!isRecord(state) || depth > 16) return
-  for (const key of BRANCH_SAVE_KEYS) {
-    const meta = state[key]
-    if (isRecord(meta)) delete meta.parked
-  }
-  if (isRecord(state.gates)) state.gates = true
-  if (isRecord(state.savedCamp)) stripLegacySaveFields(state.savedCamp, depth + 1)
-}
 
 export function sanitizeCatalogState(g) {
   if (Array.isArray(g.towers)) {
@@ -135,29 +119,6 @@ export function normalizeBlueprintState(g) {
   g.blueprintJobs = jobs
 }
 
-export function clearLegacyBuilds(g) {
-  delete g.placements
-  for (const h of g.party) delete h.used
-}
-
-// Old runs picked one of three relics after each frontier. Preserve those
-// bonuses as legacy exploration finds when loading an older snapshot.
-export function migrateLegacyRelics(g) {
-  if (Array.isArray(g.relics)) {
-    ensureExploration(g)
-    const ids = ['clockwork', 'quickdraw', 'prospector']
-    g.relics.forEach((count, slot) => {
-      if (!Number.isInteger(count) || count <= 0) return
-      for (let n = 0; n < count; n++)
-        g.exploration.found.push({ site: 'legacy-' + slot + '-' + n, treasure: ids[slot] })
-    })
-    delete g.relics
-  }
-  delete g.reward
-  ensureExploration(g)
-}
-
-
 export function restoreRavines(world) {
   if (world.mode !== 'journey' && world.area !== 'ravine') return
   const journey = world.mode === 'journey'
@@ -184,25 +145,6 @@ export function restoreRavines(world) {
       }
       at = world.next[at]
     }
-  }
-}
-
-export function migrateLegacyLoot(g) {
-  normalizeGroundItems(g)
-  const found = g.exploration?.found
-  if (!Array.isArray(found)) return
-  const held = new Set()
-  for (const entry of Object.values(g.heroProgress ?? {}))
-    for (const id of entry?.inventory ?? []) if (Number.isInteger(id)) held.add(id)
-  for (const entry of g.groundItems) held.add(entry.item)
-  const end = sectorEnd(g)
-  for (const entry of found) {
-    const treasure = rules.exploration?.treasures?.[entry?.treasure]
-    if (treasure?.kind !== 'item') continue
-    const id = treasure.item
-    if (!(Number.isInteger(id) && id > 0 && rules.loadouts.items[id]) || held.has(id)) continue
-    held.add(id)
-    spawnGroundItem(g, id, x(end, g.width), y(end, g.width))
   }
 }
 

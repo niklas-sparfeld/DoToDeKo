@@ -506,6 +506,14 @@ export function stepRifles(g) {
     const floor = topAt(g, u.a, u.b, rifleRadius)
     u.z = Number.isFinite(floor) ? floor : 0
     u.yaw = Math.PI - (u.facing ?? 0)
+    if (!u.ammoByGun) {
+      u.ammoByGun = {
+        ak: RIFLE.magazine, awp: WEAPONS.awp.magazine,
+        pump: WEAPONS.pump.magazine, pistol: WEAPONS.pistol.magazine,
+      }
+      u.primary = 'ak'
+      u.weapon = 'ak'
+    }
     ensureRangerWeapon(u)
   }
   const redFillers = (store.fillers ?? []).filter(f => f.team === 1)
