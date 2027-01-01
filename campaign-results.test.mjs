@@ -191,7 +191,7 @@ test('Maul counters attribute sends, income, defended kills, friendly losses and
     launchId: launch.id, groupIndex: 0,
   }]
   impact(g.maul.rival, g.maul.rival.units[0], { attack: 5 }, g.width,
-    { player: g.maul.sides[1].seat, source: 'tower' }, null)
+    { side: 1, player: g.maul.sides[1].seat, source: 'tower' }, null)
   step(g)
   stats = battleStatsSnapshot(g.battleStats)
   assert.equal(stats.team.kills, 1)

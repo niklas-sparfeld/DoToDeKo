@@ -17,7 +17,7 @@ import {
 import { routeFor, refreshRaiderRoute, walkRoute } from './pathing.js'
 import { pointOpen } from './navigation.js'
 import { blockedSite } from './light.js'
-import { near } from './combat.js'
+import { hostileMarcher, near } from './combat.js'
 import { isVisible } from './explore.js'
 import {
   plannedBuilds, constructionCellError, constructionSlotError, constructionTowerError,
@@ -654,7 +654,8 @@ export function runWorkerCommand(g, command, h) {
     if (!clearing) {
       if (!Number.isInteger(targetId)) return 'Choose an enemy'
       const unit = g.units.find(u => u.id === targetId && u.hp > 0)
-      if (!unit || unit.reachedKeep || unit.structure || !isVisible(g, unit.i)) return 'Target unavailable'
+      if (!unit || unit.reachedKeep || unit.structure || !isVisible(g, unit.i) ||
+          !hostileMarcher(g.maulBoard?.side ?? 0, unit)) return 'Target unavailable'
       for (const t of selected) t.focusId = targetId
     } else {
       for (const t of selected) delete t.focusId

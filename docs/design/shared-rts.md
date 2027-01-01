@@ -23,7 +23,9 @@ The first slice takes the movement and ordinary firing work from phase 4 early. 
 
 [Watch defense](../../public/watch-defense.js) now selects the rules for the four trade forests. Three Watches, Forked Path and Ironwood share the timed schedule lifecycle. Gathering Storm owns its votes, reveal and round resolution. The common simulation has no individual branches for those four worlds. Greatwood, Rook, Last Light and the other distinct encounters still have their own integration points.
 
-**Next** — Separate command authority, issuer credit, hostility and objective assignment (phase 3). Start with Maul and ordinary defense. Trace focus, automatic targeting and splash together before joining any rosters. Maul still has two boards. Death handling, the save cutover and the phase 6 proof remain open. Collect the phase 1 comparisons relevant to each change before editing.
+[Standard tower fire](../../public/tower-fire.js) takes a firing side separately from the builder credited for damage. Focus orders, acquisition and splash use the same [hostility rule](../../public/combat.js). Ordinary defense defaults to defenders against untagged marchers. Maul supplies the defending side from the current territory and each marcher's side from its committed launch. The launch order retains the issuer through disconnects and side changes. Human commands enter through the seat dispatcher. The captain and seat dispatcher both call the same private executor. Never accept a command field as proof of authority.
+
+**Next** — Finish phase 3 with explicit objective and route assignment. Tower allegiance still comes from the territory's board. Give buildings stable team ownership at the single-board cutover, independent of coordinates and the builder's current team. Check mixed-team selection, construction, focus and damage together. The mixed-occupancy test in [maul.test.mjs](../../maul.test.mjs) currently exercises combat only. Keep the two boards until placement, routes, death processing, persistence and private observations work together. Collect relevant phase 1 comparisons before each change.
 
 ## Outcome
 

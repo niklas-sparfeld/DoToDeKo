@@ -115,12 +115,19 @@ function immuneTo(u, kind) {
   const stats = enemy(u)
   return !!stats?.immunities?.includes(kind)
 }
+
+// Ordinary defense has one defending team and untagged hostile marchers.
+// Maul sends keep their launch team even if the issuer leaves or changes seats.
+// A tower's owner is the credited builder, never a lookup for its allegiance.
+export function hostileMarcher(side, unit) {
+  return (unit.side ?? 1) !== side
+}
+
 export function impact(g, target, source, width = g.width, killer, statsGame = g) {
   const origin = source.radius && aimPoint(g, target)
   for (const u of g.units) {
     if (u.warded || u.task === 'officer' || !targetableUnit(g, u)) continue
-    if (u.structure && killer?.source === 'tower') continue
-    if (u.arenaBoss && killer?.source === 'tower') continue
+    if (killer?.source === 'tower' && (u.structure || u.arenaBoss || !hostileMarcher(killer.side ?? 0, u))) continue
     if (u === target || (source.radius && exposed(g, origin, u, source.radius))) {
       const before = u.hp
       damage(u, source, undefined, undefined, killer)

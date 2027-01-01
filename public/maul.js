@@ -359,7 +359,7 @@ function maulProgress(board, tile) {
   return clamp((x(tile, board.width) - maulOffset(board.maulBoard.side)) / (W - 1), 0, 1)
 }
 
-function spawnMaulUnit(g, board, attackerSide, launch, group, groupIndex, tick) {
+function spawnMaulUnit(board, launch, group, groupIndex, tick) {
   const tuning = cfg()
   const stats = rules.wave.enemies[group.type]
   const healthScale = Number.isFinite(launch.healthScale) ? launch.healthScale : 1
@@ -371,7 +371,7 @@ function spawnMaulUnit(g, board, attackerSide, launch, group, groupIndex, tick) 
   const unit = {
     id: board.maulBoard.nextUnitId++,
     type: group.type, i: start, to: step, p: 0, hp, max: hp, attack,
-    side: attackerSide, launchId: launch.id, groupIndex,
+    side: launch.side, launchId: launch.id, groupIndex,
     leak, spawnedAt: tick,
   }
   board.serial = Math.max(board.serial ?? 0, unit.id)
@@ -399,7 +399,7 @@ function advanceMaulLaunches(g, tick) {
         const group = launch.orders[index]
         while ((group.spawned ?? 0) < group.count &&
                tick >= (group.nextSpawnTick ?? group.releasedAt ?? tick)) {
-          spawnMaulUnit(g, target, side, launch, group, index, tick)
+          spawnMaulUnit(target, launch, group, index, tick)
           group.spawned = (group.spawned ?? 0) + 1
           group.nextSpawnTick = (group.nextSpawnTick ?? tick) + (group.unitGapTicks ?? tuning.unitGapTicks)
         }
@@ -421,13 +421,12 @@ function moveMaulRaiders(board) {
   }
 }
 
+// A committed send belongs to its launch. Its issuer need not still be
+// controlling a builder, or even be connected, when the group arrives.
 function recordGroupResult(g, board, u, outcome) {
-  const m = g.maul
-  const state = m.sides[u.side]
-  if (!state) return
-  const launch = state.launches.find(entry => entry.id === u.launchId)
-  const group = launch?.orders?.[u.groupIndex]
-  if (!group) return
+  const launch = g.maul.sides[u.side]?.launches.find(entry => entry.id === u.launchId)
+  const group = launch?.orders[u.groupIndex]
+  if (!group) return null
   group.killed ??= 0
   group.leaked ??= 0
   const progress = maulProgress(board, u.i)
@@ -440,25 +439,19 @@ function recordGroupResult(g, board, u, outcome) {
   if (outcome === 'killed') group.killed++
   else if (outcome === 'leaked') group.leaked++
   group.lastResultTick = board.tick
+  return group.issuer
 }
 
-function maulGroupIssuer(g, u) {
-  const state = g.maul?.sides?.[u.side]
-  const launch = state?.launches?.find(entry => entry.id === u.launchId)
-  const issuer = launch?.orders?.[u.groupIndex]?.issuer
-  return Number.isInteger(issuer) && issuer > 0 ? issuer : null
-}
-
-function resolveMaulLeaks(g, board, side, tick) {
+function resolveMaulLeaks(g, board) {
   const survivors = []
   for (const u of board.units) {
     if (u.hp > 0 && u.reachedKeep) {
       const loss = Math.max(1, Number.isFinite(u.leak) ? u.leak : (enemy(u).leak ?? 1))
       const taken = Math.min(board.hp, loss)
       board.hp -= taken
-      if (u.side === 0) recordBattleLivesTaken(g, maulGroupIssuer(g, u), taken)
+      const issuer = recordGroupResult(g, board, u, 'leaked')
+      if (u.side === 0) recordBattleLivesTaken(g, issuer, taken)
       else recordBattleLeak(g)
-      recordGroupResult(g, board, u, 'leaked')
       u.leaked = true
       continue
     }
@@ -467,30 +460,31 @@ function resolveMaulLeaks(g, board, side, tick) {
   board.units = survivors
 }
 
-function fireMaulTowers(g, board, side, tick) {
-  const fire = { canTarget: (_, u) => !u.reachedKeep, statsGame: side === 0 ? g : null }
+function fireMaulTowers(g, board, tick) {
+  const side = board.maulBoard.side
+  const fire = { side, canTarget: (_, u) => !u.reachedKeep, statsGame: side === 0 ? g : null }
   for (const tower of board.towers) {
     if (tower.building > 0 || tower.ready > tick) continue
     fireStandardTower(board, tower, fire)
   }
 }
 
-function reapMaulUnits(g, board, side, tick) {
+function reapMaulUnits(g, board) {
   const survivors = []
   for (const u of board.units) {
     if (u.hp > 0) {
       survivors.push(u)
       continue
     }
-    if (u.side === 0) recordBattleFriendlyKill(g, maulGroupIssuer(g, u))
+    const issuer = recordGroupResult(g, board, u, 'killed')
+    if (u.side === 0) recordBattleFriendlyKill(g, issuer)
     else recordBattleKill(g, u.killedBy?.player, { defended: true })
-    recordGroupResult(g, board, u, 'killed')
     u.killed = true
   }
   board.units = survivors
 }
 
-function tickMaulBoard(g, board, side, tick) {
+function tickMaulBoard(g, board, tick) {
   board.tick = tick
   tickPings(board)
   board.shots = board.shots.filter(shot => {
@@ -502,9 +496,9 @@ function tickMaulBoard(g, board, side, tick) {
   }
   walk(board)
   moveMaulRaiders(board)
-  resolveMaulLeaks(g, board, side, tick)
-  fireMaulTowers(g, board, side, tick)
-  reapMaulUnits(g, board, side, tick)
+  resolveMaulLeaks(g, board)
+  fireMaulTowers(g, board, tick)
+  reapMaulUnits(g, board)
   for (const u of board.units) tickStatus(u, tick)
 }
 
@@ -656,8 +650,8 @@ export function stepMaul(g) {
   if (!m.ordersClosed && tick >= m.finalCutoffTick) closeMaulOrders(g, tick)
 
   advanceMaulLaunches(g, tick)
-  tickMaulBoard(g, board0, 0, tick)
-  tickMaulBoard(g, board1, 1, tick)
+  tickMaulBoard(g, board0, tick)
+  tickMaulBoard(g, board1, tick)
 
   if (g.hp <= 0 && r.hp <= 0) finishMaul(g, null, 'simultaneous', tick)
   else if (g.hp <= 0) finishMaul(g, 1, 'breach', tick)
@@ -752,11 +746,7 @@ function canEditOrder(board, state, entry, player) {
   return entry.issuer === player
 }
 
-export function maulQueueOrder(g, side, player, orderId, tier = 0, requestId = null) {
-  return maulOrderEntryInput(g, side, player, { orderId, tier, requestId })
-}
-
-export function maulCancelOrder(g, side, player, entryId) {
+function maulCancelOrder(g, side, player, entryId) {
   const m = g.maul
   if (m.result) return { error: 'Match over' }
   if (m.ordersClosed) return { error: 'Orders closed' }
@@ -771,7 +761,7 @@ export function maulCancelOrder(g, side, player, entryId) {
   return { ok: true }
 }
 
-export function maulMoveOrder(g, side, player, entryId, to) {
+function maulMoveOrder(g, side, player, entryId, to) {
   const m = g.maul
   if (m.result) return { error: 'Match over' }
   if (m.ordersClosed) return { error: 'Orders closed' }
@@ -786,7 +776,7 @@ export function maulMoveOrder(g, side, player, entryId, to) {
   return { ok: true }
 }
 
-export function maulClearOrders(g, side, player) {
+function maulClearOrders(g, side, player) {
   const m = g.maul
   if (m.result) return { error: 'Match over' }
   if (m.ordersClosed) return { error: 'Orders closed' }
@@ -850,12 +840,19 @@ function builderCommand(board, player, command) {
 
 export function runMaulCommand(g, command, player, receipt) {
   const m = g.maul
-  const kind = command?.kind
   if (!isMaulMatch(g)) return 'Unknown mode'
   if (!Number.isInteger(player) || player <= 0) return 'Missing player'
   if (m.captain?.enabled && maulSeatSide(g, player) === m.captain.side)
     return 'Side is commanded by a captain'
   const side = maulSideForSeat(g, player, true)
+  return executeMaulCommand(g, side, player, command, receipt)
+}
+
+// Only the authenticated seat dispatcher and the simulation captain select
+// a side. Both use the same spending, queue, builder and issuer checks.
+function executeMaulCommand(g, side, player, command, receipt) {
+  const m = g.maul
+  const kind = command?.kind
   const board = boardForSide(g, side)
   if (kind === 'deploy') {
     const type = command.type ?? WORKER
@@ -980,7 +977,7 @@ function validBoard(state) {
   if (!state.towers.every(t => isRecord(t) && Number.isInteger(t.i) && t.i >= 0 && t.i < tiles &&
       Number.isInteger(t.type) && !!rules.towers[t.type])) return false
   if (!state.units.every(u => isRecord(u) && Number.isInteger(u.i) && u.i >= 0 && u.i < tiles &&
-      typeof u.type === 'string' && !!rules.wave.enemies[u.type])) return false
+      (u.side === 0 || u.side === 1) && typeof u.type === 'string' && !!rules.wave.enemies[u.type])) return false
   if (!isRecord(state.maulBoard) || state.maulBoard.version !== MAUL_VERSION ||
       !Number.isInteger(state.maulBoard.side)) return false
   return true
@@ -1005,19 +1002,29 @@ export function validMaulState(state) {
   if (!state.maulBoard || state.maulBoard.side !== 0) return false
   if (!Number.isInteger(state.tick) || state.tick < 0) return false
   if (!Array.isArray(m.sides) || m.sides.length !== 2) return false
+  const launches = new Map()
   for (const [index, side] of m.sides.entries()) {
     if (!isRecord(side) || side.side !== index) return false
     if (!Number.isFinite(side.income) || side.income < 0) return false
     if (!Array.isArray(side.orders) || !side.orders.every(entry => validOrderEntry(entry, index))) return false
     if (!Array.isArray(side.launches)) return false
     for (const launch of side.launches) {
-      if (!isRecord(launch) || !Number.isInteger(launch.id) || launch.id <= 0) return false
+      if (!isRecord(launch) || launch.side !== index || !Number.isInteger(launch.id) || launch.id <= 0) return false
+      if (launches.has(launch.id)) return false
+      launches.set(launch.id, launch)
       if (!Number.isFinite(launch.nextReleaseTick) || !Number.isInteger(launch.cursor)) return false
       if (!Array.isArray(launch.orders)) return false
       for (const order of launch.orders) {
         if (!validOrderEntry(order, index)) return false
         if (!Number.isInteger(order.spawned) || order.spawned < 0) return false
       }
+    }
+  }
+  for (const board of [state, m.rival]) {
+    for (const u of board.units) {
+      const launch = launches.get(u.launchId)
+      if (!launch || launch.side !== u.side || !Number.isInteger(u.groupIndex) ||
+          launch.orders[u.groupIndex]?.type !== u.type) return false
     }
   }
   if (!Number.isFinite(m.nextLockTick) || !Number.isFinite(m.finalStretchTick) ||
@@ -2251,19 +2258,8 @@ function executeCaptainAction(g, c, side, tick) {
   const action = plan.actions[plan.index]
   const player = m.sides[side].seat ?? (side + 1)
   if (!boardForSide(g, side).party.some(h => h.player === player)) addMaulBuilder(boardForSide(g, side), player)
-  let error
-  if (action.kind === 'build') {
-    error = builderCommand(boardForSide(g, side), player, { ...action, queue: true })
-  } else if (action.kind === 'upgrade') {
-    error = builderCommand(boardForSide(g, side), player, action)
-  } else if (action.kind === 'send') {
-    const result = maulOrderEntryInput(g, side, player, {
-      orderId: action.orderId, tier: action.tier,
-    })
-    error = result.error
-  } else {
-    error = 'Unknown action'
-  }
+  const command = action.kind === 'build' ? { ...action, queue: true } : action
+  const error = executeMaulCommand(g, side, player, command)
   if (error) {
     c.failures++
     m.sides[side].rejected = (m.sides[side].rejected ?? 0) + 1

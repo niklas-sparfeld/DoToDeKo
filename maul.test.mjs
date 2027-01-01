@@ -6,7 +6,7 @@ import { configure, rules } from './public/config.js'
 import { readCatalog, validate } from './catalog.mjs'
 import {
   fresh, act as rawAct, step, snapshotState, restoreState, depart, maulObservation, maulOrderCatalog,
-  maulSlotsAt, maulPreviewBuild, maulQueueOrder, maulCancelOrder, maulMoveOrder, maulCaptainPlan,
+  maulSlotsAt, maulPreviewBuild, maulCaptainPlan,
 } from './public/game.js'
 import { maulBoards, maulSeatSide, maulSlotUsage } from './public/maul.js'
 import { sectorStart, sectorEnd, x, y, MAUL_WIDTH as W, H, maulOffset } from './public/world.js'
@@ -343,6 +343,30 @@ test('boards are isolated: towers, routes, budgets and columns stay on their sid
   assert.equal(g.maul.rival.next[sectorStart(g.maul.rival)] >= 0, true)
 })
 
+test('tower allegiance survives a builder changing sides and protects allies sharing the blast', () => {
+  const g = freshDuel()
+  const ember = rules.towers.findIndex(t => t.id === 'ember')
+  assert.equal(act(g, { kind: 'build', i: T(5, 9), type: ember }), undefined)
+  finishOrder(g)
+  const tower = g.towers[0]
+  assert.equal(act(g, { kind: 'send', orderId: 'patrol' }, 2), undefined)
+  assert.equal(act(g, { kind: 'joinSide', side: 1 }, 1), undefined)
+  assert.equal(act(g, { kind: 'joinSide', side: 0 }, 3), undefined)
+  while (!g.units.length && g.tick < 1000) step(g)
+  const enemy = g.units[0]
+  assert.equal(enemy.side, 1)
+  // Exercise mixed occupancy without opening the live map's dividing forest.
+  const ally = { ...enemy, side: 0, id: 10000 }
+  g.units.unshift(ally)
+  const focus = { kind: 'focus', i: tower.i, target: ally.id, side: 1, player: 1 }
+  assert.equal(act(g, focus, 3), 'Target unavailable')
+  const hp = enemy.hp
+  while (enemy.hp === hp && g.tick < 1000) step(g)
+  assert.ok(enemy.hp < hp)
+  assert.equal(ally.hp, hp)
+  assert.equal(tower.owner, 1)
+})
+
 test('snapshots restore during muster and combat with identical deterministic replay and reject corrupt maul state', () => {
   const g = fresh('maul', 1, 7, 'normal')
   // Advance into muster after the first lock.
@@ -360,6 +384,10 @@ test('snapshots restore during muster and combat with identical deterministic re
   assert.deepEqual(clone.maul.captain, g.maul.captain)
   // Restore again mid-combat with live units and pending releases.
   const combat = snapshotState(g)
+  const wrongTeam = structuredClone(combat)
+  const marcher = wrongTeam.game.units[0] ?? wrongTeam.game.maul.rival.units[0]
+  marcher.side = 1 - marcher.side
+  assert.equal(restoreState(freshDuel(), wrongTeam), false)
   const clone2 = fresh('maul', 1, 9)
   assert.equal(restoreState(clone2, combat), true)
   for (let i = 0; i < 400; i++) {
