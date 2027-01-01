@@ -14,6 +14,22 @@ UI, touch controls, responsive touch CSS, gesture helpers or mobile tests, and
 do not spend time on narrow-layout browser checks. Incidental behavior on other
 devices is fine but unsupported; never build on it or test it.
 
+## Forward-only policy
+
+Bramblewatch has no installed user base to keep compatible with. Keep one
+current campaign model and one current save format. Do not add migrations,
+dual readers, conversion backups, compatibility flags, placeholder exports or
+predecessor fixtures. Validate current-format state strictly and reject
+corrupt, partial, older or future files clearly before writing; never reset or
+migrate deployed state. When behavior or stored fields change, update all
+internal callers together and delete the obsolete system, callers,
+configuration, tests and instructions.
+
+Predecessor support still present (`campaign-migrate.mjs`,
+`compatibility: "legacy"`, connected Journey fixtures and historical save
+repairs) is scheduled for removal by
+[forward-only](docs/design/forward-only.md). Do not extend or restore it.
+
 ## Workflow and publishing
 
 Other agents work concurrently. Check `git status` and `git log` before starting
@@ -42,13 +58,14 @@ and [deployment](infra/README.md#deploying-changes) for VM access.
 ## Choosing checks
 
 - Treat tests as changeable. When requirements change, trace failing assertions
-  to a supported behavior or save format. Delete obsolete cases and update
-  changed expectations. Never add a production exception just to keep a test green.
+  to a supported behavior or save format. Delete obsolete cases with the retired
+  system and update changed expectations. Never add a production exception just
+  to keep a test green.
 - Prefer extending an existing player flow through the real client, server or
   seeded simulation. Add a lower-level case only for a distinct gap. Use current
-  boards by default and name legacy fixtures explicitly. Avoid checks against
-  source text, private names or copies of tuning tables. See the
-  [test loop](docs/development.md#test-loop).
+  boards and current-format fixtures; historical fixtures exist only until
+  their system is removed. Avoid checks against source text, private names or
+  copies of tuning tables. See the [test loop](docs/development.md#test-loop).
 
 - While iterating, use the smallest relevant test files or focused
   `node tools/check.mjs --changed`. Run the regular publication check above
@@ -71,10 +88,11 @@ and [deployment](infra/README.md#deploying-changes) for VM access.
   `node balance/cli.mjs`. Run the quick suite for pacing or balance changes.
 - Features — Follow [contributing](docs/contributing.md). Keep early lands
   simple, teach one mechanic at a time and add independent, versioned branches
-  from Camp. Preserve existing routes and saves. If a request conflicts, explain
-  why and suggest a later land, new branch or design note.
+  from Camp. Preserve current routes and current-format saves. If a request
+  conflicts, explain why and suggest a later land, new branch or design note.
 - Simulation — Keep deterministic, serializable 20 Hz state free of browser
-  and network imports. Preserve `public/game.js` exports and prefer imports
+  and network imports. Keep `public/game.js` as the simulation facade and
+  update all internal callers together when moving exports; prefer imports
   from owning modules. Keep entry and moving destinations connected to the
   keep, with `g.next` for raiders. Use `g.width` for world tile IDs.
 - HUD — Keep team building usage and capacity beside gold in every building world, including Endless. Preserve the personal share, seat dots and hover breakdown where applicable. Check both counters in a running game and keep the regression coverage in `roster.test.mjs`.
@@ -89,10 +107,12 @@ and [deployment](infra/README.md#deploying-changes) for VM access.
 - Campaign map and saves — New gameplay belongs to a campaign destination with
   an isolated local board (`freshCampaignBoard`/`campaignBoardFor`) and no
   connected predecessor sectors, gate walking, garrison carryover or nested
-  parent snapshots. New runs start on the party map. Format 5 loads
-  directly and format 4 converts through the single predecessor converter
-  (`campaign-migrate.mjs`) with an untouched `.v4.bak`. Never reset
-  corrupt, partial, older or future state. See
+  parent snapshots. New runs start on the party map. Keep one current save
+  format: load valid current files directly, validate the whole file and every
+  nested board, and reject corrupt, partial, older or future state before
+  writing. Never reset or migrate deployed state. When a breaking format change
+  is needed, replace the reader and all callers and fixtures together and
+  coordinate deployment. See
   [contributing](docs/contributing.md#routes-one-campaign-map) and
   [development](docs/development.md#contracts).
 - Require a second concrete example before generalizing a system.
