@@ -9,7 +9,7 @@ import {
   CAMPAIGN_DESTINATIONS, CAMPAIGN_MAIN_DESTINATIONS, CAMPAIGN_MAIN_ROUTE,
   CAMPAIGN_MILESTONES, CAMPAIGN_OPTIONAL_DESTINATIONS, CAMPAIGN_ROADS,
   campaignDestinationCompleted, campaignDestinationState, campaignHasVictory,
-  campaignLockReason, campaignMilestonesWire, campaignPartyPosition,
+  campaignLockReason, campaignMilestonesWire,
   campaignRecommendation, campaignRevealSummary, campaignRoadsRevealed,
   campaignRoadsWire, destinationUnlocked, findCampaignDestination,
   recordCampaignReveal, validateCampaignGeography,
@@ -112,14 +112,12 @@ test('destination states distinguish hidden, locked, available and completed wit
     'hidden side roads are absent from the wire')
   assert.equal(campaignRoadsWire(fresh).some(edge => edge.to === 'rime-cut'), true)
   assert.deepEqual(campaignRecommendation(fresh), { destination: 'ravine', variant: 'standard' })
-  assert.deepEqual(campaignPartyPosition(fresh), { destination: 'ravine', variant: 'standard' })
 
   const afterRavine = campaignThrough(['ravine'])
   assert.equal(campaignDestinationState(findCampaignDestination('mosswood-pass'), afterRavine), 'available')
   assert.equal(campaignDestinationState(findCampaignDestination('ravine'), afterRavine), 'completed')
   assert.equal(campaignDestinationCompleted(findCampaignDestination('ravine'), afterRavine), true)
   assert.deepEqual(campaignRecommendation(afterRavine), { destination: 'mosswood-pass', variant: 'standard' })
-  assert.deepEqual(campaignPartyPosition(afterRavine), { destination: 'ravine', variant: 'standard' })
 
   const afterMosswood = campaignThrough(['ravine', 'mosswood-pass'])
   const foundry = findCampaignDestination('old-foundry')
@@ -144,7 +142,6 @@ test('destination states distinguish hidden, locked, available and completed wit
   assert.equal(campaignRoadsWire(afterVictory).some(edge => edge.to === 'sprengplatz'), true)
   assert.deepEqual(campaignRecommendation(afterVictory), { destination: 'rime-cut', variant: 'standard' },
     'the onward main route stays recommended instead of optional roads')
-  assert.deepEqual(campaignPartyPosition(afterVictory), { destination: 'timberwatch', variant: 'standard' })
   assert.deepEqual(campaignRevealSummary(afterVictory).roads, [...CAMPAIGN_OPTIONAL_DESTINATIONS])
 
   const beforeRook = campaignThrough([
@@ -160,7 +157,6 @@ test('destination states distinguish hidden, locked, available and completed wit
   assert.equal(destinationUnlocked(findCampaignDestination('greatwood'), afterRook), true)
   assert.equal(campaignMilestonesWire(afterRook).find(entry => entry.id === 'timberwatch-roads').available, true)
   assert.deepEqual(campaignRecommendation(afterRook), { destination: 'greatwood', variant: 'standard' })
-  assert.deepEqual(campaignPartyPosition(afterRook), { destination: 'blind-end', variant: 'standard' })
   assert.deepEqual(
     CAMPAIGN_MAIN_DESTINATIONS.slice(CAMPAIGN_MAIN_DESTINATIONS.indexOf('greatwood')),
     ['greatwood', 'three-watches', 'forked-path', 'ironwood', 'gathering-storm'],
@@ -169,7 +165,6 @@ test('destination states distinguish hidden, locked, available and completed wit
 
   const completed = campaignThrough(CAMPAIGN_MAIN_DESTINATIONS)
   assert.equal(campaignRecommendation(completed), null)
-  assert.deepEqual(campaignPartyPosition(completed), { destination: 'gathering-storm', variant: 'standard' })
   assert.equal(campaignDestinationState(findCampaignDestination('gathering-storm'), completed), 'completed')
   assert.equal(campaignHasVictory(completed, 'ravine'), true)
 })
@@ -328,7 +323,6 @@ test('campaign geography fixtures survive reconnect, hide optional roads before 
     }
     assert.equal(a.snapshot.destinations.find(entry => entry.id === 'rime-cut').lockedReason, null)
     assert.equal(a.snapshot.recommended.destination, 'rime-cut')
-    assert.equal(a.snapshot.partyPosition.destination, 'timberwatch')
     assert.equal(a.snapshot.roads.find(edge => edge.to === 'maul').state, 'available')
     assert.equal(a.snapshot.roads.find(edge => edge.to === 'endless').state, 'available')
     assert.equal(a.snapshot.party.campaign.reveals.timberwatch.source, 'timberwatch')

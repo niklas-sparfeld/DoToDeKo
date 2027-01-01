@@ -19,7 +19,7 @@ import { randomSeed } from './public/world.js'
 import {
   CAMPAIGN_DESTINATIONS, CAMPAIGN_GEOGRAPHY_VERSION, attemptKey, attemptSummary,
   campaignBriefingFor, campaignDestinationCompleted, campaignDestinationState,
-  campaignLockReason, campaignMilestonesWire, campaignPartyPosition,
+  campaignLockReason, campaignMilestonesWire,
   campaignRecommendation, campaignRevealSummary, campaignRoadsWire, destinationUnlocked,
   findCampaignDestination, normalizeAttempt,
 } from './public/campaign.js'
@@ -487,7 +487,6 @@ function partyWire(run, viewerSeat, stage = run.stage) {
   const roads = campaignRoadsWire(party.campaign)
   const milestones = campaignMilestonesWire(party.campaign)
   const reveal = campaignRevealSummary(party.campaign)
-  const partyPosition = campaignPartyPosition(party.campaign)
   const recommended = campaignRecommendation(party.campaign)
   const suggestions = Object.entries(party.campaign.suggestions ?? {})
     .filter(([seat]) => !!optionalPartyMember(party, Number(seat)))
@@ -558,7 +557,6 @@ function partyWire(run, viewerSeat, stage = run.stage) {
     roads,
     milestones,
     reveal,
-    partyPosition,
     recommended,
     suggestions,
     selection,
@@ -1445,7 +1443,6 @@ function snapshotForWire(run, seat = null) {
       roads: wire.roads,
       milestones: wire.milestones,
       reveal: wire.reveal,
-      partyPosition: wire.partyPosition,
       recommended: wire.recommended,
       suggestions: wire.suggestions,
       selection: wire.selection,
@@ -1476,7 +1473,6 @@ function snapshotForWire(run, seat = null) {
   snapshot.roads = wire.roads
   snapshot.milestones = wire.milestones
   snapshot.reveal = wire.reveal
-  snapshot.partyPosition = wire.partyPosition
   snapshot.recommended = wire.recommended
   if (Array.isArray(snapshot.party)) snapshot.party = snapshot.party.map(wireFighter)
   if (snapshot.camp) snapshot.camp = { ...snapshot.camp, bots: (snapshot.camp.bots ?? []).map(wireBot) }

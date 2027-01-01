@@ -295,6 +295,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
     const isEnded = ended()
     $('newRun').disabled = !online
     const pause = $('pauseGame')
+    pause.hidden = false
     pause.disabled = !online || isEnded
     pause.dataset.paused = String(!!g.paused)
     $('pauseLabel').textContent = tr(g.paused ? 'menu.resume' : 'menu.pause')

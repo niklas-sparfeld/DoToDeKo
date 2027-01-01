@@ -303,7 +303,12 @@ function openRuns() {
   leaveToLobby()
 }
 function showMenuDialog(focusId = 'openHowTo') {
-  hud?.refreshMenu?.()
+  if (app.g) hud?.refreshMenu?.()
+  else {
+    $('pauseGame').hidden = true
+    $('restartGroup').hidden = true
+    $('newRun').disabled = !app.online
+  }
   const menu = $('menu')
   if (!menu.open) menu.showModal()
   focusSoon(firstFocusable(focusId, 'menuClose'))
@@ -323,7 +328,7 @@ function backToMenu(focusId = 'openHowTo') {
     cursor?.cancelBindingCapture?.()
     $('settings').close()
   }
-  if (!app.g) {
+  if (!app.g && !app.mapSnapshot) {
     if (menuReturnLobby) closeMenuStack()
     return
   }
@@ -357,14 +362,14 @@ function closeMenuStack({ focusReturn = true, reopenLobby = true } = {}) {
   }
 }
 function openMenu() {
-  if (!app.g) return
+  if (!app.g && !app.mapSnapshot) return
   releaseGameplayInput()
   if ($('menu').open) {
     focusSoon(firstFocusable('openHowTo', 'menuClose'))
     return
   }
   menuLaunchFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-    ? document.activeElement : $('menuButton')
+    ? document.activeElement : $(app.mapSnapshot ? 'partyMapMenu' : 'menuButton')
   menuReturnLobby = false
   document.body.classList.remove('lobby-subview')
   destinationOrigin = null
@@ -397,7 +402,7 @@ function handleDestinationClosed() {
   if (!origin) return
   if (origin.view === 'menu') {
     if (app.g?.phase === 'lost') return
-    if (!app.g || document.querySelector('dialog[open]')) return
+    if ((!app.g && !app.mapSnapshot) || document.querySelector('dialog[open]')) return
     showMenuDialog(origin.focus ?? 'openHowTo')
     return
   }
@@ -1119,7 +1124,7 @@ const { resetRestartConfirm, showRestartConfirm, cancelRestartIfChanged, confirm
 $('restartConfirmButton').onclick = confirmRestart
 overview = createOverview(app, toast)
 notices = createNoticeFeed(app)
-partyMap = createPartyMap(app, { drawLandscape: renderWorld.landscape, send: net.send, onLeave: openRuns, releaseGameplayInput })
+partyMap = createPartyMap(app, { drawLandscape: renderWorld.landscape, send: net.send, onMenu: openMenu, releaseGameplayInput })
 coach = createCoach(app)
 const camp = createCamp(app, net.send, { toast })
 const { draft, drafting, openDraft } = createDraft(app, {

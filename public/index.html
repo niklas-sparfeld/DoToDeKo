@@ -266,69 +266,49 @@
     </section>
   </div>
   <section id="partyMap" tabindex="-1" class="party-map" aria-label="Kampagnenkarte" hidden>
-    <div class="party-map-head">
-      <div>
-        <h2 id="partyMapTitle">Karte</h2>
+    <div id="campaignLandscape">
+      <div class="campaign-plane">
+        <canvas aria-hidden="true"></canvas>
+        <ul id="partyMapRoads" class="party-map-roads" aria-label="Wege"></ul>
+        <ul id="partyMapDestinations" aria-label="Welten"></ul>
       </div>
-      <ul id="partyStrip" aria-label="Gruppe" aria-live="polite"></ul>
-      <button id="partyToggle" aria-controls="partyDetails" aria-expanded="false">Gruppe <kbd>Tab</kbd></button>
-      <button id="partyMapLeave" type="button" class="plain">Zurück zu den Runs</button>
+      <div id="partyMapReveal" aria-live="polite" hidden>
+        <strong></strong>
+        <button type="button" data-skip>Überspringen</button>
+      </div>
     </div>
+    <button id="partyMapMenu" type="button" class="party-map-menu" aria-label="Menü" title="Menü"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
     <p id="partyMapStatus" role="status" class="lobby-status" hidden></p>
-    <div class="party-map-columns">
-      <section id="partyDetails" class="party-map-panel" aria-labelledby="partyMapRosterTitle" hidden>
-        <button id="partyClose" aria-label="Gruppe schließen">×</button>
-        <h3 id="partyMapRosterTitle">Gruppe</h3>
-        <ul id="partyMapRoster" class="player-list room-slots" aria-label="Gruppenplätze"></ul>
-      </section>
-      <section class="party-map-panel destination-browser" aria-labelledby="partyMapDestinationsTitle">
-        <h3 id="partyMapDestinationsTitle" hidden>Welten</h3>
-        <div id="campaignLandscape">
-          <div class="campaign-plane">
-            <canvas aria-hidden="true"></canvas>
-            <ul id="partyMapRoads" class="party-map-roads" aria-label="Wege"></ul>
-            <ul id="partyMapDestinations" aria-label="Welten"></ul>
-          </div>
-          <div id="partyMapReveal" aria-live="polite" hidden>
-            <strong></strong>
-            <button type="button" data-skip>Überspringen</button>
-          </div>
-          <div class="map-camera">
-            <button type="button" data-out aria-label="Verkleinern">−</button>
-            <button type="button" data-in aria-label="Vergrößern">+</button>
-            <button type="button" data-home>⌖ Zur Gruppe</button>
-          </div>
-        </div>
-        <div id="partyDestinationDetails" class="party-destination-details" aria-live="polite" hidden>
-          <div class="destination-preview">
-            <div id="partyDestinationArt" aria-hidden="true"></div>
-            <span id="partyDestinationDetailsMode"></span>
-            <h4 id="partyDestinationDetailsTitle"></h4>
-          </div>
-          <div class="destination-meta">
-            <strong id="partyDestinationDetailsStatus"></strong>
-            <span id="partyDestinationDetailsRecord"></span>
-          </div>
-          <label id="partyDestinationVariantField" class="party-map-field" hidden><span id="partyDestinationVariantLabel">Weltvariante</span><select id="partyDestinationVariant"></select></label>
-          <p id="partyDestinationDetailsObjective"></p>
-          <p id="partyDestinationDetailsMechanic"></p>
-          <p id="partyDestinationDetailsRoles"></p>
-          <strong id="partyDestinationDetailsAttempt"></strong>
-          <div id="partyDestinationDetailsSuggestions"></div>
-          <div id="partyDestinationDetailsSelection"></div>
-          <div class="party-map-list-actions">
-            <div id="partyDestinationRecovery"></div>
-            <button id="partyDestinationDetailsSuggest" type="button">Vorschlagen</button>
-            <button id="partyDestinationDetailsSelect" type="button">♛ Ziel wählen</button>
-            <button id="partyDestinationDetailsLaunch" type="button" class="primary">Zur Schlacht</button>
-          </div>
-        </div>
-      </section>
-      <section class="party-map-panel" aria-label="Vorbereitung">
-        <label class="party-map-field"><span>Schwierigkeit</span><select id="partyMapDifficulty"></select></label>
-        <p id="partyMapLaunchReason" class="party-map-reason" hidden></p>
-      </section>
-    </div>
+    <section id="partyPanel" class="party-map-panel party-roster-panel" aria-label="Gruppe">
+      <h2 id="partyMapTitle">Karte</h2>
+      <ul id="partyMapRoster" class="player-list room-slots" aria-label="Gruppenplätze"></ul>
+    </section>
+    <section id="partyDestinationDetails" class="party-destination-details" aria-live="polite" hidden>
+      <div class="destination-preview">
+        <div id="partyDestinationArt" aria-hidden="true"></div>
+        <span id="partyDestinationDetailsMode"></span>
+        <h4 id="partyDestinationDetailsTitle"></h4>
+      </div>
+      <div class="destination-meta">
+        <strong id="partyDestinationDetailsStatus"></strong>
+        <span id="partyDestinationDetailsRecord"></span>
+      </div>
+      <label id="partyDestinationVariantField" class="party-map-field" hidden><span id="partyDestinationVariantLabel">Weltvariante</span><select id="partyDestinationVariant"></select></label>
+      <p id="partyDestinationDetailsObjective"></p>
+      <p id="partyDestinationDetailsMechanic"></p>
+      <p id="partyDestinationDetailsRoles"></p>
+      <strong id="partyDestinationDetailsAttempt"></strong>
+      <div id="partyDestinationDetailsSuggestions"></div>
+      <div id="partyDestinationDetailsSelection"></div>
+      <label id="partyDestinationDifficultyField" class="party-map-field" for="partyMapDifficulty"><span>Schwierigkeit</span><select id="partyMapDifficulty"></select></label>
+      <p id="partyMapLaunchReason" class="party-map-reason" hidden></p>
+      <div class="party-map-list-actions">
+        <div id="partyDestinationRecovery"></div>
+        <button id="partyDestinationDetailsSuggest" type="button">Vorschlagen</button>
+        <button id="partyDestinationDetailsSelect" type="button">♛ Ziel wählen</button>
+        <button id="partyDestinationDetailsLaunch" type="button" class="primary">Zur Schlacht</button>
+      </div>
+    </section>
   </section>
   <section id="campaignStage" class="party-map" aria-label="Kampagnenschritt" hidden>
     <div class="party-map-head">

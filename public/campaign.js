@@ -673,16 +673,6 @@ export function campaignRecommendation(campaign) {
   return null
 }
 
-export function campaignPartyPosition(campaign) {
-  let current = 'ravine'
-  for (const id of CAMPAIGN_MAIN_DESTINATIONS) {
-    if (!campaignHasVictory(campaign, id)) break
-    current = id
-  }
-  const entry = findCampaignDestination(current)
-  return { destination: entry?.id ?? 'ravine', variant: entry?.variant ?? 'standard' }
-}
-
 export function campaignRoadsWire(campaign) {
   const revealed = campaignRoadsRevealed(campaign)
   return CAMPAIGN_ROADS.flatMap(edge => {

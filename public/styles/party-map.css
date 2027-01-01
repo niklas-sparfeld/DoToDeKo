@@ -33,17 +33,15 @@ body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
   font: bold 12px system-ui;
 }
 .party-map-head > div > small { text-transform: uppercase; letter-spacing: 2px; }
-.party-map-head h2, :is(#partyStrip, #campaignStageStrip) b, :is(#partyStrip, #campaignStageStrip) small {
+.party-map-head h2, #campaignStageStrip b, #campaignStageStrip small {
   display: block;
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
 }
 .party-map-head h2 { margin: 1px 0; font: bold 23px Georgia, serif; }
-.party-map-head button, #partyClose { padding: 9px 13px; white-space: nowrap; }
-#partyToggle[aria-expanded=true] { border-color: var(--gold); color: var(--gold); }
-#partyToggle kbd { position: static; margin-left: 6px; padding: 2px 5px; background: #0005; border-radius: 3px; }
-:is(#partyStrip, #campaignStageStrip) {
+.party-map-head button { padding: 9px 13px; white-space: nowrap; }
+#campaignStageStrip {
   flex: 1;
   display: flex;
   overflow-x: auto;
@@ -53,7 +51,7 @@ body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
   padding: 3px;
   scrollbar-width: thin;
 }
-:is(#partyStrip, #campaignStageStrip) li {
+#campaignStageStrip li {
   position: relative;
   flex: 0 1 152px;
   min-width: 109px;
@@ -62,14 +60,24 @@ body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
   background: #07151b9c;
   padding: 7px 10px;
 }
-:is(#partyStrip, #campaignStageStrip) .mine { box-shadow: inset 0 0 0 1px var(--accent); }
-:is(#partyStrip, #campaignStageStrip) b { color: var(--accent); }
-:is(#partyStrip, #campaignStageStrip) small { margin-top: 2px; color: #c1d4cc; }
-:is(#partyStrip, #campaignStageStrip) .leader b::before { content: '♛'; color: var(--gold); margin-right: 5px; }
-:is(#partyStrip, #campaignStageStrip) .offline { border-left-style: dashed; }
-:is(#partyStrip, #campaignStageStrip) .offline b { color: #aab9bc; }
-:is(#partyStrip, #campaignStageStrip) .offline small, #partyMapStatus { color: #ffba89; }
-#partyMapStatus { margin: 12px auto; width: fit-content; padding: 10px 18px; }
+#campaignStageStrip .mine { box-shadow: inset 0 0 0 1px var(--accent); }
+#campaignStageStrip b { color: var(--accent); }
+#campaignStageStrip small { margin-top: 2px; color: #c1d4cc; }
+#campaignStageStrip .leader b::before { content: '♛'; color: var(--gold); margin-right: 5px; }
+#campaignStageStrip .offline { border-left-style: dashed; }
+#campaignStageStrip .offline b { color: #aab9bc; }
+#campaignStageStrip .offline small, #partyMapStatus { color: #ffba89; }
+#partyMapStatus {
+  position: absolute;
+  top: var(--edge);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  margin: 0;
+  width: fit-content;
+  max-width: min(620px, calc(100vw - 2 * var(--edge)));
+  padding: 10px 18px;
+}
 .party-map-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 310px;
@@ -77,10 +85,6 @@ body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
   margin-top: 16px;
   align-items: start;
 }
-.party-map-panel:last-child { grid-column: 2; }
-#partyDetails { grid-column: 1; grid-row: 1; max-height: 60vh; overflow: auto; }
-#partyDetails:not([hidden]) + section { display: none; }
-#partyClose { float: right; padding: 2px 9px; font-size: 18px; }
 .party-map-panel h3 { margin: 0 0 16px; font: bold 21px Georgia, serif; }
 .party-map-field { display: grid; gap: 5px; margin-bottom: 16px; }
 .party-map-field select {
@@ -155,7 +159,6 @@ body.party-map-open :is(.hud-right, .commands, .hud-left > :not(#chat)),
 #campaignConfirmText { white-space: pre-line; line-height: 1.5; margin: 16px 0 24px; }
 
 .party-destination-details {
-  grid-area: 1 / 2;
   color: #d5e4dc;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -294,36 +297,60 @@ body:has(#campaignStage:not([hidden])) :is(#map, #mapHover, #campOverlay) { visi
 #campaignCelebrate strong { display: block; font: bold 64px Georgia, serif; color: var(--gold); text-shadow: 0 0 36px #ffc055ae; animation: victory 550ms ease-out; }
 @keyframes victory { from { opacity: .65; transform: translateY(12px) scale(.8); } }
 
-#partyMap { display: flex; flex-direction: column; gap: 12px; }
-#partyMap .party-map-columns {
-  flex: 1;
-  min-height: 0;
-  margin: 0;
-  max-width: none;
-  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 354px;
-  gap: 12px;
-  align-items: stretch;
+#partyMap {
+  padding: 0;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 38% 38%, #193536, #0c1920 76%);
 }
-.destination-browser { display: contents; }
-#partyDetails { grid-row: 1 / 3; }
-#partyMap .party-map-panel:last-child {
-  grid-row: 2;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  padding: 12px;
-}
-#partyMap .party-map-panel:last-child p { grid-column: span 2; margin: 0; }
-#partyMap .party-map-field { margin: 0; min-width: 0; }
-#partyMap .party-map-field select { min-width: 0; }
-#partyMap .party-map-hint, #partyMap .party-map-actions:has([hidden]) { display: none; }
-.party-destination-details {
+#partyMap .party-roster-panel,
+#partyMap #partyDestinationDetails {
+  position: absolute;
+  z-index: 2;
+  max-height: calc(100dvh - 2 * var(--edge) - 44px);
   overflow: auto;
+}
+#partyMap .party-roster-panel {
+  left: var(--edge);
+  bottom: calc(var(--edge) + 42px);
+  width: min(300px, calc(100vw - 2 * var(--edge)));
+  padding: 12px 14px;
+}
+#partyMap #partyDestinationDetails {
+  right: var(--edge);
+  bottom: var(--edge);
+  width: min(350px, calc(100vw - 2 * var(--edge)));
   padding: 14px;
   border: 1px solid #816943;
   border-radius: 6px;
   background: linear-gradient(160deg,#20393a,#0f2028);
+  box-shadow: inset 0 1px #ffdf9330, 0 6px 16px #0004;
 }
+#partyMapTitle {
+  margin: 0 0 8px;
+  color: var(--gold);
+  font: bold 12px system-ui;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#partyMapRoster { margin: 0; gap: 4px; }
+#partyMap .party-map-field { margin: 12px 0 0; min-width: 0; }
+#partyMap .party-map-field select { min-width: 0; }
+#partyMap .party-map-hint, #partyMap .party-map-actions:has([hidden]) { display: none; }
+.party-map-menu {
+  position: absolute;
+  top: var(--edge);
+  right: var(--edge);
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  color: #ffda84;
+}
+.party-map-menu .btn-icon { width: 15px; height: 15px; }
 .destination-preview { padding: 12px 110px 12px 12px; }
 #partyDestinationArt {
   position: absolute;
@@ -339,6 +366,8 @@ body:has(#campaignStage:not([hidden])) :is(#map, #mapHover, #campOverlay) { visi
   border-left: 3px solid var(--gold);
 }
 #partyDestinationVariant { width: 100%; color: #ffe3a5; font-weight: bold; }
+#partyDestinationDifficultyField { padding: 8px 10px; background: #0b2129; border-left: 3px solid var(--gold); }
+#partyDestinationDifficultyField select { width: 100%; }
 #campaignStage[data-outcome=ended] #campaignStageKind { color: #9de0df; }
 #campaignStage[data-outcome=ended] #campaignMapReturn { order: -1; background: #215556; }
 #campaignResult[data-mode=camp] .campaign-result-team { grid-template-columns: repeat(2, 1fr); }
@@ -346,11 +375,9 @@ body:has(#campaignStage:not([hidden])) :is(#map, #mapHover, #campOverlay) { visi
 .destination-meta { flex-wrap: wrap; }
 .destination-meta:not(:has(:not(:empty))) { display: none; }
 #campaignLandscape {
-  grid-area: 1 / 1 / 3;
-  position: relative;
+  position: absolute;
+  inset: 0;
   overflow: clip;
-  border-radius: 8px;
-  border: 1px solid #b7975b;
   isolation: isolate;
   user-select: none;
   cursor: grab;
@@ -410,20 +437,6 @@ body:has(#campaignStage:not([hidden])) :is(#map, #mapHover, #campOverlay) { visi
   color: white;
 }
 .destination-inspect b { margin-left: 5px; }
-.campaign-destination[data-party]::before {
-  content: '♟';
-  position: absolute;
-  left: -9px;
-  top: -50px;
-  background: #ffd274;
-  border: 3px solid #fff3c6;
-  border-radius: 50% 50% 4px 50%;
-  padding: 1px 5px;
-  color: #203439;
-  font: bold 25px Georgia, serif;
-  box-shadow: 1px 3px 6px #0006;
-  pointer-events: none;
-}
 .destination-badge {
   position: absolute;
   top: calc(100% + 3px);
@@ -441,20 +454,20 @@ body:has(#campaignStage:not([hidden])) :is(#map, #mapHover, #campOverlay) { visi
   [data-badge=recommended] { animation: beckon 1.6s ease-in-out alternate infinite; }
 }
 @keyframes beckon { to { translate: 0 4px; box-shadow: 0 0 10px #ffeeb1; } }
-.map-camera, #partyMapReveal {
+#partyMapReveal {
   position: absolute;
-  bottom: 14px;
-  right: 14px;
+  top: 14px;
+  left: 14px;
   z-index: 2;
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px;
+  padding: 6px 6px 6px 12px;
   border-radius: 7px;
   background: #12282eee;
+  color: var(--gold);
 }
-#partyMapReveal { top: 14px; bottom: auto; left: 14px; right: auto; padding-left: 12px; color: var(--gold); }
-.map-camera button, #partyMapReveal button { padding: 7px 12px; font-weight: bold; }
+#partyMapReveal button { padding: 7px 12px; font-weight: bold; }
 .destination-pins {
   position: absolute;
   bottom: 100%;

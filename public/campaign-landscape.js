@@ -212,8 +212,7 @@ export function createLandscape(view, list, reveal, draw) {
     drag,
     moved,
     key,
-    current,
-    next,
+    anchor,
     animation
   function move(left, top) {
     const bound = (v, space) => (space > 0 ? space / 2 : clamp(v, space, 0))
@@ -230,7 +229,11 @@ export function createLandscape(view, list, reveal, draw) {
   }
   function home() {
     scale = Math.min(1.25, Math.max(0.78, view.clientWidth / 950))
-    frame(current, next)
+    if (anchor) frame(anchor)
+    else move(
+      view.clientWidth * 0.5 - (width * scale) / 2,
+      view.clientHeight * 0.5 - (height * scale) / 2,
+    )
   }
   function zoom(factor, a = view.clientWidth / 2, b = view.clientHeight / 2) {
     const old = scale
@@ -272,9 +275,6 @@ export function createLandscape(view, list, reveal, draw) {
     },
     true,
   )
-  view.querySelector('[data-home]').onclick = home
-  view.querySelector('[data-in]').onclick = () => zoom(1.2)
-  view.querySelector('[data-out]').onclick = () => zoom(1 / 1.2)
   function ensure(id) {
     const point = sites[id]
     const a = point[0] * scale + x,
@@ -306,8 +306,7 @@ export function createLandscape(view, list, reveal, draw) {
   }
   view.querySelector('[data-skip]').onclick = finish
   function render(snapshot, entries, entering, award) {
-    current = sites[snapshot.partyPosition?.destination] ?? sites.ravine
-    next = sites[snapshot.recommended?.destination] ?? current
+    anchor = sites[snapshot.recommended?.destination] ?? null
     if (entering || x == null) home()
     const roads = (snapshot.roads ?? []).filter(r => r.state !== 'locked')
     const signature = JSON.stringify([roads, entries.map((e) => [e.id, e.completed])])

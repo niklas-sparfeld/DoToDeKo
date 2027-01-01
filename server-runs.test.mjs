@@ -915,7 +915,6 @@ test('campaign map records party identity, leader and companions without a board
     assert.equal(a.snapshot.destinations.find(entry => entry.id === 'maul').titleKey, null)
     assert.equal(a.snapshot.reveal, null)
     assert.equal(a.snapshot.recommended.destination, 'ravine')
-    assert.equal(a.snapshot.partyPosition.destination, 'ravine')
     assert.equal(a.snapshot.roads.some(edge => edge.to === 'maul'), false)
     const ravine = a.snapshot.destinations.find(entry => entry.id === 'ravine')
     assert.equal(ravine.mode, 'journey')

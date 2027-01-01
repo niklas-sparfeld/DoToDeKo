@@ -386,7 +386,6 @@ export default {
   "party.removeBot": "Bot entfernen",
   "party.botTakeover": "Bot übernimmt",
   "party.openSlot": "Freier Platz",
-  "party.leave": "Zurück zu den Runs",
   "party.reconnect": "Verbindung zur Kampagne wird wiederhergestellt…",
   "party.reason.leaderOnly": "Nur der Gruppenleiter kann das ändern.",
   "party.reason.noDestination": "Noch keine Welt verfügbar.",

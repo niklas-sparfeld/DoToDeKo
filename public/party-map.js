@@ -9,7 +9,7 @@ import { modeIcons, svgWrap, uiIcons, statIcons, towerIcons } from './icons.js'
 import { rules } from './config.js'
 import { content, t } from './i18n.js'
 import { playerColor, playerName, renderPartyRoster } from './roster.js'
-import { hasKeyboardFocus, isEditableTarget } from './keyboard.js'
+import { isEditableTarget } from './keyboard.js'
 
 export function renderPartyStrip(strip, members, seat) {
   strip.replaceChildren()
@@ -284,7 +284,7 @@ export function confirmationValid(target, snapshot) {
     attempt.variant === target.variant
 }
 
-export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGameplayInput }) {
+export function createPartyMap(app, { drawLandscape, send, onMenu, releaseGameplayInput }) {
   const panel = $('partyMap')
   const stage = $('campaignStage')
   const controls = $('campaignControls')
@@ -416,31 +416,7 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
     send(kind, null, { ...data, confirm: true })
   }
 
-  const details = $('partyDetails')
-  const toggle = $('partyToggle')
-  function showDetails(open) {
-    details.hidden = !open
-    toggle.setAttribute('aria-expanded', String(open))
-  }
-  toggle.onclick = () => showDetails(details.hidden)
-  $('partyClose').onclick = () => {
-    showDetails(false)
-    toggle.focus()
-  }
-  document.addEventListener('keydown', event => {
-    if (panel.hidden || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
-        document.querySelector('dialog[open]') || isEditableTarget(event.target)) return
-    const escape = event.key === 'Escape' && !details.hidden
-    if (!escape && (event.key !== 'Tab' || hasKeyboardFocus(event.target))) return
-    event.preventDefault()
-    if (!event.repeat) {
-      showDetails(!escape && details.hidden)
-      if (details.hidden) toggle.focus()
-      else $('partyClose').focus()
-    }
-  }, true)
-
-  $('partyMapLeave').onclick = () => onLeave?.()
+  $('partyMapMenu').onclick = () => onMenu?.()
   difficulty.onchange = () => {
     if (!latest || !app.online) return
     send('difficulty', null, { difficulty: difficulty.value })
@@ -718,7 +694,6 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
     let inspected = entries.find(entry => inspectedDestination === destinationKey(entry)) ?? null
     if (!inspected) {
       inspected = entries.find(entry => entry.recommended) ??
-        entries.find(entry => entry.id === snapshot.partyPosition?.destination) ??
         entries.find(entry => entry.selected) ??
         entries.find(entry => entry.available) ?? entries[0] ?? null
       inspectedDestination = inspected ? destinationKey(inspected) : null
@@ -757,7 +732,6 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
       const [x, y] = sites[entry.id]
       item.style.left = x + 'px'
       item.style.top = y + 'px'
-      if (snapshot.partyPosition?.destination === entry.id) item.dataset.party = 'true'
       item.dataset.destination = entry.id
       item.dataset.variant = entry.variant
       item.dataset.available = String(entry.available !== false)
@@ -876,7 +850,7 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
     const key = JSON.stringify([party.members, party.difficulty, snapshot.run?.name, snapshot.allowed,
       snapshot.transfers, snapshot.reasons, snapshot.attempts, snapshot.destinations, snapshot.suggestions,
       snapshot.selection, snapshot.records, snapshot.roads, snapshot.milestones,
-      snapshot.reveal, snapshot.partyPosition, snapshot.recommended, app.seat, online])
+      snapshot.reveal, snapshot.recommended, app.seat, online])
     if (key === lastKey) return
     lastKey = key
     syncOptions()
@@ -887,7 +861,6 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
     difficulty.disabled = !online || !snapshot.allowed?.difficulty
     difficulty.title = !online ? t('party.reconnect')
       : !snapshot.allowed?.difficulty ? t('party.reason.leaderOnly') : ''
-    renderPartyStrip($('partyStrip'), members, app.seat)
     renderPartyRoster(list, party, {
       seat: app.seat,
       onAction: member => {
@@ -1226,7 +1199,6 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
     controls.hidden = true
     const entering = panel.hidden
     if (entering) {
-      showDetails(false)
       arriving = true
       inspectedDestination = null
       revealAward = latestStage?.encounter?.rewards?.unlocked
@@ -1268,7 +1240,6 @@ export function createPartyMap(app, { drawLandscape, send, onLeave, releaseGamep
   }
   function close() {
     inspectedDestination = null
-    showDetails(false)
     if (!panel.hidden) landscape?.release()
     panel.hidden = true
     hideCelebration()
