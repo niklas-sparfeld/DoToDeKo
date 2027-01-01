@@ -2,6 +2,7 @@
 
 ## Standing design decisions
 
+- [Shared RTS simulation](shared-rts.md) describes the authoring model, current implementation boundary and remaining work toward a single Maul battlefield.
 - [Per-player building slots in each world](building-slots.md) requires an even split of each world’s team limit and both counters inside the gold panel. Implemented for campaign and route-selected worlds; area-practice boards keep cumulative rules.
 - [The Greatwood](greatwood.md) owns the continuous forest patrol, encounter contract and forward-respawn rules.
 - [Foreman and Engineer](builder-specialization.md) records the two builder styles and deferred builder work.
@@ -9,7 +10,6 @@
 ## Pending plans and sign-off
 
 - [Forward-only cleanup · DeepSeek handoff](forward-only.md) records the completed retirement of save migration, connected Journey and predecessor fixtures.
-- [Shared RTS simulation · DeepSeek handoff](shared-rts.md) follows forward-only cleanup. Extract shared mechanics and move Maul War onto one authoritative battlefield.
 
 - [Continuous party and campaign map](party-map/README.md) tracks current ownership, follow-up work and the original implementation receipts.
 

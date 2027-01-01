@@ -1,0 +1,78 @@
+import { rules } from './config.js'
+import { x, y, specialAt } from './world.js'
+import { towerAt, stepLength } from './pathing.js'
+import { resolveRaiderProfile } from './movement.js'
+import { directedEdge, walker } from './navigation.js'
+import { slowFactor } from './combat.js'
+
+// Create once per movement pass. Units can follow different routes over the
+// same terrain. Only the caller knows what arrival at a goal means.
+export function beginMarch(g) {
+  const profile = resolveRaiderProfile(g)
+  const edgeCache = new Map()
+  const edgeCost = (from, to) => {
+    if (!profile || from === to) return 0
+    const key = from + '>' + to
+    if (edgeCache.has(key)) return edgeCache.get(key)
+    const value = directedEdge(g, from, to, profile, { body: walker })
+    const result = value === null ? null : value / 1000
+    edgeCache.set(key, result)
+    return result
+  }
+  return function march(u, route, goal, speed, rooted = false) {
+    if (u.stun > 0) {
+      u.moving = false
+      return false
+    }
+    const paused = u.pause > 0
+    if (paused) u.pause--
+    if (paused || rooted) {
+      u.moving = false
+      return false
+    }
+    if (towerAt(g, u.to)) {
+      u.to = u.i
+      u.p = 0
+    }
+    if (u.to === u.i && towerAt(g, route[u.i])) {
+      const tower = towerAt(g, route[u.i])
+      u.moving = false
+      u.facing = Math.atan2(x(tower.i, g.width) - x(u.i, g.width), y(tower.i, g.width) - y(u.i, g.width))
+      return false
+    }
+    const length = stepLength(u.i, u.to, g.width)
+    const extra = edgeCost(u.i, u.to)
+    if (extra === null) {
+      u.to = u.i
+      u.p = 0
+      return false
+    }
+    const span = length + extra
+    const travel = speed * (specialAt(g, u.i)?.speed ?? 1) * slowFactor(u)
+    u.p += travel / Math.max(1e-6, span)
+    if (u.p >= 1) {
+      const remaining = (u.p - 1) * span
+      // Glide through shallow bends. Keep the maze delay for sharp turns.
+      const next = route[u.to]
+      const dx = x(u.to, g.width) - x(u.i, g.width)
+      const dy = y(u.to, g.width) - y(u.i, g.width)
+      const stop = !(next >= 0) || !!towerAt(g, next)
+      if (!stop && dx * (x(next, g.width) - x(u.to, g.width)) + dy * (y(next, g.width) - y(u.to, g.width)) <= 0)
+        u.pause = rules.wave.turnPause
+      u.i = u.to
+      if (stop) {
+        u.to = u.i
+        u.p = 0
+      } else {
+        u.to = next
+        const nextExtra = edgeCost(u.i, u.to)
+        u.p = nextExtra === null ? 0 : remaining / Math.max(1e-6, stepLength(u.i, u.to, g.width) + nextExtra)
+      }
+    }
+    if (u.i === goal) return true
+    const step = u.to !== u.i ? u.to : route[u.i] >= 0 ? route[u.i] : u.to
+    u.facing = Math.atan2(x(step, g.width) - x(u.i, g.width), y(step, g.width) - y(u.i, g.width))
+    u.moving = !(u.to === u.i && towerAt(g, route[u.i]))
+    return false
+  }
+}

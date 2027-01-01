@@ -2,8 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { act, fresh, START, step, depart, playerRoute } from './public/game.js'
 import { rules } from './public/config.js'
-import { W, cell } from './public/world.js'
-import { clearPath } from './public/pathing.js'
+import { W, cell, sectorStart, sectorEnd } from './public/world.js'
+import { beginMarch } from './public/march.js'
+import { clearPath, routeFor } from './public/pathing.js'
 import { validate } from './catalog.mjs'
 
 test('all defenses block raiders, but players can walk across runes', () => {
@@ -83,4 +84,21 @@ test('unknown tower structures are rejected', () => {
   const c = structuredClone(rules)
   c.towers[0].structure = 'typo'
   assert.throws(() => validate(c))
+})
+
+test('marchers on the same field can pass each other toward opposite goals', () => {
+  const g = fresh('forest', 1, 42)
+  const west = sectorStart(g), east = sectorEnd(g)
+  const westbound = routeFor(g, g.towers, west)
+  const a = { i: west, to: g.next[west], p: 0 }
+  const b = { i: east, to: westbound[east], p: 0 }
+  let arrivedEast = false, arrivedWest = false
+  for (let tick = 0; tick < 1000 && !(arrivedEast && arrivedWest); tick++) {
+    const march = beginMarch(g)
+    arrivedEast ||= march(a, g.next, east, 0.1)
+    arrivedWest ||= march(b, westbound, west, 0.1)
+  }
+  assert.ok(arrivedEast && arrivedWest)
+  assert.equal(a.i, east)
+  assert.equal(b.i, west)
 })

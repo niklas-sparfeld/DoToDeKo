@@ -5,6 +5,12 @@ in [docs/design](design/README.md) before making a branch playable. Start from
 [The Greatwood](design/greatwood.md) for a full encounter and
 [The Three Watches](design/three-watches.md) for a trade-based variation.
 
+Before writing a tick loop, check the [shared RTS operations and their current limits](design/shared-rts.md).
+For example, build a route with `routeFor`, create one `beginMarch(g)` pass
+after terrain changes, and use its returned function for each marcher.
+Pass the unit's own route, goal and speed. The scenario decides how to handle
+arrival. See [opposing routes on one field](../traversal.test.mjs).
+
 ## Data-only or new mechanic?
 
 1. **Data-only world.** If an existing board, encounter and rule set already

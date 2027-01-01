@@ -1,6 +1,27 @@
-# Shared RTS simulation · DeepSeek implementation handoff
+# Shared RTS simulation
 
-**Pending. Start after [forward-only](forward-only.md) lands.** Read current [AGENTS.md](../../AGENTS.md), the relevant [development index](../development.md) rows and [world creation guide](../add-world.md). The source names below are search anchors from before cleanup. Recheck them on main and skip work already done. This plan supersedes the two-board implementation instructions in [Maul War](maul-war.md) when assigned. Keep its gameplay.
+**In progress after the [forward-only cleanup](forward-only.md).** Read [AGENTS.md](../../AGENTS.md), the relevant [development index](../development.md) rows and [world creation guide](../add-world.md). This direction supersedes the two-board implementation instructions in [Maul War](maul-war.md). Keep its gameplay.
+
+## Design from the scenario author's perspective
+
+A map author should describe who acts, what orders they receive, where they go and what their actions mean. The simulation should execute those orders consistently, whether the player, a bot or the scenario issued them. Tower defense is one use of those mechanics. A wave counter, an enemy roster and a keep are assumptions to justify at the scenario boundary.
+
+Start a design by writing down a few player-visible interactions. For each, ask which existing operation the author can call and what information it is missing.
+
+| Author's intent | Shared operation | Decision that belongs to the scenario |
+| --- | --- | --- |
+| Defend several forest entrances | Send several groups toward one objective | When each group leaves and the cost of a breach |
+| Send a Maul column | Assign a destination independently of the sender and march through terrain | Who paid, where the column enters and which side loses lives |
+| Escort a convoy (design probe) | March to an assigned point and report arrival | Whether an arrival earns progress or ends the mission |
+| Open a crossing (test only) | Change traversability and refresh affected routes | When it opens and who may cross |
+
+A unit's owner, controller, available actions and current order answer different questions. Do not infer its enemies from the array it lives in or infer a destination from its team. Share operations across existing records where they make sense. A tower can use the same targeting rules as another weapon without gaining a walk order. Keep the last two examples as design probes until a real world needs more machinery.
+
+## Current implementation boundary
+
+The first slice takes the movement and ordinary firing work from phase 4 early. Both are independently testable without a save change. [March](../../public/march.js) takes a route and goal per unit and returns arrival. [Tower fire](../../public/tower-fire.js) takes a ready tower and encounter targeting and friendly-fire rules. Both ordinary defense and Maul use them. The opposite-goal case in [traversal](../../traversal.test.mjs) exercises two routes on the same terrain.
+
+**Next** — Give the timed forests a common lifecycle boundary (phase 2). Preserve the distinct clocks and capture checkpoint timing before editing. The full phase 1 comparison still needs checkpoint and result coverage. Maul still has two boards. Target candidates and splash still rely on board membership. Resolve both together before merging rosters. Death handling, ownership, the save cutover and the phase 6 proof remain open.
 
 ## Outcome
 
@@ -27,9 +48,9 @@ The reverse dependency also hurts development. [sim.js](../../public/sim.js) kno
 
 Use plain serializable data and ordinary module functions. Resolve behavior from the current destination outside saved state. Keep the public simulation facade and headless callers usable. Prefer direct calls at a few defined points in the tick. Avoid a callback for every line, a global event bus or an options object carrying every world flag.
 
-## Ordered work
+## Implementation checks
 
-Each phase depends on the preceding checks. Keep each change reviewable and main playable. Develop dependent pieces together where a partial switch would expose inconsistent state. Never publish two competing authoritative models.
+Use these checks for each affected system. Capture behavior before changing it. Keep each change reviewable and main playable. Develop dependent pieces together where a partial switch would expose inconsistent state. Never publish two competing authoritative models.
 
 ### 1. Capture the behavior that must survive
 

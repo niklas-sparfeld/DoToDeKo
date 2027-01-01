@@ -11,12 +11,9 @@ import {
   W, H, boardTiles, buildableAt, treeAt, sectorStart, sectorEnd, x, y, position, specialAt, hashSeed,
 } from './world.js'
 import { spendGold } from './gold.js'
-import { routeFor, refreshRaiderRoute, stepLength, towerAt } from './pathing.js'
-import { resolveRaiderProfile } from './movement.js'
-import { directedEdge, walker } from './navigation.js'
-import { attackRay, muzzle, endpoints } from './attack-ray.js'
-import { impact, near, slowFactor } from './combat.js'
-import { targetableUnit } from './invisible.js'
+import { routeFor, refreshRaiderRoute } from './pathing.js'
+import { beginMarch } from './march.js'
+import { fireStandardTower } from './tower-fire.js'
 import { WORKER, isBuilderType } from './builders.js'
 import { clearOrders, station } from './units.js'
 import { tickPings } from './ping.js'
@@ -415,78 +412,14 @@ function advanceMaulLaunches(g, tick) {
   }
 }
 
-function moveMaulRaiders(board, tick, g) {
-  const profile = resolveRaiderProfile(board)
-  const edgeCache = new Map()
-  const edgeCost = (from, to) => {
-    if (!profile || from === to) return 0
-    const key = from + '>' + to
-    if (edgeCache.has(key)) return edgeCache.get(key)
-    const value = directedEdge(board, from, to, profile, { body: walker })
-    const result = value === null ? null : value / 1000
-    edgeCache.set(key, result)
-    return result
-  }
+function moveMaulRaiders(board) {
+  const march = beginMarch(board)
   const end = sectorEnd(board)
   for (const u of board.units) {
     if (u.structure || !(u.hp > 0) || u.reachedKeep) continue
-    if (u.stun > 0) {
-      u.stun--
-      u.moving = false
-      continue
-    }
-    const paused = (u.pause ?? 0) > 0
-    if (paused) u.pause--
-    if (paused) {
-      u.moving = false
-      continue
-    }
-    if (towerAt(board, u.to)) {
-      u.to = u.i
-      u.p = 0
-    }
-    if (u.to === u.i && towerAt(board, board.next[u.i])) {
-      const tower = towerAt(board, board.next[u.i])
-      u.moving = false
-      u.facing = Math.atan2(x(tower.i, board.width) - x(u.i, board.width), y(tower.i, board.width) - y(u.i, board.width))
-      continue
-    }
-    const length = stepLength(u.i, u.to, board.width)
-    const extra = edgeCost(u.i, u.to)
-    if (extra === null) {
-      u.to = u.i
-      u.p = 0
-      continue
-    }
-    const span = length + extra
-    const stats = enemy(u)
-    const travel = stats.speed * (specialAt(board, u.i)?.speed ?? 1) * slowFactor(u)
-    u.p += travel / Math.max(1e-6, span)
-    if (u.p >= 1) {
-      const remaining = (u.p - 1) * span
-      const next = board.next[u.to]
-      const dx = x(u.to, board.width) - x(u.i, board.width)
-      const dy = y(u.to, board.width) - y(u.i, board.width)
-      const stop = !(next >= 0) || !!towerAt(board, next)
-      if (!stop && dx * (x(next, board.width) - x(u.to, board.width)) +
-          dy * (y(next, board.width) - y(u.to, board.width)) <= 0)
-        u.pause = rules.wave.turnPause
-      u.i = u.to
-      if (stop) {
-        u.to = u.i
-        u.p = 0
-      } else {
-        u.to = next
-        const nextExtra = edgeCost(u.i, u.to)
-        u.p = nextExtra === null ? 0 : remaining / Math.max(1e-6, stepLength(u.i, u.to, board.width) + nextExtra)
-      }
-    }
-    if (u.i === end) u.reachedKeep = true
-    else {
-      const step = u.to !== u.i ? u.to : board.next[u.i] >= 0 ? board.next[u.i] : u.to
-      u.facing = Math.atan2(x(step, board.width) - x(u.i, board.width), y(step, board.width) - y(u.i, board.width))
-      u.moving = !(u.to === u.i && towerAt(board, board.next[u.i]))
-    }
+    if (march(u, board.next, end, enemy(u).speed)) u.reachedKeep = true
+    // Maul consumes stun before firing. A new stun lasts until the next movement pass.
+    if (u.stun > 0) u.stun--
   }
 }
 
@@ -537,34 +470,10 @@ function resolveMaulLeaks(g, board, side, tick) {
 }
 
 function fireMaulTowers(g, board, side, tick) {
+  const fire = { canTarget: (_, u) => !u.reachedKeep, statsGame: side === 0 ? g : null }
   for (const tower of board.towers) {
     if (tower.building > 0 || tower.ready > tick) continue
-    const tx = x(tower.i, board.width), ty = y(tower.i, board.width)
-    const origin = muzzle(board, tower)
-    const reach = range(tower, board)
-    let ray
-    const eligible = u => u.task !== 'officer' && !u.structure && u.hp > 0 && !u.reachedKeep &&
-      targetableUnit(board, u) && near(u, tx, ty, reach, board.width) &&
-      (ray = attackRay(board, tower, u, origin)).clear
-    let target = null
-    if (tower.focusId != null) {
-      const marked = board.units.find(u => u.id === tower.focusId && eligible(u))
-      if (marked) target = marked
-    }
-    if (!target) target = board.units.find(u => eligible(u))
-    if (!target) continue
-    const stats = towerStats(tower)
-    impact(board, target, stats, board.width, { player: tower.owner, source: 'tower' }, side === 0 ? g : null)
-    board.shots.push({
-      i: tower.i,
-      tick,
-      color: rules.towers[tower.type].color,
-      effect: stats.slow ? 'frost' : stats.radius ? 'ember' : rules.towers[tower.type].structure === 'solid' ? 'spire' : 'bolt',
-      ...endpoints(ray),
-      radius: stats.radius,
-      life: 4,
-    })
-    tower.ready = tick + stats.delay
+    fireStandardTower(board, tower, fire)
   }
 }
 
@@ -594,7 +503,7 @@ function tickMaulBoard(g, board, side, tick) {
     if (tower.building > 0) tower.building--
   }
   walk(board)
-  moveMaulRaiders(board, tick, g)
+  moveMaulRaiders(board)
   resolveMaulLeaks(g, board, side, tick)
   fireMaulTowers(g, board, side, tick)
   reapMaulUnits(g, board, side, tick)

@@ -1,15 +1,16 @@
 import { grantGreatwoodGold } from './greatwood.js'
-import { attackRay, aimPoint, endpoints, exposed, muzzle } from './attack-ray.js'
-import { pointOpen, slide, overlapsSite, reachablePoint, directedEdge, walker } from './navigation.js'
-import { resolveRaiderProfile } from './movement.js'
+import { attackRay, aimPoint, endpoints, exposed } from './attack-ray.js'
+import { pointOpen, slide, overlapsSite, reachablePoint } from './navigation.js'
+import { beginMarch } from './march.js'
+import { fireStandardTower } from './tower-fire.js'
 import {
   rules, currentWave, waves, waveSize, waveScale, difficultyAttack, heroStats, heroSpeed, heroDamageScale,
-  skill, enemy, item, towerStats, structure, range, buffTotal, attackTiming,
+  skill, enemy, item, buffTotal, attackTiming,
 } from './config.js'
-import { characterDamage, impact, near, absorb, slowFactor, hurtHeroWithTower, applySlow, friendlyHeroes } from './combat.js'
+import { characterDamage, impact, near, absorb, hurtHeroWithTower, applySlow, friendlyHeroes } from './combat.js'
 import { x, y, fieldCell, position, sectorStart, sectorEnd, specialAt, boardTiles, boardHeight, isForestBoard, isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm } from './world.js'
 import { fightLane } from './lane.js'
-import { walkRoute, closestGround, clearPath, stepLength, refreshRaiderRoute, towerAt } from './pathing.js'
+import { walkRoute, closestGround, clearPath, refreshRaiderRoute, towerAt } from './pathing.js'
 import { blueprintOrder, ghostBlocked, inBuildRange, preview, placeTower, castSkill, castOutOfRange, attackError, waitingError, dropItemAt, busyEngineerRobots, heroDown, relocatePreview } from './actions.js'
 import { halt, clearOrders, revive, distance, clearBuffs, clearStatus } from './units.js'
 import { reap } from './rewards.js'
@@ -901,75 +902,11 @@ function spawnWave(g, wave, start, threeWatchesPlay) {
   }
 }
 
-function moveRaiders(g, end, threeWatchesPlay) {
-  const profile = resolveRaiderProfile(g)
-  const edgeCache = new Map()
-  const edgeCost = (from, to) => {
-    if (!profile || from === to) return 0
-    const key = from + '>' + to
-    if (edgeCache.has(key)) return edgeCache.get(key)
-    const value = directedEdge(g, from, to, profile, { body: walker })
-    const result = value === null ? null : value / 1000
-    edgeCache.set(key, result)
-    return result
-  }
+function moveRaiders(g, end, watchPlay) {
+  const march = beginMarch(g)
   for (const u of g.units) {
     if (u.task || u.structure || !(u.hp > 0)) continue
-    if (u.stun > 0) {
-      u.moving = false
-      continue
-    }
-    const paused = (u.pause ?? 0) > 0
-    if (paused) u.pause--
-    if (paused || (threeWatchesPlay && rooted(u))) {
-      u.moving = false
-      continue
-    }
-    if (towerAt(g, u.to)) {
-      u.to = u.i
-      u.p = 0
-    }
-    if (u.to === u.i && towerAt(g, g.next[u.i])) {
-      const tower = towerAt(g, g.next[u.i])
-      u.moving = false
-      u.facing = Math.atan2(x(tower.i, g.width) - x(u.i, g.width), y(tower.i, g.width) - y(u.i, g.width))
-      continue
-    }
-    const length = stepLength(u.i, u.to, g.width)
-    const extra = edgeCost(u.i, u.to)
-    if (extra === null) {
-      u.to = u.i
-      u.p = 0
-      continue
-    }
-    const span = length + extra
-    const travel = enemy(u).speed * (specialAt(g, u.i)?.speed ?? 1) * slowFactor(u)
-    u.p += travel / Math.max(1e-6, span)
-    if (u.p >= 1) {
-      const remaining = (u.p - 1) * span
-      // Glide through shallow bends. Keep the maze delay for sharp turns.
-      const next = g.next[u.to]
-      const dx = x(u.to, g.width) - x(u.i, g.width)
-      const dy = y(u.to, g.width) - y(u.i, g.width)
-      const stop = !(next >= 0) || !!towerAt(g, next)
-      if (!stop && dx * (x(next, g.width) - x(u.to, g.width)) + dy * (y(next, g.width) - y(u.to, g.width)) <= 0)
-        u.pause = rules.wave.turnPause
-      u.i = u.to
-      if (stop) {
-        u.to = u.i
-        u.p = 0
-      } else {
-        u.to = next
-        const nextExtra = edgeCost(u.i, u.to)
-        u.p = nextExtra === null ? 0 : remaining / Math.max(1e-6, stepLength(u.i, u.to, g.width) + nextExtra)
-      }
-    }
-    if (u.i === end) u.reachedKeep = true
-    else {
-      const step = u.to !== u.i ? u.to : g.next[u.i] >= 0 ? g.next[u.i] : u.to
-      u.facing = Math.atan2(x(step, g.width) - x(u.i, g.width), y(step, g.width) - y(u.i, g.width))
-      u.moving = !(u.to === u.i && towerAt(g, g.next[u.i]))
-    }
+    if (march(u, g.next, end, enemy(u).speed, watchPlay && rooted(u))) u.reachedKeep = true
   }
 }
 
@@ -1327,6 +1264,13 @@ function towerFriendlyFire(g, target, stats, ray) {
   }
 }
 
+const defenseFire = {
+  canTarget: (g, u) => !u.warded && !u.locked && !u.arenaBoss &&
+    !(isRookArena(g) && u.task === 'bearer') && u.hp > (enemy(u).heroFinish ? 1 : 0) &&
+    (!isForestBoard(g) || isVisible(g, u.i)),
+  friendlyFire: towerFriendlyFire,
+}
+
 function fireTowers(g) {
   // Tower positions and construction stay fixed throughout this firing pass.
   const fork = isForkedPath(g)
@@ -1359,35 +1303,6 @@ function fireTowers(g) {
       else fireOrdinaryWatchTower(g, t, impact, bonus)
       continue
     }
-    const tx = x(t.i, g.width), ty = y(t.i, g.width)
-    const origin = muzzle(g, t)
-    let ray
-    const eligible = u => u.task !== 'officer' && !u.warded && !u.locked &&
-      !u.structure && !u.arenaBoss && !(isRookArena(g) && u.task === 'bearer') &&
-      u.hp > (enemy(u).heroFinish ? 1 : 0) && targetableUnit(g, u) &&
-      (!isForestBoard(g) || isVisible(g, u.i)) &&
-      near(u, tx, ty, range(t, g), g.width) &&
-      (ray = attackRay(g, t, u, origin)).clear
-    let u = null
-    if (t.focusId != null) {
-      const marked = g.units.find(candidate => candidate.id === t.focusId && candidate.hp > 0)
-      if (marked && eligible(marked)) u = marked
-    }
-    if (!u) u = g.units.find(candidate => candidate.hp > 0 &&
-      (t.focusId == null || candidate.id !== t.focusId) && eligible(candidate))
-    if (!u) continue
-    const stats = towerStats(t)
-    impact(g, u, stats, g.width, { player: t.owner, source: 'tower' })
-    towerFriendlyFire(g, u, stats, ray)
-    g.shots.push({
-      i: t.i,
-      tick: g.tick,
-      color: rules.towers[t.type].color,
-      effect: stats.slow ? 'frost' : stats.radius ? 'ember' : structure(t) === 'solid' ? 'spire' : 'bolt',
-      ...endpoints(ray),
-      radius: stats.radius,
-      life: 4,
-    })
-    t.ready = g.tick + stats.delay
+    fireStandardTower(g, t, defenseFire)
   }
 }
