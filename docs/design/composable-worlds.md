@@ -1,5 +1,7 @@
 # Composable world simulation
 
+Next steps are in the [core RTS plan](core-rts.md).
+
 This continues [shared RTS](shared-rts.md). Its Maul and group contracts still apply.
 Movement outcomes, coordinates, static placement masks and shared discovery
 queries are implemented. [World-controlled visibility](#world-controlled-visibility)
@@ -107,8 +109,8 @@ Keep one authoritative model and delete displaced branches and tests.
    on release. Towers prefer focus then roster order and fire immediately.
    Both count actual HP lost after mitigation and finishing rules.
    [The firing test](../../attack-ray.test.mjs) exercises both with an ally
-   and cover. Keep soil, rifle and movement specialized until another actor
-   needs the same operation.
+   and cover. Lane combat now shares sight. Rifle movement and destruction
+   are core operations in [rifle-field](../../public/rifle-field.js).
 5. **Objectives and schedules implemented.** [Maul](../../public/maul.js)
    launches and the [caravan](../../caravan.test.mjs) nest use the same
    finite release schedule. Release due units before marching, check region

@@ -95,8 +95,10 @@ test('Sunken Road lane strikes respect armor and drop stale hero targets', () =>
     id: ++g.serial, type: 'guard', a: 21, b: 10, i: cell(21, 10, g.width), to: cell(21, 10, g.width),
     max: 100, hp: 100, ready: 0, sector: 1,
   }
-  g.units.push(guard)
+  const shade = { ...guard, id: ++g.serial, type: 'shade', a: 20.75 }
+  g.units.push(shade, guard)
   step(g)
+  assert.equal(shade.hp, 100, 'the lane tower skips an undetected creep')
   const expected = Math.max(1, Math.round(
     rules.wave.lane.towerAttack * (100 - rules.wave.enemies.guard.armor) / 100,
   ))

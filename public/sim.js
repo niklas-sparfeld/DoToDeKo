@@ -19,10 +19,9 @@ import { halt, clearOrders, revive, distance, clearBuffs, clearStatus, tickStatu
 import { reap } from './rewards.js'
 import { stepCamp, stepRifles } from './camp.js'
 import { stepRange } from './range.js'
-import { stepSoilWorld } from './shovel.js'
+import { resolveRifleEffects } from './rifle-field.js'
 import { isTrenchworks } from './world-policy.js'
 import { tickTowerSoilLeveling, soilLeveling, commitLevelSite, snapshotGround, restoreGroundSnapshot } from './construction.js'
-import { stepRifleSkills } from './rifle-skills.js'
 import { winchCrew, flagBattle, captureLight, movePatrols, resolveLight, waveStep } from './light.js'
 import { isRookArena, stepRook, spawnRookStream, rookDefeated } from './rook.js'
 import { updateExploration, isVisible } from './explore.js'
@@ -725,26 +724,22 @@ export function step(g) {
   dispatchBlueprintJobs(g)
   if (g.light && g.phase === 'play') movePatrols(g, travel)
   if (isGreatwood(g) && g.phase === 'play') moveGreatwoodPatrols(g)
-  if (flagBattle(g) || isGreatwood(g) || isTrenchworks(g)) stepRifles(g)
+  const rifles = flagBattle(g) || isGreatwood(g) || isTrenchworks(g) ? stepRifles(g) : null
   updateExploration(g)
   updateGroundItems(g)
   if (g.phase === 'plan') {
-    if (isTrenchworks(g)) {
-      stepRifleSkills(g)
-      stepSoilWorld(g)
-    }
+    if (isTrenchworks(g)) resolveRifleEffects(g, g.trench)
     if (!defense) return tickPlanPhase(g)
     if (defense.ready(g)) beginWave(g)
     return
   }
   const greatwoodPlay = isGreatwood(g)
   g.shots = g.shots.filter((s) => --s.life > 0)
-  if (g.area === 'ruins') return stepRuins(g)
+  if (g.area === 'ruins') return stepRuins(g, rifles)
   if (defense) defense.beforeMovement?.(g)
   else spawnWave(g, currentWave(g), sectorStart(g))
   resolveBreaches(g, defense, marchRaiders(g))
-  if (flagBattle(g) || isGreatwood(g) || isTrenchworks(g)) stepRifleSkills(g)
-  if (isTrenchworks(g)) stepSoilWorld(g)
+  if (rifles) resolveRifleEffects(g, rifles)
   fireTowers(g, defense?.weapons)
   if (isGreatwood(g)) fireGreatwoodSiege(g)
   const broken = []
@@ -797,14 +792,14 @@ function tickGreatwoodPlan(g) {
   if (changed) updateGreatwoodVision(g)
 }
 
-function stepRuins(g) {
+function stepRuins(g, rifles) {
   if (!g.cleared) {
     fireTowers(g)
     for (const h of g.party) fight(g, h)
     if (g.light) captureLight(g)
     if (g.phase === 'lost') return
     fightLane(g)
-    if (flagBattle(g)) stepRifleSkills(g)
+    if (rifles) resolveRifleEffects(g, rifles)
     tickTimers(g)
   }
   const sector = Number.isInteger(g.frontier) ? g.frontier : 1

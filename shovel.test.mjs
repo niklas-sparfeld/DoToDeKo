@@ -100,21 +100,32 @@ test('Feldstellung is an opt-in versioned Endless TD world with soil policy and 
   assert.equal(camp.party[0].meleeItem, 'knife')
 })
 
-test('Feldstellung movement and shovel feedback follow the running planning clock', () => {
-  const g = readyTrench()
-  const f = g.party[0]
-  ticks(g, 25)
-  place(g, f, 9, 10)
-  assert.equal(act(g, { kind: 'campInput', input: {
-    forward: 1, right: 0, yaw: Math.PI / 2, pitch: 0, fire: false,
-  } }), undefined)
-  step(g)
-  assert.ok(f.a > 9)
-  ticks(g, 6)
-  place(g, f, 9, 10)
-  swing(g, f, 10, 10)
-  assert.equal(g.trench.soilEvents.at(-1).tick, g.trench.time)
-  assert.equal(trenchDepthAt(g, tile(10, 10)), 2)
+test('the same Rifleman input moves and digs once during practice and TD planning', () => {
+  const practice = fresh('endless', 1, 7, 'normal', undefined, 'sprengplatz')
+  assert.equal(act(practice, { kind: 'deploy', type: 'ranger' }), undefined)
+  assert.equal(act(practice, { kind: 'select', slot: 3 }), undefined)
+  for (const g of [practice, readyTrench()]) {
+    const f = g.party[0]
+    const store = g.trench ?? g.range
+    ticks(g, 25)
+    place(g, f, 9, 10)
+    assert.equal(act(g, { kind: 'campInput', input: {
+      forward: 1, right: 0, yaw: Math.PI / 2, pitch: 0, fire: false,
+    } }), undefined)
+    step(g)
+    assert.ok(f.a > 9)
+    ticks(g, 6)
+    place(g, f, 9, 10)
+    const before = store.time
+    swing(g, f, 10, 10)
+    assert.equal(store.time, before + 1)
+    assert.equal(store.soilEvents.at(-1)?.tick, store.time)
+    assert.equal(store.soilEvents.at(-1).depth, 2)
+    if (g.trench) assert.equal(trenchDepthAt(g, tile(10, 10)), 2)
+    const edits = store.soilEvents.length
+    step(g)
+    assert.equal(store.soilEvents.length, edits)
+  }
 })
 
 test('rifle tracing keeps moving raiders on their route coordinates', () => {

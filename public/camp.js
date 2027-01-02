@@ -1,8 +1,8 @@
-import { moveBody, topAt, campOpen } from './voxel-world.js'
-import { worldPolicy, isTrenchworks, shovelAllowed } from './world-policy.js'
-import { resolveMovementProfile, rifleBlastStride } from './movement.js'
+import { topAt, campOpen } from './voxel-world.js'
+import { worldPolicy, isTrenchworks } from './world-policy.js'
+import { moveRifleman, fireRifleman, advanceRifleClock, resolveRifleEffects } from './rifle-field.js'
 import { botMove } from './camp-ai.js'
-import { cell, worldCell, isGreatwood, fieldCell, x, boardRow, position } from './world.js'
+import { cell, isGreatwood, fieldCell, x, boardRow, position } from './world.js'
 import { greatwoodDeath } from './greatwood.js'
 import { creditKill } from './stats.js'
 import { pushNotice } from './notices.js'
@@ -12,15 +12,14 @@ import { slide, pointOpen } from './navigation.js'
 import {
   flags, flagOwner, contested, radius, capture, respawnTicks, rifleRadius,
   ticketStart, bleedTicks, deathTicket, recordDeath,
-  eyeOf, heightOf, rangerHeight, visible, sight, contactMemory, deathMemory,
+  eyeOf, heightOf, rangerHeight, visible, sight, contactMemory,
 } from './camp-map.js'
 import {
   ensureRangerKit, resetRangerKit, refillRangerKit, clearPlayerRangerSkills,
   clearActorRangerSkills, rangerKey, rangerShotDamage,
-  normalizeRangerSkills, stepRifleSkills, rangerControl, savePlayerInventory,
+  normalizeRangerSkills, rangerControl, savePlayerInventory,
   restorePlayerInventory, throwGrenade, teamPurse, PURSE_PER_SLOT, TEAM_SLOTS, rifleBattle,
 } from './rifle-skills.js'
-import { queueShovelSwing } from './shovel.js'
 import {
   RIFLE, WEAPONS, ensureRangerWeapon, starterRangerWeapon, refillRangerWeapons,
   resetRangerWeapon, startReload, advanceRifle, takeWeaponShot,
@@ -401,47 +400,6 @@ function selectWeaponSlotByName(f, name, options = undefined) {
   return false
 }
 
-function move(g, f, c, fighters) {
-  if (!f.player) return botMove(g, fighters, f)
-  if (!f.input || f.input.until < c.time) {
-    if (f.triggerSource === 'input') {
-      f.trigger = false
-      f.triggerSource = null
-      f.semiHeld = false
-      f.fireQueued = false
-    }
-    return { da: 0, db: 0, reload: false, crouch: false, slow: false }
-  }
-  const { forward, right, reload, jump, crouch, slow } = f.input
-  f.input.jump = false
-  f.input.reload = false
-  const stride = (crouch ? 0.58 : 1) * (slow ? 0.52 : 1)
-  const speed = 0.15 * stride / Math.max(1, Math.hypot(forward, right))
-  const s = Math.sin(f.yaw), k = Math.cos(f.yaw)
-  return { da: (s * forward + k * right) * speed, db: (s * right - k * forward) * speed, reload, jump, crouch, slow }
-}
-
-function travel(g, f, { da, db, jump, crouch: orderCrouch }) {
-  if (jump && f.grounded) f.vz = 0.23
-  f.vz -= 0.023
-  if (f.crouch && !orderCrouch && topAt(g, f.a, f.b, rifleRadius, f.z + rangerHeight) <= f.z)
-    f.crouch = false
-  if (orderCrouch) f.crouch = true
-  const profile = resolveMovementProfile(g, f)
-  ;[da, db] = rifleBlastStride(f, da, db)
-  const requested = Math.hypot(da, db)
-  const stride = 0.15 * (f.crouch ? 0.58 : 1) * (f.slow ? 0.52 : 1)
-  const budget = requested > 0 ? requested : stride
-  const { ground, z } = moveBody(g, f, da, db, f.z + f.vz, rifleRadius, heightOf(f), profile,
-    profile ? { budget } : undefined)
-  // Follow terrain steps down without an airborne tick on the lip.
-  const drop = profile ? profile.maxDown / 32 : 0.16
-  f.grounded = z <= ground || (f.grounded && f.vz <= 0 && f.z - ground <= drop)
-  f.z = f.grounded ? ground : z
-  if (f.grounded) f.vz = 0
-  f.i = f.to = worldCell(g, f.a, f.b)
-}
-
 function shoot(g, fighters, f) {
   const c = g.camp, bot = !f.player
   if ((f.blindTicks ?? 0) > 0 && bot) return
@@ -480,9 +438,7 @@ export function stepRifles(g) {
     time: 0, shots: [], deaths: [], nextRifleId: 1, grenades: [],
     grenadeBursts: [], fillers: [], nextFillerId: 1, saved: {}, buyOrders: [],
   })
-  l.time = (l.time ?? 0) + 1
-  l.shots = (l.shots ?? []).filter(s => l.time - s.time < 3)
-  l.deaths = (l.deaths ?? []).filter(d => l.time - d.time < deathMemory)
+  advanceRifleClock(l)
   const store = l
   const trench = isTrenchworks(g)
   const teal = (g.party ?? []).filter(h => h.type === 'ranger' && !h.respawn && h.hp > 0)
@@ -520,49 +476,29 @@ export function stepRifles(g) {
   const tealFillers = (store.fillers ?? []).filter(f => f.team === 0)
   const redTargets = [...red, ...redFillers]
   const tealTargets = [...teal, ...tealFillers]
+  const targets = [...redTargets, ...structures]
+  function hitOpponent(f, hit, aim) {
+    if (hit.target.filler) {
+      hurtMixedRifleTarget(g, store, hit.target,
+        zoneDamageFor(aim.weapon, hit.zone, aim.body), {
+          player: f.player, source: 'rifle', zone: hit.zone, weapon: aim.weapon, base: aim.body,
+        })
+      return
+    }
+    const dealt = Math.max(1, Math.round(zoneDamageFor(aim.weapon, hit.zone, aim.body) *
+      vulnFactor(hit.target)))
+    hit.target.hp = Math.max(0, hit.target.hp - dealt)
+    if (!hit.target.hp) {
+      hit.target.killedBy = {
+        player: f.player, source: 'rifle', zone: hit.zone, weapon: aim.weapon,
+      }
+      // Red bearers are removed by reap/cleanLane, which records their death.
+    }
+  }
   for (const f of teal) {
-    const order = move(g, f, l, teal)
-    f.slow = order.slow
-    const a0 = f.a, b0 = f.b
-    travel(g, f, order)
-    f.moving = Math.abs(f.a - a0) + Math.abs(f.b - b0) > 1e-4
-    advanceRifle(f)
-    if (order.reload) startReload(f)
-    const wants = !!(f.trigger || f.fireQueued)
-    if (!wants) f.spray = 0
-    const planning = trench && g.phase === 'plan'
-    if (!wants || f.cooldown || (g.phase !== 'play' && !planning) || g.camp?.winner != null) continue
-    const aim = takeWeaponShot(f, l.time)
-    if (!aim) continue
-    if (aim.weapon === 'shovel' && f.shovelMode === 'fill' && shovelAllowed(g)) {
-      queueShovelSwing(g, f, 'fill', g.tick ?? l.time)
-      continue
-    }
-    let shovelHit = false
-    for (const pellet of aim.shots) {
-      const hit = traceRifle(g, [...redTargets, ...structures], f, pellet.yaw, pellet.pitch,
-        l.shots, l.time, f.player, { range: aim.range, weapon: aim.weapon, melee: aim.melee })
-      if (!hit || hit.target.warded) continue
-      if (aim.weapon === 'shovel') shovelHit = true
-      if (hit.target.filler) {
-        hurtMixedRifleTarget(g, store, hit.target,
-          zoneDamageFor(aim.weapon, hit.zone, aim.body), {
-            player: f.player, source: 'rifle', zone: hit.zone, weapon: aim.weapon, base: aim.body,
-          })
-        continue
-      }
-      const dealt = Math.max(1, Math.round(zoneDamageFor(aim.weapon, hit.zone, aim.body) *
-        vulnFactor(hit.target)))
-      hit.target.hp = Math.max(0, hit.target.hp - dealt)
-      if (!hit.target.hp) {
-        hit.target.killedBy = {
-          player: f.player, source: 'rifle', zone: hit.zone, weapon: aim.weapon,
-        }
-        // Red bearers are removed by reap/cleanLane, which records their death.
-      }
-    }
-    if (aim.weapon === 'shovel' && !shovelHit && shovelAllowed(g))
-      queueShovelSwing(g, f, 'dig', g.tick ?? l.time)
+    moveRifleman(g, f, l.time, f.player ? undefined : { order: botMove(g, teal, f) })
+    if (g.phase === 'play' || trench && g.phase === 'plan')
+      fireRifleman(g, l, f, { targets, onHit: hitOpponent })
   }
   if (!trench) for (const u of red) {
     if (!u.hp || u.stun > 0 || g.phase !== 'play') continue
@@ -620,6 +556,7 @@ export function stepRifles(g) {
   // Reconcile again so departures and scheduled bearer arrivals take effect
   // on the same tick without creating duplicate actors.
   reconcileMixedFillers(g)
+  return store
 }
 
 function fillerTargetSites(g) {
@@ -834,12 +771,9 @@ export function stepCamp(g) {
   if (c.winner !== null || g.phase !== 'play') return
   reconcileCampRoster(g)
   const fighters = [...g.party, ...c.bots]
-  c.time++
+  advanceRifleClock(c)
   g.tick++
   c.intel ??= []
-  c.deaths ??= []
-  c.shots = c.shots.filter(s => c.time - s.time < 3)
-  c.deaths = c.deaths.filter(d => c.time - d.time < deathMemory)
   const shooting = []
   for (const f of [...fighters]) {
     if (f.respawn) {
@@ -854,18 +788,12 @@ export function stepCamp(g) {
     }
     // Break contact to recover. Humans and bots follow the same rule.
     if (f.hp < 100 && c.time - f.hurt >= 60) f.hp++
-    const order = move(g, f, c, fighters)
-    f.slow = !!order.slow
-    const a0 = f.a, b0 = f.b
-    travel(g, f, order)
-    f.moving = Math.abs(f.a - a0) + Math.abs(f.b - b0) > 1e-4
-    advanceRifle(f)
-    if (order.reload) startReload(f)
+    const order = moveRifleman(g, f, c.time, f.player ? undefined : { order: botMove(g, fighters, f) })
     const wantsFire = f.player ? !!(f.trigger || f.fireQueued) : !!(order.fire && (f.blindTicks ?? 0) <= 0)
     if (!wantsFire) f.spray = 0
     if (wantsFire) shooting.push(f)
   }
-  stepRifleSkills(g)
+  resolveRifleEffects(g, c)
   for (const f of shooting) {
     if (!f.hp || f.respawn) continue
     shoot(g, fighters, f)

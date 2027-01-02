@@ -5,7 +5,8 @@ import { slide, sweep } from './navigation.js'
 import { rules, currentWave, waves, waveSize, heroStats, heroDamageScale, item, enemy, awardXp, awardLaneGold, difficultyStats, difficultyAttack, partyHealthScale } from './config.js'
 import { W, cell, position } from './world.js'
 import { isAct1 } from './act1.js'
-import { slowFactor, vulnFactor, absorb } from './combat.js'
+import { targetableUnit } from './invisible.js'
+import { slowFactor, vulnFactor, absorb, weaponSight } from './combat.js'
 import { halt, clearOrders } from './units.js'
 import { creditKill } from './stats.js'
 import { pushNotice } from './notices.js'
@@ -172,14 +173,16 @@ function push(g, side, foes, direction, paths) {
     const range = u.structure ? l.towerRange : 1.15
     // Towers draw fire onto escort creeps before targeting heroes.
     if (u.structure && u.ready > g.tick) continue
+    const sight = weaponSight(g, u, { reach: range, canTarget: (_, v) => !v.locked })
     let target, shot, best = Infinity
     for (const v of foes) {
       if (v.hp <= 0 || v.locked) continue
       const d = Math.hypot(u.a - v.a, u.b - v.b)
       const score = d + (u.structure && (v.active || v.type === 'champion') ? 20 : 0)
       if (d <= (u.structure ? range : 4) && score < best) {
-        const ray = d <= range ? attackRay(g, u, v) : null
-        if (ray && !ray.clear) continue
+        // A creep may pursue beyond striking distance without firing through cover.
+        const ray = d <= range ? sight(v) : null
+        if (d <= range ? !ray : !targetableUnit(g, v)) continue
         target = v
         shot = ray
         best = score

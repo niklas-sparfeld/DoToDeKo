@@ -1,0 +1,79 @@
+# Composing existing worlds in JavaScript
+
+Continue [Composable worlds](composable-worlds.md) on playable boards. The first
+milestone is a simple Sprengplatz. Put a Rifleman with a legal loadout on terrain
+with destructible objects and let the normal simulation run. The map supplies
+spawn points, supplies and reset. Adding objectives, opponents or a builder
+should leave the weapon and terrain code untouched.
+
+## How to write a rule
+
+Use ordinary game code. No editor format, DSL, interpreter, global event bus or
+mandatory phase machine. Keep functions in modules and save only plain state.
+Introduce shared operations when two concrete callers need them.
+
+- **Time** belongs to the activity being measured. Compare a due tick with
+  the simulation clock that advances during that activity. Advance a repeating
+  deadline from its previous deadline. Pause stops the simulation. Construction
+  and digging may continue while an enemy release clock is stopped.
+- **Events** come from the operation that knows what happened. Return ordered
+  arrivals, deaths or impacts to the immediate caller. React once before the
+  next dependent operation. Keep the existing movement before fire and
+  casualty processing after fire. Avoid polling snapshots to infer events.
+- **Authority** stays with the simulation. A JS query tells the preview and the
+  command handler whether this actor may perform this action now. Check again
+  before queued work mutates the world. Selectable characters and equipment
+  determine what can enter play. An in-flight projectile still resolves after
+  its shooter leaves. Keep terrain constraints, ownership and legal target
+  checks independent of selection.
+- **State** can include a local round number or a display label. No shared
+  phase list should determine which mechanics can coexist. For example, a
+  team can lose building permission while inspection and combat continue.
+
+## Ordered implementation
+
+1. **Share live mechanics first (started).** [Rifle field](../../public/rifle-field.js)
+   owns input expiry, locomotion, weapon timing, field firing, rockets and
+   effect resolution. Timberwatch keeps its simultaneous shooting order.
+   Sprengplatz and Feldstellung use the same blast then shovel settlement.
+   Lane towers and creeps use shared weapon sight. Verify the same player
+   input in both soil worlds, unseen lane targets, cover, reload, pause,
+   projectile replay and the existing camp and mixed battle flows.
+2. **Finish the simple practice board.** Trace selection from world creation
+   through deployment, inventory, commands, bots and HUD. Keep today's
+   available kits. Resolve physical effects from the equipped item and
+   actual terrain and structure data. Remove repeated destination tests in
+   world-policy, rifle-skills, range-impact and range-terrain as each caller
+   moves. Share the actor and ordnance pass in sim, camp and range. Retire
+   the separate range tick. Keep refills and repairs local. Verify two shots
+   in one tick, blocked exits, falling, reset, invalid loadouts and restore
+   mid-flight. Check the desktop rockets scenario.
+3. **Make League a core combat consumer.** In lane and ai, separate the
+   Nexus reinforcement timer and guard growth from pursuit, strike and death.
+   Share those operations with existing hero and tower combat where the rules
+   agree. Keep the lane bounds, escort preference, lock order, ferry crew,
+   XP and Nexus result in scenario code. Verify both sides, a dead target
+   during windup, cover, champion respawn, simultaneous losses and Ferry Bell.
+4. **Exercise triggers and permissions in Gathering Storm.** First honor
+   opposite-flank constraints within eligible roads. Keep descriptive names
+   until reveal and preserve the deliberate scout and boss warnings. Generate
+   reinforcement choices independently of public terrain seeds and retain
+   them through retry and reconnect. Test the actual wire view and bot inputs.
+   Keep the private schedule separate from frozen observer views.
+   Use the last ready vote and completion of outstanding work to attempt the
+   same atomic commit. Resolve proposals, close editing, then reveal. A timer
+   releases the army. The last release and casualty batch including offspring
+   determine settlement. Grant the budget once. Verify takeover, late edits,
+   pause and replay at each boundary. Keep planning untimed.
+5. **Validate reuse before adding a game style.** Compare Storm with the
+   Three Watches clock and Maul sends. Exercise a timer and a ready vote as
+   independent triggers for the same action in a headless test. Reuse an
+   existing release operation only where ordering, spacing and ownership
+   agree. Check Greatwood patrols and Last Light capture continue during the
+   correct clocks. New combinations should need ordinary setup and local
+   rules without a new branch in shared combat or movement.
+
+Each increment keeps deterministic 20 Hz replay and existing campaign
+destinations. Follow the [development index](../development.md) for focused
+checks and publication. Coordinate incompatible save changes separately
+before deployment. Never migrate or reset deployed state.

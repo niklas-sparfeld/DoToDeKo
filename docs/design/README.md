@@ -2,6 +2,7 @@
 
 ## Standing design decisions
 
+- [Core RTS plan](core-rts.md) applies shared mechanics to Sprengplatz, League and round defense using ordinary JavaScript, timers and local events.
 - [Composable worlds](composable-worlds.md) continues the RTS work. The [caravan](../../caravan.test.mjs) demonstrates persistent arrivals and delayed orders. Board coordinates use layout dimensions. Static placement uses map masks. Discovery queries are shared. [World-controlled visibility](composable-worlds.md#world-controlled-visibility) now reaches desktop clients. Splitter behavior travels with its unit definition. Heroes and towers share sight checks and damage accounting. The guarded caravan opens a gate on region entry and shares release timing with Maul.
 - [Shared RTS simulation](shared-rts.md) is complete. Maul runs on one battlefield. See the [crossing example](../../crossing.test.mjs) and [world authoring guide](../add-world.md) for shared orders, routes and combat.
 - [Per-player building slots in each world](building-slots.md) requires an even split of each world’s team limit and both counters inside the gold panel. Implemented for campaign and route-selected worlds; area-practice boards keep cumulative rules.

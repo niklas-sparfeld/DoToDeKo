@@ -24,7 +24,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Structural destruction | structure-material, structure-blueprint, structure-damage, structure-mesh | voxel-grid, voxel-world, voxel-models, cover-models, land-models | destruction |
 | Terrain and exploration | world, explore, discovery, observation, observer-client, greatwood-vision, [terrain.json](../config/terrain.json), [exploration.json](../config/exploration.json) | land, terrain | content, worldgen, explore, observation, server-streams |
 | Endless starts, repeats and retries | state, config | expedition, act1, scene | endless, voxel, roster |
-| Sprengplatz range and weapons | state, modes, range, range-impact, range-ground, range-terrain, range-structure, world-policy, range-models, range-foundation-mesh, range-mesh-worker, range-blast | rifle, rifle-skills, camp, voxel-world, camp-scene, scene, terrain | destruction-range, destruction-excavation, endless, rifle, rifle-skills, camp, server-runs, server-persistence |
+| Sprengplatz range and weapons | state, modes, range, rifle-field, range-impact, range-ground, range-terrain, range-structure, world-policy, range-models, range-foundation-mesh, range-mesh-worker, range-blast | rifle, rifle-skills, camp, voxel-world, camp-scene, scene, terrain | destruction-range, destruction-excavation, endless, rifle, rifle-skills, camp, server-runs, server-persistence |
 | Campaign entry limits and roles | state, expedition, campaign | command-hero, [progression](../config/README.md#progression) | discovery, journey, journey-playthrough, expedition |
 | [Deep Wood route](design/deep-wood.md) and campaign roads | campaign, forest lifecycles, state, command-world | hud-status, client, server | journey-playthrough, forest-lifecycle, mapart, server-runs, server-persistence |
 | Greatwood forest | greatwood-map, greatwood-lifecycle, greatwood, greatwood-vision | state, world, explore, sim | greatwood, greatwood-map, greatwood-lifecycle, greatwood-balance, game, journey-checkpoints, forest-lifecycle |
@@ -39,8 +39,8 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Last Light | light, light-ui | light-models | last-light |
 | Maul War duel and captain | [maul-war](design/maul-war.md), maul, maul-ui, world, sim, actions, state, server | defense-field, defense-routes, pathing, gold, building-slots, relocate, combat, tower-fire, command-construction, balance/maul.mjs | maul, campaign-slice, campaign-results, roster, server-runs |
 | Sunken Road, Rook arena | lane, ai, rook, rook-map, rook-ui | config, pathing | lane, ai, rook, journey |
-| Timberwatch and Rifleman | camp, rifle, rifle-skills | camp-map, camp-client, camp-ai | camp, camp-overlay, rifle, rifle-skills |
-| Shots, splash, cover, friendly fire | tower-fire, combat, attack-ray, voxel-world | actions, sim | attack-ray, hero, collision, rifle-skills |
+| Timberwatch and Rifleman | camp, rifle, rifle-field, rifle-skills | camp-map, camp-client, camp-ai | camp, camp-overlay, rifle, rifle-skills |
+| Shots, splash, cover, friendly fire | tower-fire, combat, attack-ray, voxel-world | actions, sim, lane | attack-ray, lane, hero, collision, rifle-skills |
 | Heroes, XP, equipment | [loadouts.json](../config/loadouts.json), config, units, inventory | actions, rewards, choices | content, hero, hero-movement, kits, inventory |
 | Hero shortcuts and casts | input, input-hero, input-orders, castmodes, bindings, hero-stats | actions, command-hero, units, config, hud | hero, hero-movement, hero-input, castmodes, bindings, controls, lol-controls |
 | Foreman orders | actions, command-construction, construction, builders, selection, groups, targeting, relocate | state, sim, input-builder, input-orders | foreman, builder-input, groups, selection, towerInfo, journey-orders, journey-checkpoints |
@@ -67,7 +67,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Local minimap | minimap, camera | map-markers, camp-minimap | camera, ping |
 | World overview | mapart, camera | art, map-markers | camera, voxel, ping |
 | Scene and models | scene, voxels, voxel-models | land, camp-scene, light-models | voxel, collision, rook |
-| Feldstellung trench TD and shovel | [shovel design](design/rifleman-shovel.md), world-policy, soil-ground, range-ground, range-terrain, trench-ground, trenchworks-map, shovel, range-impact | range, rifle, rifle-skills, construction, command-construction, movement, pathing, voxel-world | shovel, destruction-excavation, destruction-range, terrain-movement, rifle, rifle-buy, rifle-skills, construction, roster, server-persistence |
+| Feldstellung trench TD and shovel | [shovel design](design/rifleman-shovel.md), world-policy, soil-ground, range-ground, range-terrain, trench-ground, trenchworks-map, shovel, rifle-field, range-impact | range, rifle, rifle-skills, construction, command-construction, movement, pathing, voxel-world | shovel, destruction-excavation, destruction-range, terrain-movement, rifle, rifle-buy, rifle-skills, construction, roster, server-persistence |
 | [Clay rendering](design/clay/README.md) | graphics-settings, clay-material, clay-geometry, clay-soil, range-tone, scene | client-settings, voxels, voxel-models, land, terrain-lod, camp-scene, structure-mesh | settings, client-startup, i18n, voxel, terrain-lod, destruction-range, destruction-excavation, client-perf |
 
 ## Styles

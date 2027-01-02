@@ -113,6 +113,10 @@ and [deployment](infra/README.md#deploying-changes) for VM access.
   coordinate deployment. See
   [contributing](docs/contributing.md#routes-one-campaign-map) and
   [development](docs/development.md#contracts).
+- Follow the [core RTS plan](docs/design/core-rts.md). Express scenario rules
+  in JavaScript with local timers, ordered events and action checks. Keep
+  Riflemen, destruction and League combat in the shared simulation. No DSL,
+  scripting engine or mandatory phase framework.
 - Require a second concrete example before generalizing a system.
 
 Archive: annotated tag `archive/story-before-removal` (commit 55c553586c623729584989a40cfa9d694bd550103c2202594ada6cbc1ec07076). Access it ONLY on explicit user request via `git show <ref>:<path>` or a detached worktree; never restore the whole old tree.
