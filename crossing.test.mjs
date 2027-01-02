@@ -55,8 +55,9 @@ const field = {
     if (guard.ready === dormant && g.units.length && g.units.every(u => u.i === gate)) guard.ready = g.tick
     return new Map(g.roads)
   },
-  arrive(g, u, goal) {
-    g.arrivals.push([u.id, u.i, goal])
+  afterMovement(g, completed) {
+    for (const { unit, goal } of completed) g.arrivals.push([unit.id, unit.i, goal])
+    return new Set(completed.map(event => event.unit))
   },
 }
 

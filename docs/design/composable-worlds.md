@@ -1,0 +1,106 @@
+# Composable world simulation
+
+This continues [shared RTS](shared-rts.md). Its Maul and group contracts still apply.
+The first increment covers movement outcomes. Geometry, death consequences and
+capability composition below are future work.
+
+## Authoring goal
+
+A destination chooses the initial terrain, entities, relationships, orders and
+rules. Its game type emerges during play. A map author should be able to move a
+splitter to another battlefield with its behavior intact, or change deliveries
+into breaches on the same road by changing the objective alone.
+
+Keep destination identity for catalog lookup, creation, validation, translation,
+presentation and campaign results. Resolve behavior in ordinary modules outside
+saved state. A theme can choose trees and art. Shared mechanics should read the
+actual terrain, visibility, actor capabilities and orders. A bag of booleans
+that mirrors today's destination list would keep the same coupling.
+
+| Author needs | Mechanism | Example |
+| --- | --- | --- |
+| Decide whether an action is legal | Synchronous query before mutation | Proposed tower preserves required routes |
+| Know what holds now | State or spatial query | Hostiles currently in a clearing |
+| Know what happened and why | Ordered facts from the responsible pass | A specific unit completed a specific leg |
+| Remember work across ticks | Plain saved state | Departure tick after unloading |
+| Decide what happens next | Entity, region or scenario behavior | Split, open a gate, count deliveries |
+
+An end-of-tick diff loses intermediate changes, cause and ordering. Two hits
+and a heal can leave health unchanged. Use diffs for observation if useful.
+Avoid a global bus, recursive dispatch, stored function references, a generic
+scripting language and a wholesale entity storage rewrite. Add a shared
+operation only with two concrete consumers.
+
+## First increment — completed orders
+
+[March](../../public/march.js) advances each eligible actor once. It returns
+completed legs in roster order. Each record captures the actor reference, the
+goal just reached and whether the queue ended. The actor is live. Reading its
+current order can already give the *next* goal. Consume the records immediately,
+never retain them across phases or serialize them.
+
+[Groups](../../public/command-groups.js) keep the completed member's cursor
+one past the last order while slower members catch up. Common prefix compaction
+eventually leaves an empty queue. A new order can resume an idle member. A
+queued or newly issued leg first moves on the next movement pass.
+
+The [field](../../public/defense-field.js) resolves movement before firing.
+The scenario returns the actors to remove. A surviving actor can wait, take
+damage or receive an order. The field presents casualties after firing, then
+removes them, compacts groups and ages effects. These are local phase batches.
+Introduce additional facts only when behavior needs them.
+
+- [Maul](../../public/maul.js) charges final arrivals to their assigned keeps
+  and removes them before targeting. Evaluate the result after both sides act.
+- [Crossing](../../crossing.test.mjs) records and consumes both columns.
+- [Caravan](../../caravan.test.mjs) uses the same field. A cart waits under
+  fire at market and gets another order immediately at the depot. Loss wins
+  over delivery victory in the same tick. The test restores during unloading
+  from JSON and rebuilds routes. It exercises no campaign save reader.
+- Single-goal defense still uses `g.next`. [Simulation](../../public/sim.js)
+  interprets completions as breaches and owns the keep marker used by shields.
+  Its combat and reward paths remain distinct.
+
+This probe covers the delivery loop and destruction only. A hostile tower
+tests targeting. Neutral diplomacy, bandits, gates and nests remain design
+probes. Keep the example headless and outside the catalogue.
+
+## Next increments
+
+Land each independently with focused player flows and deterministic replay.
+Keep one authoritative model and delete displaced branches and tests.
+
+1. **Separate geometry from identity.** Trace [world](../../public/world.js)
+   through navigation, projection, picking and the minimap. Take bounds and
+   coordinate transforms from the generated layout. Eliminate width inference
+   and forest predicates in coordinate math. Preserve tile IDs based on
+   `g.width`, ordinary board offsets and Maul's divider. Prove two layouts
+   of equal width can have different heights and round-trip their edge tiles.
+   Then move construction masks and exploration rules separately. Run the
+   same placement rule on different layouts and different rules on one layout.
+   Check construction, traversal, exploration and desktop voxel projection.
+2. **Make death behavior portable.** Trace [rewards](../../public/rewards.js),
+   [splitters](../../public/forked-path.js) and Maul accounting. Capture victim,
+   position, source and launch credit before cleanup. Process a stable casualty
+   batch once. Splitting belongs to the unit definition. Supply spawn scaling,
+   team, IDs and remaining orders from the active encounter. Bounties, caps,
+   XP and victory belong to its rules. Verify deaths versus leaks, children
+   surviving cleanup, no duplicate payouts and Maul attribution. Exercise the
+   same splitter on two layouts before extracting more behavior.
+3. **Compose capabilities.** Start with a concrete pair sharing an operation,
+   such as a moving attacker and a stationary weapon. Keep authority, side,
+   hostility, visibility, range and damage attribution independent. Demonstrate
+   reuse through actual targeting and damage. Keep specialized soil, rifle and
+   movement implementations until they share a real operation.
+4. **Compose objectives and schedules.** Extend the caravan with a gate that
+   opens on region entry and a nest whose destruction stops releases. Specify
+   ordering for crossing, spawning and destruction before coding. Reuse an
+   existing live scenario as the second consumer. A new combination of existing
+   operations should require only setup, behaviors and normal registration.
+   No copied tick, central destination branch or new game-type switch.
+
+Keep the deterministic 20 Hz simulation and the existing campaign boundary.
+Check save and replay during a pending action and after resolution. For playable
+changes validate every nested board and checkpoint. Coordinate incompatible
+state changes before deployment. Follow [development](../development.md) for
+focused and publication checks.

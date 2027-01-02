@@ -10,19 +10,23 @@ import { slowFactor } from './combat.js'
 // contain interleaved marchers, each following its assigned route once.
 export function marchRaiders(g, routes) {
   const march = beginMarch(g)
-  const home = sectorEnd(g)
+  const completed = []
+  const home = routes ? null : sectorEnd(g)
   for (const u of g.units) {
-    if (u.task || u.structure || !(u.hp > 0) || u.reachedKeep) continue
+    if (u.task || u.structure || !(u.hp > 0)) continue
     const goal = routes ? marchGoal(g, u) : home
     if (goal == null) continue
     const next = routes ? routes.get(goal) : g.next
     if (!next) throw new Error('Missing raider route for goal ' + goal)
     if (!march(u, next, goal, enemy(u).speed)) continue
-    if (routes && finishOrder(g, u)) {
-      u.to = routes.get(marchGoal(g, u))[u.i]
-      u.p = 0
-    } else u.reachedKeep = true
+    if (routes) finishOrder(g, u)
+    const nextGoal = routes ? marchGoal(g, u) : null
+    completed.push({ unit: u, goal, final: nextGoal == null })
+    u.to = nextGoal == null ? u.i : routes.get(nextGoal)[u.i]
+    u.p = 0
+    u.moving = nextGoal != null
   }
+  return completed
 }
 
 function beginMarch(g) {

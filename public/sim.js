@@ -744,8 +744,7 @@ export function step(g) {
   if (g.area === 'ruins') return stepRuins(g)
   if (defense) defense.beforeMovement?.(g)
   else spawnWave(g, currentWave(g), sectorStart(g))
-  marchRaiders(g)
-  resolveBreaches(g, defense)
+  resolveBreaches(g, defense, marchRaiders(g))
   if (flagBattle(g) || isGreatwood(g) || isTrenchworks(g)) stepRifleSkills(g)
   if (isTrenchworks(g)) stepSoilWorld(g)
   fireTowers(g, defense?.weapons)
@@ -847,7 +846,8 @@ function spawnWave(g, wave, start) {
   }
 }
 
-function resolveBreaches(g, defense) {
+function resolveBreaches(g, defense, arrivals) {
+  for (const { unit } of arrivals) unit.reachedKeep = true
   g.units = g.units.filter((u) => {
     if (!u.reachedKeep) return true
     if (!(u.hp > 0)) return true

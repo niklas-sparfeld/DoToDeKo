@@ -2,6 +2,8 @@
 
 **Implemented after the [forward-only cleanup](forward-only.md).** Read [AGENTS.md](../../AGENTS.md), the relevant [development index](../development.md) rows and [world creation guide](../add-world.md). This direction supersedes the two-board implementation instructions in [Maul War](maul-war.md). Keep its gameplay.
 
+See [composable worlds](composable-worlds.md) for the next steps and the current movement contract.
+
 ## Design from the scenario author's perspective
 
 A map author should describe who acts, what orders they receive, where they go and what their actions mean. The simulation should execute those orders consistently, whether the player, a bot or the scenario issued them. Tower defense is one use of those mechanics. A wave counter, an enemy roster and a keep are assumptions to justify at the scenario boundary.
@@ -25,7 +27,7 @@ A saved selection or control group is a client shortcut. Selecting, recalling or
 
 ## Current implementation boundary
 
-[March](../../public/march.js) advances groups of units toward assigned goals and marks arrivals. [Tower fire](../../public/tower-fire.js) takes a ready tower and encounter targeting and friendly-fire rules. Both ordinary defense and Maul use them. The opposite-goal case in [traversal](../../traversal.test.mjs) exercises two routes on the same terrain.
+[March](../../public/march.js) advances groups of units toward assigned goals and reports completed legs. [Tower fire](../../public/tower-fire.js) takes a ready tower and encounter targeting and friendly-fire rules. Both ordinary defense and Maul use them. The opposite-goal case in [traversal](../../traversal.test.mjs) exercises two routes on the same terrain.
 
 [Watch defense](../../public/watch-defense.js) now selects the rules for the four trade forests. Three Watches, Forked Path and Ironwood share the timed schedule lifecycle. Gathering Storm owns its votes, reveal and round resolution. The common simulation has no individual branches for those four worlds. Greatwood, Rook, Last Light and the other distinct encounters still have their own integration points.
 

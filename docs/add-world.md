@@ -25,12 +25,19 @@ and a result rule before adding state. See the [shared RTS boundaries](design/sh
   [Maul](../public/maul.js) uses the same [field tick](../public/defense-field.js)
   with purchases, walking builders and life loss. It checks both keeps
   after the pass so simultaneous breaches can draw.
+- **Persistent arrivals.** Follow the [caravan](../caravan.test.mjs) to wait
+  at a destination, receive fire and issue a return order. See the
+  [composition plan](design/composable-worlds.md) for ownership and timing.
 
 Call `tickDefenseField` once per active 20 Hz tick for a grouped defense.
 Its `prepare` callback runs after construction timers and returns current
-routes. The field marches once, reports arrivals before firing, then
-reports casualties, compacts groups and ages effects. Score in `arrive`
-and `killed`. Leave roster removal to the field. The caller advances
+routes. After one march, `afterMovement(g, completed)` receives a nonempty
+batch of `{ unit, goal, final }` records in roster order. Return a Set of
+unit references to remove before firing. Omit the handler to keep everyone.
+A finished group member waits for new orders. Use the record's goal because
+the current order may have advanced. After firing, `afterCombat(g, dead)`
+receives casualties before removal. Leave roster edits to the field, which
+then compacts groups and ages effects. The caller advances
 `g.tick` once. Store plain data, including any pending event tick, goals,
 group queues and actor progress. Rebuild transient maps after restore.
 The crossing round-trips a headless snapshot through JSON. Playable boards

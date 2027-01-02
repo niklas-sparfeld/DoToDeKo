@@ -117,6 +117,24 @@ test('mixed-speed marchers share intent, advance independently and split without
   assert.equal(guard.i, west)
   assert.ok(ox.i !== west && ox.i !== east)
   assert.equal(runner.commandGroup, ox.commandGroup)
+  // A fast member can finish the whole queue while its peer is still on
+  // the first leg. Appending must resume it without replaying either leg.
+  const mixed = structuredClone(g)
+  const [fast, slow] = mixed.units
+  slow.stun = 2000
+  const completions = []
+  for (let n = 0; n < 1000; n++) {
+    for (const event of marchRaiders(mixed, routes)) {
+      if (event.unit === fast) completions.push([event.goal, event.final])
+    }
+    compactGroups(mixed)
+  }
+  assert.deepEqual(completions, [[west, true]])
+  assert.equal(marchGoal(mixed, fast), undefined)
+  assert.ok(orderMarch(mixed, 0, [1, 2], east, routes, { append: true }))
+  assert.equal(fast.to, routes.get(east)[west])
+  assert.equal(slow.orderIndex, 0)
+  assert.equal(fast.orderIndex, 2)
   const progress = structuredClone([runner, ox])
   assert.ok(orderMarch(g, 0, [3], null, routes))
   assert.notEqual(guard.commandGroup, runner.commandGroup)
@@ -130,8 +148,8 @@ test('mixed-speed marchers share intent, advance independently and split without
     game.units.splice(1, 1)
     compactGroups(game)
     assert.equal(marchGoal(game, game.units[0]), west)
-    for (let n = 0; n < 1800 && !game.units.every(u => u.reachedKeep); n++) marchRaiders(game, routes)
-    assert.ok(game.units.every(u => u.reachedKeep))
+    for (let n = 0; n < 1800 && game.units.some(u => marchGoal(game, u) != null); n++) marchRaiders(game, routes)
+    assert.ok(game.units.every(u => marchGoal(game, u) == null))
     assert.deepEqual(game.units.map(u => u.i), [west, east, east])
   }
   assert.deepEqual(copy.units, g.units)

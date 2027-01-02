@@ -37,9 +37,7 @@ export function currentOrder(g, actor) {
 export function finishOrder(g, actor) {
   const queue = orderQueue(g, actor)
   if (currentOrder(g, actor)?.kind !== 'march') queue.shift()
-  else if (actor.orderIndex + 1 < queue.length) actor.orderIndex++
-  else return false
-  return true
+  else actor.orderIndex++ // One past the last leg means idle while peers finish.
 }
 
 export function marchGoal(g, unit) {
@@ -75,7 +73,7 @@ export function orderMarch(g, side, ids, goalTile, routes, { append = false } = 
   const wanted = new Set(ids)
   const members = g.units.filter(u => wanted.has(u.id))
   if (wanted.size !== ids.length || members.length !== ids.length ||
-      members.some(u => u.side !== side || !(u.hp > 0) || u.reachedKeep ||
+      members.some(u => u.side !== side || !(u.hp > 0) ||
         (!stop && (!(next[u.i] >= 0) || !(next[u.to] >= 0))))) return false
 
   // Appending must preserve a complete route between successive destinations.
@@ -101,7 +99,7 @@ export function orderMarch(g, side, ids, goalTile, routes, { append = false } = 
     actors.forEach((u, i) => {
       u.orderIndex = indices[i]
       if (stop) u.moving = false
-      else if (orders.length === 1 && u.p === 0) u.to = next[u.i]
+      else if (u.orderIndex === orders.length - 1 && u.p === 0) u.to = next[u.i]
     })
   }
   compactGroups(g)
@@ -122,7 +120,7 @@ export function validCommandGroups(g, validBuilderOrder, validMarchOrder) {
     const builder = roster === g.party
     const owner = owners.get(id)
     if (owner && (builder || owner.builder || owner.side !== actor.side)) return false
-    if (builder ? index !== 0 : index >= Math.max(1, queue.length)) return false
+    if (builder ? index !== 0 : index > queue.length) return false
     if (!owner) {
       if (!queue.every(o => o && typeof o === 'object' &&
           (builder ? validBuilderOrder(actor, o) : validMarchOrder(actor, o)))) return false

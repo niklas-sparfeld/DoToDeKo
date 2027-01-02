@@ -375,21 +375,30 @@ function keepForGoal(g, goal) {
 
 const maulOutcomes = {
   statsGame: (g, tower) => tower.side === 0 ? g : null,
-  arrive(g, u, goal) {
-    const keep = keepForGoal(g, goal)
-    const loss = Math.max(1, Number.isFinite(u.leak) ? u.leak : (enemy(u).leak ?? 1))
-    const taken = Math.min(keep.hp, loss)
-    keep.hp -= taken
-    const issuer = recordGroupResult(g, keep, u, 'leaked')
-    if (u.side === 0) recordBattleLivesTaken(g, issuer, taken)
-    else recordBattleLeak(g)
-    u.leaked = true
+  afterMovement(g, completed) {
+    const leaving = new Set()
+    for (const { unit: u, goal, final } of completed) {
+      if (!final) continue
+      leaving.add(u)
+      const keep = keepForGoal(g, goal)
+      const loss = Math.max(1, Number.isFinite(u.leak) ? u.leak : (enemy(u).leak ?? 1))
+      const taken = Math.min(keep.hp, loss)
+      keep.hp -= taken
+      const issuer = recordGroupResult(g, keep, u, 'leaked')
+      if (u.side === 0) recordBattleLivesTaken(g, issuer, taken)
+      else recordBattleLeak(g)
+      u.leaked = true
+    }
+    return leaving
   },
-  killed(g, u, goal) {
-    const issuer = recordGroupResult(g, keepForGoal(g, goal), u, 'killed')
-    if (u.side === 0) recordBattleFriendlyKill(g, issuer)
-    else recordBattleKill(g, u.killedBy?.player, { defended: true })
-    u.killed = true
+  afterCombat(g, dead) {
+    for (const u of dead) {
+      const goal = marchGoal(g, u)
+      const issuer = recordGroupResult(g, keepForGoal(g, goal), u, 'killed')
+      if (u.side === 0) recordBattleFriendlyKill(g, issuer)
+      else recordBattleKill(g, u.killedBy?.player, { defended: true })
+      u.killed = true
+    }
   },
 }
 
