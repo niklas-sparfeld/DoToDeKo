@@ -139,7 +139,11 @@ to one keep. On shared ground check every affected objective.
   `state.js` and use `forest-validation.js` for shared four-way road distances
   and clearing checks. Keep world-specific requirements in the map module.
   Destinations are isolated local boards; do not add cross-sector remapping.
-- Terrain permissions belong to `world.js`/`buildableAt` and exploration to
+- Generate static construction restrictions in the layout's `unbuildable`
+  mask, indexed by local tile. Finalize it after terrain and lane generation
+  or layout compaction. Keep live trees, side ownership and changing objectives
+  in `world.js`/`buildableAt`. Placement still validates routes and occupancy.
+  Exploration belongs to
   `explore.js` (`isExplored`, `isHidden`, `isVisible`). Explored forest ground
   stays revealed permanently; derive discovery masks outside saved state and
   keep any sight mask mirrored to discovery. Pathing, scene, minimap and world

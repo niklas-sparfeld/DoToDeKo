@@ -1,7 +1,7 @@
 # Composable world simulation
 
 This continues [shared RTS](shared-rts.md). Its Maul and group contracts still apply.
-Movement outcomes and board coordinates are implemented. Terrain permissions,
+Movement outcomes, coordinates and static placement masks are implemented. Exploration,
 death consequences and capability composition remain open.
 
 ## Authoring goal
@@ -75,11 +75,12 @@ Keep one authoritative model and delete displaced branches and tests.
    their existing wrapped exploration strips and Maul offsets. The
    [camera test](../../camera.test.mjs) round-trips the corners of equal-width
    rectangles with different heights through rotated picking and the minimap.
-   This establishes coordinates only. Map selection, construction masks,
-   visibility and terrain rendering still have forest branches. Move masks
-   and exploration rules separately. Run the same placement rule on different
-   layouts and different rules on one layout. Check construction, traversal,
-   exploration and desktop voxel projection.
+   Static construction now reads the generated local mask across layouts.
+   [Forest lifecycle](../../forest-lifecycle.test.mjs) compares the construction
+   grid with placement permissions after compaction. Live access checks,
+   visibility, map selection and terrain rendering still have scenario branches.
+   Next separate permanent discovery from current sight. Exercise different
+   exploration rules on one layout and the same rule on different layouts.
 2. **Make death behavior portable.** Trace [rewards](../../public/rewards.js),
    [splitters](../../public/forked-path.js) and Maul accounting. Capture victim,
    position, source and launch credit before cleanup. Process a stable casualty

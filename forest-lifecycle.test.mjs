@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { step, snapshotState, restoreState } from './public/game.js'
 import { availableCharacters } from './public/expedition.js'
 import { buildingSlotUsage } from './public/building-slots.js'
-import { boardTiles } from './public/world.js'
+import { boardTiles, buildableAt, mapAt, sectorEnd } from './public/world.js'
 import { isExplored, isHidden, isVisible } from './public/explore.js'
 import {
   FORESTS, freshEncounter, branchEntriesConnected, assertCoordinatesContinuous, assertSharedSlots, play,
@@ -30,6 +30,14 @@ test('all forests create deterministic seeded encounters with explicit roles, sh
     if (spec.id === 'greatwood') assert.ok(roles.includes(0) && roles.includes('ranger'))
     else assert.deepEqual(roles, [-1, -2])
     assertSharedSlots(a, [1, 2, 3])
+    const layout = mapAt(a, 0)
+    assert.equal(buildableAt(a, sectorEnd(a)), false, spec.id + ' keep stays clear')
+    // The construction grid shows every open site allowed by the layout.
+    for (let i = 0; i < boardTiles(a); i++) {
+      const shown = !layout.tree[i] && !layout.unbuildable[i]
+      assert.equal(buildableAt(a, i), shown, spec.id + ' construction grid at ' + i)
+      if (shown && spec.id !== 'greatwood') assert.ok(layout.gladeMask[i])
+    }
     branchEntriesConnected(a)
     assertCoordinatesContinuous(a)
   }

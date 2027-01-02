@@ -669,6 +669,35 @@ function generateMaulMap(map) {
   map.tree[7 * W + W - 1] = 0
 }
 
+// Static placement belongs to the generated layout. Trees and live
+// restrictions are checked separately when a builder proposes a site.
+function sectorConstructionMask(map) {
+  const blocked = new Uint8Array(map.width * map.height)
+  if (map.area === 'range' || map.area === 'camp') return blocked.fill(1)
+  if (map.area === 'ruins') {
+    blocked.fill(1)
+    for (const i of pads) blocked[i] = 0
+  }
+  if (map.area === 'ravine') blocked.set(map.lane)
+  blocked[START] = blocked[END] = 1
+  if (map.routeVersion && [6, 7, 9].includes(map.depth)) {
+    for (let i = 0; i < blocked.length; i++) {
+      const a = i % map.width, b = Math.floor(i / map.width)
+      if (map.depth === 6 && (b === 8 && a >= 1 && a <= 19 || a === 1 && b >= 5 && b <= 15)) blocked[i] = 1
+      if (map.depth === 7 && (yardFlags.some(f => f.a === a && f.b === b) ||
+          yardHeight(a, b) > 0 || yardBarricadeAt(a, b))) blocked[i] = 1
+      if (map.depth === 9 && b <= 6) blocked[i] = 1
+    }
+  }
+  return blocked
+}
+
+function cacheSector(key, map) {
+  map.unbuildable = sectorConstructionMask(map)
+  sectorMaps.set(key, map)
+  return map
+}
+
 // Build (or reuse) every generated property for one revealed sector.
 export function sectorMap(seed, area, depth = 1, savedLane, routeVersion) {
   const cleanSeed = Number.isFinite(seed) ? Math.trunc(seed) >>> 0 : 0
@@ -699,15 +728,13 @@ export function sectorMap(seed, area, depth = 1, savedLane, routeVersion) {
     map.tree.fill(0)
     map.terrain.fill(null)
     map.flora = null
-    sectorMaps.set(key, map)
-    return map
+    return cacheSector(key, map)
   }
   if (map.area === 'maul') {
     generateMaulMap(map)
     map.terrain.fill(null)
     generateFlora(map)
-    sectorMaps.set(key, map)
-    return map
+    return cacheSector(key, map)
   }
   generateTrees(map, seededRandom(hashSeed(mapSeed, 0x74726565)), routeVersion)
   if (savedLane) {
@@ -761,8 +788,7 @@ export function sectorMap(seed, area, depth = 1, savedLane, routeVersion) {
     map.terrain.fill(null)
     if (map.flora) map.flora.fill(null)
   }
-  sectorMaps.set(key, map)
-  return map
+  return cacheSector(key, map)
 }
 
 export const rocks = (() => {
@@ -963,6 +989,7 @@ export function mapAt(g, i) {
     let map = trenchMaps.get(g)
     if (!map) {
       map = { ...createTrenchworksMap(g.seed) }
+      map.unbuildable = sectorConstructionMask(map)
       map.soilDepthAt = id => {
         if (typeof g.trenchDepthAt === 'function') return g.trenchDepthAt(id)
         const rows = g.trench?.terrain?.depths
@@ -1030,10 +1057,7 @@ export function treeAt(g, i) {
   return localTree(mapAt(g, i), localTile(g, i))
 }
 export function localTree(map, local) {
-  if (isForestMap(map)) {
-    return Number.isInteger(local) && local >= 0 && local < map.tree.length && !!map.tree[local]
-  }
-  return !!(local < W * H ? map.tree[local] : map.explore?.tree[local - W * H])
+  return !!(local < map.tree.length ? map.tree[local] : map.explore?.tree[local - map.tree.length])
 }
 export function specialAt(g, i) {
   if (!Number.isInteger(i) || i < 0 || i >= boardTiles(g)) return null
@@ -1112,44 +1136,26 @@ export function yardClearing(col, row) {
   return yardFlags.some(f => Math.hypot(col - f.a, row - f.b) < 3.4)
 }
 export function buildable(area, i, seed = 0, depth = 1) {
-  if (i < 0 || i >= W * H || i === START || i === END || isTree(area, i, seed, depth)) return false
-  if (area === 'camp') return false
-  if (area === 'ruins') return pads.includes(i)
-  if (area === 'ravine') return sectorMap(seed, area, depth).lane[i] === 0
-  return true
+  if (!Number.isInteger(i) || i < 0 || i >= W * H) return false
+  const map = sectorMap(seed, area, depth)
+  return !localTree(map, i) && map.unbuildable[i] === 0
 }
 export function buildableAt(g, i, side = g.maul?.viewerSide ?? 0) {
   if (g.maul && (sectorOf(g, i) !== 1 - side || i === maulEntrance(side) || i === maulKeep(side))) return false
   if (!Number.isInteger(i) || i < 0 || i >= boardTiles(g) || treeAt(g, i)) return false
-  if (isForestBoard(g)) {
-    if (!activeForestTile(g, i)) return false
-    const map = mapAt(g, i)
-    if (map.unbuildable?.[i]) return false
-    if (isWatchBranch(g) && !map.gladeMask?.[i]) return false
-    if (i === greatwoodKeepTile(g)) return false
-    return true
-  }
+  const map = mapAt(g, i)
   const local = localTile(g, i)
-  if (routeRevision(g)) {
+  if (map.unbuildable[local] !== 0) return false
+  if (g.light && routeRevision(g)) {
     const d = depthAt(g, i), a = x(local), b = y(local)
     const front = g.mode === 'journey' ? g.frontier : g.depth ?? 1
-    const ruinPad = areaOf(g, i) === 'ruins' && pads.includes(local)
-    if (d === front && !ruinPad && fixtureAt(g, d, local, mapAt(g, i))) return false
-    if (d === 6 && (b === 8 && a >= 1 && a <= 19 || a === 1 && b >= 5 && b <= 15)) return false
-    if (d === 7 && (a === 7 && b === 5 || a === 15 && b === 15 || a === 25 && b === 7)) return false
-    if (d === 7 && yardHeight(a, b) > 0) return false
-    if (d === 7 && yardBarricadeAt(a, b)) return false
-    if (d === 9 && b <= 6) return false
-    if (d === 10 && g.light?.location === 'rook' &&
+    const ruinPad = map.area === 'ruins' && pads.includes(local)
+    if (d === front && !ruinPad && fixtureAt(g, d, local, map)) return false
+    if (d === 10 && g.light.location === 'rook' &&
         (Math.hypot(a - ROOK_CENTER.a, b - ROOK_CENTER.b) < ROOK_CENTER_RESERVE ||
          ROOK_FLAGS.some(f => Math.hypot(a - f.a, b - f.b) < ROOK_FLAG_RESERVE))) return false
-    if (d === front && g.light?.sites.some(s => s.a === a && s.b === b)) return false
+    if (d === front && g.light.sites.some(s => s.a === a && s.b === b)) return false
   }
-  if (local === START || local === END) return false
-  const area = areaOf(g, i)
-  if (area === 'camp' || area === 'range') return false
-  if (area === 'ruins') return pads.includes(local)
-  if (area === 'ravine') return !laneAt(g, i)
   return true
 }
 export function elevation(area, i, width = W, seed = 0, depth = 1) {

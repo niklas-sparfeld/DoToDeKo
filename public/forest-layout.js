@@ -114,5 +114,8 @@ export function compactForest(source) {
   })
   if (source.connections) map.connections = Object.fromEntries(Object.entries(source.connections).map(([id, p]) => [id, point(p)]))
   if (source.branch === 'greatwood') greatwoodBends(map)
+  // Protect the objective even when an adjacent open source tile folds
+  // onto it during compaction. The source generators already restrict glades.
+  map.unbuildable[tileAt(map.keep.col, map.keep.row)] = 1
   return map
 }
