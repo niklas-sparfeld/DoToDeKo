@@ -2,7 +2,8 @@
 
 This continues [shared RTS](shared-rts.md). Its Maul and group contracts still apply.
 Movement outcomes, coordinates, static placement masks and shared discovery
-queries are implemented. Death consequences and capability composition remain open.
+queries are implemented. [World-controlled visibility](#world-controlled-visibility)
+is next, followed by death consequences and capability composition.
 
 ## Authoring goal
 
@@ -84,7 +85,10 @@ Keep one authoritative model and delete displaced branches and tests.
    trails and Greatwood share [line tracing](../../public/discovery.js).
    Greatwood still owns reveal sources and scripted reveals. Live access
    checks, map selection and terrain rendering retain scenario branches.
-2. **Make death behavior portable.** Trace [rewards](../../public/rewards.js),
+2. **Give scenarios control over visibility.** Implement the
+   [observer rules and replay checks below](#world-controlled-visibility).
+   Preserve permanent discovery in existing encounters.
+3. **Make death behavior portable.** Trace [rewards](../../public/rewards.js),
    [splitters](../../public/forked-path.js) and Maul accounting. Capture victim,
    position, source and launch credit before cleanup. Process a stable casualty
    batch once. Splitting belongs to the unit definition. Supply spawn scaling,
@@ -92,12 +96,12 @@ Keep one authoritative model and delete displaced branches and tests.
    XP and victory belong to its rules. Verify deaths versus leaks, children
    surviving cleanup, no duplicate payouts and Maul attribution. Exercise the
    same splitter on two layouts before extracting more behavior.
-3. **Compose capabilities.** Start with a concrete pair sharing an operation,
+4. **Compose capabilities.** Start with a concrete pair sharing an operation,
    such as a moving attacker and a stationary weapon. Keep authority, side,
    hostility, visibility, range and damage attribution independent. Demonstrate
    reuse through actual targeting and damage. Keep specialized soil, rifle and
    movement implementations until they share a real operation.
-4. **Compose objectives and schedules.** Extend the caravan with a gate that
+5. **Compose objectives and schedules.** Extend the caravan with a gate that
    opens on region entry and a nest whose destruction stops releases. Specify
    ordering for crossing, spawning and destruction before coding. Reuse an
    existing live scenario as the second consumer. A new combination of existing
@@ -109,3 +113,65 @@ Check save and replay during a pending action and after resolution. For playable
 changes validate every nested board and checkpoint. Coordinate incompatible
 state changes before deployment. Follow [development](../development.md) for
 focused and publication checks.
+
+## World-controlled visibility
+
+**Planned.** A scenario decides what each observer can see and when that
+changes. Keep the simulation running while an observer's view is frozen.
+Players are trusted friends. Clients may receive full world state. Anti-cheat
+and new server-side secrecy or packet filtering are outside this work.
+Preserve existing command authority and private projections.
+
+### What the observer sees
+
+| State | Landscape | Structures | Units |
+| --- | --- | --- | --- |
+| Hidden | Hidden | Hidden | Hidden |
+| Terrain only | Live | Hidden | Hidden |
+| Scouted | Live | Live | Hidden |
+| Frozen | Last observed | Last observed | Last observed |
+| Fully visible | Live | Live | Live |
+
+Treat the rows as presets for the three layers. A world can keep friendly
+units live while freezing the opposing formation. Permanent discovery
+continues to supply the default view in existing encounters. Changing a
+temporary view must leave the discovery history intact.
+
+### Transitions
+
+1. Let world code set a preset for a player or team, across the board or in
+   a region. Allow changes in either direction from a phase transition,
+   timer or gameplay event. Resolve overlapping changes in deterministic
+   scenario order, with the last change winning for each affected layer.
+2. On freeze, retain the last visible values, including position, appearance,
+   upgrades and health. Keep unseen entities unknown. Repeating freeze
+   preserves the same observation. Never read a live actor through a retained
+   reference. Movement, purchases, damage and destruction stay invisible
+   until the world allows an update.
+3. On reveal, replace stale observations with the current view together.
+   Remove missing actors and show newcomers once. On conceal, hide the
+   affected layers immediately. Frozen observations can be inspected but
+   cannot themselves receive commands or act as live targets.
+4. Use the same observer view for the scene, overview, minimap, picking,
+   selection, tooltips, health bars and effects. Keep simulation targeting,
+   movement and construction rules independent of a viewer's display.
+   Preserve explicit gameplay requirements such as exploring a build site.
+
+### First proof — round-based planning
+
+Use a headless two-team scenario. Start with terrain and structures visible.
+When planning closes, reveal both formations together and show live combat.
+After combat resolves, freeze each opponent's final formation before the
+next planning orders run. Keep each team's own edits live. Repeat for a
+second round without adding a destination check to the tick or renderer.
+
+- On the same layout, exercise all five presets and change one region for
+  one observer. Verify the other observer and unaffected tiles stay unchanged.
+- During planning, move, upgrade, remove and add opposing units. Check the
+  old formation throughout planning and the exact new one at reveal. Include
+  an entity crossing the region boundary and check for duplicate markers.
+- Restore mid-planning and reconnect a viewer. Reproduce the same frozen
+  view even when the live formation has changed. Retain the observation and
+  transition timing as plain data wherever needed for deterministic replay.
+- Check two desktop clients through planning, combat and the next freeze.
+  Rerun exploration and forest lifecycle flows to verify permanent discovery.
