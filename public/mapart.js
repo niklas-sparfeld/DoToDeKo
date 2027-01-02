@@ -654,7 +654,7 @@ function orthoTransform(layout) {
 function mapWorldKey(g) {
   return [
     g.width, g.mode, g.area, g.frontier, g.seed, g.depth ?? 1, g.branch ?? '',
-    discoveryStage(g) ?? '', isRouteBoard(g),
+    discoveryStage(g) ?? '', isRouteBoard(g), g.observedTerrain?.mask ?? '',
     JSON.stringify(g.blocks ?? null), JSON.stringify(g.savedLanes ?? null),
   ].join('|')
 }
@@ -929,11 +929,12 @@ function renderBaseMap(g, t, ctx, width, height, scene) {
     while (woodIndex < scene.woodOrder.length &&
            t.depth(scene.woodOrder[woodIndex].u, scene.woodOrder[woodIndex].v) <= depth)
       painter.drawOuter(scene.woodOrder[woodIndex++])
-    if (v < 0 || v >= rows) continue
+    if (v < 0 || v >= rows || (g.observer && isHidden(g, i))) continue
     painter.drawGroundTile(i, u, v)
   }
   while (woodIndex < scene.woodOrder.length) painter.drawOuter(scene.woodOrder[woodIndex++])
   for (const object of scene.staticObjects) {
+    if (g.observer && isHidden(g, fieldCell(object.u, object.v, cols, g.height))) continue
     const [cx, cy] = setBasis(t, object.u, object.v)
     if (painter.offscreen(cx, cy)) continue
     paintMapObject(object, cx, cy, g)
@@ -948,6 +949,7 @@ function renderTrailMap(g, base, ctx) {
   for (const region of scene.regions)
     if (forestMargin(g, region.depth)) trails.set(region.x, trailLight(g, region.depth))
   for (const i of scene.outerTiles) {
+    if (g.observer && isHidden(g, i)) continue
     const u = i % cols, v = boardRow(g, i)
     const light = trails.get(u - u % W)
     const alpha = light ? light(u % W, v) : 0
@@ -1303,7 +1305,7 @@ export function worldMapDetails(canvas, g, view, alpha = 1) {
   dynamicList.sort((a, b) =>
     t.depth(a.u, a.v) - t.depth(b.u, b.v) || a.kind.localeCompare(b.kind))
   for (const object of dynamicList) {
-    if (isHidden(g, cell(object.u, object.v, cols, g.height))) continue
+    if (!(g.observer && object.tower) && isHidden(g, cell(object.u, object.v, cols, g.height))) continue
     const [cx, cy] = setBasis(t, object.u, object.v)
     if (offscreen(cx, cy)) continue
     paintMapObject(object, cx, cy, g)
@@ -1340,7 +1342,7 @@ function drawDynamic(g, t) {
   const pushPosition = (u, kind, data) => {
     const [a, b] = position(u, g)
     const tile = cell(a, b, cols, g.height)
-    if (tile != null && isHidden(g, tile) && u !== g.hero && !g.party?.includes(u)) return
+    if (!g.observer && tile != null && isHidden(g, tile) && u !== g.hero && !g.party?.includes(u)) return
     items.push({ a, b, z: tileElevation(a, b), kind, ...data, u })
   }
   if (isGatheringStorm(g)) {
@@ -1360,7 +1362,7 @@ function drawDynamic(g, t) {
     else pushPosition(u, 'unit', { color: '#57ffdf', size: 0.18, height: 0.28 })
   }
   for (const u of g.units ?? []) {
-    if (isForestBoard(g)) {
+    if (!g.observer && isForestBoard(g)) {
       const [ua, ub] = position(u, g)
       const tile = cell(ua, ub, cols, g.height)
       if (tile == null || !isVisible(g, tile)) continue

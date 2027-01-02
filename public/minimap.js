@@ -11,6 +11,7 @@ import { flagOwner } from './camp-map.js'
 import { pingColor } from './ping.js'
 import { isHidden, isVisible } from './explore.js'
 import { targetableUnit } from './invisible.js'
+import { unitVisible } from './observer-client.js'
 import {
   isGreatwood, GREATWOOD_ENTRIES, GREATWOOD_MIDPOINT,
   GREATWOOD_SUPPLIES, GREATWOOD_SIEGE,
@@ -193,7 +194,7 @@ function drawMinimapMarkers(c, g, t) {
     }
   }
   for (const tower of g.towers) {
-    if (!tileIn(tower.i) || isHidden(g, tower.i)) continue
+    if (!tileIn(tower.i) || (!g.observer && isHidden(g, tower.i))) continue
     const [a, b] = tileCenter(tower.i)
     markerBox(c, a, b, unit, rules.towers[tower.type].color)
   }
@@ -231,14 +232,14 @@ function drawMinimapMarkers(c, g, t) {
   for (const u of g.allies) {
     if (!posIn(u)) continue
     const i = cell(...position(u, g), g.width, g.height)
-    if (isHidden(g, i)) continue
+    if (!g.observer && isHidden(g, i)) continue
     const [a, b] = pointOf(u)
     markerBox(c, a, b, unit * 1.5, '#57ffdf')
   }
   for (const u of g.units) {
     if (u.structure || !posIn(u)) continue
     const i = cell(...position(u, g), g.width, g.height)
-    if (!targetableUnit(g, u) || !isVisible(g, i)) continue
+    if (!unitVisible(g, u, i)) continue
     const [a, b] = pointOf(u)
     markerBox(c, a, b, unit * 1.5, g.maul ? (u.side === (g.maul.viewerSide ?? 0) ? mint : '#ff785f') : enemy(u).color)
   }
@@ -278,7 +279,7 @@ function drawMinimapMarkers(c, g, t) {
   }
   for (const u of g.units) if (enemy(u).heroFinish && posIn(u)) {
     const i = cell(...position(u, g), g.width, g.height)
-    if (!targetableUnit(g, u) || !isVisible(g, i)) continue
+    if (!unitVisible(g, u, i)) continue
     const [a, b] = pointOf(u)
     diamond(c, a, b, ink, Math.max(4, unit * 1.9))
     diamond(c, a, b, enemy(u).color, Math.max(3, unit * 1.45))
@@ -349,9 +350,10 @@ export function minimap(canvas, g, focus = null, view = null) {
   }
   if (extra) {
     const map = sectorMap(g.seed, region.area, region.depth, g.savedLanes?.[region.depth], routeRevision(g))
-    if (map.explore)
-      for (const { entrance } of map.explore.sites)
-        markerDiamond(c, ...t.point(region.x + x(entrance), y(entrance)), gold, 3)
+    for (const { entrance } of map.explore?.sites ?? []) {
+      const col = region.x + x(entrance), row = y(entrance)
+      if (!g.observer || isVisible(g, col + row * g.width)) markerDiamond(c, ...t.point(col, row), gold, 3)
+    }
   }
   drawMinimapMarkers(c, g, t)
   if (isGreatwood(g) && g.greatwood?.phase === 'reveal' &&

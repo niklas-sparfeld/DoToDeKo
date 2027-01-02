@@ -15,7 +15,7 @@ export function createHeroControls(app, {
   const { sendOrder, markLocalOrder, stopSteer, sendFollow, nearestUnitAtWorld,
     friendlyAtScreen, friendlyAtWorld } = channel
   const $ = (id) => document.getElementById(id)
-  const heroActive = () => !!app.g && app.hero && app.g.hero?.active && !ended()
+  const heroActive = () => !!app.g && app.hero && app.g.hero?.active && !app.g.hero.remembered && !ended()
   let castHold = null
   let peekSlots = []
   let suspendHeld = false, suspendTimer = 0
@@ -114,6 +114,7 @@ export function createHeroControls(app, {
     const i = worldCell(g, ...point)
     if (i == null) return toast(t('error.chooseOpenGround'))
     const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
+    if (unit?.remembered) return
     if (unit) {
       sendOrder('attack', null, { id: unit.id, queue: false })
       markLocalOrder('attack', position(unit, g))
@@ -192,6 +193,7 @@ export function createHeroControls(app, {
     if (app.tool === 'attackOnly') {
       const target = unit ?? (mini ? nearestUnitAtWorld(g, point)
         : pickEnemy(g.units, world, view.z, g.party, g, view))
+      if (target?.remembered) return true
       if (target) sendOrder('attack', null, { id: target.id, queue: false })
       app.tool = 'move'
       app.menu = null
@@ -200,6 +202,7 @@ export function createHeroControls(app, {
     }
     if (app.tool === 'attackMove') {
       const target = unit ?? (mini ? nearestUnitAtWorld(g, point) : pickEnemy(g.units, world, view.z, g.party, g, view))
+      if (target?.remembered) return true
       if (target) sendOrder('attack', null, { id: target.id, queue: false })
       else if (i != null) sendOrder('attackMove', i, { a: point[0], b: point[1], nearest: true, queue: false, ...priorityPayload() })
       app.tool = 'move'
@@ -221,6 +224,7 @@ export function createHeroControls(app, {
     const g = app.g
     if (!g || ended() || !app.online) return false
     const unit = mini ? nearestUnitAtWorld(g, point) : pickEnemy(g.units, world, view.z, g.party, g, view)
+    if (unit?.remembered) return false
     const friendly = !unit && !e.shiftKey
       ? (mini ? friendlyAtWorld(g, point) : friendlyAtScreen(g, e.clientX, e.clientY))
       : null

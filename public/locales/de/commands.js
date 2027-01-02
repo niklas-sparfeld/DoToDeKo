@@ -668,6 +668,7 @@ export default {
   "enemy.stat.plateTitle": "Platte zieht {value} physischen Schaden pro Treffer ab (mindestens 1 Schaden)",
   "enemy.stat.heal": "Heilung",
   "enemy.stat.healTitle": "Heilt alle {value} Takte verwundete Verbündete in der Nähe",
+  "observation.lastSeen": "Zuletzt gesehen",
   "enemy.tag.frozen": "Eingefroren",
   "enemy.tag.plated": "Platte −{amount}",
   "enemy.tag.healed": "Geheilt",

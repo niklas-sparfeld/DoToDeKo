@@ -16,6 +16,7 @@ export function createOrderChannel(app, { view, send, toast, overWorld }) {
 
   let steer = null, steerTimer = 0, orderSeq = 0
   function sendOrder(kind, i, data = {}) {
+    if (app.g?.hero?.remembered) return
     return data.queue ? send(kind, i, data) : send(kind, i, { ...data, seq: ++orderSeq })
   }
   function markLocalOrder(kind, point) {
@@ -76,13 +77,13 @@ export function createOrderChannel(app, { view, send, toast, overWorld }) {
   function friendlyAtScreen(g, clientX, clientY) {
     let best = null, bestDistance = Math.max(25, 17 * view.z)
     for (const p of g.party ?? []) {
-      if (p.player === app.seat || p.maulOpponent || !p.active || p.respawn || !(p.hp > 0) || !Number.isFinite(p.a)) continue
+      if (p.player === app.seat || p.remembered || p.maulOpponent || !p.active || p.respawn || !(p.hp > 0) || !Number.isFinite(p.a)) continue
       const point = screenPoint(view, p.a, p.b, 0.45)
       const d = Math.hypot(clientX - point[0], clientY - point[1])
       if (d < bestDistance) { bestDistance = d; best = { kind: 'party', player: p.player } }
     }
     for (const u of g.allies ?? []) {
-      if (!(u.hp > 0)) continue
+      if (u.remembered || !(u.hp > 0)) continue
       const [a, b] = position(u, g)
       const point = screenPoint(view, a, b, u.structure ? 0.8 : 0.45)
       const d = Math.hypot(clientX - point[0], clientY - point[1])
@@ -93,12 +94,12 @@ export function createOrderChannel(app, { view, send, toast, overWorld }) {
   function friendlyAtWorld(g, point) {
     let best = null, bestDistance = 1.05
     for (const p of g.party ?? []) {
-      if (p.player === app.seat || p.maulOpponent || !p.active || p.respawn || !(p.hp > 0)) continue
+      if (p.player === app.seat || p.remembered || p.maulOpponent || !p.active || p.respawn || !(p.hp > 0)) continue
       const d = Math.hypot(p.a - point[0], p.b - point[1])
       if (d < bestDistance) { bestDistance = d; best = { kind: 'party', player: p.player } }
     }
     for (const u of g.allies ?? []) {
-      if (!(u.hp > 0)) continue
+      if (u.remembered || !(u.hp > 0)) continue
       const [a, b] = position(u, g)
       const d = Math.hypot(a - point[0], b - point[1])
       if (d < bestDistance) { bestDistance = d; best = { kind: 'ally', id: u.id } }
@@ -108,7 +109,7 @@ export function createOrderChannel(app, { view, send, toast, overWorld }) {
   function nearestUnitAtWorld(g, point) {
     let best = null, bestDistance = 0.85
     for (const u of g.units) {
-      if (!(u.hp > 0)) continue
+      if (u.remembered || !(u.hp > 0)) continue
       const [a, b] = position(u, g)
       const d = Math.hypot(a - point[0], b - point[1])
       if (d < bestDistance) {

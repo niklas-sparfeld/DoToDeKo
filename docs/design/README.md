@@ -2,7 +2,7 @@
 
 ## Standing design decisions
 
-- [Composable worlds](composable-worlds.md) continues the RTS work. The [caravan](../../caravan.test.mjs) demonstrates persistent arrivals and delayed orders. Board coordinates use layout dimensions. Static placement uses map masks. Discovery queries are shared. [World-controlled visibility](composable-worlds.md#world-controlled-visibility) works headlessly. Client integration comes next, before portable death behavior.
+- [Composable worlds](composable-worlds.md) continues the RTS work. The [caravan](../../caravan.test.mjs) demonstrates persistent arrivals and delayed orders. Board coordinates use layout dimensions. Static placement uses map masks. Discovery queries are shared. [World-controlled visibility](composable-worlds.md#world-controlled-visibility) now reaches desktop clients. Portable death behavior comes next.
 - [Shared RTS simulation](shared-rts.md) is complete. Maul runs on one battlefield. See the [crossing example](../../crossing.test.mjs) and [world authoring guide](../add-world.md) for shared orders, routes and combat.
 - [Per-player building slots in each world](building-slots.md) requires an even split of each world’s team limit and both counters inside the gold panel. Implemented for campaign and route-selected worlds; area-practice boards keep cumulative rules.
 - [The Greatwood](greatwood.md) owns the continuous forest patrol, encounter contract and forward-respawn rules.

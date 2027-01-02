@@ -149,6 +149,12 @@ to one keep. On shared ground check every affected objective.
   keep any sight mask mirrored to discovery. Pathing, scene, minimap and world
   overview consume these shared queries instead of duplicating terrain or fog
   rules.
+- For temporary or per-team sight, use [observation.js](../public/observation.js)
+  and the [two-team example](../tests/observation.mjs). Assign seats to view
+  indices in `g.observation`. Call `setVisibility` when the world changes phase
+  or a region changes hands. Freeze before accepting new orders. Use
+  `{ layers: ['units'] }` to keep landscape and buildings live during planning.
+  Keep simulation checks on the live board. See [observer rules and limits](design/composable-worlds.md#world-controlled-visibility).
 
 ## Checkpoints, saves and rules
 

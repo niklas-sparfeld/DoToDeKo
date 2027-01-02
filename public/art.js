@@ -28,7 +28,7 @@ import { SERIF, SANS, SELF_GREEN, healthBar, mix } from './labels.js'
 import { controllerName } from './roster.js'
 import { pingColor } from './ping.js'
 import { isBuilderType } from './builders.js'
-import { targetableUnit } from './invisible.js'
+import { visibleUnits, unitVisible } from './observer-client.js'
 const worldCanvas = document.querySelector('#world')
 export const render = battlefield(worldCanvas, { clayEnabled: graphicsSettings.clay })
 const overviewCanvas = document.querySelector('#overview')
@@ -51,7 +51,10 @@ function clear(canvas) {
   c.clearRect(0, 0, canvas.width, canvas.height)
 }
 export function draw(canvas, g, hover, tool, next, view, showGrid, type, selected, inspectedId, cursor, selection = null, marquee = null, localOrder = null, blueprint = null, armyGroupId = null) {
-  const mix = isForestBoard(g) ? 0 : view.overviewMix()
+  // Sector meshes bake the whole central strip. The strategic painter
+  // can omit individual tiles until that strip is fully visible again.
+  const maskedSector = !isForestBoard(g) && g.observedTerrain?.concealedBoard
+  const mix = isForestBoard(g) ? 0 : maskedSector ? 1 : view.overviewMix()
   const worldOpacity = 1 - mix
   if (worldOpacity > 0) {
     render(
@@ -72,7 +75,7 @@ export function draw(canvas, g, hover, tool, next, view, showGrid, type, selecte
   clear(canvas)
   if (mix > 0) worldMapDetails(canvas, g, view, mix)
   drawLanterns(c, g, view)
-  const markerAlpha = view.mapMarkerAlpha()
+  const markerAlpha = maskedSector ? 1 : view.mapMarkerAlpha()
   if (markerAlpha > 0) worldOverlay(canvas, g, view, { alpha: markerAlpha })
   const { w, h, z } = view
   c.imageSmoothingEnabled = false
@@ -527,14 +530,11 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     ring([localOrder.a, localOrder.b], 9 / pixels, '#0a111588')
   }
   const inspected = inspectedId != null ? g.units.find((u) => u.id === inspectedId && u.hp > 0) : null
+  const shown = visibleUnits(g)
   if (playingHero || inspected) {
-    // Hidden targets stay unselectable until an Eye Tower reveals them.
-    const visibleUnits = g.units.filter(u => targetableUnit(g, u))
     const hovered = playingHero && tool === 'move' && cursor &&
-      pickEnemy(visibleUnits, cursor, z, g.party, g, view)
-    for (const u of g.units) {
-      if (!isVisible(g, u.i)) continue
-      if (!targetableUnit(g, u)) continue
+      pickEnemy(shown, cursor, z, g.party, g, view)
+    for (const u of shown) {
       const selected = inspected && u.id === inspected.id
       if (u !== hovered && !selected && u.id !== hro.target) continue
       ring(pointOf(u), 13 * modelScale(enemy(u)) / pixels, '#ff493b88', elev(u.i))
@@ -563,7 +563,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     c.font = 'bold 11px system-ui'
     for (const [id, count] of focusCounts) {
       const u = g.units.find(unit => unit.id === id && unit.hp > 0)
-      if (!u || !targetableUnit(g, u) || !isVisible(g, u.i)) continue
+      if (!u || u.remembered || !unitVisible(g, u)) continue
       const point = pointOf(u)
       ring(point, 9 * modelScale(enemy(u)) / pixels + 0.15, '#ffda8333', elev(u.i))
       c.strokeStyle = '#ffe6a3'
@@ -611,9 +611,9 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     if ((isForkedPath(g) || isIronwood(g)) && towerHere?.branch === 'ballista') {
       const reach = range(towerHere, g)
       const marked = towerHere.focusId != null
-        ? g.units.find(u => u.id === towerHere.focusId && u.hp > 0) : null
-      const target = marked ?? g.units
-        .filter(u => u.hp > 0 && !u.structure && isVisible(g, u.i))
+        ? g.units.find(u => u.id === towerHere.focusId && !u.remembered && u.hp > 0) : null
+      const target = marked ?? shown
+        .filter(u => u.hp > 0 && !u.remembered && !u.structure)
         .find(u => Math.hypot(tx(u.i) - tx(towerHere.i), ty(u.i) - ty(towerHere.i)) <= reach)
       if (target) {
         const dx = tx(target.i) - tx(towerHere.i), dy = ty(target.i) - ty(towerHere.i)
@@ -691,10 +691,8 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
       } else if (Number.isFinite(t.hp) && Number.isFinite(t.max) && t.hp < t.max)
         bar([tx(t.i), ty(t.i)], elev(t.i), 0.82, t.hp / t.max, '#ffb36b')
     }
-    for (const u of g.units) {
+    for (const u of shown) {
       const stats = enemy(u)
-      if (!isVisible(g, u.i)) continue
-      if (!targetableUnit(g, u)) continue
       if (!stats.heroFinish && !u.structure)
         bar(pointOf(u), u.z ?? elev(u.i), 1.16 * modelScale(stats), u.hp / u.max,
           g.maul ? (u.side === (g.maul.viewerSide ?? 0) ? mint : '#ff785f') : stats.color)
@@ -702,7 +700,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     for (const u of g.allies)
       bar(pointOf(u), u.z ?? elev(u.i), u.structure ? 1.9 : 0.68, u.hp / u.max, '#57ffdf')
     const roster = g.run?.roster
-    for (const plate of heroPlates(g.units.filter(u => targetableUnit(g, u)), g.party, z, g, view)) {
+    for (const plate of heroPlates(shown, g.party, z, g, view)) {
       const { a, b, u, stats, max, color } = plate
       const self = u === hro
       const controlled = Number.isInteger(u.player)

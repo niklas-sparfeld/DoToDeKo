@@ -90,6 +90,7 @@ export function revealAround(g, depth, local, radius) {
 }
 
 export function isHidden(g, i) {
+  if (g.observedTerrain) return !discovered(g.observedTerrain.mask, i, g.observedTerrain.count)
   const state = boardDiscovery(g)
   if (state) return !discovered(state.explored, i, boardTiles(g))
   return i >= g.width * H && fieldTile(g, i) && !isExplored(g, depthAt(g, i), localTile(g, i))

@@ -46,7 +46,7 @@ export function reconcileSelection(selection, g, seat) {
   if (selection.kind === SELECTION.BARRACKS && g.maul && !g.maul.result) return selection
   if (selection.kind === SELECTION.WORKER) {
     const own = g.party?.find(p => p.player === seat)
-    if (!own || own.type !== WORKER || !own.active) return noneSelection()
+    if (!own || own.remembered || own.type !== WORKER || !own.active) return noneSelection()
     return workerSelection(seat)
   }
   if (selection.kind === SELECTION.TOWERS) {
@@ -54,7 +54,7 @@ export function reconcileSelection(selection, g, seat) {
     const seen = new Set()
     for (const old of selection.towers ?? []) {
       const live = g.towers?.find(t => sameTower(old, t))
-      if (!live) continue
+      if (!live || live.remembered) continue
       const key = live.id != null ? 'id:' + live.id : `tile:${live.i}:${live.type}:${live.level ?? 0}`
       if (seen.has(key)) continue
       seen.add(key)
@@ -64,7 +64,7 @@ export function reconcileSelection(selection, g, seat) {
   }
   if (selection.kind === SELECTION.INSPECT) {
     const unit = g.units?.find(u => u.id === selection.inspectId && u.hp > 0)
-    const seen = unit && isVisible(g, unit.i)
+    const seen = unit && (g.observer || isVisible(g, unit.i))
     return seen ? inspectSelection(selection.inspectId) : noneSelection()
   }
   if (selection.kind === SELECTION.TOWER_INSPECT) {
@@ -107,7 +107,7 @@ export function towerOnScreen(tower, g, view, margin = 0) {
 }
 
 export function visibleTowersOfType(g, type, view, margin = 0) {
-  return (g.towers ?? []).filter(t => t.type === type && towerOnScreen(t, g, view, margin))
+  return (g.towers ?? []).filter(t => !t.remembered && t.type === type && towerOnScreen(t, g, view, margin))
 }
 
 export function boxFromPoints(list) {

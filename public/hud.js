@@ -561,8 +561,8 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
         : tr('hud.sellTowersTitle', { count: placed.length, amount: sale })
     } else if (inspectedTower) {
       renderTowerInfo($('towerInfo'), towerInfo(g, [inspectedTower]), towerIcons)
-      $('upgradeHint').textContent = inspectedTower.fixed
-        ? tr('hud.readonlyFixed')
+      $('upgradeHint').textContent = inspectedTower.remembered ? tr('observation.lastSeen')
+        : inspectedTower.fixed ? tr('hud.readonlyFixed')
         : tr('hud.readonlyManage')
     }
     const lockedOrders = ended() || (isGatheringStorm(g) && g.gatheringStorm.phase !== 'plan')
@@ -626,7 +626,7 @@ export function createHud(app, { send, toast, help, draft, drafting, openDraft, 
       }
       if (counts.size) {
         const [targetId, count] = counts.entries().next().value
-        const unit = g.units.find(u => u.id === targetId && u.hp > 0)
+        const unit = g.units.find(u => !u.remembered && u.id === targetId && u.hp > 0)
         const name = unit
           ? (unit.structure ? tr(unit.structure === 'Tower' ? 'content.structure.tower.name' : 'content.structure.nexus.name')
             : content('enemy', unit.type, 'name', tr('enemy.enemyFallback')))

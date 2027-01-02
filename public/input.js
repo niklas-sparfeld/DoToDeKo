@@ -769,7 +769,7 @@ export function createInput(app, api) {
         if (!hero && !blueprintActive() && e.ctrlKey && !e.altKey && !e.shiftKey && !hasPending()) {
           const i = worldCell(g, ...point)
           const tower = g.towers.find(t => t.i === i)
-          if (tower) {
+          if (tower && !tower.remembered) {
             applySelection(doubleClickTowerSelection(g, tower, view, noneSelection()))
             return
           }
@@ -883,7 +883,7 @@ export function createInput(app, api) {
       return
     }
     if (app.tool === 'focus') {
-      if (!unit) return toast(t('input.chooseVisibleEnemy'))
+      if (!unit || unit.remembered) return toast(t('input.chooseVisibleEnemy'))
       builderControls.sendFocus(unit.id)
       app.tool = null
       update()
@@ -897,7 +897,7 @@ export function createInput(app, api) {
     if (unit) return chooseInspect(unit.id)
     const tower = g.towers.find((t) => t.i === i)
     if (tower) {
-      if (blueprintActive()) return chooseTowerInspect(tower.id)
+      if (tower.remembered || blueprintActive()) return chooseTowerInspect(tower.id)
       if (e.shiftKey) applySelection(boxSelection(app.selection, { towers: [tower], shift: true }))
       else chooseTowers([tower])
       return
@@ -969,6 +969,7 @@ export function createInput(app, api) {
     const i = worldCell(g, ...point)
     const tower = g.towers.find((t) => t.i === i)
     if (!tower) return
+    if (tower.remembered) return chooseTowerInspect(tower.id)
     app.selection = doubleClickTowerSelection(g, tower, view, app.selection, e.shiftKey)
     app.subgroupType = app.selection.towers[0]?.type ?? null
     app.enemyId = null

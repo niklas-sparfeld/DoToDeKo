@@ -1,3 +1,4 @@
+import { targetableUnit } from './invisible.js'
 import { isVisible } from './explore.js'
 import { FIELD_H, fieldTile, specialAt, treeAt, laneAt } from './world.js'
 
@@ -17,7 +18,7 @@ export function createObserver(liveUnitSide = null) {
   return { liveUnitSide, landscape: layer(), structures: layer(), units: layer() }
 }
 
-function modeAt(g, layer, i) {
+export function modeAt(g, layer, i) {
   const mode = layer.tiles[i] ?? layer.mode
   return mode === 'discovery' ? (isVisible(g, i) ? 'live' : 'hidden') : mode
 }
@@ -26,18 +27,52 @@ function ground(g, i) {
   return { i, tree: treeAt(g, i), terrain: specialAt(g, i), lane: laneAt(g, i) }
 }
 
-function friendly(view, name, actor) {
+// A siege building, for example, belongs to structures even when combat
+// keeps it in the unit roster. Preserve each collection's order and identity.
+const sources = ['units', 'towers', 'party', 'allies']
+export function actorLayer(source, actor) {
+  return source === 'towers' || actor.structure ? 'structures' : 'units'
+}
+
+export function sightingKey(source, actor) {
+  const id = source === 'party' ? actor.player : actor.id ?? ('tile:' + actor.i)
+  return source + ':' + id
+}
+
+function alwaysLive(view, name, actor) {
   return name === 'units' && view.liveUnitSide != null && actor.side === view.liveUnitSide
 }
 
-function actors(g, name) {
-  return name === 'units' ? g.units : g.towers
+function liveActor(g, view, source, actor) {
+  if (source === 'units' && !targetableUnit(g, actor)) return false
+  if (source === 'party' && (!actor.active || actor.respawn)) return false
+  const name = actorLayer(source, actor)
+  if (alwaysLive(view, name, actor)) return true
+  return modeAt(g, view[name], actor.i) === 'live'
 }
 
-// Stable unit identity follows a mover across region boundaries. A live
-// sighting supersedes its earlier marker even when that tile remains frozen.
-function key(name, actor) {
-  return name === 'units' ? actor.id : actor.i
+function remember(source, actor) {
+  // Retaining a formation must not copy private orders or control state
+  // into a public snapshot. Party members need only their visible model.
+  if (source === 'party') {
+    const { player, type, side, i, to, p, a, b, z, hp, max, level } = actor
+    return { player, type, side, i, to, p, a, b, z, hp, max, level, active: true, orders: [] }
+  }
+  const { commandGroup, orderIndex, orders, ...visible } = actor
+  return structuredClone(visible)
+}
+
+function freezeActors(g, view, name, affected) {
+  const layer = view[name]
+  const saved = new Map(layer.memory.map(({ source, actor }) =>
+    [sightingKey(source, actor), { source, actor }]))
+  for (const source of sources) for (const actor of g[source] ?? []) {
+    if (actorLayer(source, actor) !== name || !affected(actor.i)) continue
+    if (alwaysLive(view, name, actor)) continue
+    if (liveActor(g, view, source, actor))
+      saved.set(sightingKey(source, actor), { source, actor: remember(source, actor) })
+  }
+  return [...saved.values()]
 }
 
 export function setVisibility(g, view, preset, options = {}) {
@@ -57,21 +92,16 @@ export function setVisibility(g, view, preset, options = {}) {
     if (next === 'frozen') {
       // Only capture live values at the transition. A second freeze must
       // neither refresh old sightings nor discover previously hidden actors.
-      const saved = new Map(layer.memory.map(a => [key(name, a), a]))
-      const capture = i => modeAt(g, layer, i) === 'live'
       if (name === 'landscape') {
+        const saved = new Map(layer.memory.map(tile => [tile.i, tile]))
         for (const i of region ?? Array(count).keys()) {
-          if (fieldTile(g, i) && capture(i)) saved.set(i, structuredClone(ground(g, i)))
+          if (fieldTile(g, i) && modeAt(g, layer, i) === 'live') saved.set(i, structuredClone(ground(g, i)))
         }
-      } else {
-        for (const a of actors(g, name)) {
-          if (affected(a.i) && capture(a.i) && !friendly(view, name, a))
-            saved.set(key(name, a), structuredClone(a))
-        }
-      }
-      layer.memory = [...saved.values()]
+        layer.memory = [...saved.values()]
+      } else layer.memory = freezeActors(g, view, name, affected)
     } else {
-      layer.memory = region ? layer.memory.filter(a => !affected(a.i)) : []
+      layer.memory = region ? layer.memory.filter(entry =>
+        !affected(name === 'landscape' ? entry.i : entry.actor.i)) : []
     }
     if (region) {
       for (const i of region) layer.tiles[i] = next
@@ -82,25 +112,34 @@ export function setVisibility(g, view, preset, options = {}) {
   }
 }
 
-function observedActors(g, view, name) {
-  const layer = view[name]
-  const live = actors(g, name).filter(a => friendly(view, name, a) || modeAt(g, layer, a.i) === 'live')
-  const seen = new Set(live.map(a => key(name, a)))
-  return { live, frozen: layer.memory.filter(a => !seen.has(key(name, a))) }
-}
-
-// Read-only presentation data. Only live lists are eligible for interaction.
-// Resolve a fresh view after each tick, transition or snapshot replacement.
+// Only live lists are eligible for interaction. A current sighting wins
+// over a remembered marker when an actor crosses a region boundary.
 export function observe(g, view) {
-  const groundMemory = new Map(view.landscape.memory.map(tile => [tile.i, tile]))
+  let groundMemory
+  const seen = new Set()
+  const actors = {}
+  for (const source of sources) {
+    const live = (g[source] ?? []).filter(a => liveActor(g, view, source, a))
+    for (const a of live) seen.add(sightingKey(source, a))
+    actors[source] = { live, frozen: [] }
+  }
+  for (const layer of [view.units, view.structures]) {
+    for (const { source, actor } of layer.memory) {
+      if (!seen.has(sightingKey(source, actor))) actors[source].frozen.push(actor)
+    }
+  }
   return {
     landscape(i) {
       if (!fieldTile(g, i)) return null
       const mode = modeAt(g, view.landscape, i)
       if (mode === 'live') return ground(g, i)
-      return mode === 'frozen' ? groundMemory.get(i) ?? null : null
+      if (mode !== 'frozen') return null
+      groundMemory ??= new Map(view.landscape.memory.map(tile => [tile.i, tile]))
+      return groundMemory.get(i) ?? null
     },
-    structures: observedActors(g, view, 'structures'),
-    units: observedActors(g, view, 'units'),
+    structures: actors.towers,
+    units: actors.units,
+    allies: actors.allies,
+    party: actors.party,
   }
 }

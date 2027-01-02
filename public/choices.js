@@ -4,6 +4,7 @@ import {
   rules, heroStats, skillDef, skillRank, skillRankLevel, rankedSkill, levelOf, range, towerStats, refund, itemKind, itemTint,
 } from './config.js'
 import { ravineHint } from './actions.js'
+import { isHidden } from './explore.js'
 import { specialAt, laneAt } from './world.js'
 import { towerStatChips, upgradeLabel } from './towerInfo.js'
 import { skillIcons, towerIcons, towerIconKey, itemIcons, skillIconKey, itemIconKey } from './icons.js'
@@ -216,7 +217,7 @@ export function inspectTip(g, i) {
       stats: towerStatChips(towerDisplayStats(g, towerHit.type, towerStats(towerHit)), +range(towerHit, g).toFixed(2)),
       tags: [accessTag(tower), ...towerMarkTags(g, towerHit.type, towerHit),
         ...(weapon ? [{ icon: 'shield', text: t('tower.weaponComponent') }] : [])],
-      foot: towerHit.fixed ? [{ text: t('choices.fixedDevice') }] : weapon
+      foot: towerHit.remembered ? [{ text: t('observation.lastSeen') }] : towerHit.fixed ? [{ text: t('choices.fixedDevice') }] : weapon
         ? [{ text: t('tower.weaponComponent') }]
         : [
           { icon: 'gold', text: upgradeLabel(g, towerHit) },
@@ -224,6 +225,7 @@ export function inspectTip(g, i) {
         ],
     }
   }
+  if (g.observer && isHidden(g, i)) return null
   const tile = specialAt(g, i)
   if (laneAt(g, i)) {
     if (tile?.speed < 1) return {

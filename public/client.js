@@ -1,3 +1,4 @@
+import { observerSnapshot } from './observer-client.js'
 import { graphicsSettings } from './graphics-settings.js'
 import { boardHeight, fieldMargin, worldCell, x, boardRow, sectorStart, sectorEnd, regionX, sectorWidth, W, START, isForestBoard, isRouteBoard } from './world.js'
 import { isGreatwood } from './greatwood-map.js'
@@ -849,11 +850,6 @@ function enterCampaignStage(snapshot) {
   motion.reset()
   cancelRestartIfChanged(snapshot)
   if (lobby?.isOpen()) lobby.close()
-  if (pendingCatalog) {
-    const data = pendingCatalog
-    pendingCatalog = null
-    applyCatalog(data)
-  }
   const celebrate = snapshot.outcome?.result === 'victory' && app.g?.encounter?.id === snapshot.encounter?.id
   const redraw = app.stageSnapshot?.encounter?.id !== snapshot.encounter?.id || app.stageSnapshot?.stage !== snapshot.stage
   leaveCampaignOverlay()
@@ -868,11 +864,6 @@ function enterPartyMap(snapshot) {
   motion.reset()
   cancelRestartIfChanged(snapshot)
   if (lobby?.isOpen()) lobby.close()
-  if (pendingCatalog) {
-    const data = pendingCatalog
-    pendingCatalog = null
-    applyCatalog(data)
-  }
   leaveCampaignOverlay()
   app.stageSnapshot = undefined
   app.mapSnapshot = snapshot
@@ -881,6 +872,19 @@ function enterPartyMap(snapshot) {
   overview?.update()
 }
 function handleSnapshot(snapshot) {
+  if (pendingCatalog) {
+    const data = pendingCatalog
+    pendingCatalog = null
+    applyCatalog(data)
+  }
+  snapshot = observerSnapshot(snapshot, app.seat)
+  // Patch merging retains unchanged records. A new view (including a
+  // reconnect) must replace old positions and HP without motion or hit cues.
+  if (app.g?.observer !== snapshot.observer) {
+    motion.reset()
+    soundTracker.reset()
+    combatSounds.reset()
+  }
   if (snapshot.stage === 'map') {
     app.revision = snapshot.revision
     enterPartyMap(snapshot)
@@ -906,11 +910,6 @@ function handleSnapshot(snapshot) {
     ensureRangeGround(snapshot)
   }
   if (isTrenchworks(snapshot)) ensureTrenchGround(snapshot)
-  if (pendingCatalog) {
-    const data = pendingCatalog
-    pendingCatalog = null
-    applyCatalog(data)
-  }
   const journey = snapshot.mode === 'journey'
   view.setFrontier(snapshot.width / W, fieldMargin(snapshot), boardHeight(snapshot))
   const mine = snapshot.party.find(p => p.player === app.seat)

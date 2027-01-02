@@ -28,7 +28,7 @@ export function createBuilderControls(app, {
     friendlyAtScreen, friendlyAtWorld } = channel
   const $ = (id) => document.getElementById(id)
 
-  const builderActive = () => !!app.g && isBuilderType(app.g.hero?.type) && app.g.hero.active && !ended()
+  const builderActive = () => !!app.g && isBuilderType(app.g.hero?.type) && app.g.hero.active && !app.g.hero.remembered && !ended()
   const workerFocus = () => builderActive() && app.g.hero?.type === WORKER && app.selection?.kind === SELECTION.WORKER
 
   let groups = createGroups()
@@ -74,9 +74,9 @@ export function createBuilderControls(app, {
   function sendFocus(targetId = null, scope = false) {
     const g = app.g
     if (!g || !app.online || ended() || g.hero?.type !== WORKER) return false
-    if (targetId != null && g.hero.side != null) {
+    if (targetId != null) {
       const unit = g.units.find(u => u.id === targetId)
-      if (!unit || !hostileMarcher(g.hero.side, unit)) return toast(t('input.chooseVisibleEnemy'))
+      if (!unit || unit.remembered || (g.hero.side != null && !hostileMarcher(g.hero.side, unit))) return toast(t('input.chooseVisibleEnemy'))
     }
     const towers = selectedFocusTowers(scope)
     if (!towers.length) return false
@@ -239,7 +239,7 @@ export function createBuilderControls(app, {
     return true
   }
   function executeRepair(g, i) {
-    const ally = g.allies.find(u => u.structure && u.i === i)
+    const ally = g.allies.find(u => !u.remembered && u.structure && u.i === i)
     if (!ally || !ally.structure) return refused(t('error.chooseDamagedAlly'), { kind: 'repair' })
     if (ally.hp >= ally.max) return refused(t('input.structureNotDamaged'), { kind: 'repair' })
     sendOrder('repair', null, { id: ally.id })
@@ -274,18 +274,19 @@ export function createBuilderControls(app, {
     if (!g || ended() || !app.online) return false
     if (g.hero?.type === WORKER && app.selection?.kind === SELECTION.TOWERS) {
       const towerUnit = mini ? nearestUnitAtWorld(g, point) : pickEnemy(g.units, world, view.z, g.party, g, view)
-      if (!towerUnit) return false
+      if (!towerUnit || towerUnit.remembered) return false
       sendFocus(towerUnit.id, e.ctrlKey)
       return 'focus'
     }
     if (!workerFocus()) return false
     const queue = queueOrder(e)
     const unit = mini ? nearestUnitAtWorld(g, point) : pickEnemy(g.units, world, view.z, g.party, g, view)
+    if (unit?.remembered) return false
     if (unit && g.hero?.side != null && !hostileMarcher(g.hero.side, unit)) return false
     const friendly = !unit
       ? (mini ? friendlyAtWorld(g, point) : friendlyAtScreen(g, e.clientX, e.clientY))
       : null
-    const ally = g.allies?.find(u => u.structure && (mini ? (() => {
+    const ally = g.allies?.find(u => !u.remembered && u.structure && (mini ? (() => {
       const [a, b] = position(u, g)
       return Math.hypot(a - point[0], b - point[1]) < 0.9
     })() : u.i === i))

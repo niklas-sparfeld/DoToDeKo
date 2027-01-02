@@ -125,7 +125,7 @@ export function createBlueprintControls(app, api = {}) {
   } = api
   app.blueprint = app.blueprint ?? createBlueprintLocalState()
   const ended = () => app.g?.phase === 'lost'
-  const builderActive = () => !!app.g && isBuilderType(app.g.hero?.type) && app.g.hero.active && !ended()
+  const builderActive = () => !!app.g && isBuilderType(app.g.hero?.type) && app.g.hero.active && !app.g.hero.remembered && !ended()
   const blueprintActive = () => builderActive() && isBlueprintType(app.g.hero?.type)
 
   function activeLand(g = app.g) {

@@ -2,13 +2,14 @@ import { FOREST_WIDTH, FOREST_HEIGHT } from './forest-layout.js'
 import { sharedGold } from './gold.js'
 import { rules } from './config.js'
 import {
-  W, H, boardHeight, boardTiles, isRouteBoard, hasCampaignEconomy,
+  W, H, boardHeight, boardTiles, fieldTile, isRouteBoard, hasCampaignEconomy,
   GREATWOOD_ID, GREATWOOD_VERSION, THREE_WATCHES_ID, THREE_WATCHES_VERSION,
   FORKED_PATH_ID, FORKED_PATH_VERSION,
   IRONWOOD_ID, IRONWOOD_VERSION, GATHERING_STORM_ID, GATHERING_STORM_VERSION, isGreatwood,
 } from './world.js'
 import { GREATWOOD_MASK_CHARS } from './greatwood-map.js'
 import { validGroundItems } from './inventory.js'
+import { actorLayer, sightingKey } from './observation.js'
 import { validExploration } from './explore.js'
 import { validPing } from './ping.js'
 import { isBuilderType } from './builders.js'
@@ -50,6 +51,50 @@ function validTower(t, tiles) {
   if (t.weaponReady !== undefined && !Number.isFinite(t.weaponReady)) return false
   if (t.borrowed !== undefined && typeof t.borrowed !== 'boolean') return false
   return true
+}
+
+// World-owned observations are optional. A saved sighting can outlive
+// its actor, so validate the record independently of the current roster.
+function validObservation(g, tiles) {
+  const state = g.observation
+  if (!isRecord(state) || !isRecord(state.seats) || !Array.isArray(state.views) || !state.views.length) return false
+  for (const [seat, index] of Object.entries(state.seats)) {
+    if (!/^[1-9]\d*$/.test(seat) || !Number.isSafeInteger(+seat) || !isTile(index, state.views.length)) return false
+  }
+  const modes = new Set(['discovery', 'hidden', 'live', 'frozen'])
+  function validLayer(layer, name) {
+    if (!isRecord(layer) || !modes.has(layer.mode) || !isRecord(layer.tiles) || !Array.isArray(layer.memory)) return false
+    for (const [i, mode] of Object.entries(layer.tiles)) {
+      if (String(+i) !== i || !fieldTile(g, +i) || !modes.has(mode)) return false
+    }
+    const seen = new Set()
+    for (const entry of layer.memory) {
+      if (!isRecord(entry)) return false
+      const tile = name === 'landscape' ? entry : entry.actor
+      if (!isRecord(tile) || !fieldTile(g, tile.i) || (layer.tiles[tile.i] ?? layer.mode) !== 'frozen') return false
+      if (name === 'landscape') {
+        if (typeof tile.tree !== 'boolean' || typeof tile.lane !== 'boolean' ||
+            (tile.terrain !== null && !isRecord(tile.terrain))) return false
+      } else if (actorLayer(entry.source, tile) !== name || !validActor(entry.source, tile)) return false
+      const id = name === 'landscape' ? tile.i : sightingKey(entry.source, tile)
+      if (seen.has(id)) return false
+      seen.add(id)
+    }
+    return true
+  }
+  function validActor(source, a) {
+    if (source === 'towers') return validTower(a, tiles) && Number.isInteger(a.type)
+    if (!Number.isFinite(a.hp) || (a.to != null && !fieldTile(g, a.to)) ||
+        (a.p != null && !Number.isFinite(a.p))) return false
+    if (source === 'party') return validParty(a, g) && a.active === true && Number.isFinite(a.a) &&
+      Number.isFinite(a.b) && Array.isArray(a.orders) && !a.orders.length
+    return (source === 'units' || source === 'allies') && Number.isSafeInteger(a.id) && a.id > 0 &&
+      (!!a.structure || (typeof a.type === 'string' && Object.hasOwn(rules.wave.enemies, a.type))) &&
+      Number.isFinite(a.max) && a.max > 0
+  }
+  return state.views.every(v => isRecord(v) &&
+    (v.liveUnitSide === null || (Number.isSafeInteger(v.liveUnitSide) && v.liveUnitSide >= 0)) &&
+    ['landscape', 'structures', 'units'].every(name => validLayer(v[name], name)))
 }
 
 export function validParty(h, game) {
@@ -434,6 +479,8 @@ export function storedGame(state) {
   if (!validGroundItems(state.groundItems)) return false
   if (state.relics !== undefined) return false
   if (!validExploration(state.exploration)) return false
+  if (state.observer !== undefined || state.observedTerrain !== undefined) return false
+  if (state.observation !== undefined && !validObservation(state, tiles)) return false
   if (!Array.isArray(state.party) || !state.party.every(h => validParty(h, state))) return false
   if (!Array.isArray(state.towers) || !state.towers.every(t => validTower(t, tiles))) return false
   if (!Array.isArray(state.units) || !state.units.every(isRecord)) return false

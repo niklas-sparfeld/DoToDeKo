@@ -39,7 +39,7 @@ import { pixels } from './camera.js'
 import { plannedBuilds, ghostBlocked } from './actions.js'
 import { pingColor, PING_TICKS } from './ping.js'
 import { isBuilderType } from './builders.js'
-import { targetableUnit } from './invisible.js'
+import { visibleUnits } from './observer-client.js'
 import { skinForSeat } from './skins.js'
 import { isSprengplatz, isTrenchworks } from './world-policy.js'
 import { rangeBlasts } from './range-blast.js'
@@ -442,7 +442,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       group.ghosts = new T.Group()
       group.add(group.forts, group.ghosts)
       const camp = mapAt(g, 0).camp
-      if (camp) fixed(group, clearing(camp.width, camp.north ? 'north' : true), camp.a, camp.b)
+      if (camp) group.clearing = fixed(group, clearing(camp.width, camp.north ? 'north' : true), camp.a, camp.b)
       group.chunks = new Map()
       group.ground = () => 0
       terrainCache.set(1, group)
@@ -450,10 +450,11 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       scene.add(group)
     }
     syncBuildings(g, group, 1, g.towers)
-    const { explored } = boardDiscovery(g)
+    const explored = g.observedTerrain?.mask ?? boardDiscovery(g).explored
     if (group.explored === explored && group.grid === showGrid &&
         group.width === g.width) return
     const map = mapAt(g, 0)
+    if (group.clearing) group.clearing.visible = !g.observer || isVisible(g, cell(map.camp.a, map.camp.b, g.width, g.height))
     const size = 8
     for (let b = 0; b < g.height; b += size) for (let a = 0; a < g.width; a += size) {
       const start = b * g.width + a
@@ -886,7 +887,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
         renderer.shadowMap.needsUpdate = true
       }
       if (g.maul || g.mode === 'journey') group.position.x = regionX(depth, g.frontier, g)
-      const explored = g.exploration?.explored?.[mapDepth] ?? ''
+      const explored = g.observedTerrain?.mask ?? g.exploration?.explored?.[mapDepth] ?? ''
       const towers = g.towers.filter(t => towerDepth(g, t) === depth)
       const local = towers.map(t => ({ i: localIndex(g, t.i, depth) }))
       const key = local.map(t => t.i).join()
@@ -1441,7 +1442,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       const phase = ((g.tick + tower.i) % 46) / 46
       if (phase > 0.12) circle(col, row, radius * phase, paint('#7be4e9'), ring, base + 0.025)
     }
-    const enemies = g.units.filter(u => targetableUnit(g, u) && isVisible(g, u.i))
+    const enemies = visibleUnits(g)
     if (isGreatwood(g)) {
       drawRifles([...g.party, ...enemies, ...(g.greatwood.rifle?.fillers ?? [])], g.greatwood.rifle, pov, g)
       {
@@ -1479,10 +1480,10 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     for (const u of [...enemies, ...g.allies]) {
       const friendly = g.allies.includes(u)
       if (u.structure) {
-        landmark(u, friendly, time)
+        landmark(u, friendly, u.remembered ? 0 : time)
         continue
       }
-      if (u.task !== 'bearer' || u.team == null) character(u, false, time, g, friendly)
+      if (u.task !== 'bearer' || u.team == null) character(u, false, u.remembered ? 0 : time, g, friendly)
       const [a,b] = position(u, g)
       const base = elevationAt(g,u.i)
       const field = rules.wave.enemies?.[u.type]?.shieldField
@@ -1516,7 +1517,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     }
     for (const actor of g.party) {
       if (!actor.active || actor.respawn || actor.type === 'ranger') continue
-      character(actor, true, time, g)
+      character(actor, true, actor.remembered ? 0 : time, g)
     }
     drawEffects(g, time, (a, b) => {
       const depth = depthAtX(g, a)
@@ -1549,7 +1550,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     const fighters = g.camp ? [...g.party, ...(g.camp.bots ?? [])]
       : isSprengplatz(g) ? [...g.party]
       : flagBattle(g) ? [...g.party, ...g.units]
-        : isForestBoard(g) ? [...g.party, ...g.units.filter(u => targetableUnit(g, u) && isVisible(g, u.i))]
+        : isForestBoard(g) ? [...g.party, ...visibleUnits(g)]
           : []
     camera.updateMatrixWorld()
     camera.getWorldDirection(barForward)

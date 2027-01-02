@@ -81,13 +81,13 @@ export function resolveGroup(group, g, seat) {
   let worker = null
   if (Number.isInteger(group.worker)) {
     const own = g?.party?.find(p => p.player === seat)
-    if (own && own.type === WORKER && own.active) worker = seat
+    if (own && !own.remembered && own.type === WORKER && own.active) worker = seat
   }
   const towers = []
   const seen = new Set()
   for (const ref of group.towers ?? []) {
     const live = g?.towers?.find(t => sameTower(ref, t))
-    if (!live) continue
+    if (!live || live.remembered) continue
     const key = live.id != null ? 'id:' + live.id : `tile:${live.i}:${live.type}:${live.level ?? 0}`
     if (seen.has(key)) continue
     seen.add(key)

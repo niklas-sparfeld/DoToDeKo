@@ -1,5 +1,5 @@
-import { H, W, FIELD_H, WOODS, forestMargin, sectorMap, regionX, x, y, areaAt, routeRevision } from './world.js'
-import { isExplored } from './explore.js'
+import { H, W, FIELD_H, WOODS, globalTile, forestMargin, sectorMap, regionX, x, y, areaAt, routeRevision } from './world.js'
+import { isExplored, isVisible } from './explore.js'
 import { half } from './camera.js'
 
 // The same undulating edge for the decorative woods and the playable forest.
@@ -21,7 +21,10 @@ export function trailLight(g, depth) {
     }
   }
   for (let i = W * H; i < W * FIELD_H; i++) {
-    if (!isExplored(g, depth, i)) continue
+    const known = g.observedTerrain
+      ? isVisible(g, g.mode === 'journey' ? globalTile(g, i, depth) : i)
+      : isExplored(g, depth, i)
+    if (!known) continue
     const a = x(i), b = y(i)
     for (let v = Math.max(-WOODS, b - 2); v <= Math.min(H + WOODS - 1, b + 2); v++)
       for (let u = Math.max(0, a - 2); u <= Math.min(W - 1, a + 2); u++) {
@@ -50,6 +53,7 @@ export function drawLanterns(ctx, g, view) {
     const map = sectorMap(g.seed, area, depth, g.savedLanes?.[depth], routeRevision(g))
     if (!map.explore) continue
     for (const { entrance } of map.explore.sites) {
+      if (g.observer && !isVisible(g, offset + x(entrance) + y(entrance) * g.width)) continue
       const [px, py] = view.project(offset + x(entrance) - 11 / 32, y(entrance), 35 / 32)
       const a = (px - view.a) * view.z + view.w / 2
       const b = (py - view.b) * view.z + view.h / 2

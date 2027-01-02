@@ -3,8 +3,8 @@
 This continues [shared RTS](shared-rts.md). Its Maul and group contracts still apply.
 Movement outcomes, coordinates, static placement masks and shared discovery
 queries are implemented. [World-controlled visibility](#world-controlled-visibility)
-works headlessly. Client integration comes next, followed by death
-consequences and capability composition.
+works through the desktop client. Portable death behavior comes next,
+followed by capability composition.
 
 ## Authoring goal
 
@@ -86,9 +86,9 @@ Keep one authoritative model and delete displaced branches and tests.
    trails and Greatwood share [line tracing](../../public/discovery.js).
    Greatwood still owns reveal sources and scripted reveals. Live access
    checks, map selection and terrain rendering retain scenario branches.
-2. **Give scenarios control over visibility.** Connect the
-   [observer view below](#world-controlled-visibility) to clients.
-   Preserve permanent discovery in existing encounters.
+2. **Give scenarios control over visibility.** The
+   [observer view below](#world-controlled-visibility) now reaches desktop
+   clients. Existing encounters keep permanent discovery.
 3. **Make death behavior portable.** Trace [rewards](../../public/rewards.js),
    [splitters](../../public/forked-path.js) and Maul accounting. Capture victim,
    position, source and launch credit before cleanup. Process a stable casualty
@@ -117,7 +117,7 @@ focused and publication checks.
 
 ## World-controlled visibility
 
-**Headless proof implemented.** A scenario decides what each observer can see and when that
+**Implemented for the shared RTS board.** A scenario decides what each observer can see and when that
 changes. Keep the simulation running while an observer's view is frozen.
 Players are trusted friends. Clients may receive full world state. Anti-cheat
 and new server-side secrecy or packet filtering are outside this work.
@@ -132,11 +132,33 @@ Use `discovery` to resume ordinary exploration. Read `observe(g, observer)`
 again after changes. Treat the results as read-only. Only the live lists
 supply candidates for interaction.
 
-The [two-team proof](../../observation.test.mjs) covers terrain, lanes,
-trees, towers by tile and units by stable ID across JSON snapshot replay.
-No shipped world opts in yet. The first playable integration still needs
-scenario save validation, client snapshot delivery and reconnect, the
-presentation and input checks below, and two desktop clients.
+Store `g.observation = { views, seats }` on the board. Each seat number maps
+to an index in `views`. Share an index for team vision. Unassigned seats
+retain the ordinary view. Set `side` on friendly units and party members
+when using the live-side exception. Structures in the combat roster follow
+the structure layer. Keep IDs stable for the whole encounter, including
+after an actor leaves play.
+
+[The desktop projection](../../public/observer-client.js) runs after network
+patch merging and before motion, sound, HUD and input. Only the original
+snapshot receives subsequent patches. On a view change, clear interpolation
+and sound history so an old location or a disappearance produces no false
+movement or hit. Frozen actors carry a read-only marker in the projection.
+[Save validation](../../public/save-validation.js) checks retained sightings
+separately from live actors, since the originals may have been destroyed.
+
+The [two-team fixture](../../tests/observation.mjs) opts in on a campaign
+layout. No shipped encounter opts in. [Observation tests](../../observation.test.mjs)
+exercise combat, layer changes, inspection and orders. [Stream tests](../../server-streams.test.mjs)
+cover two seats, patches and reconnect. Desktop checks also exercised a
+temporary scenario on Three Watches and Mosswood Pass.
+
+The renderer assumes seeded terrain stays fixed. Rectangular patrol boards
+reuse their terrain chunks. When part of a sector's central strip is hidden,
+the client uses the strategic painter at all zoom levels until the whole strip
+is visible. Its 3D mesh otherwise exposes the entire strip. Destructible
+first-person terrain and encounter-specific overlays need their own checks
+before opting in.
 
 ### What the observer sees
 

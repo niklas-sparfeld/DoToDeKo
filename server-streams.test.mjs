@@ -1,10 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { START } from './public/game.js'
+import { START, snapshotState } from './public/game.js'
+import { observerSnapshot } from './public/observer-client.js'
+import { planningBoard, showFormations } from './tests/observation.mjs'
+import { campaignRun } from './tools/remote/scenario.mjs'
 import { startServer, stopServer, login, api, seedMap, createRun, connect, action, beginRun, readState, readHistory, waitFor } from './tests/server.mjs'
 
 test('server broadcasts pings to every player in the run', async () => {
@@ -388,6 +391,42 @@ test('campaign board replacement sends a fresh full baseline to connected tabs',
     assert.equal(a.snapshot.stage, 'active')
   } finally {
     a?.close()
+    if (server) await stopServer(server)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('two observers retain different formations through live patches and a full reconnect', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bramblewatch-'))
+  const file = join(dir, 'world.json')
+  let server, a, b
+  try {
+    const g = planningBoard()
+    showFormations(g, 'visible')
+    showFormations(g, 'frozen')
+    const opponent = g.units[1], previous = opponent.hp
+    opponent.hp--
+    const run = campaignRun('observe', 'three-watches', snapshotState(g))
+    writeFileSync(file, JSON.stringify({ version: 5, runs: [run], messages: [] }))
+    server = await startServer(file)
+    const { cookie } = await login(server.port)
+    const joinSeat = seat => connect(server.port, { run: run.id, cookie, seat })
+    const seen = tab => observerSnapshot(tab.snapshot, tab.seat).units.find(u => u.id === opponent.id)
+    a = await joinSeat(1)
+    b = await joinSeat(2)
+    assert.equal(seen(a).hp, previous)
+    assert.equal(seen(b).hp, previous - 1)
+    await waitFor(() => b.frames.some(f => f.patch))
+    assert.equal(seen(b).remembered, undefined)
+    a.close()
+    await waitFor(() => b.snapshot.players === 1)
+    a = await joinSeat(1)
+    assert.equal(a.frames[0].patch, false)
+    assert.equal(seen(a).hp, previous)
+    assert.equal(seen(a).remembered, true)
+  } finally {
+    a?.close()
+    b?.close()
     if (server) await stopServer(server)
     rmSync(dir, { recursive: true, force: true })
   }

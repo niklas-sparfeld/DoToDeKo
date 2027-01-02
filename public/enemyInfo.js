@@ -31,6 +31,7 @@ function taskBadge(task) {
 }
 function statusTags(unit) {
   const tags = []
+  if (unit.remembered) tags.push({ text: t('observation.lastSeen') })
   if (unit.tradeShield) {
     const trades = (unit.tradeMarks ?? []).map(id => t('commands.tradeMark.' + id))
     tags.push({ icon: 'shield', text: t(unit.tradeShield === 'partial' ? 'enemy.tag.tradePartial' : 'enemy.tag.tradeShield',

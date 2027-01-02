@@ -162,7 +162,7 @@ export function heroPlates(units, hero, zoom, area, view = initial) {
 // Pick against projected bodies, including airborne enemies and their health bars.
 export function pickEnemy(units, [a, b], zoom, hero, area, view = initial) {
   const width = strideOf(area, W)
-  const visible = units.filter(u => targetableUnit(area, u))
+  const visible = area?.observer ? units : units.filter(u => targetableUnit(area, u))
   for (const plate of heroPlates(visible, hero, zoom, area, view))
     if (units.includes(plate.u) && Math.abs(a - plate.a) * zoom <= 45 && b <= plate.b && (plate.b - b) * zoom <= 27)
       return plate.u
