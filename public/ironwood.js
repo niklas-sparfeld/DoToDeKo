@@ -10,7 +10,7 @@ import {
   greatwoodKeepTile, greatwoodEntryTile, isIronwood, isGatheringStorm,
   IRONWOOD_ID, IRONWOOD_VERSION, IRONWOOD_ROADS, IRONWOOD_ENTRIES,
 } from './world.js'
-import { advanceWatchWave, spawnDueUnits, watchSchedule } from './watch-waves.js'
+import { advanceWatchWave, spawnDueUnits, spawnRoadUnit, spawnRoadChild, watchSchedule } from './watch-waves.js'
 import { nextWatchGrant, payWatchGrants } from './watch-grants.js'
 import { pushNotice } from './notices.js'
 import { stepLength } from './pathing.js'
@@ -31,7 +31,7 @@ import {
 } from './tower-targeting.js'
 import {
   forkedPathPlacementWarning, forkedPathRoutePreview,
-  forkedPathRoutes, spawnSplitOnDeath, tickForkedPathEffects,
+  forkedPathRoutes, tickForkedPathEffects,
 } from './forked-path.js'
 import { blankGreatwoodMask, GREATWOOD_MASK_CHARS } from './greatwood-map.js'
 
@@ -45,16 +45,6 @@ export const ironwoodRecipe = (id, g = null) =>
 export const ironwoodWeaponFee = (g = null) =>
   recipeState(g)?.tuning?.weaponFee ?? rules.wave.ironwood?.weaponFee ?? 30
 
-export function ironwoodDifficultyScale(g) {
-  const normal = rules.wave.difficulties?.normal?.health ?? 1
-  const health = rules.wave.difficulties?.[g?.difficulty]?.health ?? normal
-  return health > 0 && normal > 0 ? health / normal : 1
-}
-function difficultyAttack(g) {
-  const normal = rules.wave.difficulties?.normal?.attack ?? 1
-  const attack = rules.wave.difficulties?.[g?.difficulty]?.attack ?? normal
-  return attack > 0 && normal > 0 ? attack / normal : 1
-}
 export const ironwoodWaves = g => isIronwood(g)
   ? (g.ironwood?.waves ?? rules.wave.ironwood?.waves ?? [])
   : (rules.wave.ironwood?.waves ?? [])
@@ -182,33 +172,8 @@ function entryTile(g, roadId) {
   return greatwoodEntryTile(g, road.entry)
 }
 
-export function spawnIronwoodUnit(g, spawn) {
-  const stats = rules.wave.enemies[spawn.type] ?? rules.wave.enemies.raider
-  const i = entryTile(g, spawn.road)
-  const step = g.next?.[i] >= 0 ? g.next[i] : i
-  const scale = ironwoodDifficultyScale(g)
-  const hp = Math.max(1, Math.round((stats.hp ?? 100) * scale))
-  const unit = {
-    id: ++g.serial,
-    type: spawn.type,
-    i, to: step, p: 0,
-    hp, max: hp,
-    attack: Math.max(1, Math.round((stats.attack ?? 1) * difficultyAttack(g))),
-    spawnedAt: g.tick,
-    road: spawn.road,
-    wave: spawn.wave,
-    leak: spawn.leak ?? stats.leak ?? 1,
-    spawnedTick: g.tick,
-  }
-  if (spawn.immune) unit.immune = spawn.immune
-  if (stats.heal) unit.nextHealTick = g.tick + (stats.heal.intervalTicks ?? 60)
-  if (stats.brood) {
-    unit.broodBorn = 0
-    unit.nextBroodTick = g.tick + (stats.brood.intervalTicks ?? 75)
-  }
-  g.units.push(unit)
-  g.spawned++
-  return unit
+function spawnIronwoodUnit(g, spawn) {
+  return spawnRoadUnit(g, spawn, entryTile(g, spawn.road))
 }
 
 export function spawnScheduledIronwood(g) {
@@ -356,36 +321,6 @@ export function applyShieldAuras(g) {
   }
 }
 
-function spawnBroodChild(g, parent, stats) {
-  const childStats = rules.wave.enemies?.[stats.type]
-  if (!childStats) return null
-  const i = Number.isInteger(parent.i) && parent.i >= 0 && parent.i < boardTiles(g) ? parent.i : sectorEnd(g)
-  let to = Number.isInteger(parent.to) && parent.to >= 0 && parent.to < boardTiles(g) && parent.to !== i
-    ? parent.to : i
-  if (to === i && g.next?.[i] >= 0 && g.next[i] !== i) to = g.next[i]
-  const scale = ironwoodDifficultyScale(g)
-  const hp = Math.max(1, Math.round((childStats.hp ?? 1) * scale))
-  const child = {
-    id: ++g.serial,
-    type: stats.type,
-    i, to,
-    p: Number.isFinite(parent.p) ? Math.max(0, Math.min(0.98, parent.p)) : 0,
-    hp, max: hp,
-    attack: Math.max(1, Math.round((childStats.attack ?? 1) * difficultyAttack(g))),
-    spawnedAt: g.tick,
-    spawnedTick: g.tick,
-    road: parent.road,
-    wave: parent.wave,
-    leak: childStats.leak ?? 1,
-    parent: parent.id,
-    broodChild: true,
-  }
-  if (childStats.heal) child.nextHealTick = g.tick + (childStats.heal.intervalTicks ?? 60)
-  g.units.push(child)
-  g.spawned++
-  return child
-}
-
 function tickBroodmothers(g) {
   for (const u of [...(g.units ?? [])]) {
     if (!(u.hp > 0) || u.structure || u.reachedKeep) continue
@@ -398,7 +333,10 @@ function tickBroodmothers(g) {
     if (!Number.isInteger(u.nextBroodTick)) u.nextBroodTick = g.tick + interval
     if (g.tick < u.nextBroodTick) continue
     u.nextBroodTick = g.tick + interval
-    if (spawnBroodChild(g, u, brood)) u.broodBorn = born + 1
+    const child = spawnRoadChild(g, u, brood.type, 0.98)
+    child.parent = u.id
+    child.broodChild = true
+    u.broodBorn = born + 1
   }
 }
 
@@ -1027,5 +965,5 @@ export function ironwoodWeaponRange(g, weapon) {
 
 export {
   deriveWatchAuras, watchAuraCoverage, blankGreatwoodMask, towerAura, towerPriority,
-  spawnSplitOnDeath, towerTrade,
+  towerTrade,
 }

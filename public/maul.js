@@ -286,20 +286,25 @@ function maulProgress(keep, tile) {
   return clamp((x(tile, MAUL_WIDTH) - maulOffset(keep.side)) / (W - 1), 0, 1)
 }
 
-function spawnMaulUnit(g, keep, launch, group, groupIndex, tick, routes) {
-  const stats = rules.wave.enemies[group.type]
+function maulMarcher(g, launch, groupIndex, type, { i, to, p }, tick) {
+  const group = launch.orders[groupIndex]
+  const stats = rules.wave.enemies[type]
   const healthScale = Number.isFinite(launch.healthScale) ? launch.healthScale : 1
   const hp = Math.max(1, Math.round(stats.hp * (group.hpScale ?? 1) * healthScale))
   const attack = Math.max(1, Math.round(stats.attack * (group.attackScale ?? 1)))
-  const start = keep.entrance
-  const step = keep.next[start] >= 0 ? keep.next[start] : start
-  const leak = Math.max(1, stats.leak ?? (group.type === 'ox' ? 4 : 1))
-  const unit = {
+  const leak = Math.max(1, stats.leak ?? (type === 'ox' ? 4 : 1))
+  return {
     id: ++g.maul.entitySerial,
-    type: group.type, i: start, to: step, p: 0, hp, max: hp, attack,
+    type, i, to, p, hp, max: hp, attack,
     side: launch.side, launchId: launch.id, groupIndex,
     leak, spawnedAt: tick,
   }
+}
+
+function spawnMaulUnit(g, keep, launch, group, groupIndex, tick, routes) {
+  const start = keep.entrance
+  const step = keep.next[start] >= 0 ? keep.next[start] : start
+  const unit = maulMarcher(g, launch, groupIndex, group.type, { i: start, to: step, p: 0 }, tick)
   // Staggered releases join the live queue for this purchase. If the
   // previous members died before the next release, start a fresh group.
   const peer = g.units.find(u => u.launchId === launch.id && u.groupIndex === groupIndex)
@@ -361,8 +366,12 @@ function recordGroupResult(g, keep, u, outcome) {
     group.deepestBoard = keep.side
     group.deepestAt = g.tick
   }
-  if (outcome === 'killed') group.killed++
-  else if (outcome === 'leaked') group.leaked++
+  // A purchase reports its original headcount. Descendants still credit
+  // the issuer for battlefield losses and lives taken.
+  if (!u.splitChild) {
+    if (outcome === 'killed') group.killed++
+    else if (outcome === 'leaked') group.leaked++
+  }
   group.lastResultTick = g.tick
   return group.issuer
 }
@@ -387,9 +396,16 @@ const maulOutcomes = {
       const issuer = recordGroupResult(g, keep, u, 'leaked')
       if (u.side === 0) recordBattleLivesTaken(g, issuer, taken)
       else recordBattleLeak(g)
-      u.leaked = true
     }
     return leaving
+  },
+  spawnChild(g, parent, type) {
+    const launch = g.maul.sides[parent.side].launches.find(entry => entry.id === parent.launchId)
+    const child = maulMarcher(g, launch, parent.groupIndex, type, parent, g.tick)
+    child.commandGroup = parent.commandGroup
+    child.orderIndex = parent.orderIndex
+    g.units.push(child)
+    return child
   },
   afterCombat(g, dead) {
     for (const u of dead) {
@@ -397,7 +413,6 @@ const maulOutcomes = {
       const issuer = recordGroupResult(g, keepForGoal(g, goal), u, 'killed')
       if (u.side === 0) recordBattleFriendlyKill(g, issuer)
       else recordBattleKill(g, u.killedBy?.player, { defended: true })
-      u.killed = true
     }
   },
 }
@@ -937,8 +952,12 @@ export function validMaulState(state) {
   for (const u of state.units) {
     const launch = launches.get(u.launchId)
     if (!launch || launch.side !== u.side || launch.goalTile !== marchGoal(state, u) ||
-        !Number.isInteger(u.groupIndex) || launch.orders[u.groupIndex]?.type !== u.type ||
-        typeof u.type !== 'string' || !rules.wave.enemies[u.type]) return false
+        !Number.isInteger(u.groupIndex) || typeof u.type !== 'string' || !rules.wave.enemies[u.type]) return false
+    const ordered = launch.orders[u.groupIndex]?.type
+    if (u.splitChild === true) {
+      if (!Number.isSafeInteger(u.parent) || u.parent <= 0 || u.parent >= u.id || ids.has(u.parent) ||
+          rules.wave.enemies[ordered]?.split?.type !== u.type) return false
+    } else if (u.splitChild !== undefined || u.parent !== undefined || ordered !== u.type) return false
     const { next } = keepForGoal(state, marchGoal(state, u))
     if (![u.i, u.to].every(i => Number.isInteger(i) && next[i] >= 0)) return false
   }

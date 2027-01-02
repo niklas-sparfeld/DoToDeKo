@@ -757,7 +757,7 @@ export function step(g) {
     for (const h of g.party) fight(g, h, down.has(h))
   }
   if (finishDefeatedRook(g)) return
-  reap(g)
+  reap(g, defense)
   tickTimers(g)
   if (finishDefeatedRook(g)) return
   if (stepLight(g)) return
@@ -839,7 +839,9 @@ function spawnWave(g, wave, start) {
       const max = Math.max(1, Math.round(hp * scaling.healthScale * (g.light && g.depth === 6 ? 0.5 : 1)))
       const attack = Math.max(1, Math.round(stats.attack * scaling.areaScale * difficultyAttack(g)))
       const step = g.next[start] >= 0 ? g.next[start] : start
-      const unit = { id: g.light ? ++g.serial : g.tick, type, i: start, to: step, p: 0, hp: max, max, attack }
+      // Split children can already occupy the ID of this scheduled tick.
+      const id = g.light || (g.serial > 0 && g.serial >= g.tick) ? ++g.serial : g.tick
+      const unit = { id, type, i: start, to: step, p: 0, hp: max, max, attack }
       g.units.push(unit)
       g.spawned++
     }

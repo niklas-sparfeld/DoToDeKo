@@ -10,7 +10,7 @@ import {
   FORKED_PATH_ID, FORKED_PATH_VERSION, FORKED_PATH_ROADS,
   IRONWOOD_ROADS, GATHERING_STORM_ROADS,
 } from './world.js'
-import { advanceWatchWave, spawnDueUnits, watchSchedule } from './watch-waves.js'
+import { advanceWatchWave, spawnDueUnits, spawnRoadUnit, watchSchedule } from './watch-waves.js'
 import { nextWatchGrant, payWatchGrants } from './watch-grants.js'
 import { stepLength } from './pathing.js'
 import { attackRay, endpoints, muzzle, aimPoint, traceShot } from './attack-ray.js'
@@ -37,12 +37,6 @@ export const forkState = g => isIronwood(g) ? g?.ironwood : isGatheringStorm(g) 
 const forkRoads = g => isIronwood(g)
   ? (rules.wave.ironwood?.roads ?? FORKED_PATH_ROADS)
   : isGatheringStorm(g) ? GATHERING_STORM_ROADS : FORKED_PATH_ROADS
-
-export function forkedPathDifficultyScale(g) {
-  const normal = rules.wave.difficulties?.normal?.health ?? 1
-  const health = rules.wave.difficulties?.[g?.difficulty]?.health ?? normal
-  return health > 0 && normal > 0 ? health / normal : 1
-}
 
 export const forkedPathWaves = g => isForkedPath(g)
   ? (g.forkedPath?.waves ?? rules.wave.forkedPath?.waves ?? [])
@@ -157,35 +151,8 @@ function entryTile(g, roadId) {
   return greatwoodEntryTile(g, road.entry)
 }
 
-export function spawnForkedUnit(g, spawn) {
-  const stats = rules.wave.enemies[spawn.type] ?? rules.wave.enemies.raider
-  const i = entryTile(g, spawn.road)
-  const step = g.next?.[i] >= 0 ? g.next[i] : i
-  const scale = forkedPathDifficultyScale(g)
-  const hp = Math.max(1, Math.round((stats.hp ?? 100) * scale))
-  const unit = {
-    id: ++g.serial,
-    type: spawn.type,
-    i, to: step, p: 0,
-    hp, max: hp,
-    attack: Math.max(1, Math.round((stats.attack ?? 1) * (difficultyAttack(g)))),
-    spawnedAt: g.tick,
-    road: spawn.road,
-    wave: spawn.wave,
-    leak: spawn.leak ?? stats.leak ?? 1,
-    spawnedTick: g.tick,
-  }
-  if (spawn.immune) unit.immune = spawn.immune
-  if (stats.heal) unit.nextHealTick = g.tick + (stats.heal.intervalTicks ?? 60)
-  g.units.push(unit)
-  g.spawned++
-  return unit
-}
-
-function difficultyAttack(g) {
-  const normal = rules.wave.difficulties?.normal?.attack ?? 1
-  const attack = rules.wave.difficulties?.[g?.difficulty]?.attack ?? normal
-  return attack > 0 && normal > 0 ? attack / normal : 1
+function spawnForkedUnit(g, spawn) {
+  return spawnRoadUnit(g, spawn, entryTile(g, spawn.road))
 }
 
 export function spawnScheduledForkedPath(g) {
@@ -386,47 +353,7 @@ export function forkedPathRoutePreview(g, next, tile, type, tower = null) {
   return { routes, covered, reach }
 }
 
-// ---------- enemies: splits, healing, ground fire and towers ----------
-
-export function spawnSplitOnDeath(g, u) {
-  if (!isForkWorld(g) || !u || u.hp > 0 || u.splitDone) return []
-  const stats = rules.wave.enemies?.[u.type]
-  const split = stats?.split
-  if (!split) return []
-  u.splitDone = true
-  const childStats = rules.wave.enemies?.[split.type]
-  if (!childStats) return []
-  const width = g.width
-  const i = Number.isInteger(u.i) && u.i >= 0 && u.i < boardTiles(g) ? u.i : sectorEnd(g)
-  let to = Number.isInteger(u.to) && u.to >= 0 && u.to < boardTiles(g) && u.to !== i ? u.to : i
-  if (to === i && g.next?.[i] >= 0 && g.next[i] !== i) to = g.next[i]
-  const scale = forkedPathDifficultyScale(g)
-  const count = Math.max(1, Math.round(split.count ?? 1))
-  const children = []
-  for (let n = 0; n < count; n++) {
-    const hp = Math.max(1, Math.round((childStats.hp ?? 1) * scale))
-    const child = {
-      id: ++g.serial,
-      type: split.type,
-      i, to,
-      p: Number.isFinite(u.p) ? Math.max(0, Math.min(0.99, u.p)) : 0,
-      hp, max: hp,
-      attack: Math.max(1, Math.round((childStats.attack ?? 1) * difficultyAttack(g))),
-      spawnedAt: g.tick,
-      spawnedTick: g.tick,
-      road: u.road,
-      wave: u.wave,
-      leak: childStats.leak ?? 1,
-      parent: u.id,
-      splitChild: true,
-    }
-    if (childStats.heal) child.nextHealTick = g.tick + (childStats.heal.intervalTicks ?? 60)
-    g.units.push(child)
-    children.push(child)
-  }
-  if (children.length) g.spawned += children.length
-  return children
-}
+// ---------- enemies: healing, ground fire and towers ----------
 
 function tickHealers(g) {
   for (const u of [...(g.units ?? [])]) {

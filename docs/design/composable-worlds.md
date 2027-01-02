@@ -3,8 +3,8 @@
 This continues [shared RTS](shared-rts.md). Its Maul and group contracts still apply.
 Movement outcomes, coordinates, static placement masks and shared discovery
 queries are implemented. [World-controlled visibility](#world-controlled-visibility)
-works through the desktop client. Portable death behavior comes next,
-followed by capability composition.
+works through the desktop client. Splitters now work across fields.
+Capability composition comes next.
 
 ## Authoring goal
 
@@ -48,8 +48,8 @@ queued or newly issued leg first moves on the next movement pass.
 
 The [field](../../public/defense-field.js) resolves movement before firing.
 The scenario returns the actors to remove. A surviving actor can wait, take
-damage or receive an order. The field presents casualties after firing, then
-removes them, compacts groups and ages effects. These are local phase batches.
+damage or receive an order. After firing, the field detaches casualties,
+spawns children, scores the batch, compacts groups and ages effects. These are local phase batches.
 Introduce additional facts only when behavior needs them.
 
 - [Maul](../../public/maul.js) charges final arrivals to their assigned keeps
@@ -89,14 +89,16 @@ Keep one authoritative model and delete displaced branches and tests.
 2. **Give scenarios control over visibility.** The
    [observer view below](#world-controlled-visibility) now reaches desktop
    clients. Existing encounters keep permanent discovery.
-3. **Make death behavior portable.** Trace [rewards](../../public/rewards.js),
-   [splitters](../../public/forked-path.js) and Maul accounting. Capture victim,
-   position, source and launch credit before cleanup. Process a stable casualty
-   batch once. Splitting belongs to the unit definition. Supply spawn scaling,
-   team, IDs and remaining orders from the active encounter. Bounties, caps,
-   XP and victory belong to its rules. Verify deaths versus leaks, children
-   surviving cleanup, no duplicate payouts and Maul attribution. Exercise the
-   same splitter on two layouts before extracting more behavior.
+3. **Make death behavior portable.** [Casualties](../../public/casualties.js)
+   detaches one ordered batch. The victims retain their position, killing
+   blow and order identity until the caller finishes accounting. Catalog
+   `split` spawns children before victory checks. Arrivals consumed earlier
+   never enter this batch. The [road defenses](../../public/watch-waves.js)
+   count transient children separately from the army roster. [Maul](../../public/maul.js)
+   supplies launch scaling, IDs and remaining orders. [Its test](../../maul.test.mjs)
+   temporarily puts a splitter in the shop, checks a simultaneous breach
+   and death, then restores mid-march. The shipped order list stays unchanged.
+   [Rewards](../../public/rewards.js) retains kill credit, caps and XP.
 4. **Compose capabilities.** Start with a concrete pair sharing an operation,
    such as a moving attacker and a stationary weapon. Keep authority, side,
    hostility, visibility, range and damage attribution independent. Demonstrate

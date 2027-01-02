@@ -15,7 +15,6 @@ import { stepLength } from './pathing.js'
 import { isVisible } from './explore.js'
 import { clearBuilderCombat } from './builder-health.js'
 import { lockWatchTrades } from './watch-trades.js'
-import { spawnSplitOnDeath } from './forked-path.js'
 import {
   recipeState, tickIronwoodEffects, tickIronwoodRecipes, cleanupIronwoodProposals,
 } from './ironwood.js'
@@ -818,14 +817,6 @@ export function gatheringStormPhaseLabel(g) {
   if (!state) return null
   if (state.secured || state.phase === 'completed') return 'secured'
   return state.phase
-}
-
-// Called from rewards for splits; transient offspring never alter the roster.
-export function gatheringStormReapSplits(g) {
-  if (!isGatheringStorm(g)) return
-  for (const u of [...(g.units ?? [])]) {
-    if (!(u.hp > 0)) spawnSplitOnDeath(g, u)
-  }
 }
 
 export {

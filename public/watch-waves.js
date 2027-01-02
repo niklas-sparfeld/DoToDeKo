@@ -1,3 +1,5 @@
+import { rules } from './config.js'
+import { boardTiles, sectorEnd } from './world.js'
 import { pushNotice } from './notices.js'
 
 // Packet selection belongs to each forest. Preserve packet order on tied ticks.
@@ -50,4 +52,40 @@ export function advanceWatchWave(g, state, waves) {
     code: 'waveBegins', params: { wave: target + 1, name },
   })
   return true
+}
+
+function difficultyRatio(g, stat) {
+  const normal = rules.wave.difficulties.normal[stat] ?? 1
+  const value = rules.wave.difficulties[g.difficulty]?.[stat] ?? normal
+  return value > 0 && normal > 0 ? value / normal : 1
+}
+
+// Scheduled marchers and transient children use the same scaling. A child
+// joins the current edge without inheriting paid upgrades or roster slots.
+export function spawnRoadUnit(g, spawn, i, to = g.next?.[i], p = 0) {
+  const stats = rules.wave.enemies[spawn.type]
+  const hp = Math.max(1, Math.round(stats.hp * difficultyRatio(g, 'health')))
+  const unit = {
+    id: ++g.serial, type: spawn.type, i, to: to >= 0 ? to : i, p,
+    hp, max: hp, attack: Math.max(1, Math.round((stats.attack ?? 1) * difficultyRatio(g, 'attack'))),
+    spawnedAt: g.tick, road: spawn.road, wave: spawn.wave,
+    leak: spawn.leak ?? stats.leak ?? 1, spawnedTick: g.tick,
+  }
+  if (spawn.immune) unit.immune = spawn.immune
+  if (stats.heal) unit.nextHealTick = g.tick + (stats.heal.intervalTicks ?? 60)
+  if (stats.brood) {
+    unit.broodBorn = 0
+    unit.nextBroodTick = g.tick + (stats.brood.intervalTicks ?? 75)
+  }
+  g.units.push(unit)
+  g.spawned++
+  return unit
+}
+
+export function spawnRoadChild(g, parent, type, limit = 0.99) {
+  const valid = i => Number.isInteger(i) && i >= 0 && i < boardTiles(g)
+  const i = valid(parent.i) ? parent.i : sectorEnd(g)
+  const to = valid(parent.to) && parent.to !== i ? parent.to : g.next?.[i]
+  const p = Number.isFinite(parent.p) ? Math.max(0, Math.min(limit, parent.p)) : 0
+  return spawnRoadUnit(g, { type, road: parent.road, wave: parent.wave }, i, to, p)
 }

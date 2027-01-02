@@ -5,7 +5,7 @@ import { freshForkedPath, freshThreeWatches } from './public/state.js'
 import { rules, towerStats, range } from './public/config.js'
 import { mapAt, buildableAt, boardTiles, sectorEnd, x, boardRow, greatwoodEntryTile, FORKED_PATH_ENTRIES } from './public/world.js'
 import {
-  fireForkedTower, spawnSplitOnDeath, tickForkedPathEffects,
+  fireForkedTower, tickForkedPathEffects,
   forkedPathPlacementWarning,
 } from './public/forked-path.js'
 import { towerPriority, orderTowerCandidates, towerAimed, remainingRoute } from './public/tower-targeting.js'
@@ -514,7 +514,6 @@ test('Splitter death spawns fast runners on its valid route once and counts them
   // Calling reap again cannot spawn a second family.
   reap(g)
   assert.equal(g.units.length, 3)
-  assert.equal(spawnSplitOnDeath(g, parent).length, 0)
   // Children spawned at the keep stay on the valid route and count down cleanup.
   const keep = sectorEnd(g)
   const atKeep = spawnEnemy(g, 'splitter', keep, { hp: 0, max: 150, a: x(keep, g.width), b: boardRow(g, keep) })

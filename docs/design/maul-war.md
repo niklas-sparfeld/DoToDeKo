@@ -65,7 +65,10 @@ queue position. Payment and credit stay with the launch. The server projects
 the viewer’s builder orders and each marcher's current `goalTile`, keeping
 the group store private. The two armies share
 `g.units` and `g.shots`. March once, resolve all arrivals, fire both teams'
-towers, remove casualties and age survivor statuses. Evaluate victory after
+towers, resolve casualties and age survivor statuses. Split children inherit
+the launch, issuer, scaling and current march order. Only purchased marchers
+count toward order release and the order report. Children still affect
+battle statistics, keep damage and victory. Evaluate victory after
 both keeps have taken damage. Captain views group marchers by destination.
 Construction checks physical occupancy across the field and tests connectivity
 for the affected goal. The closed divider keeps the other route independent.

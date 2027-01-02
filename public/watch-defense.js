@@ -2,6 +2,7 @@
 // weapons and breach cost. The simulation owns movement and combat ordering.
 import { isThreeWatches, isForkedPath, isIronwood, isGatheringStorm } from './world.js'
 import { enemy, heroStats, rules } from './config.js'
+import { spawnRoadChild } from './watch-waves.js'
 import { saveCheckpoint } from './checkpoints.js'
 import { clearBuilderCombat } from './builder-health.js'
 import { pushNotice } from './notices.js'
@@ -54,7 +55,7 @@ function timedDefense({ state, prepare, clock, victory, planning, effects, weapo
     if (clock(g)) saveCheckpoint(g)
   }
   return {
-    weapons, leakCost,
+    weapons, leakCost, spawnChild: spawnRoadChild,
     start(g) {
       prepare(g)
       saveCheckpoint(g)
@@ -119,6 +120,7 @@ const ironwood = timedDefense({
 // A ready vote commits a round. Reveal consumes the whole tick, including
 // the transition to fight. Never start a timed wave here.
 const storm = {
+  spawnChild: spawnRoadChild,
   weapons: recipeWeapons,
   leakCost: u => u.boss || enemy(u)?.boss ? Infinity : leakCost(u),
   reveal: tickGatheringStormReveal,

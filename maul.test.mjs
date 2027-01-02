@@ -3,6 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { storeGroup, resolveGroup } from './public/groups.js'
 import { createSelection, SELECTION } from './public/selection.js'
+import { ensureBattleStats } from './public/battle-stats.js'
+import { damage } from './public/combat.js'
 import { configure, rules } from './public/config.js'
 import { readCatalog, validate } from './catalog.mjs'
 import {
@@ -775,4 +777,60 @@ test('a corrupted keep route rejects without changing the active duel', () => {
   assert.notEqual(target.maul.result, undefined)
   assert.equal(target.width, W)
   assert.deepEqual(target, before)
+})
+
+test('a splitter purchase keeps its launch, route and issuer through death and restore', t => {
+  const original = rules
+  t.after(() => configure(original))
+  const catalog = structuredClone(original)
+  const order = catalog.wave.maul.orders.find(o => o.id === 'patrol')
+  Object.assign(order, { type: 'splitter', count: 1 })
+  validate(catalog)
+  configure(catalog)
+  const g = freshDuel()
+  ensureBattleStats(g)
+  for (const seat of [1, 2]) assert.equal(act(g, { kind: 'send', orderId: order.id }, seat), undefined)
+  advanceTo(g, rules.wave.maul.openingTicks + rules.wave.maul.musterTicks + 2)
+  const [parent, rival] = g.units
+  assert.equal(parent.type, 'splitter')
+  assert.ok(parent.p > 0)
+  const keep = g.maul.sides[1]
+  const group = g.maul.sides[0].launches[0].orders[0]
+  const gold = keep.gold
+  // One casualty and one successful arrival in the same pass.
+  damage(parent, { attack: parent.hp * 2 }, null, 'tower', { player: 2, source: 'tower' })
+  rival.i = rival.to = marchGoal(g, rival)
+  rival.p = 0
+  step(g)
+  const split = rules.wave.enemies.splitter.split
+  assert.equal(g.units.length, split.count)
+  assert.equal(group.spawned, 1)
+  assert.equal(group.killed, 1)
+  assert.equal(g.maul.sides[1].launches[0].orders[0].leaked, 1)
+  assert.equal(keep.gold, gold)
+  assert.equal(g.battleStats.players[1].friendlyKills, 1)
+  for (const child of g.units) {
+    assert.equal(child.type, split.type)
+    assert.equal(child.side, parent.side)
+    assert.equal(child.parent, parent.id)
+    assert.equal(child.launchId, parent.launchId)
+    assert.equal(marchGoal(g, child), keep.goal)
+    assert.deepEqual([child.i, child.to, child.p], [parent.i, parent.to, parent.p])
+  }
+  const saved = JSON.parse(JSON.stringify(snapshotState(g)))
+  const copy = freshDuel()
+  assert.ok(restoreState(copy, saved))
+  saved.game.units[0].type = 'raider'
+  assert.equal(restoreState(freshDuel(), saved), false)
+  for (const game of [g, copy]) {
+    game.units[0].hp = 0
+    step(game)
+    assert.equal(game.units.length, split.count - 1)
+    assert.equal(game.battleStats.players[1].friendlyKills, 2)
+    assert.equal(game.maul.sides[0].launches[0].orders[0].killed, 1)
+    advanceTo(game, 1700)
+    assert.equal(game.units.length, 0)
+    assert.equal(game.battleStats.players[1].livesTaken, split.count - 1)
+  }
+  assert.deepEqual(copy.battleStats, g.battleStats)
 })

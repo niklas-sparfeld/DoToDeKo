@@ -50,6 +50,14 @@ start with [movement profiles](../public/movement.js) and
 [navigation](../public/navigation.js). Check both [route planning](../public/pathing.js)
 and [movement](../public/march.js) against the same edges.
 
+For a unit that splits on death, set `split` on its enemy definition.
+[Casualty processing](../public/casualties.js) detaches victims in roster
+order and appends the children before scoring. The default uses `g.serial`
+and inherits side and march progress. For custom scaling or launch credit,
+supply `spawnChild(g, parent, type)` to the field. Append and return one
+child per call. Keep orders valid until `afterCombat` finishes. Count leaks
+during arrival processing and leave bounties and victory to the scenario.
+
 ## Orders and layout changes
 
 Use [defenseState and defenseGoal](../public/defense-routes.js) to resolve a
