@@ -13,7 +13,7 @@ import {
 import { buildingSlotUsage } from './building-slots.js'
 import { spendGold } from './gold.js'
 import { defenseObjective, planDefenseRoutes } from './defense-routes.js'
-import { tickDefenseField } from './defense-field.js'
+import { releaseDue, tickDefenseField } from './defense-field.js'
 import { WORKER, isBuilderType } from './builders.js'
 import { cancelTowerMove } from './relocate.js'
 import { clearOrders, station } from './units.js'
@@ -336,12 +336,7 @@ function advanceMaulLaunches(g, tick, routes) {
       }
       for (let index = 0; index < launch.cursor; index++) {
         const group = launch.orders[index]
-        while ((group.spawned ?? 0) < group.count &&
-               tick >= (group.nextSpawnTick ?? group.releasedAt ?? tick)) {
-          spawnMaulUnit(g, target, launch, group, index, tick, routes)
-          group.spawned = (group.spawned ?? 0) + 1
-          group.nextSpawnTick = (group.nextSpawnTick ?? tick) + (group.unitGapTicks ?? tuning.unitGapTicks)
-        }
+        releaseDue(group, tick, () => spawnMaulUnit(g, target, launch, group, index, tick, routes))
       }
       if (launch.cursor >= launch.orders.length &&
           launch.orders.every(group => (group.spawned ?? 0) >= group.count)) {
@@ -385,6 +380,7 @@ function keepForGoal(g, goal) {
 const maulOutcomes = {
   statsGame: (g, tower) => tower.side === 0 ? g : null,
   afterMovement(g, completed) {
+    if (!completed.length) return
     const leaving = new Set()
     for (const { unit: u, goal, final } of completed) {
       if (!final) continue
@@ -868,6 +864,7 @@ function validOrderEntry(entry, side) {
   if (typeof entry.orderId !== 'string' || typeof entry.type !== 'string' || !rules.wave.enemies[entry.type]) return false
   if (!Number.isInteger(entry.tier) || (entry.tier !== 0 && entry.tier !== 1)) return false
   if (!Number.isFinite(entry.cost) || !Number.isFinite(entry.income) || !Number.isInteger(entry.count)) return false
+  if (!Number.isSafeInteger(entry.unitGapTicks) || entry.unitGapTicks < 1) return false
   if (!Number.isInteger(entry.issuer) || entry.issuer <= 0) return false
   return side === 0 || side === 1
 }
@@ -928,10 +925,13 @@ export function validMaulState(state) {
       if (launch.goalTile !== maulKeep(1 - index) || launches.has(launch.id)) return false
       launches.set(launch.id, launch)
       if (!Number.isFinite(launch.nextReleaseTick) || !Number.isInteger(launch.cursor)) return false
-      if (!Array.isArray(launch.orders)) return false
-      for (const order of launch.orders) {
+      if (!Array.isArray(launch.orders) || launch.cursor < 0 || launch.cursor > launch.orders.length) return false
+      for (const [slot, order] of launch.orders.entries()) {
         if (!validOrderEntry(order, index)) return false
-        if (!Number.isInteger(order.spawned) || order.spawned < 0) return false
+        if (!Number.isInteger(order.spawned) || order.spawned < 0 || order.spawned > order.count) return false
+        if (slot < launch.cursor) {
+          if (!Number.isSafeInteger(order.nextSpawnTick) || order.nextSpawnTick < 0) return false
+        } else if (order.spawned || order.nextSpawnTick != null) return false
       }
     }
   }

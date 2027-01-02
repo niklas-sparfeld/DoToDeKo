@@ -5,7 +5,7 @@ Movement outcomes, coordinates, static placement masks and shared discovery
 queries are implemented. [World-controlled visibility](#world-controlled-visibility)
 works through the desktop client. Splitters now work across fields.
 Heroes and standard towers share targeting checks and damage accounting.
-Gate and nest objectives come next.
+The caravan demonstrates region entry and destructible release schedules.
 
 ## Authoring goal
 
@@ -64,11 +64,11 @@ Introduce additional facts only when behavior needs them.
   interprets completions as breaches and owns the keep marker used by shields.
   Its combat and reward paths remain distinct.
 
-This probe covers the delivery loop and destruction only. A hostile tower
-tests targeting. Neutral diplomacy, bandits, gates and nests remain design
-probes. Keep the example headless and outside the catalogue.
+The guarded variant adds a gate and a nest to the same delivery loop.
+Neutral diplomacy and bandits remain design probes. Keep the example
+headless and outside the catalogue.
 
-## Next increments
+## Implemented increments
 
 Land each independently with focused player flows and deterministic replay.
 Keep one authoritative model and delete displaced branches and tests.
@@ -109,12 +109,20 @@ Keep one authoritative model and delete displaced branches and tests.
    [The firing test](../../attack-ray.test.mjs) exercises both with an ally
    and cover. Keep soil, rifle and movement specialized until another actor
    needs the same operation.
-5. **Compose objectives and schedules.** Extend the caravan with a gate that
-   opens on region entry and a nest whose destruction stops releases. Specify
-   ordering for crossing, spawning and destruction before coding. Reuse an
-   existing live scenario as the second consumer. A new combination of existing
-   operations should require only setup, behaviors and normal registration.
-   No copied tick, central destination branch or new game-type switch.
+5. **Objectives and schedules implemented.** [Maul](../../public/maul.js)
+   launches and the [caravan](../../caravan.test.mjs) nest use the same
+   finite release schedule. Release due units before marching, check region
+   entry after movement even without a completed order, then fire. Opening
+   a gate changes the next march. A nest killed this tick loses future
+   releases while already released units keep their orders. The nest owns
+   the schedule, so removing the nest cancels it without a second registry.
+   Replay covers both sides of the crossing and Maul restores mid-launch.
+
+## Criteria for further work
+
+A new combination of existing operations should require only setup,
+behaviors and normal registration. Avoid copying a tick or adding a central
+destination branch or game-type switch.
 
 Keep the deterministic 20 Hz simulation and the existing campaign boundary.
 Check save and replay during a pending action and after resolution. For playable

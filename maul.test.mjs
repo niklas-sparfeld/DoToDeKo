@@ -520,6 +520,8 @@ test('both armies share stable tower and marcher IDs through commands and combat
   assert.deepEqual(ids(copy), ids(g))
 
   for (const corrupt of [
+    game => { delete game.maul.sides[0].launches[0].orders[0].nextSpawnTick },
+    game => { delete game.maul.sides[0].launches[0].orders[0].unitGapTicks },
     game => { game.units[0].orderIndex = 99 },
     game => { game.units[0].commandGroup = game.party[0].commandGroup },
     game => { game.party[1].commandGroup = game.party[0].commandGroup },

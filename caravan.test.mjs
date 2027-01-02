@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { fresh, snapshotState } from './public/game.js'
 import { rules } from './public/config.js'
 import { START } from './public/world.js'
-import { createCommandGroups, marchGoal, orderMarch } from './public/command-groups.js'
+import { assignGroup, createCommandGroups, marchGoal, orderMarch } from './public/command-groups.js'
 import { planDefenseRoutes } from './public/defense-routes.js'
-import { tickDefenseField } from './public/defense-field.js'
+import { releaseDue, tickDefenseField } from './public/defense-field.js'
 
 // An unlisted delivery route. The cart stays on the field while unloading.
 // The same order completion sends it straight out again at the depot.
@@ -26,17 +26,46 @@ function caravan(hp) {
   return g
 }
 
-function deliveryRoute(g) {
+const gate = market - 2
+function guardedCaravan() {
+  const g = caravan(10000)
+  g.towers.push({ ...g.towers[0], i: gate })
+  g.serial = 2
+  g.units.push({
+    id: g.serial, side: 1, type: 'raider', hp: 1, max: 1, i: market, to: market, p: 0,
+    brood: { spawned: 0, count: 4, nextSpawnTick: 1, unitGapTicks: 10 },
+  })
+  assignGroup(g, [g.units[1]])
+  g.towers[0].focusId = g.serial
+  return g
+}
+
+function plan(g) {
   const { routes, error } = planDefenseRoutes(g, g.towers, [
     { goal: market, entrances: [depot], marchers: [] },
     { goal: depot, entrances: [market], marchers: [] },
   ])
   assert.equal(error, null)
+  return routes
+}
+
+function deliveryRoute(g) {
+  let routes = plan(g)
+  const cart = g.units.find(u => u.id === 1)
+  const inside = () => cart.i % g.width > depot % g.width
+  let wasInside
   function send(goal) {
     assert.ok(orderMarch(g, 1, [1], goal, routes))
   }
   return {
     prepare() {
+      wasInside = inside()
+      const nest = g.units.find(u => u.brood)
+      if (nest) releaseDue(nest.brood, g.tick, () => {
+        const id = ++g.serial
+        g.units.push({ id, side: nest.side, type: 'raider', hp: 500, max: 500, i: nest.i, to: nest.i, p: 0 })
+        assert.ok(orderMarch(g, nest.side, [id], depot, routes))
+      })
       if (g.tick === 0) send(market)
       if (g.tick === g.departAt) {
         g.departAt = null
@@ -45,7 +74,18 @@ function deliveryRoute(g) {
       return routes
     },
     afterMovement(game, completed) {
-      for (const { goal } of completed) {
+      if (!wasInside && inside() && game.towers.some(t => t.i === gate)) {
+        game.towers = game.towers.filter(t => t.i !== gate)
+        routes = plan(game)
+        const guard = game.towers[0]
+        guard.ready = game.tick
+      }
+      const leaving = new Set()
+      for (const { unit, goal } of completed) {
+        if (unit !== cart) {
+          leaving.add(unit)
+          continue
+        }
         if (goal === depot) send(market)
         else {
           game.deliveries++
@@ -53,10 +93,10 @@ function deliveryRoute(g) {
           game.towers[0].ready = game.tick
         }
       }
-      return new Set()
+      return leaving
     },
-    afterCombat(game) {
-      game.result = 'lost'
+    afterCombat(game, dead) {
+      if (dead.includes(cart)) game.result = 'lost'
     },
   }
 }
@@ -99,4 +139,33 @@ test('an arrival that stays can die to the same tick’s tower fire', () => {
   assert.equal(g.tick - 1 + unloadTicks, g.departAt)
   assert.equal(g.units.length, 0)
   assert.deepEqual(g.commandGroups.queues, {})
+})
+
+test('entry opens the gate mid-leg and destroying the nest cancels only future releases', () => {
+  const g = guardedCaravan()
+  const [cart, nest] = g.units
+  // The cart crosses the boundary on the first release tick.
+  run(g, game => game.tick === 1)
+  assert.equal(cart.to % g.width, depot % g.width + 1)
+  assert.equal(nest.brood.spawned, 0)
+  assert.ok(g.towers.some(t => t.i === gate))
+  cart.p = 0.999
+  const restore = game => JSON.parse(JSON.stringify(snapshotState(game))).game
+  const pending = restore(g)
+  run(g, game => game.tick === 2)
+  assert.equal(g.deliveries, 0)
+  assert.equal(marchGoal(g, cart), market)
+  assert.equal(g.towers.some(t => t.i === gate), false)
+  assert.equal(nest.hp, 0)
+  assert.equal(nest.brood.spawned, 1)
+  const runner = g.units.find(u => u !== cart)
+  assert.equal(marchGoal(g, runner), depot)
+  assert.ok(runner.p > 0)
+  const opened = restore(g)
+  run(pending, game => game.units[0].i === gate)
+  assert.equal(pending.units[0].i, gate)
+  run(g)
+  assert.equal(g.result, 'won')
+  assert.equal(g.serial, runner.id)
+  for (const saved of [pending, opened]) assert.deepEqual(run(saved), restore(g))
 })
