@@ -292,7 +292,7 @@ export function createLandscape(view, list, reveal, draw) {
     if (!drag && e.target.matches(':focus-visible')) ensure(e.target.closest('li').dataset.destination)
   })
   new ResizeObserver(() => {
-    if (view.clientWidth && current) move(x, y)
+    if (view.clientWidth && anchor !== undefined) move(x, y)
   }).observe(view)
   function finish() {
     if (animation) {
