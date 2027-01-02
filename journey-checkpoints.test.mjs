@@ -97,8 +97,8 @@ test('a lost world respawns present seats at its keep as the characters they had
   const g = reach(4, 7)
   assert.equal(play(g, { kind: 'deploy', type: 0 }, 1), undefined)
   assert.equal(play(g, { kind: 'deploy', type: 1 }, 2), undefined)
-  Object.assign(g.party[0], station(sectorStart(g), g.width))
-  Object.assign(g.party[1], station(sectorStart(g) + 1, g.width))
+  Object.assign(g.party[0], station(sectorStart(g), g.width, g.height))
+  Object.assign(g.party[1], station(sectorStart(g) + 1, g.width, g.height))
   g.gold = 0
   g.hp = 1
   g.party[0].respawn = 40

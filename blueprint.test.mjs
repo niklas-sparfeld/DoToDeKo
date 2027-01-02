@@ -10,7 +10,7 @@ import { quoteSale } from './public/planners.js'
 import { engineerRobotLimit } from './public/builders.js'
 import { addPatternHistory, createBlueprintLocalState, cyclePatternHistory, interpolateLine, mirrorPattern, patternCellsAt, patternFromCells, patternKey, rotatePattern, stampCellsForHand } from './public/blueprint.js'
 import { availableCharacters } from './public/expedition.js'
-import { buildableAt, H, x, y } from './public/world.js'
+import { buildableAt, H, x, boardRow } from './public/world.js'
 import { blueprintCopyBox } from './public/blueprint-ui.js'
 configure(readCatalog())
 
@@ -31,7 +31,7 @@ function blueprintGame(seed = 6) {
 function standNearRow(g, h = g.party[0]) {
   h.i = h.to = 3 * g.width + 6
   h.a = x(h.i, g.width)
-  h.b = y(h.i, g.width)
+  h.b = boardRow(g, h.i)
 }
 
 function finishBuilds(g) {
@@ -322,7 +322,7 @@ test('personal robots only start sites within reach of their owner, even beside 
     step(g)
     for (const tower of g.towers.slice(count)) {
       assert.equal(tower.owner, owner.player)
-      assert.ok(Math.hypot(owner.a - x(tower.i, g.width), owner.b - y(tower.i, g.width)) <= rules.wave.buildRange)
+      assert.ok(Math.hypot(owner.a - x(tower.i, g.width), owner.b - boardRow(g, tower.i)) <= rules.wave.buildRange)
     }
   }
   assert.equal(g.towers.length, 6)
@@ -381,7 +381,7 @@ test('nearby robots start funded clear cells in fleet-sized groups, wait and res
   const occupied = blueprintGame()
   standNearRow(occupied)
   occupied.units.push({
-    id: 999, type: 'raider', i: ROW6[2], to: ROW6[2], a: x(ROW6[2], occupied.width), b: y(ROW6[2], occupied.width),
+    id: 999, type: 'raider', i: ROW6[2], to: ROW6[2], a: x(ROW6[2], occupied.width), b: boardRow(occupied, ROW6[2]),
     hp: 100, max: 100, attack: 1, pause: 1e9, task: 'escort',
   })
   assert.equal(evaluateBlueprint(occupied, occupied.party[0], cells).cells[2].state, 'waiting')
@@ -419,7 +419,7 @@ test('robot fleets scale with the current world and stay separate between Engine
   const th = third.party[0]
   th.i = th.to = 1 * third.width + 7
   th.a = x(th.i, third.width)
-  th.b = y(th.i, third.width)
+  th.b = boardRow(third, th.i)
   assert.equal(act(third, { kind: 'blueprint', cells: cellsOf(row) }), undefined)
   step(third)
   assert.equal(third.towers.length, 3, 'Old Foundry starts three sites together')
@@ -434,7 +434,7 @@ test('robot fleets scale with the current world and stay separate between Engine
   const other = two.party.find(p => p.player === 2)
   other.i = other.to = 1 * two.width + 10
   other.a = x(other.i, two.width)
-  other.b = y(other.i, two.width)
+  other.b = boardRow(two, other.i)
   const left = cellsOf(ROW6.slice(0, 4))
   const second = [8, 9, 16, 17]
   assert.equal(act(two, { kind: 'blueprint', requestId: 'left', cells: left }, 1), undefined)

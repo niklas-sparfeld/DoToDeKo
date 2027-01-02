@@ -1,5 +1,5 @@
 import { RingGeometry, Vector3 } from './vendor/three.module.min.js'
-import { x, y, eyeHeight, unitHeight } from './world.js'
+import { x, boardRow, eyeHeight, unitHeight } from './world.js'
 
 // The simulation resolves hits immediately. Fit both travel and impact into
 // the existing shot lifetime, interpolating only between received ticks.
@@ -41,7 +41,7 @@ export function weaponEffects({ beam, spark, put, glow }) {
       const age = Math.max(0, 1 - (s.life - fraction) / duration)
       let impact = age
       if (s.target) {
-        const [u, v] = s.from ?? [x(s.i, g.width), y(s.i, g.width)]
+        const [u, v] = s.from ?? [x(s.i, g.width), boardRow(g, s.i)]
         const from = new Vector3(u, s.fromZ ?? (ground(u, v) + (s.height ?? eyeHeight)), v)
         if (s.cast) {
           beam(from, end, color, 0.14)

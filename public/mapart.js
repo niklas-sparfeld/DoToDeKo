@@ -386,8 +386,8 @@ function drawHero(cx, cy, z, self, { color: tint = null, ranger = false, scale =
 }
 
 function mapRegions(g) {
-  if (isForestBoard(g)) {
-    return [{ depth: 1, x: 0, width: g.width, area: 'forest', current: true }]
+  if (g.height != null) {
+    return [{ depth: 1, x: 0, width: g.width, area: g.area, current: true }]
   }
   if (g.mode === 'journey') {
     return Array.from({ length: g.frontier }, (_, index) => {
@@ -678,7 +678,7 @@ function buildMapScene(g, t) {
       for (const i of indices) ruinSites.add(i)
       const offset = tiles.length === 4 ? 0.5 : 0
       const i = indices[0]
-      landmarks.push({ u: x(i, cols) - offset, v: y(i, cols) - offset, e: elevationAt(g, i), depth: region.depth })
+      landmarks.push({ u: x(i, cols) - offset, v: boardRow(g, i) - offset, e: elevationAt(g, i), depth: region.depth })
     }
   }
   const objects = [], lanterns = []
@@ -727,7 +727,7 @@ function buildMapScene(g, t) {
       for (const site of g.light.sites) add(site.a, site.b, 0, 'flag', {})
     }
   }
-  for (const i of padTiles) add(x(i, cols), y(i, cols), elevationAt(g, i), 'pad', {})
+  for (const i of padTiles) add(x(i, cols), boardRow(g, i), elevationAt(g, i), 'pad', {})
   for (const site of landmarks) add(site.u, site.v, site.e, 'ruin', { depth: site.depth })
   objects.sort((a, b) => t.depth(a.u, a.v) - t.depth(b.u, b.v) || a.kind.localeCompare(b.kind))
   const tiles = [], outerTiles = []
@@ -924,7 +924,7 @@ function renderBaseMap(g, t, ctx, width, height, scene) {
   const cols = g.width, rows = boardHeight(g)
   let woodIndex = 0
   for (const i of scene.tiles) {
-    const u = i % cols, v = y(i, cols)
+    const u = i % cols, v = boardRow(g, i)
     const depth = t.depth(u, v)
     while (woodIndex < scene.woodOrder.length &&
            t.depth(scene.woodOrder[woodIndex].u, scene.woodOrder[woodIndex].v) <= depth)
@@ -948,7 +948,7 @@ function renderTrailMap(g, base, ctx) {
   for (const region of scene.regions)
     if (forestMargin(g, region.depth)) trails.set(region.x, trailLight(g, region.depth))
   for (const i of scene.outerTiles) {
-    const u = i % cols, v = y(i, cols)
+    const u = i % cols, v = boardRow(g, i)
     const light = trails.get(u - u % W)
     const alpha = light ? light(u % W, v) : 0
     if (!alpha) continue
@@ -1159,7 +1159,7 @@ export function renderWorldPreview(canvas, g, options = {}) {
   const tilt = options.tilt ?? 50 * Math.PI / 180
   const flat = flatBasis(angle, tilt)
   const rows = boardHeight(g)
-  const pad = isForestBoard(g) ? 2 : Math.max(fieldMargin(g), 8) + 2
+  const pad = g.height != null ? 2 : Math.max(fieldMargin(g), 8) + 2
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
   for (const u of [-pad, g.width + pad]) for (const v of [-pad, rows + pad]) {
     const x = flat.fx0 + flat.fxU * u + flat.fxV * v
@@ -1272,18 +1272,18 @@ export function worldMapDetails(canvas, g, view, alpha = 1) {
     return o
   }
   for (const tower of g.towers) {
-    const o = next('tower', x(tower.i, cols), y(tower.i, cols), elevationAt(g, tower.i))
+    const o = next('tower', x(tower.i, cols), boardRow(g, tower.i), elevationAt(g, tower.i))
     o.tower = tower
   }
   if (isAct1(g)) {
     const last = g.frontier - 1
     for (let depth = 1; depth <= last; depth++) {
       const end = sectorEnd(g, depth)
-      next('watchfire', x(end, cols), y(end, cols), elevationAt(g, end))
+      next('watchfire', x(end, cols), boardRow(g, end), elevationAt(g, end))
     }
   }
   for (const plan of plannedBuilds(g)) {
-    const o = next('ghost', x(plan.i, cols), y(plan.i, cols), elevationAt(g, plan.i))
+    const o = next('ghost', x(plan.i, cols), boardRow(g, plan.i), elevationAt(g, plan.i))
     o.o = plan
   }
   const lanterns = base && g === baseForG ? base.scene.lanterns : null
@@ -1303,7 +1303,7 @@ export function worldMapDetails(canvas, g, view, alpha = 1) {
   dynamicList.sort((a, b) =>
     t.depth(a.u, a.v) - t.depth(b.u, b.v) || a.kind.localeCompare(b.kind))
   for (const object of dynamicList) {
-    if (isHidden(g, cell(object.u, object.v, cols))) continue
+    if (isHidden(g, cell(object.u, object.v, cols, g.height))) continue
     const [cx, cy] = setBasis(t, object.u, object.v)
     if (offscreen(cx, cy)) continue
     paintMapObject(object, cx, cy, g)
@@ -1334,12 +1334,12 @@ function drawDynamic(g, t) {
   const cols = g.width
   const items = []
   const tileElevation = (a, b) => {
-    const i = cell(a, b, cols)
+    const i = cell(a, b, cols, g.height)
     return i == null ? 0 : elevationAt(g, i)
   }
   const pushPosition = (u, kind, data) => {
-    const [a, b] = position(u, cols)
-    const tile = cell(a, b, cols)
+    const [a, b] = position(u, g)
+    const tile = cell(a, b, cols, g.height)
     if (tile != null && isHidden(g, tile) && u !== g.hero && !g.party?.includes(u)) return
     items.push({ a, b, z: tileElevation(a, b), kind, ...data, u })
   }
@@ -1361,8 +1361,8 @@ function drawDynamic(g, t) {
   }
   for (const u of g.units ?? []) {
     if (isForestBoard(g)) {
-      const [ua, ub] = position(u, cols)
-      const tile = cell(ua, ub, cols)
+      const [ua, ub] = position(u, g)
+      const tile = cell(ua, ub, cols, g.height)
       if (tile == null || !isVisible(g, tile)) continue
     }
     if (u.structure) pushPosition(u, 'structure', { structure: u.structure, color: '#ff485f' })
@@ -1391,7 +1391,7 @@ function drawDynamic(g, t) {
   }
   for (const pile of g.groundItems ?? []) {
     const entry = rules.loadouts.items[pile.item]
-    const i = fieldCell(pile.a, pile.b, cols)
+    const i = fieldCell(pile.a, pile.b, cols, g.height)
     if (!entry || i == null || !isVisible(g, i)) continue
     items.push({ a: pile.a, b: pile.b, z: tileElevation(pile.a, pile.b), kind: 'item', entry })
   }
@@ -1407,7 +1407,7 @@ function drawDynamic(g, t) {
     const campRegion = regions.find(r => r.area === 'camp' && r.current) ?? regions.find(r => r.area === 'camp')
     const offset = campRegion?.x ?? 0
     for (const f of g.camp.bots) if (f.hp) {
-      const [a, b] = position(f, cols)
+      const [a, b] = position(f, g)
       items.push({
         a, b, z: tileElevation(a, b), kind: 'hero', self: false, ranger: true,
         scale: 0.78, color: f.team ? '#ff6f60' : '#3ff2d4',
@@ -1468,8 +1468,8 @@ function drawControllerLabels(g, transform, canvas) {
     const text = self ? t('common.you') : controllerName(roster, actor.player)
     const ranger = actor.type === 'ranger'
     const font = `bold ${self ? (ranger ? 11 : 12) : (ranger ? 10 : 11)}px ${SANS}`
-    const [a, b] = position(actor, g.width)
-    const i = cell(a, b, g.width)
+    const [a, b] = position(actor, g)
+    const i = cell(a, b, g.width, g.height)
     const z = (i == null ? 0 : elevationAt(g, i)) + (ranger ? 0.34 : 0.40)
     const [cx, cy] = setBasis(transform, a, b)
     c.save()

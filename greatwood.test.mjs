@@ -5,7 +5,7 @@ import { camera } from './public/camera.js'
 import { freshGreatwood, buildingCap } from './public/state.js'
 import { buildingSlotUsage } from './public/building-slots.js'
 import { rules, waves, waveSize, heroArmor } from './public/config.js'
-import { x, y, fieldCell, mapAt, buildableAt, sectorEnd, boardTiles, greatwoodKeepTile, greatwoodEntryTile, GREATWOOD_ENTRIES } from './public/world.js'
+import { x, boardRow, fieldCell, mapAt, buildableAt, sectorEnd, boardTiles, greatwoodKeepTile, greatwoodEntryTile, GREATWOOD_ENTRIES } from './public/world.js'
 import { greatwoodMaskBit, greatwoodMaskFromBytes, GREATWOOD_TILES, GREATWOOD_MASK_CHARS, setGreatwoodMaskBits, blankGreatwoodMask, GREATWOOD_MIDPOINT } from './public/greatwood-map.js'
 import { updateGreatwoodVision, greatwoodDeath, greatwoodSeat, greatwoodDelay, greatwoodSpawnOptions } from './public/greatwood.js'
 import { isVisible, isHidden, isExplored } from './public/explore.js'
@@ -30,7 +30,7 @@ test('Greatwood rejects sealing the shared approach and preserves ring access', 
     return entries.every(i => route[i] >= 0)
   }
   let gap
-  for (let row = y(exit, g.width) - 1; row > 0 && !gap; row--) {
+  for (let row = boardRow(g, exit) - 1; row > 0 && !gap; row--) {
     const wall = Array.from({ length: g.width }, (_, col) => ({ i: row * g.width + col, type: 0 }))
       .filter(t => buildableAt(g, t.i))
     if (connects(wall)) continue
@@ -41,7 +41,7 @@ test('Greatwood rejects sealing the shared approach and preserves ring access', 
   assert.ok(gap)
   refreshRaiderRoute(g)
   const stand = g.next[gap.i]
-  Object.assign(builder, { a: x(stand, g.width), b: y(stand, g.width), i: stand, to: stand })
+  Object.assign(builder, { a: x(stand, g.width), b: boardRow(g, stand), i: stand, to: stand })
   const before = g.gold
   assert.match(preview(g, gap.i, 0, builder), /block|path|route/i)
   assert.notEqual(act(g, { kind: 'build', i: gap.i, type: 0 }), undefined)
@@ -78,8 +78,8 @@ test('Greatwood shares its building limit evenly across deployed seats', () => {
     let built = 0
     for (let i = 0; i < boardTiles(g) && built < max; i++) {
       if (!buildableAt(g, i) || !isExplored(g, 1, i)) continue
-      const a = x(i, g.width) + 1, b = y(i, g.width)
-      const t = fieldCell(a, b, g.width)
+      const a = x(i, g.width) + 1, b = boardRow(g, i)
+      const t = fieldCell(a, b, g.width, g.height)
       if (t == null) continue
       Object.assign(h, { a, b, i: t, to: t })
       if (typeof preview(g, i, 0, h) === 'string') continue
@@ -127,13 +127,13 @@ test('Greatwood exploration persists and explored ground stays revealed', () => 
   // Move one hero near the north entry to reveal the outer lane; the other can stay home.
   const hero = g.party[1]
   const near = far + 2 * g.width
-  Object.assign(hero, { a: x(near, g.width), b: y(near, g.width), i: near, to: near })
+  Object.assign(hero, { a: x(near, g.width), b: boardRow(g, near), i: near, to: near })
   updateGreatwoodVision(g)
   assert.equal(isExplored(g, 1, near), true)
   assert.equal(isVisible(g, near), true)
   assert.equal(isHidden(g, far), false, 'walking close reveals terrain')
   // Leaving sight keeps explored ground revealed, including live targets.
-  Object.assign(hero, { a: x(keep, g.width), b: y(keep, g.width), i: keep, to: keep })
+  Object.assign(hero, { a: x(keep, g.width), b: boardRow(g, keep), i: keep, to: keep })
   updateGreatwoodVision(g)
   assert.equal(isExplored(g, 1, near), true)
   assert.equal(isVisible(g, near), true, 'explored ground stays revealed')
@@ -182,7 +182,7 @@ test('Greatwood exploration persists and explored ground stays revealed', () => 
   }
   assert.ok(sample != null)
   const scout = g.party[0]
-  Object.assign(scout, { a: x(sample, g.width), b: y(sample, g.width), i: sample, to: sample })
+  Object.assign(scout, { a: x(sample, g.width), b: boardRow(g, sample), i: sample, to: sample })
   g.party[1].respawn = 100
   g.towers = []
   g.greatwood.explored = blankGreatwoodMask()
@@ -198,10 +198,10 @@ test('Greatwood exploration persists and explored ground stays revealed', () => 
   assert.equal(isExplored(g, 1, exploredTile), true)
   const builder = g.party[0]
   builder.active = true
-  Object.assign(builder, { a: x(exploredTile, g.width), b: y(exploredTile, g.width), i: exploredTile, to: exploredTile })
+  Object.assign(builder, { a: x(exploredTile, g.width), b: boardRow(g, exploredTile), i: exploredTile, to: exploredTile })
   // hidden tile targeting is rejected in simulation rules
   const hiddenTile = sample + 2
-  const enemy = { id: 777, type: 'raider', i: hiddenTile, to: hiddenTile, p: 0, hp: 50, max: 50, a: x(hiddenTile, g.width), b: y(hiddenTile, g.width), attack: 5 }
+  const enemy = { id: 777, type: 'raider', i: hiddenTile, to: hiddenTile, p: 0, hp: 50, max: 50, a: x(hiddenTile, g.width), b: boardRow(g, hiddenTile), attack: 5 }
   g.units.push(enemy)
   g.greatwood.phase = 'field'
   updateGreatwoodVision(g)
@@ -294,7 +294,7 @@ test('Greatwood waves use designated entries and resolution waits for keep threa
   g.spawned = waveSize(g)
   g.units = []
   const ring = g.greatwood.rings[0]
-  const bearer = { id: 2000, type: 'guard', task: 'bearer', ring: 'a', goal: 'A', team: 1, i: mid, to: mid, p: 0, hp: 100, max: 100, attack: 1, a: x(mid, g.width), b: y(mid, g.width), arrivalAt: g.tick + 200 }
+  const bearer = { id: 2000, type: 'guard', task: 'bearer', ring: 'a', goal: 'A', team: 1, i: mid, to: mid, p: 0, hp: 100, max: 100, attack: 1, a: x(mid, g.width), b: boardRow(g, mid), arrivalAt: g.tick + 200 }
   g.units = [bearer]
   g.greatwood.lastBearerArrival = bearer.arrivalAt
   step(g)
@@ -382,7 +382,7 @@ test('Greatwood death timers lock in seat history, scale with time and forward r
   g.units = [{ id: 3000, type: 'guard', i: greatwoodEntryTile(g, GREATWOOD_ENTRIES[0]), to: greatwoodEntryTile(g, GREATWOOD_ENTRIES[0]), p: 0, hp: 9999, max: 9999, attack: 1, pause: 1e9 }]
   step(g)
   assert.equal(h2.respawn, 0)
-  assert.ok(Math.hypot(x(h2.i, g.width) - x(keep, g.width), y(h2.i, g.width) - y(keep, g.width)) <= 5)
+  assert.ok(Math.hypot(x(h2.i, g.width) - x(keep, g.width), boardRow(g, h2.i) - boardRow(g, keep)) <= 5)
   // role selection preserves an outstanding death timer
   g.party[0].respawn = 44
   g.phase = 'plan'

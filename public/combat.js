@@ -144,14 +144,14 @@ export function impact(g, target, source, width = g.width, killer, statsGame = g
   }
 }
 
-export function near(u, a, b, radius, width = W) {
+export function near(u, a, b, radius, width = W, height) {
   let px, py
   if (u.a != null) {
     px = u.a
     py = u.b
   } else {
     px = x(u.i, width) + (x(u.to, width) - x(u.i, width)) * u.p
-    py = y(u.i, width) + (y(u.to, width) - y(u.i, width)) * u.p
+    py = y(u.i, width, height) + (y(u.to, width, height) - y(u.i, width, height)) * u.p
   }
   return Math.hypot(px - a, py - b) <= radius
 }

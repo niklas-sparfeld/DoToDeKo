@@ -791,7 +791,7 @@ function postShoot(g, site, owner, tuning, index) {
     if (!target) {
       const foe = (g.units ?? []).filter(u => u !== boss && u.hp > 0 && !u.structure && (!u.team || u.team === 1))
         .map(u => {
-          const [a, b] = position(u, g.width)
+          const [a, b] = position(u, g)
           const d = Math.hypot(a - site.a, b - site.b)
           return { u, a, b, d }
         })

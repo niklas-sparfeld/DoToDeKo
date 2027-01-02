@@ -80,10 +80,10 @@ test('open a shared crossing, defend it and replay both columns from before open
       const shot = g.shots.find(s => s.tick === g.tick)
       if (!shot) continue
       const [ally, enemy, peer] = g.units
-      assert.deepEqual(shot.target, position(enemy, g.width))
+      assert.deepEqual(shot.target, position(enemy, g))
       if (!shots.length) {
         assert.ok(g.units.every(u => u.i === gate))
-        assert.notDeepEqual(shot.target, position(ally, g.width))
+        assert.notDeepEqual(shot.target, position(ally, g))
         assert.equal(ally.hp, ally.max)
         assert.ok(enemy.hp < enemy.max && peer.hp < peer.max)
       }

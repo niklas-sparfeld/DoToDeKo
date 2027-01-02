@@ -1,5 +1,5 @@
 import { browserStorage } from './browser-storage.js'
-import { maulBarracks, worldCell, position, x, y, boardHeight, mapAt } from './world.js'
+import { maulBarracks, worldCell, position, x, boardRow, boardHeight, mapAt } from './world.js'
 import { isThreeWatches, THREE_WATCHES_ROADS } from './three-watches-map.js'
 import { isForkedPath, FORKED_PATH_ROADS } from './forked-path-map.js'
 import { isIronwood, IRONWOOD_ROADS } from './ironwood-map.js'
@@ -853,8 +853,8 @@ export function createInput(app, api) {
     }
     if (g.maul && !app.tool && g.hero.active) {
       const tile = maulBarracks(g)
-      const [cx, cy] = screenPoint(view, x(tile, g.width), y(tile, g.width), 1.6)
-      const [, base] = screenPoint(view, x(tile, g.width), y(tile, g.width))
+      const [cx, cy] = screenPoint(view, x(tile, g.width), boardRow(g, tile), 1.6)
+      const [, base] = screenPoint(view, x(tile, g.width), boardRow(g, tile))
       if (i === tile || (Math.abs(e.clientX - cx) <= 53 && e.clientY >= cy - 16 && e.clientY <= base))
         return applySelection(createSelection(SELECTION.BARRACKS))
     }

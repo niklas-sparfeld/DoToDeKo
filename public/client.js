@@ -1,5 +1,5 @@
 import { graphicsSettings } from './graphics-settings.js'
-import { boardHeight, fieldMargin, worldCell, x, y, sectorStart, sectorEnd, regionX, sectorWidth, W, START, isForestBoard, isRouteBoard } from './world.js'
+import { boardHeight, fieldMargin, worldCell, x, boardRow, sectorStart, sectorEnd, regionX, sectorWidth, W, START, isForestBoard, isRouteBoard } from './world.js'
 import { isGreatwood } from './greatwood-map.js'
 import { isThreeWatches } from './three-watches-map.js'
 import { isForkedPath } from './forked-path-map.js'
@@ -158,7 +158,7 @@ function toast(msg) {
 }
 const ended = () => app.g.phase === 'lost'
 function focus(i, area = app.g) {
-  view.focus(x(i, area.width), y(i, area.width))
+  view.focus(x(i, area.width), boardRow(area, i))
   view.zoom(Math.max(1.7, view.z))
 }
 function fit() {

@@ -137,7 +137,7 @@ export function restoreWalkers(g) {
       const [a,b] = closestGround(paths, u, u.a, u.b, g)
       u.a = a
       u.b = b
-      u.i = u.to = fieldCell(a,b,g.width)
+      u.i = u.to = fieldCell(a,b,g.width, g.height)
     }
     if (u.destination && !pointOpen(g, paths, ...u.destination))
       u.destination = closestGround(paths, u, ...u.destination, g)

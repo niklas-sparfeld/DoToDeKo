@@ -11,7 +11,7 @@ import {
   ensureGroundItems, GIVE_RANGE, PICKUP_REACH, DROP_RANGE,
 } from './inventory.js'
 import {
-  W, x, y, cell, fieldCell, fieldTile, worldCell, position, isGreatwood,
+  W, x, boardRow, cell, fieldCell, fieldTile, worldCell, position, isGreatwood,
 } from './world.js'
 import { isVisible } from './explore.js'
 import { WORKER, isBlueprintType, isBuilderType } from './builders.js'
@@ -115,7 +115,7 @@ export function runHeroControlCommand(g, command, h) {
     if (!outsidePoint && !fieldTile(g, tile)) return 'Invalid action'
     if (pointA === undefined && pointB === undefined) {
       pointA = x(tile, g.width)
-      pointB = y(tile, g.width)
+      pointB = boardRow(g, tile)
     }
     if (!Number.isFinite(pointA) || !Number.isFinite(pointB) || worldCell(g, pointA, pointB) !== tile)
       return 'Invalid point'
@@ -123,7 +123,7 @@ export function runHeroControlCommand(g, command, h) {
     if (outsidePoint || paths[tile] < 0 || !reachablePoint(g, paths, pointA, pointB)) {
       if (!canApproach) return kind === 'patrol' ? 'Choose open ground' : 'Choose open ground'
       ;[pointA, pointB] = closestGround(paths, h, pointA, pointB, g)
-      tile = fieldCell(pointA, pointB, g.width)
+      tile = fieldCell(pointA, pointB, g.width, g.height)
     }
     if (kind === 'attackMove' && queue && busy(g, h)) {
       return enqueue(g, h, { kind, i: tile, a: pointA, b: pointB, nearest: canApproach, priority })
@@ -210,7 +210,7 @@ function manageInventory(g, h, kind, { slot, to, id, i, a, b }) {
     if (!Number.isFinite(a) || !Number.isFinite(b)) {
       if (!Number.isInteger(tile)) return 'Invalid point'
       a = x(tile, width)
-      b = y(tile, width)
+      b = boardRow(g, tile)
     }
     if (tile == null) tile = worldCell(g, a, b)
     if (!Number.isInteger(tile) || !fieldTile(g, tile)) return 'Choose open ground'
@@ -272,7 +272,7 @@ function pullLane(g, u, point, tiles) {
   const fraction = hit === 1 ? 1 : Math.max(0, hit - 1e-7)
   u.a += (nx - u.a) * fraction
   u.b += (ny - u.b) * fraction
-  u.i = u.to = cell(u.a, u.b, g.width) ?? u.i
+  u.i = u.to = cell(u.a, u.b, g.width, g.height) ?? u.i
   u.moving = false
 }
 
@@ -370,10 +370,10 @@ function applySelf(g, h, spell, center) {
   }
 }
 
-export function castOutOfRange(h, slot, target, selfCast = false, width = W) {
+export function castOutOfRange(h, slot, target, selfCast = false, layout) {
   const base = skill(h, slot)
   if (selfCast || ['self', 'line'].includes(base.shape)) return false
-  const [a, b] = position(h, width)
+  const [a, b] = position(h, layout)
   return Math.hypot(target[0] - a, target[1] - b) > base.range
 }
 
@@ -381,10 +381,10 @@ export function castSkill(g, h, slot, target, selfCast = false) {
   const error = castError(h, slot)
   if (error) return error
   const base = skill(h, slot)
-  const [a, b] = position(h, g.width)
+  const [a, b] = position(h, g)
   if (selfCast && base.shape === 'line') return 'Cannot self-cast'
   const point = base.shape === 'self' || selfCast ? [a, b] : target
-  if (castOutOfRange(h, slot, point, selfCast, g.width)) return 'Out of range'
+  if (castOutOfRange(h, slot, point, selfCast, g)) return 'Out of range'
   const spell = battleSpell(h, base)
   const duration = spell.shape === 'line' ? 7 : 8
   const visual = { effect: skillId(h, slot), color: heroStats(h).color, life: duration, duration }
@@ -412,7 +412,7 @@ export function castSkill(g, h, slot, target, selfCast = false) {
     center = [a, b]
   } else if (spell.shape === 'dash') {
     const paths = walkRoute(g)
-    const landing = fieldCell(point[0], point[1], g.width)
+    const landing = fieldCell(point[0], point[1], g.width, g.height)
     if (landing == null || !(paths[landing] >= 0) || !pointOpen(g, paths, ...point)) return 'Cannot leap there'
     // Mobility crosses cover. Only the landing burst checks exposure.
     const from = aimPoint(g, h)
@@ -499,7 +499,7 @@ export function runHeroActionCommand(g, command, h, context = {}) {
   if (!building) {
     if (a === undefined && b === undefined) {
       a = x(i, g.width)
-      b = y(i, g.width)
+      b = boardRow(g, i)
     }
     if (!Number.isFinite(a) || !Number.isFinite(b) || worldCell(g, a, b) !== i) return 'Invalid point'
     if (kind === 'move') {
@@ -507,7 +507,7 @@ export function runHeroActionCommand(g, command, h, context = {}) {
       if (outside || paths[i] < 0 || !reachablePoint(g, paths, a, b)) {
         if (!approach) return 'Choose open ground'
         ;[a, b] = closestGround(paths, h, a, b, g)
-        i = fieldCell(a, b, g.width)
+        i = fieldCell(a, b, g.width, g.height)
       }
       if (queue && busy(g, h)) return enqueue(g, h, { kind, i, a, b, nearest: approach })
       cancelTowerMove(g, h.player)
@@ -528,13 +528,13 @@ export function runHeroActionCommand(g, command, h, context = {}) {
       const target = [a, b]
       // An explicit approach cast always replaces prior intent, including
       // while paused; the queued order walks into range and revalidates once.
-      if (approachCast && castOutOfRange(h, slot, target, selfCast, g.width)) {
+      if (approachCast && castOutOfRange(h, slot, target, selfCast, g)) {
         replaceOrders(h, g)
         return enqueue(g, h, { kind, i, a, b, slot, self: selfCast })
       }
       if (h.suspendTicks > 0 && !queue) replaceOrders(h, g)
       if (g.paused || h.suspendTicks > 0) return enqueue(g, h, { kind, i, a, b, slot, self: selfCast })
-      if (queue && (busy(g, h) || castOutOfRange(h, slot, target, selfCast, g.width)))
+      if (queue && (busy(g, h) || castOutOfRange(h, slot, target, selfCast, g)))
         return enqueue(g, h, { kind, i, a, b, slot, self: selfCast })
       return castSkill(g, h, slot, target, selfCast)
     }

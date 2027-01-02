@@ -6,7 +6,7 @@ import { targetableUnit } from './invisible.js'
 import { availableGold, spendGold } from './gold.js'
 import { rules, enemy, towerStats, range } from './config.js'
 import {
-  x, y, position, boardTiles, boardHeight, sectorEnd, mapAt, worldCell, buildableAt,
+  x, boardRow, position, boardTiles, boardHeight, sectorEnd, mapAt, worldCell, buildableAt,
   greatwoodKeepTile, greatwoodEntryTile, isIronwood, isGatheringStorm,
   IRONWOOD_ID, IRONWOOD_VERSION, IRONWOOD_ROADS, IRONWOOD_ENTRIES,
 } from './world.js'
@@ -262,7 +262,7 @@ export function ironwoodArrivalTicks(g, roadOrPacket, type = null) {
     const length = stepLength(at, next, g.width)
     ticks += length / speed
     const dx = x(next, g.width) - x(at, g.width)
-    const dy = y(next, g.width) - y(at, g.width)
+    const dy = boardRow(g, next) - boardRow(g, at)
     if (previous && dx * previous[0] + dy * previous[1] <= 0)
       ticks += rules.wave.turnPause ?? 12
     previous = [dx, dy]
@@ -328,7 +328,7 @@ export function applyShieldAuras(g) {
     if (!(u.hp > 0) || u.structure || u.reachedKeep) continue
     const field = rules.wave.enemies?.[u.type]?.shieldField
     if (!field) continue
-    const [a, b] = position(u, g.width)
+    const [a, b] = position(u, g)
     bearers.push({ u, a, b, field })
   }
   if (!bearers.length) return
@@ -336,7 +336,7 @@ export function applyShieldAuras(g) {
     if (!(v.hp > 0) || v.structure || v.reachedKeep) continue
     // Support units do not shield one another, preventing stacking shield loops.
     if (rules.wave.enemies?.[v.type]?.shieldField) continue
-    const [va, vb] = position(v, g.width)
+    const [va, vb] = position(v, g)
     let best = null, bestReduction = 0
     for (const bearer of bearers) {
       if (bearer.u === v) continue
@@ -411,7 +411,7 @@ export function pulseIronwood(g, pulse) {
         u.task === 'officer' || u.arenaBoss) continue
     const finish = enemy(u).heroFinish ? 1 : 0
     if (!(u.hp > finish) || !isVisible(g, u.i)) continue
-    const [ua, ub] = position(u, g.width)
+    const [ua, ub] = position(u, g)
     if (Math.hypot(ua - pulse.a, ub - pulse.b) > pulse.radius) continue
     damage(u, source, undefined, undefined, killer)
     hit++
@@ -890,7 +890,7 @@ function eligibleWeaponTarget(g, u, centerA, centerB, reach) {
   const finish = enemy(u).heroFinish ? 1 : 0
   if (!(u.hp > finish)) return false
   if (!isVisible(g, u.i) || !targetableUnit(g, u)) return false
-  const [ua, ub] = position(u, g.width)
+  const [ua, ub] = position(u, g)
   return Math.hypot(ua - centerA, ub - centerB) <= reach
 }
 
@@ -950,7 +950,7 @@ export function fireIronwoodWeapons(g) {
     if (!picked) continue
     const first = picked.target
     if (recipe.id === 'thorn-battery') {
-      const [ca, cb] = position(first, g.width)
+      const [ca, cb] = position(first, g)
       const radius = stats.radius ?? 3
       const hits = orderTowerCandidates(g, { priority: 'first' },
         weaponCandidates(g, ca, cb, radius))
@@ -976,13 +976,13 @@ export function fireIronwoodWeapons(g) {
       const jumpReach = stats.bounceRange ?? 3
       const hit = new Set([first.id])
       for (let jump = 0; jump < maxJumps; jump++) {
-        const [la, lb] = position(last, g.width)
+        const [la, lb] = position(last, g)
         let best = null, bestD = Infinity
         for (const u of g.units ?? []) {
           if (!(u.hp > 0) || hit.has(u.id)) continue
           if (u.task === 'officer' || u.warded || u.locked || u.structure || u.arenaBoss) continue
           if (!isVisible(g, u.i) || !targetableUnit(g, u)) continue
-          const [ua, ub] = position(u, g.width)
+          const [ua, ub] = position(u, g)
           const d = Math.hypot(ua - la, ub - lb)
           if (d > jumpReach) continue
           if (d < bestD - 1e-9 || (Math.abs(d - bestD) <= 1e-9 && u.id < best.id)) {
@@ -996,15 +996,15 @@ export function fireIronwoodWeapons(g) {
         last = best
       }
       for (const u of chain) damageUnit(g, u, source, killer)
-      const [fa, fb] = position(first, g.width)
+      const [fa, fb] = position(first, g)
       g.shots.push({
         from: [centerA, centerB], fromZ: 1, target: [fa, fb], point: [fa, fb],
         tick: g.tick, color: '#9fe8ff', effect: 'storm',
         chain: chain.map(u => u.id), life: 6,
       })
       for (let n = 1; n < chain.length; n++) {
-        const [pa, pb] = position(chain[n - 1], g.width)
-        const [ua, ub] = position(chain[n], g.width)
+        const [pa, pb] = position(chain[n - 1], g)
+        const [ua, ub] = position(chain[n], g)
         g.shots.push({
           from: [pa, pb], to: [ua, ub], target: [ua, ub], targetHeight: 0.4,
           tick: g.tick, color: '#9fe8ff', effect: 'storm', bounce: n,

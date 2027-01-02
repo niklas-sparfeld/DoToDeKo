@@ -1,8 +1,8 @@
 # Composable world simulation
 
 This continues [shared RTS](shared-rts.md). Its Maul and group contracts still apply.
-The first increment covers movement outcomes. Geometry, death consequences and
-capability composition below are future work.
+Movement outcomes and board coordinates are implemented. Terrain permissions,
+death consequences and capability composition remain open.
 
 ## Authoring goal
 
@@ -70,15 +70,16 @@ probes. Keep the example headless and outside the catalogue.
 Land each independently with focused player flows and deterministic replay.
 Keep one authoritative model and delete displaced branches and tests.
 
-1. **Separate geometry from identity.** Trace [world](../../public/world.js)
-   through navigation, projection, picking and the minimap. Take bounds and
-   coordinate transforms from the generated layout. Eliminate width inference
-   and forest predicates in coordinate math. Preserve tile IDs based on
-   `g.width`, ordinary board offsets and Maul's divider. Prove two layouts
-   of equal width can have different heights and round-trip their edge tiles.
-   Then move construction masks and exploration rules separately. Run the
-   same placement rule on different layouts and different rules on one layout.
-   Check construction, traversal, exploration and desktop voxel projection.
+1. **Separate terrain policy from coordinates.** [World](../../public/world.js)
+   now reads rectangular bounds from board dimensions. Sector boards keep
+   their existing wrapped exploration strips and Maul offsets. The
+   [camera test](../../camera.test.mjs) round-trips the corners of equal-width
+   rectangles with different heights through rotated picking and the minimap.
+   This establishes coordinates only. Map selection, construction masks,
+   visibility and terrain rendering still have forest branches. Move masks
+   and exploration rules separately. Run the same placement rule on different
+   layouts and different rules on one layout. Check construction, traversal,
+   exploration and desktop voxel projection.
 2. **Make death behavior portable.** Trace [rewards](../../public/rewards.js),
    [splitters](../../public/forked-path.js) and Maul accounting. Capture victim,
    position, source and launch credit before cleanup. Process a stable casualty

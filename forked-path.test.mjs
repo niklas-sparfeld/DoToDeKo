@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { step, preview, snapshotState, restoreState } from './public/game.js'
 import { freshForkedPath, freshThreeWatches } from './public/state.js'
 import { rules, towerStats, range } from './public/config.js'
-import { mapAt, buildableAt, boardTiles, sectorEnd, x, y, greatwoodEntryTile, FORKED_PATH_ENTRIES } from './public/world.js'
+import { mapAt, buildableAt, boardTiles, sectorEnd, x, boardRow, greatwoodEntryTile, FORKED_PATH_ENTRIES } from './public/world.js'
 import {
   fireForkedTower, spawnSplitOnDeath, tickForkedPathEffects,
   forkedPathPlacementWarning,
@@ -186,7 +186,7 @@ test('Repeater fires fast at one target and Volley hits several distinct targets
   const watch = towerType('watchtower')
   const repeater = putTower(g, spot.site, watch, 2, { branch: 'repeater' })
   const enemy = spawnEnemy(g, 'raider', spot.road, {
-    hp: 200, max: 200, a: x(spot.road, g.width), b: y(spot.road, g.width),
+    hp: 200, max: 200, a: x(spot.road, g.width), b: boardRow(g, spot.road),
   })
   g.units = [enemy]
   repeater.ready = g.tick
@@ -205,7 +205,7 @@ test('Repeater fires fast at one target and Volley hits several distinct targets
   for (let n = 0; n < 7; n++)
     units.push(spawnEnemy(g, 'raider', spot.road, {
       hp: 200, max: 200, a: x(spot.road, g.width) + (n % 3) * 0.25,
-      b: y(spot.road, g.width) + Math.floor(n / 3) * 0.25,
+      b: boardRow(g, spot.road) + Math.floor(n / 3) * 0.25,
     }))
   g.units = units
   volley.ready = g.tick
@@ -223,9 +223,9 @@ test('Ballista pierces every enemy on a line once and respects shot obstruction'
   assert.ok(spot)
   const spire = towerType('spire')
   const ballista = putTower(g, spot.site, spire, 2, { branch: 'ballista' })
-  const baseA = x(spot.road, g.width), baseB = y(spot.road, g.width)
+  const baseA = x(spot.road, g.width), baseB = boardRow(g, spot.road)
   const da = baseA - x(spot.site, g.width)
-  const db = baseB - y(spot.site, g.width)
+  const db = baseB - boardRow(g, spot.site)
   const line = []
   for (let n = 0; n < 5; n++)
     line.push(spawnEnemy(g, 'raider', spot.road, {
@@ -263,7 +263,7 @@ test('Inferno leaves burning ground for repeated traffic and respects pause', ()
   const branch = rules.towers[ember].branches.find(b => b.id === 'inferno')
   const tower = putTower(g, spot.site, ember, 2, { branch: 'inferno' })
   const enemy = spawnEnemy(g, 'raider', spot.road, {
-    hp: 300, max: 300, a: x(spot.road, g.width), b: y(spot.road, g.width),
+    hp: 300, max: 300, a: x(spot.road, g.width), b: boardRow(g, spot.road),
   })
   g.units = [enemy]
   tower.ready = g.tick
@@ -297,7 +297,7 @@ test('Mortar has a large slow blast and Sharpshooter hits hard at extreme range'
   assert.ok(spot)
   const ember = towerType('ember')
   const mortar = putTower(g, spot.site, ember, 2, { branch: 'mortar' })
-  const baseA = x(spot.road, g.width), baseB = y(spot.road, g.width)
+  const baseA = x(spot.road, g.width), baseB = boardRow(g, spot.road)
   const near = spawnEnemy(g, 'raider', spot.road, { hp: 300, max: 300, a: baseA, b: baseB })
   // A second unit 2.6 tiles away is inside the Mortar blast but outside Ember III.
   const wide = spawnEnemy(g, 'raider', spot.road, { hp: 300, max: 300, a: baseA + 2.6, b: baseB })
@@ -318,9 +318,9 @@ test('Mortar has a large slow blast and Sharpshooter hits hard at extreme range'
   const sharp = putTower(g, sharpSite, spire, 2, { branch: 'sharpshooter' })
   const distantTile = sharpSite + 9 * g.width
   const distant = spawnEnemy(g, 'armored-guard', distantTile, {
-    hp: 300, max: 300, a: x(distantTile, g.width), b: y(distantTile, g.width), armor: 0,
+    hp: 300, max: 300, a: x(distantTile, g.width), b: boardRow(g, distantTile), armor: 0,
   })
-  assert.ok(Math.hypot(x(distantTile, g.width) - x(sharpSite, g.width), y(distantTile, g.width) - y(sharpSite, g.width)) > 7)
+  assert.ok(Math.hypot(x(distantTile, g.width) - x(sharpSite, g.width), boardRow(g, distantTile) - boardRow(g, sharpSite)) > 7)
   g.units = [distant]
   sharp.ready = g.tick
   const sharpDef = rules.towers[spire].branches.find(b => b.id === 'sharpshooter')
@@ -337,7 +337,7 @@ test('Deep Freeze stops a group completely while locking repeated freezes', () =
   const frost = towerType('frost')
   const branch = rules.towers[frost].branches.find(b => b.id === 'deep-freeze')
   const tower = putTower(g, spot.site, frost, 2, { branch: 'deep-freeze' })
-  const baseA = x(spot.road, g.width), baseB = y(spot.road, g.width)
+  const baseA = x(spot.road, g.width), baseB = boardRow(g, spot.road)
   const group = []
   for (let n = 0; n < 4; n++)
     group.push(spawnEnemy(g, 'raider', spot.road, {
@@ -384,7 +384,7 @@ test('Winterstorm continuously slows enemies in range and keeps the strongest sl
   const frost = towerType('frost')
   const branch = rules.towers[frost].branches.find(b => b.id === 'winterstorm')
   putTower(g, spot.site, frost, 2, { branch: 'winterstorm' })
-  const baseA = x(spot.road, g.width), baseB = y(spot.road, g.width)
+  const baseA = x(spot.road, g.width), baseB = boardRow(g, spot.road)
   const inside = spawnEnemy(g, 'raider', spot.road, { hp: 100, max: 100, a: baseA, b: baseB })
   const outside = spawnEnemy(g, 'raider', spot.road, {
     hp: 100, max: 100, a: baseA + branch.range + 2, b: baseB,
@@ -424,7 +424,7 @@ test('four target priorities pick by route, health and support with deterministi
   }
   const tileEarly = path[10], tileLate = path[70]
   const unit = (id, tile, hp, type = 'raider', extra = {}) => ({
-    id, type, i: tile, to: tile, p: 0, hp, max: 100, a: x(tile, g.width), b: y(tile, g.width), ...extra,
+    id, type, i: tile, to: tile, p: 0, hp, max: 100, a: x(tile, g.width), b: boardRow(g, tile), ...extra,
   })
   const tower = putTower(g, 500, towerType('watchtower'), 0)
   const candidates = {
@@ -496,7 +496,7 @@ test('Splitter death spawns fast runners on its valid route once and counts them
   const g = combatGame(37)
   const road = greatwoodEntryTile(g, FORKED_PATH_ENTRIES[1])
   const parent = spawnEnemy(g, 'splitter', road, {
-    hp: 150, max: 150, a: x(road, g.width), b: y(road, g.width),
+    hp: 150, max: 150, a: x(road, g.width), b: boardRow(g, road),
   })
   g.units = [parent]
   const gold = g.gold
@@ -517,7 +517,7 @@ test('Splitter death spawns fast runners on its valid route once and counts them
   assert.equal(spawnSplitOnDeath(g, parent).length, 0)
   // Children spawned at the keep stay on the valid route and count down cleanup.
   const keep = sectorEnd(g)
-  const atKeep = spawnEnemy(g, 'splitter', keep, { hp: 0, max: 150, a: x(keep, g.width), b: y(keep, g.width) })
+  const atKeep = spawnEnemy(g, 'splitter', keep, { hp: 0, max: 150, a: x(keep, g.width), b: boardRow(g, keep) })
   g.units = [atKeep]
   reap(g)
   assert.equal(g.units.length, 3)
@@ -528,7 +528,7 @@ test('Splitter death spawns fast runners on its valid route once and counts them
   late.phase = 'play'
   late.forkedPath.waveStarted = true
   late.forkedPath.schedule = []
-  const lastParent = spawnEnemy(late, 'splitter', road, { hp: 0, max: 150, a: x(road, late.width), b: y(road, late.width) })
+  const lastParent = spawnEnemy(late, 'splitter', road, { hp: 0, max: 150, a: x(road, late.width), b: boardRow(late, road) })
   late.units = [lastParent]
   step(late)
   assert.equal(late.phase, 'play')
@@ -544,7 +544,7 @@ test('Armored Guard plates subtract flat physical damage with a floor and magic 
   const g = combatGame(39)
   const road = greatwoodEntryTile(g, FORKED_PATH_ENTRIES[1])
   const guard = spawnEnemy(g, 'armored-guard', road, {
-    hp: 300, max: 300, a: x(road, g.width), b: y(road, g.width),
+    hp: 300, max: 300, a: x(road, g.width), b: boardRow(g, road),
   })
   g.units = [guard]
   const plate = rules.wave.enemies['armored-guard'].plate
@@ -566,7 +566,7 @@ test('Armored Guard plates subtract flat physical damage with a floor and magic 
 test('Healer pulses restore nearby wounded allies without healing healers or itself', () => {
   const g = combatGame(41)
   const road = greatwoodEntryTile(g, FORKED_PATH_ENTRIES[1])
-  const baseA = x(road, g.width), baseB = y(road, g.width)
+  const baseA = x(road, g.width), baseB = boardRow(g, road)
   const heal = rules.wave.enemies.healer.heal
   const healer = spawnEnemy(g, 'healer', road, { hp: 140, max: 140, a: baseA, b: baseB })
   const wounded = spawnEnemy(g, 'raider', road, { hp: 40, max: 100, a: baseA + 1, b: baseB })
@@ -615,7 +615,7 @@ test('placement rules keep every entry, moving enemy and glade limit intact with
   assert.ok(next.routePreview.covered.length > 0)
   const reach = rules.towers[watch].levels[0].range
   for (const i of next.routePreview.covered) {
-    assert.ok(Math.hypot(x(i, g.width) - x(site, g.width), y(i, g.width) - y(site, g.width)) <= reach + 1e-9)
+    assert.ok(Math.hypot(x(i, g.width) - x(site, g.width), boardRow(g, i) - boardRow(g, site)) <= reach + 1e-9)
   }
   assert.equal(next.routePreview.covered.every(i => next.routePreview.routes.some(r => r.path.includes(i))), true)
   // Building outside the clearings is rejected.
@@ -642,7 +642,7 @@ test('placement rules keep every entry, moving enemy and glade limit intact with
   const farInGlade = map.glades.length
     ? [...Array(boardTiles(g)).keys()].find(i => buildableAt(g, i) &&
       [...Array(boardTiles(g)).keys()].every(j => !map.pathMask[j] ||
-        Math.hypot(x(i, g.width) - x(j, g.width), y(i, g.width) - y(j, g.width)) > 7))
+        Math.hypot(x(i, g.width) - x(j, g.width), boardRow(g, i) - boardRow(g, j)) > 7))
     : null
   if (farInGlade != null) assert.equal(forkedPathPlacementWarning(g, farInGlade, watch), 'No road in reach')
   const aura = towerType('knot-post')

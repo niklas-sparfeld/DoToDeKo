@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { fresh, act as rawAct, step, snapshotState, restoreState } from './public/game.js'
 import { freshForkedPath, freshThreeWatches } from './public/state.js'
 import { rules } from './public/config.js'
-import { mapAt, sectorEnd, x, y, isForkedPath } from './public/world.js'
+import { mapAt, sectorEnd, x, boardRow, isForkedPath } from './public/world.js'
 import { forkedPathUnlocked } from './public/forked-path-map.js'
 import { tradeFor, tradeLocked } from './public/watch-trades.js'
 import { availableCharacters } from './public/expedition.js'
@@ -58,7 +58,7 @@ test('Deterministic Forked Path restore matches uninterrupted play across grants
     assert.equal(act(g, { kind: 'start' }), undefined)
     for (let n = 0; n < 195; n++) step(g)
     const road = nearestRoad(g, tile)
-    spawnEnemy(g, 'splitter', road, { a: x(road, g.width), b: y(road, g.width) })
+    spawnEnemy(g, 'splitter', road, { a: x(road, g.width), b: boardRow(g, road) })
     g.towers[0].ready = g.tick
     return g
   }

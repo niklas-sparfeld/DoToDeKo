@@ -1,4 +1,4 @@
-import { position, x, y, worldCell, elevationAt } from './world.js'
+import { position, x, boardRow, worldCell, elevationAt } from './world.js'
 import { raycast, topAt } from './voxel-world.js'
 import { walker } from './navigation.js'
 import { structure } from './config.js'
@@ -13,7 +13,7 @@ export function torso(g, a, b) {
 }
 
 export function aimPoint(g, u) {
-  const [a, b] = position(u, g.width)
+  const [a, b] = position(u, g)
   if (u.structure) return { a, b, z: (u.structure === 'Nexus' ? 5 : 24) / 32 }
   if (Number.isFinite(u.z)) return { a, b, z: u.z + (u.crouch ? 0.24 : 0.4) }
   return torso(g, a, b)
@@ -22,7 +22,7 @@ export function aimPoint(g, u) {
 export function muzzle(g, u) {
   if (u.structure) return { a: u.a, b: u.b, z: parapet / unit }
   if (u.a != null || u.to != null) return aimPoint(g, u)
-  const a = x(u.i, g.width), b = y(u.i, g.width)
+  const a = x(u.i, g.width), b = boardRow(g, u.i)
   const height = firingHeight(structure(u), u.level ?? 0, walker.height / 2)
   return { a, b, z: elevationAt(g, u.i) + height }
 }
@@ -63,7 +63,7 @@ export function blastOrigin({ from, end, fraction }) {
 }
 
 export function exposed(g, origin, u, radius) {
-  const [a, b] = position(u, g.width)
+  const [a, b] = position(u, g)
   return Math.hypot(a-origin.a, b-origin.b) <= radius &&
     hasLineOfSight(g, origin, aimPoint(g, u), u)
 }
@@ -76,7 +76,7 @@ export function lineRay(g, from, dx, dy, range) {
 }
 
 export function lineContact(g, ray, dx, dy, range, radius, u) {
-  const [a, b] = position(u, g.width)
+  const [a, b] = position(u, g)
   const x = a-ray.from.a, y = b-ray.from.b
   const along = x*dx + y*dy, length = range*ray.fraction
   if (ray.owner === u) return 1

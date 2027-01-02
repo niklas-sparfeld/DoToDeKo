@@ -85,7 +85,7 @@ function sector(g, map) {
 }
 
 function treesAt(map, cache, col, row, list) {
-  const width = map.width ?? W, height = map.height ?? H
+  const width = map.width ?? W, height = map.explore ? undefined : map.height
   for (let b = row - 1; b <= row + 1; b++) {
     for (let a = col - 1; a <= col + 1; a++) {
       const id = fieldCell(a, b, width, height)
@@ -123,7 +123,7 @@ export function roadsideAt(map, id) {
 function staticTile(map, cache, id) {
   if (cache.tiles[id]) return cache.tiles[id]
   const width = map.width ?? W
-  const col = x(id, width), row = isForestMap(map) ? Math.floor(id / width) : y(id, width), parts = []
+  const col = x(id, width), row = y(id, width, map.explore ? undefined : map.height), parts = []
   treesAt(map, cache, col, row, parts)
   const site = cache.footprint
   if (site.length && Math.abs(x(site[0])-col) <= 2 && Math.abs(y(site[0])-row) <= 2) {

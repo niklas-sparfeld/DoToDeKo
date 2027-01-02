@@ -11,7 +11,7 @@ import { resetRangerKit, clearPlayerRangerSkills, savePlayerInventory, restorePl
 import { adoptMixedFiller, reconcileMixedFillers } from './rifle-fillers.js'
 import { clearBuilderCombat } from './builder-health.js'
 import {
-  isForestBoard, isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, x, y, worldCell, sectorEnd, hasCampaignEconomy,
+  isForestBoard, isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, x, boardRow, worldCell, sectorEnd, hasCampaignEconomy,
 } from './world.js'
 import { WORKER, isBlueprintType, isBuilderType } from './builders.js'
 import { clearOrders, halt, station, revive } from './units.js'
@@ -63,7 +63,7 @@ function deploy(g, player, type) {
   if (returningDown) {
     const { a, b } = seatHistory
     const tile = Number.isFinite(a) && Number.isFinite(b) ? worldCell(g, a, b) : null
-    Object.assign(h, station(tile ?? sectorEnd(g), g.width), { hp: 0 })
+    Object.assign(h, station(tile ?? sectorEnd(g), g.width, g.height), { hp: 0 })
   }
   const switching = alive
   const wasRanger = h.type === 'ranger'
@@ -109,8 +109,8 @@ function deploy(g, player, type) {
         const used = new Set(g.party.filter(p => p !== h && p.active !== false && !p.respawn).map(p => p.i))
         const tile = greatwoodOpeningStartTiles(g, h).find(i => !used.has(i))
         if (tile != null) {
-          const a = x(tile, g.width), b = y(tile, g.width)
-          Object.assign(h, station(tile, g.width), { a, b, hp: heroStats(h).hp, respawn: 0 })
+          const a = x(tile, g.width), b = boardRow(g, tile)
+          Object.assign(h, station(tile, g.width, g.height), { a, b, hp: heroStats(h).hp, respawn: 0 })
           if (h.type === 'ranger')
             Object.assign(h, { team: 0, z: 0, vz: 0, yaw: Math.PI / 2, pitch: 0, input: null, cooldown: 0, crouch: false, grounded: true })
         }

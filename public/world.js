@@ -1,4 +1,4 @@
-import { compactForest, FOREST_WIDTH, FOREST_HEIGHT, forestColumn, forestRow } from './forest-layout.js'
+import { compactForest, FOREST_WIDTH, forestColumn, forestRow } from './forest-layout.js'
 import { yardHeight } from './cover-shapes.js'
 export { yardCover, yardHeight } from './cover-shapes.js'
 import { fixtureAt } from './light-models.js'
@@ -72,7 +72,7 @@ export const discoveryStage = g => {
 export const isForestMap = map => map?.branch === GREATWOOD_ID ||
   map?.branch === THREE_WATCHES_ID || map?.branch === FORKED_PATH_ID ||
   map?.branch === IRONWOOD_ID || map?.branch === GATHERING_STORM_ID
-export const boardHeight = g => isForestBoard(g) ? FOREST_HEIGHT : H
+export const boardHeight = g => g?.height ?? H
 export const MAUL_WIDTH = W * 2 + 1
 export const maulOffset = side => side * (W + 1)
 export const maulEntrance = side => 10 * MAUL_WIDTH + maulOffset(side)
@@ -85,9 +85,6 @@ export const forkedPathMap = seed => generateForkedPathMap(seed)
 export const ironwoodMap = seed => generateIronwoodMap(seed)
 export const gatheringStormMap = seed => generateGatheringStormMap(seed)
 
-// Width-only movement helpers must distinguish wrapped Journey rows, the
-// compact forest board and wide Camp/Maul boards.
-export const isForestWidth = width => width === FOREST_WIDTH
 export const activeForestTile = (g, i) => {
   if (!isForestBoard(g)) return false
   return Number.isInteger(i) && i >= 0 && i < boardTiles(g)
@@ -97,7 +94,7 @@ export const greatwoodLocal = (g, i) => {
   return i
 }
 export const greatwoodGlobal = (g, local) => {
-  if (!Number.isInteger(local) || local < 0 || local >= FOREST_WIDTH * FOREST_HEIGHT) return -1
+  if (!Number.isInteger(local) || local < 0 || local >= boardTiles(g)) return -1
   return local
 }
 
@@ -778,24 +775,15 @@ export const rocks = (() => {
 export const x = (i, width = W) => i % width,
   y = (i, width = W, height) => {
     const row = Math.floor(i / width)
-    if (height === FOREST_HEIGHT || (height == null && isForestWidth(width))) return row
-    if (height != null && height !== H) return row
-    return row >= H + WOODS ? row - FIELD_H : row
+    return height == null && row >= H + WOODS ? row - FIELD_H : row
   }
-// Plain row-major rows for forest boards; wrapped Journey rows use y().
-export const boardRow = (g, i) =>
-  isForestBoard(g) ? Math.floor(i / (g.width ?? W)) : y(i, g.width ?? W)
+export const boardRow = (g, i) => y(i, g.width ?? W, g.height)
 
-// Forest boards use plain row-major IDs on the compact grid. Other boards
-// keep rows 21..30 south and rows 31..40 for north (-10..-1).
+// Explicit rectangular layouts use ordinary row-major IDs. Sector fields
+// append their south and north exploration strips after the central rows.
 export function fieldCell(a, b, width = W, height) {
   const col = Math.floor(a + 0.5), row = Math.floor(b + 0.5)
-  const forest = height == null && isForestWidth(width)
-  if (forest) {
-    if (col < 0 || col >= width || row < 0 || row >= FOREST_HEIGHT) return null
-    return row * width + col
-  }
-  if (height != null && height !== H) {
+  if (height != null) {
     if (col < 0 || col >= width || row < 0 || row >= height) return null
     return row * width + col
   }
@@ -804,7 +792,7 @@ export function fieldCell(a, b, width = W, height) {
 }
 
 export function forestMargin(g, depth) {
-  if (isForestBoard(g)) return 0
+  if (g.height != null) return 0
   const journey = g.mode === 'journey'
   const d = journey ? depth : (g.depth ?? depth)
   const area = journey ? areaAt(d, g) : g.area
@@ -812,31 +800,32 @@ export function forestMargin(g, depth) {
 }
 
 export function fieldMargin(g) {
-  if (isForestBoard(g)) return 0
+  if (g.height != null) return 0
   if (g.mode !== 'journey') return forestMargin(g, g.depth)
   for (let d = 1; d <= g.frontier; d++) if (forestMargin(g, d)) return WOODS
   return 0
 }
 
 export function fieldTile(g, i) {
-  if (isForestBoard(g)) return Number.isInteger(i) && i >= 0 && i < boardTiles(g)
+  if (g.height != null) return Number.isInteger(i) && i >= 0 && i < boardTiles(g)
   return Number.isInteger(i) && i >= 0 && i < g.width * FIELD_H &&
     (i < g.width * H || forestMargin(g, depthAt(g, i)) > 0)
 }
 
 export function worldCell(g, a, b) {
-  const i = fieldCell(a, b, g.width, boardHeight(g))
+  const i = fieldCell(a, b, g.width, g.height)
   return fieldTile(g, i) ? i : null
 }
 
 export function cell(a, b, width = W, height) {
   const col = Math.floor(a + 0.5), row = Math.floor(b + 0.5)
-  const h = height ?? (isForestWidth(width) ? FOREST_HEIGHT : H)
+  const h = height ?? H
   return col < 0 || col >= width || row < 0 || row >= h ? null : row * width + col
 }
-export function position(u, width = W) {
+export function position(u, layout) {
+  const width = layout?.width ?? W, height = layout?.height
   if (u.a != null) return [u.a, u.b]
-  return [x(u.i, width) + (x(u.to, width) - x(u.i, width)) * u.p, y(u.i, width) + (y(u.to, width) - y(u.i, width)) * u.p]
+  return [x(u.i, width) + (x(u.to, width) - x(u.i, width)) * u.p, y(u.i, width, height) + (y(u.to, width, height) - y(u.i, width, height)) * u.p]
 }
 
 // Unit dimensions in tiles. The model's shoulders span 19 of its 32 design voxels.
@@ -845,23 +834,22 @@ export const unitHeight = unitWidth * 1.5
 export const eyeHeight = unitHeight * 0.64
 export const modelScale = (stats) => ((unitWidth * 32) / 19) * (stats.size ?? 1)
 
-// Journey is one continuous map growing leftward from the first keep.
-// Each new frontier opens on the enemy side (the left), shifting earlier sectors right.
-// Blocks are ordered left to right. A wide camp occupies two blocks at one depth.
+// Rectangles have one local coordinate space. Sector layouts may span
+// multiple blocks, and Maul offsets its two territories around a divider.
 export const regionX = (depth, frontier = 1, g) =>
-  g?.maul ? maulOffset(1 - depth) : isForestBoard(g) ? 0 : (g?.blocks ? g.blocks.indexOf(depth) : frontier - depth) * W
+  g?.maul ? maulOffset(1 - depth) : g?.height != null ? 0 : (g?.blocks ? g.blocks.indexOf(depth) : frontier - depth) * W
 export const sectorWidth = (g, depth = g.frontier) =>
-  isForestBoard(g) ? g.width : g.blocks && g.blocks.indexOf(depth) !== g.blocks.lastIndexOf(depth) ? 2 * W : W
+  g.height != null ? g.width : g.blocks && g.blocks.indexOf(depth) !== g.blocks.lastIndexOf(depth) ? 2 * W : W
 export const areas = ['ravine', 'forest', 'ruins', 'camp']
 const routeAreas = ['ravine', 'forest', 'ravine', 'ruins', 'camp', 'ravine', 'forest', 'ruins', 'forest', 'ravine']
 export function areaAt(depth, g) {
-  if (isForestBoard(g)) return 'forest'
+  if (g?.height != null) return g.area
   if (depth === (g?.frontier ?? 1) && g?.area) return g.area
   return routeAreas[depth - 1] ?? g?.area ?? 'ravine'
 }
 export function sectorOf(g, i) {
   if (g.maul) return i % g.width > W ? 0 : 1
-  if (isForestBoard(g)) return 1
+  if (g.height != null) return 1
   const width = g.width ?? W
   const block = Math.floor((i % width) / W)
   const blocks = g.blocks
@@ -870,20 +858,20 @@ export function sectorOf(g, i) {
 }
 export function localTile(g, i) {
   if (g.maul) return Math.floor(i / g.width) * W + (i % g.width) % (W + 1)
-  if (isForestBoard(g)) return i
+  if (g.height != null) return i
   const width = g.width ?? W
   return Math.floor(i / width) * W + (i % width) % W
 }
 export function areaOf(g, i) {
-  if (isForestBoard(g)) return 'forest'
+  if (g?.height != null) return g.area
   return g.mode === 'journey' ? areaAt(sectorOf(g, i), g) : g.area
 }
 export function depthAt(g, i) {
-  if (isForestBoard(g)) return 1
+  if (g.height != null) return 1
   return g.mode === 'journey' ? sectorOf(g, i) : g.depth ?? 1
 }
 export function globalTile(g, local, depth = 1) {
-  if (isForestBoard(g)) return local
+  if (g.height != null) return local
   const width = g.width ?? W
   const frontier = Number.isInteger(g.frontier) ? g.frontier : 1
   return Math.floor(local / W) * width + (local % W) + regionX(depth, frontier, g)
@@ -994,17 +982,17 @@ export function mapAt(g, i) {
     return map
   }
   const width = g.width ?? W
-  const size = width * FIELD_H
+  const size = width * (g.height ?? FIELD_H)
   let cache = g === lastMapGame ? lastMapCache : gameMaps.get(g)
   if (!cache || cache.generation !== worldGeneration || cache.seed !== g.seed ||
       cache.mode !== g.mode || cache.area !== g.area || cache.depth !== g.depth ||
       cache.routeBoard !== isRouteBoard(g) || cache.frontier !== g.frontier ||
-      cache.width !== width || cache.blocks !== g.blocks ||
+      cache.width !== width || cache.height !== g.height || cache.blocks !== g.blocks ||
       cache.blocksLength !== g.blocks?.length || cache.savedLanes !== g.savedLanes ||
       cache.branch !== g.branch) {
     cache = {
       generation: worldGeneration, seed: g.seed, mode: g.mode, area: g.area, depth: g.depth,
-      routeBoard: isRouteBoard(g), frontier: g.frontier, width, blocks: g.blocks,
+      routeBoard: isRouteBoard(g), frontier: g.frontier, width, height: g.height, blocks: g.blocks,
       blocksLength: g.blocks?.length, savedLanes: g.savedLanes, branch: g.branch,
       byTile: new Array(size),
     }

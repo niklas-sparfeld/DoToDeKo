@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { fresh, act as rawAct, step, preview, snapshotState, restoreState } from './public/game.js'
 import { freshThreeWatches } from './public/state.js'
 import { rules } from './public/config.js'
-import { mapAt, buildableAt, boardTiles, sectorEnd, x, y, isThreeWatches } from './public/world.js'
+import { mapAt, buildableAt, boardTiles, sectorEnd, x, boardRow, isThreeWatches } from './public/world.js'
 import { threeWatchesUnlocked } from './public/three-watches-map.js'
 import { tradeFor, tradeLocked } from './public/watch-trades.js'
 import { availableCharacters } from './public/expedition.js'
@@ -48,7 +48,7 @@ test('Deterministic restore matches uninterrupted play across a grant and a ligh
     for (let n = 0; n < 195; n++) step(g)
     g.threeWatches.schedule = [...g.threeWatches.schedule]
     const road = nearestRoad(g, tile)
-    const ox = spawnEnemy(g, 'ox', road, { a: x(road, g.width), b: y(road, g.width) })
+    const ox = spawnEnemy(g, 'ox', road, { a: x(road, g.width), b: boardRow(g, road) })
     g.towers[0].ready = g.tick
     return { g, ox }
   }

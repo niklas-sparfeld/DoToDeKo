@@ -1,7 +1,7 @@
 import { forestColumn, forestRow } from './forest-layout.js'
 import { rules, buffTotal, heroStats, enemy, waveScale, difficultyAttack, currentWave, waves, waveSize } from './config.js'
 import {
-  x, y, position, mapAt, treeAt, boardHeight, boardTiles, greatwoodKeepTile, greatwoodEntryTile,
+  x, boardRow, position, mapAt, treeAt, boardHeight, boardTiles, greatwoodKeepTile, greatwoodEntryTile,
   fieldCell, worldCell, sectorEnd, isGreatwood,
   GREATWOOD_ENTRIES, GREATWOOD_RINGS, GREATWOOD_KEEP, greatwoodLocal,
 } from './world.js'
@@ -185,7 +185,7 @@ function greatwoodStageTile(g, band, row) {
   const tiles = map.pathTiles?.[band] ?? []
   let best = null, bestD = Infinity
   for (const tile of tiles) {
-    const d = Math.abs(y(tile, g.width) - row)
+    const d = Math.abs(boardRow(g, tile) - row)
     if (d < bestD) { bestD = d; best = tile }
   }
   return best
@@ -391,7 +391,7 @@ function spawnGreatwoodUnit(g, spawn) {
     unit.task = 'bearer'
     unit.ring = ring?.id ?? spawn.ring
     unit.goal = ring?.name ?? spawn.ring
-    Object.assign(unit, station(i, width), { team: 1, z: 0, yaw: Math.PI / 2 })
+    Object.assign(unit, station(i, width, g.height), { team: 1, z: 0, yaw: Math.PI / 2 })
     unit.arrivalAt = spawn.arrivalAt ?? g.tick
     unit.strikeRing = ring?.id ?? spawn.ring
   }
@@ -418,7 +418,7 @@ export function moveGreatwoodPatrols(g) {
     const ring = greatwoodRingAt(g, u.ring ?? u.goal)
     if (!ring) { u.leave = true; continue }
     if (ring.progress === -capture) { u.leave = true; continue }
-    if (!Number.isFinite(u.a) || !Number.isFinite(u.b)) Object.assign(u, station(u.i, g.width), { a: x(u.i, g.width), b: y(u.i, g.width), hp: u.hp, max: u.max })
+    if (!Number.isFinite(u.a) || !Number.isFinite(u.b)) Object.assign(u, station(u.i, g.width, g.height), { a: x(u.i, g.width), b: boardRow(g, u.i), hp: u.hp, max: u.max })
     const ringTile = ring.b * g.width + ring.a
     const paths = walkRoute(g, ringTile, g.towers, true)
     if (paths[u.i] < 0) {
@@ -438,7 +438,7 @@ export function moveGreatwoodPatrols(g) {
     let point = null
     if (target >= 0 && target !== u.i) {
       if (target === ringTile) point = [ring.a, ring.b]
-      else point = [x(target, g.width), y(target, g.width)]
+      else point = [x(target, g.width), boardRow(g, target)]
     } else {
       point = [ring.a, ring.b]
     }
@@ -674,7 +674,7 @@ export function tickGreatwoodSupplies(g) {
   for (const site of greatwoodSupplySites(g)) {
     if (gw.supplies[site.id]) continue
     const inside = u => {
-      const [a, b] = Number.isFinite(u.a) && Number.isFinite(u.b) ? [u.a, u.b] : [x(u.i, g.width), y(u.i, g.width)]
+      const [a, b] = Number.isFinite(u.a) && Number.isFinite(u.b) ? [u.a, u.b] : [x(u.i, g.width), boardRow(g, u.i)]
       return Math.hypot(a - site.a, b - site.b) <= radius
     }
     const teal = (g.party ?? []).some(h => h.active !== false && !h.respawn && h.hp > 0 &&
@@ -847,7 +847,7 @@ function spawnTileOpen(g, h, i, paths, reserved) {
   if ((g.party ?? []).some(p => p !== h && p.active !== false && !p.respawn && p.i === i)) return false
   if ((g.units ?? []).some(u => u.hp > 0 && u.i === i)) return false
   if (h.type === 'ranger') {
-    const a = x(i, g.width), b = y(i, g.width)
+    const a = x(i, g.width), b = boardRow(g, i)
     const ground = surface(g, a, b, rifleRadius)
     if (!(ground <= 0.16)) return false
   }
@@ -855,7 +855,7 @@ function spawnTileOpen(g, h, i, paths, reserved) {
 }
 
 function pointOpenish(g, paths, i) {
-  const a = x(i, g.width), b = y(i, g.width)
+  const a = x(i, g.width), b = boardRow(g, i)
   return paths[i] >= 0 && Number.isFinite(a) && Number.isFinite(b) && pointOpen(g, paths, a, b)
 }
 
@@ -896,7 +896,7 @@ export function greatwoodSpawnOptions(g, h, { includeHidden = false } = {}) {
   if (phase !== 'opening' && phase !== 'reveal') {
     const redNear = (g.units ?? []).some(u => u.hp > 0 && !u.structure &&
       Math.hypot((u.a ?? x(u.i, g.width)) - forestColumn(GREATWOOD_MIDPOINT.a),
-        (u.b ?? y(u.i, g.width)) - forestRow(GREATWOOD_MIDPOINT.b)) <= radius + 2)
+        (u.b ?? boardRow(g, u.i)) - forestRow(GREATWOOD_MIDPOINT.b)) <= radius + 2)
     if (!redNear)
       sites.push({ id: 'clearing', label: 'Clearing', labelKey: 'draft.spawnSite.clearing', ring: null, tiles: clearingSpawnTiles(g) })
   }
@@ -908,7 +908,7 @@ export function greatwoodSpawnOptions(g, h, { includeHidden = false } = {}) {
       if (d < distance) distance = d
     }
     if (!Number.isFinite(distance)) {
-      const fallback = site.id === 'keep' ? 0 : Math.hypot((site.ring?.a ?? 0) - x(goal, g.width), (site.ring?.b ?? 0) - y(goal, g.width))
+      const fallback = site.id === 'keep' ? 0 : Math.hypot((site.ring?.a ?? 0) - x(goal, g.width), (site.ring?.b ?? 0) - boardRow(g, goal))
       distance = fallback
     }
     return { ...site, distance }
@@ -944,8 +944,8 @@ export function setGreatwoodSpawn(g, seat, siteId) {
 }
 
 function reviveAtTile(g, h, tile, reserved) {
-  const a = x(tile, g.width), b = y(tile, g.width)
-  Object.assign(h, station(tile, g.width), {
+  const a = x(tile, g.width), b = boardRow(g, tile)
+  Object.assign(h, station(tile, g.width, g.height), {
     a, b, hp: heroStats(h).hp, respawn: 0,
   })
   h.i = h.to = tile
@@ -998,7 +998,7 @@ export function greatwoodRevive(g, h, reserved = new Set(), { forcedSite = null 
     }
   }
   const tile = fallback ?? keep
-  Object.assign(h, station(tile, g.width), { a: x(tile, g.width), b: y(tile, g.width), hp: heroStats(h).hp, respawn: 0 })
+  Object.assign(h, station(tile, g.width, g.height), { a: x(tile, g.width), b: boardRow(g, tile), hp: heroStats(h).hp, respawn: 0 })
   h.i = h.to = tile
   clearOrders(h); clearStatus(h); clearBuffs(h)
   if (h.type === 'ranger') Object.assign(h, { z: surface(g, h.a, h.b, rifleRadius), vz: 0, grounded: true, input: null })

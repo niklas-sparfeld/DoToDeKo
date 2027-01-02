@@ -29,7 +29,7 @@ import { isVisible, isExplored } from '../public/explore.js'
 import { campOpen, topAt } from '../public/voxel-world.js'
 import { attackRay } from '../public/attack-ray.js'
 import {
-  W, H, x, y, cell, buildableAt, specialAt, sectorStart, sectorEnd, sectorWidth, sectorOf, position, globalTile, boardHeight,
+  W, H, x, boardRow, cell, buildableAt, specialAt, sectorStart, sectorEnd, sectorWidth, sectorOf, position, globalTile, boardHeight,
   greatwoodKeepTile, greatwoodEntryTile, GREATWOOD_ENTRIES, mapAt, worldCell, fieldTile, boardTiles, isRouteBoard, discoveryStage,
 } from '../public/world.js'
 import { botMove } from '../public/camp-ai.js'
@@ -544,7 +544,7 @@ function buildRouteModel(g, path, profile, entries) {
   for (let k = 0; k < P; k++) {
     const pt = path[k]
     xs[k] = x(pt, g.width)
-    ys[k] = y(pt, g.width)
+    ys[k] = boardRow(g, pt)
     terrain[k] = specialCached(g, pt)?.speed ?? 1
   }
   const turnPause = rules.wave.turnPause ?? 12
@@ -558,7 +558,7 @@ function buildRouteModel(g, path, profile, entries) {
     const stats = entry.stats
     if (!(stats.slow > 0 && stats.slowTicks > 0)) continue
     const reach = (stats.range ?? 0) + (specialCached(g, entry.tile)?.range ?? 0) + (stats.radius ?? 0) * 0.35
-    const tx = x(entry.tile, g.width), ty = y(entry.tile, g.width)
+    const tx = x(entry.tile, g.width), ty = boardRow(g, entry.tile)
     for (let k = 0; k < P; k++) {
       if (distance(xs[k], ys[k], tx, ty) <= reach)
         slowPct[k] = Math.max(slowPct[k], stats.slow)
@@ -625,7 +625,7 @@ function towerBreakdown(g, entry, model, profile) {
   const P = model.P
   if (!(P > 0)) return result
   const tileRange = (stats.range ?? 0) + (specialCached(g, entry.tile)?.range ?? 0)
-  const tx = x(entry.tile, g.width), ty = y(entry.tile, g.width)
+  const tx = x(entry.tile, g.width), ty = boardRow(g, entry.tile)
   const runs = breakdownScratch.runs
   runs.length = 0
   let covered = 0
@@ -905,7 +905,7 @@ function gwRingFor(g, band) {
 function gwRingTile(g, ring) { return ring.b * g.width + ring.a }
 
 export function greatwoodRegion(g, tile) {
-  const col = x(tile, g.width), row = y(tile, g.width)
+  const col = x(tile, g.width), row = boardRow(g, tile)
   if (row >= forestRow(124)) return 'home'
   if (col >= forestColumn(40)) return 'north'
   if (col >= forestColumn(21)) return 'centre'
@@ -913,14 +913,14 @@ export function greatwoodRegion(g, tile) {
 }
 
 function gwHomeZone(g, tile) {
-  const col = x(tile, g.width), row = y(tile, g.width)
+  const col = x(tile, g.width), row = boardRow(g, tile)
   return row >= forestRow(118) || (row >= forestRow(108) && col >= forestColumn(24) && col <= forestColumn(38))
 }
 
 function gwExplored(g, i) { return isExplored(g, 1, i) }
 
 function gwNeighbors(g, i) {
-  const width = g.width, col = x(i, width), row = y(i, width)
+  const width = g.width, col = x(i, width), row = boardRow(g, i)
   const out = []
   if (col > 0) out.push(i - 1)
   if (col < width - 1) out.push(i + 1)
@@ -1088,7 +1088,7 @@ function gwRingApproachTile(g, ring) {
 function gwCommonStagingTile(g) {
   const map = mapAt(g, 0)
   const keep = greatwoodKeepTile(g)
-  const kx = x(keep, g.width), ky = y(keep, g.width)
+  const kx = x(keep, g.width), ky = boardRow(g, keep)
   let best = null, bestScore = -Infinity
   for (let row = Math.max(1, ky - 28); row <= Math.min(boardHeight(g) - 2, ky - 3); row++) {
     for (let col = Math.max(1, kx - 8); col <= Math.min(g.width - 2, kx + 8); col++) {
@@ -1163,7 +1163,7 @@ function gwMoveHeroPoint(g, seat, h, bot, a, b) {
 
 function gwMoveHero(g, seat, h, bot, tile, policy) {
   if (tile == null || !fieldTile(g, tile)) return false
-  const a = x(tile, g.width), b = y(tile, g.width)
+  const a = x(tile, g.width), b = boardRow(g, tile)
   if (h.destination && Math.hypot(h.destination[0] - a, h.destination[1] - b) < 0.08) return true
   if (!h.destination && Math.hypot(h.a - a, h.b - b) < 0.35) return true
   const error = act(g, { kind: 'move', i: tile, a, b }, undefined, seat)
@@ -1196,7 +1196,7 @@ function gwPathSteps(next, start, goal, width, maxSteps = 20000) {
 function gwRangerInput(g, seat, h, bot, { targetTile = null, targetPoint = null, foe = null, stop = 0.32 } = {}) {
   let da = 0, db = 0
   const ta = targetPoint?.[0] ?? (targetTile != null ? x(targetTile, g.width) : null)
-  const tb = targetPoint?.[1] ?? (targetTile != null ? y(targetTile, g.width) : null)
+  const tb = targetPoint?.[1] ?? (targetTile != null ? boardRow(g, targetTile) : null)
   if (ta != null && tb != null) {
     const d = Math.hypot(ta - h.a, tb - h.b)
     if (d > stop) {
@@ -1206,7 +1206,7 @@ function gwRangerInput(g, seat, h, bot, { targetTile = null, targetPoint = null,
       if (Number.isInteger(h.i) && paths[h.i] >= 0 && paths[h.i] !== h.i) {
         const nextTile = paths[h.i]
         if (nextTile === goal) point = [ta, tb]
-        else point = [x(nextTile, g.width), y(nextTile, g.width)]
+        else point = [x(nextTile, g.width), boardRow(g, nextTile)]
       } else if (!(h.i === goal && d <= 1.5)) {
         point = closestGround(paths, h, ta, tb, g)
       }
@@ -1365,7 +1365,7 @@ function gwRangerPlanOrPlay(g, seat, h, bot, policy) {
       return true
     }
     const hold = gwCommonStagingTile(g)
-    gwRangerInput(g, seat, h, bot, { targetTile: hold, targetPoint: [x(hold, g.width), y(hold, g.width)], stop: 0.3 })
+    gwRangerInput(g, seat, h, bot, { targetTile: hold, targetPoint: [x(hold, g.width), boardRow(g, hold)], stop: 0.3 })
     return true
   }
   const ring = gwRangerRingTarget(g, h, bot)
@@ -1391,10 +1391,10 @@ function gwRangerPlanOrPlay(g, seat, h, bot, policy) {
 
 function gwHeroTargetScore(g, h, u) {
   const width = g.width
-  const [ua, ub] = position(u, width)
+  const [ua, ub] = position(u, g)
   const [ha, hb] = [h.a, h.b]
   const keep = greatwoodKeepTile(g)
-  const kx = x(keep, width), ky = y(keep, width)
+  const kx = x(keep, width), ky = boardRow(g, keep)
   const speed = rules.wave.enemies[u.type]?.speed ?? (u.task === 'bearer' ? 0.085 : 0.075)
   let score = 0
   if (u.structure && u.siege) {
@@ -1431,7 +1431,7 @@ function gwHeroTargetScore(g, h, u) {
 
 function gwHeroPlayAct(g, seat, h, bot, policy) {
   const keep = greatwoodKeepTile(g)
-  const kx = x(keep, g.width), ky = y(keep, g.width)
+  const kx = x(keep, g.width), ky = boardRow(g, keep)
   const strategy = gwEffectiveStrategy(g, policy, seat)
   const intercept = policy.greatwoodIntercept !== false && strategy !== 'unattended'
   const visible = g.units.filter(u =>
@@ -1441,11 +1441,11 @@ function gwHeroPlayAct(g, seat, h, bot, policy) {
     // Do not turn back across the whole map for a column still in the maze.
     if (g.greatwood.siege?.active && Math.hypot(h.a - kx, h.b - ky) > 28) return false
     if (!intercept) {
-      const [ua, ub] = position(u, g.width)
+      const [ua, ub] = position(u, g)
       return Math.hypot(ua - kx, ub - ky) <= 9
     }
     if (u.task === 'bearer') return true
-    const [ua, ub] = position(u, g.width)
+    const [ua, ub] = position(u, g)
     // Columns belong to home towers until they become keep leaks; chasing
     // them away from an approach leaves the bearers a free run.
     return Math.hypot(ua - kx, ub - ky) <= 28
@@ -1618,7 +1618,7 @@ function gwBuildContext(g, entries, next = g.next, groups = greatwoodGroups(g), 
     for (const item of items) if (item.band === band)
       for (const tile of item.path) if (field[tile] > 0) { field[tile] = 0; sources.push(tile) }
     for (let head = 0; head < sources.length; head++) {
-      const at = sources[head], col = x(at, g.width), row = y(at, g.width)
+      const at = sources[head], col = x(at, g.width), row = boardRow(g, at)
       const d = field[at]
       for (let db = -1; db <= 1; db++) for (let da = -1; da <= 1; da++) {
         if (!da && !db) continue
@@ -1729,7 +1729,7 @@ function gwChosenForwardBands(g, policy, context, seat) {
 
 function gwStrategyWeight(g, tile, policy, seat, context) {
   const strategy = gwEffectiveStrategy(g, policy, seat)
-  const row = y(tile, g.width)
+  const row = boardRow(g, tile)
   const home = gwHomeZone(g, tile)
   if (strategy === 'home' || strategy === 'unattended') {
     if (home) return 3.4
@@ -1873,7 +1873,7 @@ function greatwoodBuildChoices(g, h, policy, failed, context, state) {
   const reach = maxRange + 1.5
   for (const item of context.items) {
     for (const pt of item.path) {
-      const px = x(pt, g.width), py = y(pt, g.width)
+      const px = x(pt, g.width), py = boardRow(g, pt)
       for (let row = Math.max(0, Math.floor(py - reach)); row <= Math.min(boardHeight(g) - 1, Math.ceil(py + reach)); row++) {
         for (let col = Math.max(0, Math.floor(px - reach)); col <= Math.min(g.width - 1, Math.ceil(px + reach)); col++) {
           const tile = row * g.width + col
@@ -1893,7 +1893,7 @@ function greatwoodBuildChoices(g, h, policy, failed, context, state) {
   const pathTilesNow = new Set()
   for (const item of context.items) for (const tile of item.pathSet) pathTilesNow.add(tile)
   const efficiencyOf = (tile, type, base, weight, gain) => {
-    const dist = distance(h.a, h.b, x(tile, g.width), y(tile, g.width))
+    const dist = distance(h.a, h.b, x(tile, g.width), boardRow(g, tile))
     const travel = dist / heroTravelSpeed + buildTicks
     const strategyWeight = gwStrategyWeight(g, tile, policy, h.player, context)
     const bias = wall.get(tile) ?? 1
@@ -2066,7 +2066,7 @@ function watchSupportChoices(g, player, blocked, failed) {
   const allowed = rules.towers.flatMap((definition, type) =>
     towerAllowed(g, type, player) ? [{ definition, type }] : [])
   const distanceTiles = (first, second) =>
-    Math.hypot(x(first, g.width) - x(second, g.width), y(first, g.width) - y(second, g.width))
+    Math.hypot(x(first, g.width) - x(second, g.width), boardRow(g, first) - boardRow(g, second))
   const choices = []
   for (const { road, path } of threeWatchesRoutePaths(g)) {
     const localThreats = threats.filter(packet => packet.road === road.id)
@@ -2093,7 +2093,7 @@ function watchSupportChoices(g, player, blocked, failed) {
           inReach(tower.i, aura?.radius ?? stats.range ?? 0))) continue
       let best = null
       for (const tile of gladePath) {
-        const col = x(tile, g.width), row = y(tile, g.width)
+        const col = x(tile, g.width), row = boardRow(g, tile)
         for (const [da, db] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-2, 0], [2, 0]]) {
           const site = worldCell(g, col + da, row + db)
           if (site == null || !map.gladeMask[site] || blocked.has(site) || failed?.has(site + ':' + type) ||
@@ -2137,7 +2137,7 @@ function threeWatchesBuildChoices(g, h, policy, failed, context) {
   for (const item of context.items) {
     const near = new Set()
     for (const pt of item.path) {
-      const px = x(pt, g.width), py = y(pt, g.width)
+      const px = x(pt, g.width), py = boardRow(g, pt)
       const firstCol = Math.max(0, Math.floor(px - reach))
       const lastCol = Math.min(g.width - 1, Math.ceil(px + reach))
       const firstRow = Math.max(0, Math.floor(py - reach))
@@ -2574,7 +2574,7 @@ function buildChoices(g, h, policy, profile, failed, context) {
   const reach = maxRange + 1.5
   const nearPath = new Set()
   for (const pt of path) {
-    const px = x(pt, g.width), py = y(pt, g.width)
+    const px = x(pt, g.width), py = boardRow(g, pt)
     const firstCol = Math.max(sectorFirst, Math.floor(px - reach))
     const lastCol = Math.min(sectorLast, Math.ceil(px + reach))
     const firstRow = Math.max(0, Math.floor(py - reach))
@@ -2713,7 +2713,7 @@ function heroTarget(g, h, policy) {
     const ping = g.pings?.at(-1)
     if (ping) {
       const nearby = alive.find(u => {
-        const [a, b] = position(u, g.width)
+        const [a, b] = position(u, g)
         return distance(a, b, ping.a, ping.b) <= 4
       })
       if (nearby) return nearby
@@ -2732,10 +2732,10 @@ function heroTarget(g, h, policy) {
   }
   // In defense waves, stop the raider closest to the keep.
   const end = sectorEnd(g)
-  const ex = x(end, g.width), ey = y(end, g.width)
+  const ex = x(end, g.width), ey = boardRow(g, end)
   let best = null, bestD = Infinity
   for (const u of alive) {
-    const [a, b] = position(u, g.width)
+    const [a, b] = position(u, g)
     const d = distance(a, b, ex, ey)
     if (d < bestD - 1e-9 || (Math.abs(d - bestD) <= 1e-9 && (u.id ?? 0) < (best?.id ?? Infinity))) {
       best = u
@@ -2748,7 +2748,7 @@ function heroTarget(g, h, policy) {
 function tryCast(g, seat, h, target, policy) {
   if (!target || !(target.hp > 0) || g.phase !== 'play') return false
   const [ha, hb] = [h.a, h.b]
-  const [ta, tb] = position(target, g.width)
+  const [ta, tb] = position(target, g)
   const d = distance(ha, hb, ta, tb)
   for (const slot of policy.castOrder ?? [3, 2, 1, 0]) {
     const base = skillDef(h, slot)
@@ -2763,7 +2763,7 @@ function tryCast(g, seat, h, target, policy) {
       const nearby = g.units.some((u) => {
         if (!(u.hp > 0) || u.locked || u.warded) return false
         if (isGreatwood(g) && !isVisible(g, u.i)) return false
-        const [ua, ub] = position(u, g.width)
+        const [ua, ub] = position(u, g)
         return distance(ha, hb, ua, ub) <= (damaged ? spell.radius - 0.15 : spell.radius + 1.5)
       })
       if (!nearby) continue
@@ -2772,13 +2772,13 @@ function tryCast(g, seat, h, target, policy) {
     }
     if (spell.shape === 'dash') {
       if (d > spell.range || d < 0.2) continue
-      const landing = cell(ta, tb, g.width)
+      const landing = cell(ta, tb, g.width, g.height)
       if (landing == null) continue
       if (act(g, { kind: 'cast', slot, i: landing, a: ta, b: tb }, undefined, seat) === undefined) return true
       continue
     }
     if (d > spell.range) continue
-    const ti = cell(ta, tb, g.width)
+    const ti = cell(ta, tb, g.width, g.height)
     if (ti == null) continue
     if (spell.shape === 'line' && d < 0.05) continue
     if (act(g, { kind: 'cast', slot, i: ti, a: ta, b: tb }, undefined, seat) === undefined) return true
@@ -2805,7 +2805,7 @@ function lightTarget(g, h, policy) {
 // between the two roles during the free planning phase.
 function holdHero(g, seat, h, point) {
   if (!point) return false
-  const i = cell(point[0], point[1], g.width)
+  const i = cell(point[0], point[1], g.width, g.height)
   if (i == null) return false
   if (h.target == null && h.destination &&
       distance(h.destination[0], h.destination[1], point[0], point[1]) < 0.15) return true
@@ -2818,7 +2818,7 @@ function rookDangerPoint(g, h) {
   const tick = g.tick
   const avoid = (targetA, targetB) => {
     const i = cell(Math.max(1, Math.min(g.width - 2, Math.round(targetA))),
-      Math.max(1, Math.min(H - 2, Math.round(targetB))), g.width)
+      Math.max(1, Math.min(H - 2, Math.round(targetB))), g.width, g.height)
     if (i == null) return false
     const paths = walkRoute(g)
     if (paths[i] < 0) return false
@@ -2877,7 +2877,7 @@ function rookHeroAct(g, seat, h, policy) {
   if (!boss) return false
   const dodge = rookDangerPoint(g, h)
   if (dodge) return true
-  const [ba, bb] = position(boss, g.width)
+  const [ba, bb] = position(boss, g)
   const d = distance(h.a, h.b, ba, bb)
   const range = heroStats(h).range
   if (d > Math.max(0.9, range - 0.15) || !attackRay(g, h, boss).clear) {
@@ -2886,7 +2886,7 @@ function rookHeroAct(g, seat, h, policy) {
     const len = Math.hypot(dx, dy) || 1
     const want = Math.max(0.95, Math.min(range - 0.35, 2.2))
     const goal = { a: ba + dx / len * want, b: bb + dy / len * want }
-    const tile = cell(Math.round(goal.a), Math.round(goal.b), g.width)
+    const tile = cell(Math.round(goal.a), Math.round(goal.b), g.width, g.height)
     if (tile != null && walkRoute(g)[tile] >= 0 && !h.destination)
       act(g, { kind: 'move', i: tile, a: goal.a, b: goal.b }, undefined, seat)
     return true
@@ -2912,7 +2912,7 @@ function lightHeroAct(g, seat, h, policy) {
     const offset = point ? distance(h.a, h.b, point[0], point[1]) : Infinity
     const target = heroTarget(g, h, policy)
     if (target && offset <= 3.2) {
-      const [ta, tb] = position(target, g.width)
+      const [ta, tb] = position(target, g)
       const d = distance(h.a, h.b, ta, tb)
       if (d <= heroStats(h).range) {
         if (h.target !== target.id) act(g, { kind: 'attack', id: target.id }, undefined, seat)
@@ -2930,7 +2930,7 @@ function lightHeroAct(g, seat, h, policy) {
     const offset = point ? distance(h.a, h.b, point[0], point[1]) : Infinity
     const target = heroTarget(g, h, policy)
     if (target && offset <= 2.3) {
-      const [ta, tb] = position(target, g.width)
+      const [ta, tb] = position(target, g)
       if (distance(h.a, h.b, ta, tb) <= heroStats(h).range) {
         if (h.target !== target.id) act(g, { kind: 'attack', id: target.id }, undefined, seat)
         tryCast(g, seat, h, target, policy)

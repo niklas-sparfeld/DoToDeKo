@@ -1016,7 +1016,7 @@ function publicTower(tower) {
 }
 
 function publicUnit(g, u) {
-  const [a, b] = position(u, g.width)
+  const [a, b] = position(u, g)
   return {
     id: u.id, type: u.type, side: u.side, goalTile: marchGoal(g, u), i: u.i, to: u.to, p: u.p ?? 0,
     a: round(a, 3), b: round(b, 3), hp: u.hp, max: u.max,

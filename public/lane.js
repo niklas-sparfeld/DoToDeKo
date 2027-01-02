@@ -67,12 +67,12 @@ export function cleanLane(g) {
       if (side === g.units && !u.structure) {
         creditKill(g, u, u.killedBy)
         const stats = enemy(u)
-        const [a, b] = position(u, g.width)
+        const [a, b] = position(u, g)
         awardXp(g, stats.xp ?? 0, a, b)
         awardLaneGold(g, stats.reward ?? 0, u.killedBy?.player)
       }
       if (side === g.allies && !u.structure && !u.crew) {
-        const [a, b] = position(u, g.width)
+        const [a, b] = position(u, g)
         const champion = g.units.find(v => v.type === 'champion' && v.hp > 0)
         const reach = rules.loadouts.leveling.xpRange ?? 12
         if (champion && Math.hypot(champion.a - a, champion.b - b) <= reach)

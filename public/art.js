@@ -2,7 +2,7 @@ import { graphicsSettings } from './graphics-settings.js'
 import { drawLanterns } from './fog.js'
 import { t, content } from './i18n.js'
 import {
-  maulBarracks, boardTiles, fieldCell, worldCell, modelScale, elevationAt, sectorEnd, x, y, position, isForestBoard,
+  maulBarracks, boardTiles, fieldCell, worldCell, modelScale, elevationAt, sectorEnd, x, boardRow, position, isForestBoard,
 } from './world.js'
 import { rules, enemy, skill, range, itemTint, heroStats } from './config.js'
 import { isHidden, isVisible } from './explore.js'
@@ -80,7 +80,7 @@ export function draw(canvas, g, hover, tool, next, view, showGrid, type, selecte
   overlay(g, view, z, g.hero, hover, tool, next, type, selected, inspectedId, cursor, view.tacticalLabelAlpha(), selection, localOrder, blueprint, armyGroupId)
   if (g.maul && mix < 1) {
     const i = maulBarracks(g)
-    const [a, b] = view.project(x(i, g.width), y(i, g.width), 1.6)
+    const [a, b] = view.project(x(i, g.width), boardRow(g, i), 1.6)
     c.save()
     c.font = 'bold ' + 13 / z + 'px system-ui'
     c.textAlign = 'center'
@@ -154,9 +154,9 @@ function drawCopyBox(g, view, box, accent = mint) {
 function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId, cursor, labelAlpha = 1, selection = null, localOrder = null, blueprint = null, armyGroupId = null) {
   const { surfaceCenter, project, ground, surfacePoint } = view
   const tw = g.width
-  const tx = i => x(i, tw), ty = i => y(i, tw)
+  const tx = i => x(i, tw), ty = i => boardRow(g, i)
   const elev = i => elevationAt(g, i)
-  const pointOf = u => position(u, tw)
+  const pointOf = u => position(u, g)
   function bar(point, base, size, ratio, color, options) {
     const [a, top] = project(...point, base + size)
     const b = Math.min(top, project(...point, base)[1] - 10)
@@ -239,7 +239,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     const orders = [...hro.orders]
     if (hro.destination) {
       const [a, b] = hro.destination
-      orders.unshift({ kind: 'move', i: fieldCell(a, b, tw), a, b })
+      orders.unshift({ kind: 'move', i: fieldCell(a, b, tw, g.height), a, b })
     } else if (hro.target != null) orders.unshift({ kind: 'attack', id: hro.target })
     c.save()
     c.textAlign = 'center'
@@ -317,7 +317,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
           let centerHeight = elev(spell.shape === 'self' ? hro.i : hover)
           if (valid && spell.shape === 'dash') {
             const paths = playerRoute(g, g.towers, sectorEnd(g))
-            const landing = fieldCell(location[0], location[1], tw)
+            const landing = fieldCell(location[0], location[1], tw, g.height)
             valid = landing != null && paths[landing] >= 0 &&
               pointOpen(g, paths, location[0], location[1])
           } else if (valid && spell.shape !== 'self') {
@@ -644,7 +644,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
   withAlpha(labelAlpha, () => {
     for (const pile of g.groundItems ?? []) {
       const entry = rules.loadouts.items[pile.item]
-      const i = fieldCell(pile.a, pile.b, tw)
+      const i = fieldCell(pile.a, pile.b, tw, g.height)
       if (!entry || i == null || !isVisible(g, i)) continue
       const color = itemTint(entry)
       const name = entry.id ? content('item', entry.id, 'name', entry.name) : entry.name

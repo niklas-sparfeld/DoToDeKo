@@ -83,7 +83,7 @@ export function createOrderChannel(app, { view, send, toast, overWorld }) {
     }
     for (const u of g.allies ?? []) {
       if (!(u.hp > 0)) continue
-      const [a, b] = position(u, g.width)
+      const [a, b] = position(u, g)
       const point = screenPoint(view, a, b, u.structure ? 0.8 : 0.45)
       const d = Math.hypot(clientX - point[0], clientY - point[1])
       if (d < bestDistance) { bestDistance = d; best = { kind: 'ally', id: u.id } }
@@ -99,7 +99,7 @@ export function createOrderChannel(app, { view, send, toast, overWorld }) {
     }
     for (const u of g.allies ?? []) {
       if (!(u.hp > 0)) continue
-      const [a, b] = position(u, g.width)
+      const [a, b] = position(u, g)
       const d = Math.hypot(a - point[0], b - point[1])
       if (d < bestDistance) { bestDistance = d; best = { kind: 'ally', id: u.id } }
     }
@@ -109,7 +109,7 @@ export function createOrderChannel(app, { view, send, toast, overWorld }) {
     let best = null, bestDistance = 0.85
     for (const u of g.units) {
       if (!(u.hp > 0)) continue
-      const [a, b] = position(u, g.width)
+      const [a, b] = position(u, g)
       const d = Math.hypot(a - point[0], b - point[1])
       if (d < bestDistance) {
         bestDistance = d

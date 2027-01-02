@@ -1,4 +1,4 @@
-import { W, H, x, y, seededRandom, hashSeed, isForestMap } from './world.js'
+import { W, H, x, y, seededRandom, hashSeed } from './world.js'
 import { terrainBase, landForMap, groundTheme } from './terrain.js'
 import { STRUCTURE_META } from './structure-material.js'
 
@@ -13,7 +13,7 @@ function withMeta(emit, meta) {
 }
 
 const mapCol = (map, id) => x(id, map.width ?? W)
-const mapRow = (map, id) => isForestMap(map) ? Math.floor(id / (map.width ?? W)) : y(id, map.width ?? W)
+const mapRow = (map, id) => y(id, map.width ?? W, map.explore ? undefined : map.height)
 function modelTile(map, id) {
   const active = map.activeForest
   const col = mapCol(map, id), row = mapRow(map, id)

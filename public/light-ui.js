@@ -528,7 +528,7 @@ export function drawLight(c, g, view, ring, z) {
     const officer = g.units.find(u => u.task === 'officer')
     const s = l.sites[0]
     if (g.phase === 'plan' || officer?.warded) {
-      const [a,b] = officer ? position(officer,g.width) : [1, rimeBank(w)]
+      const [a,b] = officer ? position(officer, g) : [1, rimeBank(w)]
       rope(a,b,s.a,s.b,gold,false)
       label(s.a,s.b,tr('light.canvas.heroWinch'),gold,2.1)
     } else if (officer) {
@@ -611,7 +611,7 @@ export function drawLight(c, g, view, ring, z) {
     label(s.a,s.b,siteName(s) + suffix,color)
   }
   for (const u of [...g.units,...g.allies]) {
-    const [a,b] = position(u,g.width)
+    const [a,b] = position(u, g)
     if (u.task === 'officer' && g.depth !== 6) label(a,b,u.warded ? tr('light.canvas.shieldedOfficer') : u.lift ? seconds(winchTicks-u.lift) : tr('enemy.task.officer'),red)
     if (g.depth === 6 && u.task === 'officer' && u.warded && a < 15) label(a,b,tr('light.canvas.shielded'),red)
     if (u.task === 'bearer') label(a,b,'→ '+u.goal,red)

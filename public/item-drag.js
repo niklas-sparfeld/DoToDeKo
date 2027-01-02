@@ -39,7 +39,7 @@ export function createItemDrag({ app, view, send, toast }) {
 
   function heroScreen(g, hero, lift = 0.45) {
     const ground = hero.i == null ? 0 : elevationAt(g, hero.i)
-    return toScreen(...view.project(...position(hero, g.width), ground + lift))
+    return toScreen(...view.project(...position(hero, g), ground + lift))
   }
 
   function dropPointAt(px, py) {

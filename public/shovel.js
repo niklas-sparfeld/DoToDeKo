@@ -86,7 +86,7 @@ function bodyOccupies(g, col, row) {
     if (!actor || actor.structure || !(actor.hp > 0) || actor.respawn) return false
     let a = actor.a, b = actor.b
     if ((!Number.isFinite(a) || !Number.isFinite(b)) && Number.isInteger(actor.i)) {
-      ;[a, b] = position(actor, width)
+      ;[a, b] = position(actor, g)
     }
     if (!Number.isFinite(a) || !Number.isFinite(b)) return false
     const dx = Math.max(0, Math.abs(a - col) - 0.5)

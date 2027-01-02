@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { W, H, START, END } from './public/game.js'
-import { regionX, WOODS, fieldCell } from './public/world.js'
+import { regionX, WOODS, fieldCell, boardRow, boardTiles, worldCell, localTile, globalTile, position } from './public/world.js'
 import {
   localView, center, surfaceCenter, tile, camera, width, height, project, ground, pickEnemy, heroPlates,
   minimapTransform, localMinimapTransform, minimapFocus, worldRegion, overviewMargin, minimapTilt,
@@ -346,7 +346,7 @@ test('forest camera follows and picks both outer trails at desktop sizes', () =>
     const mini = localMinimapTransform(g, 480, 240, [10, 0])
     for (const b of [-WOODS, H - 1 + WOODS]) {
       view.focus(10, b)
-      assert.equal(view.tile(view.a, view.b, g), fieldCell(10, b, g.width))
+      assert.equal(view.tile(view.a, view.b, g), fieldCell(10, b, g.width, g.height))
       assert.equal(view.tile(...view.project(W + 10, b), g), null)
       const [a, v] = mini.point(10, b)
       assert.ok(a >= 8 && a <= 472 && v >= 8 && v <= 232)
@@ -476,4 +476,34 @@ test('guided focus eases the pan and zoom together and yields to manual controls
   view.guideTo(15, 7, 2)
   assert.equal(view.advanceGuide(5000, true), false)
   assert.deepEqual(pose(), [...view.flat(15, 7), 2])
+})
+
+test('same-width rectangles pick and project their own edges regardless of theme', () => {
+  const view = camera(1280, 720)
+  for (const height of [H, 54, 117]) {
+    const g = { width: 47, height, area: 'grassland', mode: 'journey', frontier: 1 }
+    view.setFrontier(g.width / W, 0, height)
+    view.rotate(0.58, 0.95)
+    const mini = localMinimapTransform(g, 480, 240)
+    assert.equal(mini.region.width, g.width)
+    assert.equal(mini.region.area, g.area)
+    assert.equal(boardTiles(g), g.width * height)
+    for (const row of [0, height - 1]) for (const col of [0, g.width - 1]) {
+      const i = row * g.width + col
+      assert.equal(boardRow(g, i), row)
+      assert.equal(localTile(g, i), i)
+      assert.equal(globalTile(g, i), i)
+      assert.equal(worldCell(g, col, row), i)
+      view.focus(col, row)
+      assert.equal(view.tile(...view.surfaceCenter(i, g), g), i)
+      const [a, b] = mini.point(col, row)
+      assert.ok(a >= 0 && a < 480 && b >= 0 && b < 240)
+      assert.equal(worldCell(g, ...mini.toWorld(a, b)), i)
+    }
+    const last = boardTiles(g) - 1
+    assert.deepEqual(position({ i: last - g.width, to: last, p: 0.5 }, g), [46, height - 1.5])
+    assert.equal(worldCell(g, 0, -1), null)
+    assert.equal(worldCell(g, 0, height), null)
+    assert.equal(worldCell(g, g.width, 0), null)
+  }
 })

@@ -800,7 +800,7 @@ export function createCombatSoundTracker(audio = combatAudio, view) {
     for (const u of units) {
       if (!u || u.structure || !(u.hp >= 0)) continue
       const key = u.id != null ? 'id:' + u.id : `t:${u.type}:${u.i}:${u.to}:${u.p}`
-      const point = position(u, g.width)
+      const point = position(u, g)
       current.set(key, { hp: u.hp, a: point[0], b: point[1] })
       if (!towerPrimed || g.phase !== 'play' || lostHeart) continue
       const previous = unitHp.get(key)

@@ -128,9 +128,12 @@ to one keep. On shared ground check every affected objective.
   game state. Simulation modules must not import browser, Three.js or network
   APIs.
 - Reuse the shared board geometry in [world.js](../public/world.js):
-  `isForestBoard`, `isForestMap`, `boardHeight`, `boardTiles`, `boardRow`,
-  `greatwoodLocal`/`greatwoodGlobal`/`activeForestTile`, `fieldTile`,
-  `worldCell`, `mapAt`, `treeAt`, `buildableAt` and `sectorStart`/`sectorEnd`.
+  `boardHeight(g)`, `boardTiles(g)`, `boardRow(g, i)`, `position(unit, g)`,
+  `fieldTile`, `worldCell`, `mapAt`, `treeAt`, `buildableAt` and `sectorStart`/`sectorEnd`.
+  Pass the board to row and position queries. Width alone only gives the
+  stride. Rectangular boards supply `g.height`. Sector boards omit it and
+  may have wrapped exploration rows. Use `worldCell(g, a, b)` for picking.
+  Lower-level `fieldCell` takes the raw width and optional height.
   Use `g.width` for tile IDs. Test the campaign destination and any supported
   Endless variant independently. Register forest constructors once in
   `state.js` and use `forest-validation.js` for shared four-way road distances

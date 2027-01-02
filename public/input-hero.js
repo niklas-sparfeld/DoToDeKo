@@ -116,7 +116,7 @@ export function createHeroControls(app, {
     const unit = pickEnemy(g.units, world, view.z, g.party, g, view)
     if (unit) {
       sendOrder('attack', null, { id: unit.id, queue: false })
-      markLocalOrder('attack', position(unit, g.width))
+      markLocalOrder('attack', position(unit, g))
     } else {
       sendOrder('attackMove', i, { a: point[0], b: point[1], nearest: true, queue: false, ...priorityPayload() })
       markLocalOrder('move', point)
@@ -225,9 +225,9 @@ export function createHeroControls(app, {
       ? (mini ? friendlyAtWorld(g, point) : friendlyAtScreen(g, e.clientX, e.clientY))
       : null
     if (e.shiftKey) {
-      if (unit) { sendOrder('attack', null, { id: unit.id, queue: false }); markLocalOrder('attack', position(unit, g.width)) }
+      if (unit) { sendOrder('attack', null, { id: unit.id, queue: false }); markLocalOrder('attack', position(unit, g)) }
       else if (i != null) { sendOrder('attackMove', i, { a: point[0], b: point[1], nearest: true, queue: false, ...priorityPayload() }); markLocalOrder('move', point) }
-    } else if (unit) { sendOrder('attack', null, { id: unit.id, queue: false }); markLocalOrder('attack', position(unit, g.width)) }
+    } else if (unit) { sendOrder('attack', null, { id: unit.id, queue: false }); markLocalOrder('attack', position(unit, g)) }
     else if (friendly) { sendFollow(friendly, false); markLocalOrder('follow', point) }
     else if (i != null) { sendOrder('move', i, { a: point[0], b: point[1], nearest: true, queue: false }); markLocalOrder('move', point) }
     app.tool = 'move'

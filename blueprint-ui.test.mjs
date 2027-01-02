@@ -7,7 +7,7 @@ import { fresh, freshThreeWatches, act as rawAct, step } from './public/game.js'
 import { towerSelection } from './public/selection.js'
 import { createHud } from './public/hud.js'
 import { createBlueprintLocalState, patternFromCells } from './public/blueprint.js'
-import { START, x, y } from './public/world.js'
+import { START, x, boardRow } from './public/world.js'
 import { blueprintPreviewFor } from './public/blueprint-ui.js'
 import { controls } from './tests/input.mjs'
 configure(readCatalog())
@@ -80,7 +80,7 @@ function blueprintHud(g, openDraft, send = () => {}) {
 function standNearRow(g, h = g.party[0]) {
   h.i = h.to = 3 * g.width + 6
   h.a = x(h.i, g.width)
-  h.b = y(h.i, g.width)
+  h.b = boardRow(g, h.i)
 }
 
 test('empty-hand Blueprint repair uses the nearby structure command', t => {

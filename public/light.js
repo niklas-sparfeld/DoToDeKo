@@ -294,7 +294,7 @@ export function resolveLight(g) {
     const shutter = lampShutter(g)
     const held = crankHeld(g)
     g.units = g.units.filter(u => {
-      if (position(u, g.width)[0] < hearths[shutter]) return true
+      if (position(u, g)[0] < hearths[shutter]) return true
       if (held && l.braced < 2) l.braced++
       else l.slips++
       return false

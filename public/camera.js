@@ -1,6 +1,6 @@
 import {
   cell, worldCell, fieldMargin, forestMargin, position, modelScale, elevation, elevationAt, areaOf, areaAt,
-  regionX, sectorOf, sectorWidth, W, H, x, y, isGreatwood, isThreeWatches, isForestBoard, boardHeight,
+  regionX, sectorOf, sectorWidth, W, H, x, y, boardHeight,
 } from './world.js'
 import { enemy, heroStats } from './config.js'
 import { targetableUnit } from './invisible.js'
@@ -68,7 +68,7 @@ function projection(angle, tilt, view, cols = W, rows = H) {
       stride = area.width ?? W
       for (const h of [0.5, 0.25]) {
         const point = ground(a, b, h)
-        const i = cell(point[0] - offset, point[1], stride)
+        const i = cell(point[0] - offset, point[1], stride, area.height)
         if (i != null && areaOf(area, i) === 'ravine' &&
             elevationAt(area, i) === h) return point
       }
@@ -91,7 +91,7 @@ function projection(angle, tilt, view, cols = W, rows = H) {
   function surfaceCenter(i, area, stride = W) {
     const width = area && typeof area === 'object' ? area.width ?? W : stride
     const h = area && typeof area === 'object' ? elevationAt(area, i) : elevation(area, i, width)
-    return project(x(i, width), y(i, width), h)
+    return project(x(i, width), y(i, width, area?.height), h)
   }
   return { angle, tilt, depth, dx, dz, flat, project, ground, center, surfacePoint, surfaceCenter, tile }
 }
@@ -133,8 +133,8 @@ export function heroPlates(units, hero, zoom, area, view = initial) {
   function add(u, stats, max, color, lift, gap = 0) {
     const scale = modelScale(stats)
     const h = elevationOf(area, u, width)
-    const [a, b] = view.project(...position(u, width), h + (lift ?? 1.22 * scale))
-    const base = view.project(...position(u, width), h)
+    const [a, b] = view.project(...position(u, area), h + (lift ?? 1.22 * scale))
+    const base = view.project(...position(u, area), h)
     plates.push({ a, b: Math.min(b, base[1] - 14 * scale) - gap, u, stats, max, color })
   }
   for (const u of units) {
@@ -170,9 +170,9 @@ export function pickEnemy(units, [a, b], zoom, hero, area, view = initial) {
   for (const u of visible) {
     const scale = modelScale(enemy(u))
     const h = elevationOf(area, u, width)
-    const [x0, y0] = view.project(...position(u, width), h)
+    const [x0, y0] = view.project(...position(u, area), h)
     const height = 1.16 * scale
-    const [x1, y1] = view.project(...position(u, width), h + height)
+    const [x1, y1] = view.project(...position(u, area), h + height)
     const radius = Math.max(8 / zoom, 12 * scale)
     const rx = radius + Math.abs(x1 - x0) / 2
     const ry = Math.max(radius, Math.abs(y1 - y0) / 2 + 6 * scale + 3 / zoom)
@@ -362,7 +362,7 @@ function fitWorldColumns(x, width, canvasWidth, canvasHeight, margin, projection
 }
 
 export function minimapTransform(g, canvasWidth, canvasHeight, margin = 6) {
-  return fitWorldColumns(0, g.width ?? W, canvasWidth, canvasHeight, margin, initial, null, fieldMargin(g))
+  return fitWorldColumns(0, g.width ?? W, canvasWidth, canvasHeight, margin, initial, null, fieldMargin(g), boardHeight(g))
 }
 
 // Screen-space transform for the voxel overview rendered through the main
@@ -437,7 +437,7 @@ export function cameraScope(g) {
   if (!g || typeof g !== 'object') return ''
   return [
     g.run?.id ?? '', g.seed ?? '', g.mode ?? '', g.area ?? '', g.world ?? '',
-    g.width ?? '', g.frontier ?? '', g.depth ?? '', g.branch ?? '',
+    g.width ?? '', g.height ?? '', g.frontier ?? '', g.depth ?? '', g.branch ?? '',
   ].join('|')
 }
 
@@ -540,8 +540,8 @@ export function writeMinimapView(storage, view) {
 // current frontier or any earlier sector the player walked back into.
 export function worldRegion(g, focus = null) {
   const cols = g.width ?? W
-  if (isForestBoard(g)) {
-    return { x: 0, width: cols, depth: 1, area: 'forest', current: true }
+  if (g.height != null) {
+    return { x: 0, width: cols, depth: 1, area: g.area, current: true }
   }
   if (g.mode !== 'journey') {
     return { x: 0, width: cols, depth: g.depth ?? 1, area: g.area, current: true }
@@ -566,9 +566,8 @@ export function localMinimapTransform(g, canvasWidth, canvasHeight, focus = null
   const tilt = Number.isFinite(view?.tilt)
     ? Math.max(Math.PI / 9, Math.min(4 * Math.PI / 9, view.tilt))
     : minimapTilt
-  const greatwood = isForestBoard(g)
   const rows = boardHeight(g)
-  const projectionView = greatwood
+  const projectionView = g.height != null
     ? projection(angle, tilt, null, g.width ?? W, rows)
     : angle === 0 && Math.abs(tilt - minimapTilt) < 1e-9
       ? initial
@@ -583,5 +582,5 @@ export function minimapFocus(g, view) {
   const hero = g?.hero
   if (Number.isFinite(hero?.a) && Number.isFinite(hero?.b)) return [hero.a, hero.b]
   if (view) return view.ground(view.a, view.b)
-  return [((g?.width ?? W) - 1) / 2, (H - 1) / 2]
+  return [((g?.width ?? W) - 1) / 2, (boardHeight(g) - 1) / 2]
 }

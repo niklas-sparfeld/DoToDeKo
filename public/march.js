@@ -1,6 +1,6 @@
 import { finishOrder, marchGoal } from './command-groups.js'
 import { enemy, rules } from './config.js'
-import { sectorEnd, x, y, specialAt } from './world.js'
+import { sectorEnd, x, boardRow, specialAt } from './world.js'
 import { towerAt, stepLength } from './pathing.js'
 import { resolveRaiderProfile } from './movement.js'
 import { directedEdge, walker } from './navigation.js'
@@ -59,7 +59,7 @@ function beginMarch(g) {
     if (u.to === u.i && towerAt(g, route[u.i])) {
       const tower = towerAt(g, route[u.i])
       u.moving = false
-      u.facing = Math.atan2(x(tower.i, g.width) - x(u.i, g.width), y(tower.i, g.width) - y(u.i, g.width))
+      u.facing = Math.atan2(x(tower.i, g.width) - x(u.i, g.width), boardRow(g, tower.i) - boardRow(g, u.i))
       return false
     }
     const length = stepLength(u.i, u.to, g.width)
@@ -77,9 +77,9 @@ function beginMarch(g) {
       // Glide through shallow bends. Keep the maze delay for sharp turns.
       const next = route[u.to]
       const dx = x(u.to, g.width) - x(u.i, g.width)
-      const dy = y(u.to, g.width) - y(u.i, g.width)
+      const dy = boardRow(g, u.to) - boardRow(g, u.i)
       const stop = !(next >= 0) || !!towerAt(g, next)
-      if (!stop && dx * (x(next, g.width) - x(u.to, g.width)) + dy * (y(next, g.width) - y(u.to, g.width)) <= 0)
+      if (!stop && dx * (x(next, g.width) - x(u.to, g.width)) + dy * (boardRow(g, next) - boardRow(g, u.to)) <= 0)
         u.pause = rules.wave.turnPause
       u.i = u.to
       if (stop) {
@@ -93,7 +93,7 @@ function beginMarch(g) {
     }
     if (u.i === goal) return true
     const step = u.to !== u.i ? u.to : route[u.i] >= 0 ? route[u.i] : u.to
-    u.facing = Math.atan2(x(step, g.width) - x(u.i, g.width), y(step, g.width) - y(u.i, g.width))
+    u.facing = Math.atan2(x(step, g.width) - x(u.i, g.width), boardRow(g, step) - boardRow(g, u.i))
     u.moving = !(u.to === u.i && towerAt(g, route[u.i]))
     return false
   }

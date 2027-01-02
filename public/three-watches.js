@@ -4,7 +4,7 @@ import {
   rules, waves, currentWave, enemy, towerStats, range,
 } from './config.js'
 import {
-  x, y, position, boardTiles, sectorEnd, mapAt,
+  x, boardRow, position, boardTiles, sectorEnd, mapAt,
   greatwoodKeepTile, greatwoodEntryTile, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm,
   THREE_WATCHES_ID, THREE_WATCHES_VERSION, THREE_WATCHES_ROADS,
 } from './world.js'
@@ -246,7 +246,7 @@ export function threeWatchesArrivalTicks(g, roadOrPacket, type = null) {
     const length = stepLength(at, next, g.width)
     ticks += length / speed
     const dx = x(next, g.width) - x(at, g.width)
-    const dy = y(next, g.width) - y(at, g.width)
+    const dy = boardRow(g, next) - boardRow(g, at)
     if (previous && dx * previous[0] + dy * previous[1] <= 0)
       ticks += rules.wave.turnPause ?? 12
     previous = [dx, dy]
@@ -383,7 +383,7 @@ function eligibleRay(g, tower, u, tx, ty, origin, reach) {
   const finish = enemy(u).heroFinish ? 1 : 0
   if (!(u.hp > finish)) return null
   if (!targetableUnit(g, u) || !isVisible(g, u.i)) return null
-  const [ua, ub] = position(u, g.width)
+  const [ua, ub] = position(u, g)
   if (Math.hypot(ua - tx, ub - ty) > reach) return null
   const ray = attackRay(g, tower, u, origin)
   return ray.clear ? ray : null
@@ -442,7 +442,7 @@ export function fireWatchTower(g, tower, bonus = towerAuraBonus(g, tower)) {
   if (!tower || tower.weapon || tower.borrowed) return false
   const stats = towerStats(tower)
   if (!((stats.attack ?? 0) > 0 || (stats.magic ?? 0) > 0)) return false
-  const tx = x(tower.i, g.width), ty = y(tower.i, g.width)
+  const tx = x(tower.i, g.width), ty = boardRow(g, tower.i)
   const origin = muzzle(g, tower)
   const reach = range(tower, g, bonus?.range ?? 0)
   const typeId = rules.towers[tower.type]?.id
@@ -473,13 +473,13 @@ export function fireWatchTower(g, tower, bonus = towerAuraBonus(g, tower)) {
     const reach = stats.bounceRange ?? 2
     const hit = new Set([first.id])
     for (let jump = 0; jump < maxJumps; jump++) {
-      const [la, lb] = position(last, g.width)
+      const [la, lb] = position(last, g)
       let best = null, bestD = Infinity
       for (const u of g.units) {
         if (!(u.hp > 0) || hit.has(u.id)) continue
         if (u.task === 'officer' || u.warded || u.locked || u.structure || u.arenaBoss) continue
         if (!isVisible(g, u.i) || !targetableUnit(g, u)) continue
-        const [ua, ub] = position(u, g.width)
+        const [ua, ub] = position(u, g)
         const d = Math.hypot(ua - la, ub - lb)
         if (d > reach) continue
         if (d < bestD - 1e-9 || (Math.abs(d - bestD) <= 1e-9 && u.id < best.id)) {
@@ -495,14 +495,14 @@ export function fireWatchTower(g, tower, bonus = towerAuraBonus(g, tower)) {
     for (const u of chain) damageUnit(g, u, source, killer)
     for (let n = 0; n < chain.length; n++) {
       const u = chain[n]
-      const [ua, ub] = position(u, g.width)
+      const [ua, ub] = position(u, g)
       if (n === 0) {
         g.shots.push({
           i: tower.i, tick: g.tick, color, effect: 'bounce', chain: chain.map(item => item.id),
           ...endpoints(picked.ray), life: 5,
         })
       } else {
-        const [pa, pb] = position(chain[n - 1], g.width)
+        const [pa, pb] = position(chain[n - 1], g)
         g.shots.push({
           from: [pa, pb], to: [ua, ub], target: [ua, ub], targetHeight: 0.4,
           tick: g.tick, color, effect: 'bounce', bounce: n, chain: chain.map(item => item.id), life: 5,
@@ -514,12 +514,12 @@ export function fireWatchTower(g, tower, bonus = towerAuraBonus(g, tower)) {
   }
   if (typeId === 'briar-patch') {
     const radius = stats.radius ?? 1.5
-    const [ca, cb] = position(first, g.width)
+    const [ca, cb] = position(first, g)
     const hits = []
     for (const u of g.units) {
       if (!(u.hp > 0) || u.structure || u.warded || u.locked || u.task === 'officer' || u.arenaBoss) continue
       if (!isVisible(g, u.i) || !targetableUnit(g, u)) continue
-      const [ua, ub] = position(u, g.width)
+      const [ua, ub] = position(u, g)
       if (Math.hypot(ua - ca, ub - cb) > radius) continue
       hits.push(u)
       damageUnit(g, u, source, killer)
@@ -537,7 +537,7 @@ export function fireWatchTower(g, tower, bonus = towerAuraBonus(g, tower)) {
 
 // Standard automatic tower shot with aura range/damage/delay and immunity.
 export function fireOrdinaryWatchTower(g, tower, impact, bonus = towerAuraBonus(g, tower)) {
-  const tx = x(tower.i, g.width), ty = y(tower.i, g.width)
+  const tx = x(tower.i, g.width), ty = boardRow(g, tower.i)
   const origin = muzzle(g, tower)
   const reach = range(tower, g, bonus?.range ?? 0)
   const picked = normalTarget(g, tower, tx, ty, origin, reach)

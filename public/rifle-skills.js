@@ -168,11 +168,11 @@ function mixedHostiles(g, store, team) {
 }
 
 function unitPos(u, g) {
-  const [a, b] = position(u, g.width)
+  const [a, b] = position(u, g)
   let z
   if (u.task === 'bearer') z = Number.isFinite(u.z) ? u.z : topAt(g, a, b, rifleRadius)
   else if (Number.isFinite(u.z)) z = u.z
-  else z = elevationAt(g, cell(a, b, g.width))
+  else z = elevationAt(g, cell(a, b, g.width, g.height))
   return { a, b, z: Number.isFinite(z) ? z : 0 }
 }
 
@@ -275,7 +275,7 @@ function pushLaneBack(g, u, tiles) {
   slide(g, paths, u, targetA, u.b)
   u.a = Math.max(1, Math.min((g.width ?? 21) - 1, u.a))
   u.b = Math.max(8.2, Math.min(11.8, u.b))
-  u.i = u.to = cell(u.a, u.b, g.width) ?? u.i
+  u.i = u.to = cell(u.a, u.b, g.width, g.height) ?? u.i
   u.moving = false
   return before - u.a
 }
@@ -298,7 +298,7 @@ function pushOverhead(g, u, da, db, tiles) {
     u.a = a
     u.b = b
   }
-  const i = fieldCell(u.a, u.b, g.width)
+  const i = fieldCell(u.a, u.b, g.width, g.height)
   if (i != null) u.i = u.to = i
   u.facing = Math.atan2(ua, ub)
   u.moving = false

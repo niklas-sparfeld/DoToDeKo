@@ -4,7 +4,7 @@
 import { availableGold, spendGold } from './gold.js'
 import { rules, heroStats } from './config.js'
 import {
-  isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, fieldCell, boardHeight,
+  isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, fieldCell,
 } from './world.js'
 import { isBlueprintType } from './builders.js'
 import { MAX_BLUEPRINT_CELLS } from './blueprint.js'
@@ -100,7 +100,7 @@ export function evaluateBlueprint(g, h, rawCells) {
   }
   for (const p of g.party) if (p.active && !p.respawn) {
     if (reserved.has(p.i) || reserved.has(p.to)) continue
-    const goal = p.destination && fieldCell(...p.destination, width, boardHeight(g))
+    const goal = p.destination && fieldCell(...p.destination, width, g.height)
     if (paths[p.i] < 0 || paths[p.to] < 0 ||
         (p.destination && !reserved.has(goal) && !pointOpen(g, paths, ...p.destination))) {
       for (const cell of result.newCells) cell.state = 'blocked'

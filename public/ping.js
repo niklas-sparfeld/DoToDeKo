@@ -1,4 +1,4 @@
-import { H, WOODS, worldCell, isForestBoard } from './world.js'
+import { boardHeight, fieldMargin, worldCell } from './world.js'
 
 // Pings last five seconds at the fixed 20 Hz simulation rate.
 export const PING_TICKS = 100
@@ -13,10 +13,9 @@ export function pingColor(player) {
 }
 
 function validPoint(g, a, b) {
-  if (isForestBoard(g)) return Number.isFinite(a) && a >= 0 && a <= g.width - 1 &&
-    Number.isFinite(b) && b >= 0 && b <= (g.height ?? 63) - 1 && worldCell(g, a, b) != null
+  const margin = fieldMargin(g)
   return Number.isFinite(a) && a >= 0 && a <= g.width - 1 &&
-    Number.isFinite(b) && b >= -WOODS && b <= H - 1 + WOODS && worldCell(g, a, b) != null
+    Number.isFinite(b) && b >= -margin && b <= boardHeight(g) - 1 + margin && worldCell(g, a, b) != null
 }
 
 export function validPing(ping, g) {

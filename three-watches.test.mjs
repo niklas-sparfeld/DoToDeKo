@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { step, preview } from './public/game.js'
 import { freshThreeWatches } from './public/state.js'
 import { rules, range } from './public/config.js'
-import { mapAt, buildableAt, boardTiles, sectorEnd, x, y, greatwoodEntryTile, THREE_WATCHES_ROADS, THREE_WATCHES_ENTRIES } from './public/world.js'
+import { mapAt, buildableAt, boardTiles, sectorEnd, x, boardRow, greatwoodEntryTile, THREE_WATCHES_ROADS, THREE_WATCHES_ENTRIES } from './public/world.js'
 import { threeWatchesPlacementWarning, threeWatchesRemaining, applyRoot, rooted, fireWatchTower } from './public/three-watches.js'
 import { watchTrades, tradeFor, tradeLocked, watchAuraCoverage, towerDelayWithAura, towerDamageWithAura, towerAuraBonus } from './public/watch-trades.js'
 import { towerAllowed, availableTowerIndices } from './public/expedition.js'
@@ -56,7 +56,7 @@ test('trade choices allow duplicates, gate specialist plans and survive role cha
   tower.ready = 0
   const targetTile = nearestRoad(g, tower.i)
   const target = spawnEnemy(g, 'skitter', targetTile, {
-    a: x(targetTile, g.width), b: y(targetTile, g.width),
+    a: x(targetTile, g.width), b: boardRow(g, targetTile),
   })
   g.threeWatches.schedule = []
   g.threeWatches.waveStarted = true
@@ -126,12 +126,12 @@ test('Briar Patch hits a group for 8 magic, roots 15 ticks and respects plant im
   tower.ready = 0
   const road = nearestRoad(g, tile)
   assert.notEqual(road, null)
-  const ox = spawnEnemy(g, 'ox', road, { a: x(road, g.width), b: y(road, g.width) })
+  const ox = spawnEnemy(g, 'ox', road, { a: x(road, g.width), b: boardRow(g, road) })
   const skitter = spawnEnemy(g, 'skitter', road + 1, {
-    a: x(road, g.width) + 1, b: y(road, g.width), immune: 'plant',
+    a: x(road, g.width) + 1, b: boardRow(g, road), immune: 'plant',
   })
   const far = spawnEnemy(g, 'skitter', road, {
-    a: x(road, g.width) + 4, b: y(road, g.width),
+    a: x(road, g.width) + 4, b: boardRow(g, road),
   })
   const before = g.units.map(u => u.hp)
   step(g)
@@ -185,7 +185,7 @@ test('Skipping Bow chains to five distinct enemies in one tick, nearest first, t
   g.units = []
   g.shots = []
   assert.notEqual(road, null)
-  const baseA = x(road, g.width), baseB = y(road, g.width)
+  const baseA = x(road, g.width), baseB = boardRow(g, road)
   const units = []
   for (let n = 0; n < 7; n++) {
     units.push(spawnEnemy(g, 'ox', road, { hp: 480, max: 480, a: baseA, b: baseB + n }))
@@ -237,9 +237,9 @@ test('Thunder Bell hits the highest current HP enemy and breaks ties by normal p
   tower.ready = 0
   const near = [tile + 1, tile - 1, tile + g.width, tile - g.width, tile + g.width + 1, tile - g.width - 1]
   const targetTile = near.find(i => mapAt(g, 0).tree[i] === 0)
-  const a = spawnEnemy(g, 'skitter', targetTile, { hp: 200, max: 200, a: x(targetTile, g.width), b: y(targetTile, g.width) })
-  const b = spawnEnemy(g, 'skitter', targetTile, { hp: 200, max: 200, a: x(targetTile, g.width), b: y(targetTile, g.width) })
-  const ox = spawnEnemy(g, 'ox', targetTile, { a: x(targetTile, g.width), b: y(targetTile, g.width) })
+  const a = spawnEnemy(g, 'skitter', targetTile, { hp: 200, max: 200, a: x(targetTile, g.width), b: boardRow(g, targetTile) })
+  const b = spawnEnemy(g, 'skitter', targetTile, { hp: 200, max: 200, a: x(targetTile, g.width), b: boardRow(g, targetTile) })
+  const ox = spawnEnemy(g, 'ox', targetTile, { a: x(targetTile, g.width), b: boardRow(g, targetTile) })
   g.units = [a, b, ox]
   // Highest current HP is ox.
   fireWatchTower(g, tower)
@@ -407,7 +407,7 @@ test('placement validation keeps all entries, moving enemies and glade restricti
   // A tower placed in a glade but not near any road warns instead of rejecting.
   const farInGlade = gladeTiles(g, 'north-outer').find(i => buildableAt(g, i) &&
     !map.pathMask[i] && [...Array(boardTiles(g)).keys()].every(j => !map.pathMask[j] ||
-      Math.hypot(x(i, g.width) - x(j, g.width), y(i, g.width) - y(j, g.width)) > 4))
+      Math.hypot(x(i, g.width) - x(j, g.width), boardRow(g, i) - boardRow(g, j)) > 4))
   if (farInGlade != null)
     assert.equal(threeWatchesPlacementWarning(g, farInGlade, 0), 'No road in reach')
   // Aura warning when no allied tower is in reach.

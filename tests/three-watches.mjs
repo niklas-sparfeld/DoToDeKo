@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { act as rawAct, step, preview } from '../public/game.js'
 import { rules } from '../public/config.js'
-import { mapAt, buildableAt, boardTiles, x, y } from '../public/world.js'
+import { mapAt, buildableAt, boardTiles, x, boardRow } from '../public/world.js'
 
 export const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
 export const deploy = (g, type = -1, player = 1) =>
@@ -9,7 +9,7 @@ export const deploy = (g, type = -1, player = 1) =>
 
 export function stand(g, player, tile) {
   const h = g.party.find(p => p.player === player)
-  Object.assign(h, { i: tile, to: tile, a: x(tile, g.width), b: y(tile, g.width), destination: null })
+  Object.assign(h, { i: tile, to: tile, a: x(tile, g.width), b: boardRow(g, tile), destination: null })
   return h
 }
 
@@ -35,13 +35,13 @@ export function findSite(g, player, type, { skip = [], kind = null, road = true 
     if (kind && glade.kind !== kind) continue
     for (const tile of gladeTiles(g, glade.id)) {
       if (skip.includes(tile) || !buildableAt(g, tile)) continue
-      if (road && !pathTiles.some(j => Math.hypot(x(tile, g.width) - x(j, g.width), y(tile, g.width) - y(j, g.width)) <= 4))
+      if (road && !pathTiles.some(j => Math.hypot(x(tile, g.width) - x(j, g.width), boardRow(g, tile) - boardRow(g, j)) <= 4))
         continue
       for (const [da, db] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
         const standTile = tile + db * g.width + da
         if (standTile < 0 || standTile >= boardTiles(g) || map.tree[standTile] || map.pathMask[standTile]) continue
         const saved = { a: h.a, b: h.b, i: h.i, to: h.to }
-        Object.assign(h, { a: x(standTile, g.width), b: y(standTile, g.width), i: standTile, to: standTile })
+        Object.assign(h, { a: x(standTile, g.width), b: boardRow(g, standTile), i: standTile, to: standTile })
         const ok = typeof preview(g, tile, type, h) !== 'string'
         Object.assign(h, saved)
         if (ok) return tile
@@ -56,7 +56,7 @@ export function nearestRoad(g, site) {
   let best = null, bestD = Infinity
   for (let i = 0; i < boardTiles(g); i++) {
     if (!map.pathMask[i] || map.tree[i]) continue
-    const d = Math.hypot(x(i, g.width) - x(site, g.width), y(i, g.width) - y(site, g.width))
+    const d = Math.hypot(x(i, g.width) - x(site, g.width), boardRow(g, i) - boardRow(g, site))
     if (d < bestD) { bestD = d; best = i }
   }
   return best
@@ -69,7 +69,7 @@ export function findStand(g, player, tile, type) {
     const standTile = tile + db * g.width + da
     if (standTile < 0 || standTile >= boardTiles(g) || map.tree[standTile] || map.pathMask[standTile]) continue
     const saved = { a: h.a, b: h.b, i: h.i, to: h.to }
-    Object.assign(h, { a: x(standTile, g.width), b: y(standTile, g.width), i: standTile, to: standTile })
+    Object.assign(h, { a: x(standTile, g.width), b: boardRow(g, standTile), i: standTile, to: standTile })
     const ok = typeof preview(g, tile, type, h) !== 'string'
     Object.assign(h, saved)
     if (ok) return standTile

@@ -557,7 +557,7 @@ test('every hero kit can break the Sunken Road practice siege', () => {
       const u = g.units.filter(u => !u.locked).sort((a, b) => b.a - a.a)[0]
       if (u && h.target !== u.id) act(g, { kind: 'attack', id: u.id })
       if (u && Math.abs(h.a - u.a) < 6) {
-        const [a, b] = position(u, g.width)
+        const [a, b] = position(u, g)
         const i = cell(a, b, g.width)
         if (i != null && g.units.some(v => v.i === i || v.to === i))
           for (const slot of [0, 1, 2, 3]) act(g, { kind: 'cast', slot, i, a, b })

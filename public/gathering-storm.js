@@ -368,7 +368,7 @@ export function pickGatheringStormGroup(g, point, radius = 1.35) {
   // Also allow selecting an already released group by its live unit.
   for (const unit of g.units ?? []) {
     if (!unit.group) continue
-    const [a, b] = position(unit, g.width)
+    const [a, b] = position(unit, g)
     const d = Math.hypot(a - point[0], b - point[1])
     if (d <= radius && d < bestD) {
       best = gatheringStormGroupById(g, unit.group)

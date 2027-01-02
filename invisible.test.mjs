@@ -4,7 +4,7 @@ import { fresh, freshThreeWatches, act, step } from './public/game.js'
 import { rules, waveSize } from './public/config.js'
 import { simpleTowerIndices, towerAllowed } from './public/expedition.js'
 import { blueprintQuickbarSlots } from './public/expedition.js'
-import { buildableAt, H, laneAt, x, y } from './public/world.js'
+import { buildableAt, H, laneAt, x, boardRow } from './public/world.js'
 import {
   INVISIBLE_ENEMY, INVISIBLE_INTERVAL, invisibleRoundFor, invisibleRoundNumbers, isInvisibleRound,
   isInvisibleUnit, revealedByEye, targetableUnit, waveSpawnType,
@@ -53,7 +53,7 @@ test('an Eye Tower is a trade support plan and reveals invisible creeps for ever
     if (!buildableAt(g0, i)) continue
     for (let j = 0; j < g0.width * H; j++) {
       if (!laneAt(g0, j)) continue
-      const d = Math.hypot(x(i, g0.width) - x(j, g0.width), y(i, g0.width) - y(j, g0.width))
+      const d = Math.hypot(x(i, g0.width) - x(j, g0.width), boardRow(g0, i) - boardRow(g0, j))
       if (d < 1.5 && d < best) { site = i; lane = j; best = d }
     }
   }
@@ -61,7 +61,7 @@ test('an Eye Tower is a trade support plan and reveals invisible creeps for ever
 
   const eyeSite = [...Array(g0.width * H).keys()].find(i =>
     i !== site && buildableAt(g0, i) &&
-    Math.hypot(x(i, g0.width) - x(lane, g0.width), y(i, g0.width) - y(lane, g0.width)) <= 2)
+    Math.hypot(x(i, g0.width) - x(lane, g0.width), boardRow(g0, i) - boardRow(g0, lane)) <= 2)
   assert.ok(eyeSite != null)
   const run = (withEye) => {
     const g = fresh('ravine', 1, 7)
@@ -69,7 +69,7 @@ test('an Eye Tower is a trade support plan and reveals invisible creeps for ever
     g.towers = [{ id: 1, i: site, type: 0, level: 0, owner: 1, spent: 10, ready: 0, hp: 100, max: 100, building: 0, epoch: 0 }]
     if (withEye)
       g.towers.push({ id: 2, i: eyeSite, type: eye, level: 0, owner: 1, spent: 16, ready: 0, hp: 100, max: 100, building: 0, epoch: 0 })
-    const unit = { id: 99, type: INVISIBLE_ENEMY, i: lane, to: lane, p: 0, hp: 110, max: 110, attack: 14, invisible: true, a: x(lane, g.width), b: y(lane, g.width) }
+    const unit = { id: 99, type: INVISIBLE_ENEMY, i: lane, to: lane, p: 0, hp: 110, max: 110, attack: 14, invisible: true, a: x(lane, g.width), b: boardRow(g, lane) }
     g.units = [unit]
     g.phase = 'play'
     g.wave = 7

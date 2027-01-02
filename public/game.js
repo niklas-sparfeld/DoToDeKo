@@ -4,7 +4,7 @@
 // hero helpers), actions.js (validated player actions, skills, towers), rewards.js
 // (death payouts), sim.js (one 20 Hz tick).
 export {
-  W, H, START, END, x, y, rocks, position,
+  W, H, START, END, x, y, boardRow, rocks, position,
   localTile, areaOf, areaAt, sectorStart, sectorEnd, elevationAt,
 } from './world.js'
 export { distance } from './units.js'

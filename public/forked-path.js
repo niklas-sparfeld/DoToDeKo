@@ -5,7 +5,7 @@ import {
   rules, waves, currentWave, enemy, towerStats, range,
 } from './config.js'
 import {
-  x, y, position, boardTiles, sectorEnd, mapAt,
+  x, boardRow, position, boardTiles, sectorEnd, mapAt,
   greatwoodKeepTile, greatwoodEntryTile, isForkedPath, isIronwood, isGatheringStorm,
   FORKED_PATH_ID, FORKED_PATH_VERSION, FORKED_PATH_ROADS,
   IRONWOOD_ROADS, GATHERING_STORM_ROADS,
@@ -289,7 +289,7 @@ export function forkedPathArrivalTicks(g, roadOrPacket, type = null) {
     const length = stepLength(at, next, g.width)
     ticks += length / speed
     const dx = x(next, g.width) - x(at, g.width)
-    const dy = y(next, g.width) - y(at, g.width)
+    const dy = boardRow(g, next) - boardRow(g, at)
     if (previous && dx * previous[0] + dy * previous[1] <= 0)
       ticks += rules.wave.turnPause ?? 12
     previous = [dx, dy]
@@ -371,12 +371,12 @@ export function forkedPathRoutePreview(g, next, tile, type, tower = null) {
   const routes = forkedPathRoutes(g, next)
   const covered = []
   if (Number.isInteger(tile) && reach > 0) {
-    const tx = x(tile, g.width), ty = y(tile, g.width)
+    const tx = x(tile, g.width), ty = boardRow(g, tile)
     const seen = new Set()
     for (const route of routes) {
       for (const i of route.path) {
         if (seen.has(i)) continue
-        if (Math.hypot(x(i, g.width) - tx, y(i, g.width) - ty) <= reach) {
+        if (Math.hypot(x(i, g.width) - tx, boardRow(g, i) - ty) <= reach) {
           seen.add(i)
           covered.push(i)
         }
@@ -437,13 +437,13 @@ function tickHealers(g) {
     if (!Number.isInteger(u.nextHealTick)) u.nextHealTick = g.tick
     if (g.tick < u.nextHealTick) continue
     u.nextHealTick = g.tick + interval
-    const [ha, hb] = position(u, g.width)
+    const [ha, hb] = position(u, g)
     const targets = (g.units ?? []).filter(v => {
       if (v === u || !(v.hp > 0) || v.structure) return false
       if (v.type === 'healer' || rules.wave.enemies?.[v.type]?.heal) return false
       if (!(v.hp < v.max)) return false
       if (!isVisible(g, v.i)) return false
-      const [va, vb] = position(v, g.width)
+      const [va, vb] = position(v, g)
       return Math.hypot(va - ha, vb - hb) <= heal.radius
     }).sort((a, b) => (a.hp / Math.max(1, a.max)) - (b.hp / Math.max(1, b.max)) || a.id - b.id)
     let healed = false
@@ -471,11 +471,11 @@ function tickContinuousSlow(g) {
     if (!(stats.continuousSlow > 0)) continue
     const bonus = bonuses.get(tower.id ?? tower.i) ?? null
     const reach = range(tower, g, bonus?.range ?? 0)
-    const tx = x(tower.i, g.width), ty = y(tower.i, g.width)
+    const tx = x(tower.i, g.width), ty = boardRow(g, tower.i)
     for (const u of g.units ?? []) {
       if (!(u.hp > 0) || u.structure || enemyImmune(u, 'ice')) continue
       if ((!isVisible(g, u.i) || !targetableUnit(g, u))) continue
-      const [ua, ub] = position(u, g.width)
+      const [ua, ub] = position(u, g)
       if (Math.hypot(ua - tx, ub - ty) > reach) continue
       const current = (u.slowTicks ?? 0) > 0 ? (u.slow ?? 0) : 0
       const scaled = stats.continuousSlow * controlScale(u)
@@ -502,7 +502,7 @@ function tickBurnFields(g) {
       for (const u of g.units ?? []) {
         if (!(u.hp > 0) || u.structure || u.warded) continue
         if ((!isVisible(g, u.i) || !targetableUnit(g, u))) continue
-        const [ua, ub] = position(u, g.width)
+        const [ua, ub] = position(u, g)
         if (Math.hypot(ua - field.a, ub - field.b) > field.radius) continue
         damage(u, { attack: 0, magic: field.magic }, undefined, undefined,
           { player: field.owner, source: 'tower' })
@@ -525,7 +525,7 @@ function eligibleForkCandidate(g, tower, u, tx, ty, origin, reach) {
   const finish = enemy(u).heroFinish ? 1 : 0
   if (!(u.hp > finish)) return null
   if ((!isVisible(g, u.i) || !targetableUnit(g, u))) return null
-  const [ua, ub] = position(u, g.width)
+  const [ua, ub] = position(u, g)
   if (Math.hypot(ua - tx, ub - ty) > reach) return null
   const ray = attackRay(g, tower, u, origin)
   return ray?.clear ? { target: u, ray } : null
@@ -563,7 +563,7 @@ function pushField(g, tower, stats, a, b) {
 }
 
 function fireForkedBranch(g, tower, stats, bonus) {
-  const tx = x(tower.i, g.width), ty = y(tower.i, g.width)
+  const tx = x(tower.i, g.width), ty = boardRow(g, tower.i)
   const origin = muzzle(g, tower)
   const reach = range(tower, g, bonus?.range ?? 0)
   const delay = towerDelayWithAura(g, tower, stats.delay ?? 1, bonus)
@@ -591,7 +591,7 @@ function fireForkedBranch(g, tower, stats, bonus) {
   }
 
   if (stats.pierce) {
-    const [ua, ub] = position(first, g.width)
+    const [ua, ub] = position(first, g)
     const dx0 = ua - tx, dy0 = ub - ty
     const len = Math.hypot(dx0, dy0)
     if (!(len > 1e-6)) return false
@@ -607,7 +607,7 @@ function fireForkedBranch(g, tower, stats, bonus) {
       if (u.task === 'officer' || u.warded || u.locked || u.structure || u.arenaBoss) continue
       const finish = enemy(u).heroFinish ? 1 : 0
       if (!(u.hp > finish) || (!isVisible(g, u.i) || !targetableUnit(g, u))) continue
-      const [ua2, ub2] = position(u, g.width)
+      const [ua2, ub2] = position(u, g)
       const rx = ua2 - tx, ry = ub2 - ty
       const along = rx * dx + ry * dy
       if (along <= 0 || along > beamLength + 1e-6) continue
@@ -631,7 +631,7 @@ function fireForkedBranch(g, tower, stats, bonus) {
 
   if (stats.ground) {
     impact(g, first, source, g.width, killer)
-    const [ca, cb] = position(first, g.width)
+    const [ca, cb] = position(first, g)
     pushField(g, tower, stats, ca, cb)
     g.shots.push({
       i: tower.i, tick: g.tick, color, effect: 'inferno', radius: stats.radius ?? stats.ground.radius,
@@ -643,12 +643,12 @@ function fireForkedBranch(g, tower, stats, bonus) {
 
   if (stats.freezeTicks) {
     const radius = stats.radius ?? 2.4
-    const [ca, cb] = position(first, g.width)
+    const [ca, cb] = position(first, g)
     const hits = []
     for (const u of g.units ?? []) {
       if (!(u.hp > 0) || u.structure || u.warded || u.locked || u.task === 'officer' || u.arenaBoss) continue
       if ((!isVisible(g, u.i) || !targetableUnit(g, u))) continue
-      const [ua2, ub2] = position(u, g.width)
+      const [ua2, ub2] = position(u, g)
       if (Math.hypot(ua2 - ca, ub2 - cb) > radius) continue
       hits.push(u)
       damageUnit(g, u, source, killer)

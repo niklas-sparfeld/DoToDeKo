@@ -1,6 +1,6 @@
 // Local command selection and projected hit-box helpers. Selection is local UI
 // state and never grants authority over another player's character.
-import { x, y, isForestBoard } from './world.js'
+import { x, boardRow, isForestBoard } from './world.js'
 import { isAct1, act1Battlefield } from './act1.js'
 import { WORKER } from './builders.js'
 import { isVisible } from './explore.js'
@@ -91,7 +91,7 @@ export function screenPoint(view, u, v, h = 0) {
 }
 
 export function towerScreenPoint(tower, g, view) {
-  return screenPoint(view, x(tower.i, g.width), y(tower.i, g.width))
+  return screenPoint(view, x(tower.i, g.width), boardRow(g, tower.i))
 }
 
 export function onScreen(point, view, margin = 0, rect = null) {

@@ -9,7 +9,7 @@ import { rules, heroStats, refund } from './config.js'
 import { levelLimit } from './expedition.js'
 import {
   isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, boardTiles, specialAt, sectorStart, sectorEnd,
-  fieldCell, boardHeight, x, y,
+  fieldCell, x, boardRow,
 } from './world.js'
 import { isAct1, act1Battlefield } from './act1.js'
 import { WORKER, isBlueprintType, isBuilderType } from './builders.js'
@@ -68,7 +68,7 @@ function sitePreview(g, towers, i, type, leveling, reserved, side) {
     if (reserved?.has(h.i) || reserved?.has(h.to)) continue
     if (!reserved && h.type !== 'ranger' && Number.isFinite(h.a) && !pointOpen(g, paths, h.a, h.b))
       return heroStats(h).name + ' crossing'
-    const goal = h.destination && fieldCell(...h.destination, g.width, boardHeight(g))
+    const goal = h.destination && fieldCell(...h.destination, g.width, g.height)
     if (paths[h.i] < 0 || paths[h.to] < 0 ||
         (h.destination && !reserved?.has(goal) && !pointOpen(g, paths, ...h.destination)))
       return 'Keep ' + heroStats(h).name + ' connected'
@@ -147,7 +147,7 @@ function reachableBuildSite(g, h, i, towers = g.towers) {
   const width = g.width
   for (let j = 0; j < paths.length; j++) {
     if (paths[j] < 0) continue
-    if (Math.hypot(x(i, width) - x(j, width), y(i, width) - y(j, width)) > rules.wave.buildRange) continue
+    if (Math.hypot(x(i, width) - x(j, width), boardRow(g, i) - boardRow(g, j)) > rules.wave.buildRange) continue
     return true
   }
   return false
@@ -443,7 +443,7 @@ export function runWorkerCommand(g, command, h, { account = g } = {}) {
     const target = g.allies.find(u => u.structure && u.id === id)
     if (!target || target.hp >= target.max) return 'Choose a damaged allied structure'
     if (isAct1(g) && !act1Battlefield(g)) return 'No construction in this land'
-    if (!near(target, h.a, h.b, rules.wave.buildRange, g.width)) return 'Move closer to repair'
+    if (!near(target, h.a, h.b, rules.wave.buildRange, g.width, g.height)) return 'Move closer to repair'
     if (!spendGold(account, h.player, 5)) return 'Need 5 gold'
     cancelTowerMove(g, h.player)
     if (h.rush != null) cancelRushForTower(g, h.rush)

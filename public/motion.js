@@ -2,7 +2,7 @@
 // authoritative state stays in app.g for input and HUD logic; characters are
 // sampled on a short fixed-delay timeline so their motion stays continuous
 // across render frames and network jitter.
-import { position, W, isRouteBoard } from './world.js'
+import { position, isRouteBoard } from './world.js'
 
 export const MOTION_DELAY = 100
 const MAX_HISTORY = 16
@@ -30,11 +30,11 @@ export function entityKey(u, index = 0) {
   return '#' + index
 }
 
-function coords(u, width) {
+function coords(u, layout) {
   if (!u) return null
   if (finite(u.a) && finite(u.b)) return [u.a, u.b]
   if (u.a == null && u.i == null) return null
-  const [a, b] = position(u, width)
+  const [a, b] = position(u, layout)
   return finite(a) && finite(b) ? [a, b] : null
 }
 
@@ -52,7 +52,7 @@ function stateDiffers(a, b) {
   return (a == null) !== (b == null)
 }
 
-function listDiffers(fromList, toList, width) {
+function listDiffers(fromList, toList, layout) {
   if (fromList === toList) return false
   if (!Array.isArray(fromList) || !Array.isArray(toList)) {
     return Array.isArray(fromList) !== Array.isArray(toList)
@@ -68,7 +68,7 @@ function listDiffers(fromList, toList, width) {
     if (!to || typeof to !== 'object') continue
     const from = previous.get(entityKey(to, i))
     if (!from) return true
-    const fc = coords(from, width), tc = coords(to, width)
+    const fc = coords(from, layout), tc = coords(to, layout)
     if (!fc || !tc) {
       if (fc !== tc) return true
     } else if (Math.abs(fc[0] - tc[0]) > 1e-6 || Math.abs(fc[1] - tc[1]) > 1e-6) return true
@@ -81,13 +81,13 @@ function listDiffers(fromList, toList, width) {
 
 export function snapshotsChanged(from, to) {
   if (!from || !to) return false
-  const width = to.width ?? from.width ?? W
-  return listDiffers(from.party, to.party, width) ||
-    listDiffers(from.units, to.units, width) ||
-    listDiffers(from.allies, to.allies, width) ||
-    listDiffers(from.camp?.bots, to.camp?.bots, width) ||
-    listDiffers(from.light?.fillers, to.light?.fillers, width) ||
-    listDiffers(from.greatwood?.rifle?.fillers, to.greatwood?.rifle?.fillers, width)
+  const layout = to
+  return listDiffers(from.party, to.party, layout) ||
+    listDiffers(from.units, to.units, layout) ||
+    listDiffers(from.allies, to.allies, layout) ||
+    listDiffers(from.camp?.bots, to.camp?.bots, layout) ||
+    listDiffers(from.light?.fillers, to.light?.fillers, layout) ||
+    listDiffers(from.greatwood?.rifle?.fillers, to.greatwood?.rifle?.fillers, layout)
 }
 
 function hasLiveMotion(g) {
@@ -104,16 +104,16 @@ function contextKey(g) {
   const hero = g.hero
   return [
     g.run?.id ?? '', g.seed ?? '', g.mode ?? '', g.area ?? '', g.world ?? '',
-    g.branch ?? '', g.depth ?? '', g.frontier ?? '', g.width ?? '',
+    g.branch ?? '', g.depth ?? '', g.frontier ?? '', g.width ?? '', g.height ?? '',
     isRouteBoard(g), g.epoch ?? '', g.greatwood?.phase ?? '',
     g.camp ? 'camp' : '', g.threeWatches ? 'watches' : '',
     hero?.player ?? '', hero?.type ?? '',
   ].join('|')
 }
 
-function interpolateList(fromList, toList, alpha, width) {
+function interpolateList(fromList, toList, alpha, layout) {
   if (!Array.isArray(toList)) return toList
-  if (!Array.isArray(fromList) || fromList === toList || !listDiffers(fromList, toList, width))
+  if (!Array.isArray(fromList) || fromList === toList || !listDiffers(fromList, toList, layout))
     return toList
   const previous = new Map()
   for (let i = 0; i < fromList.length; i++) {
@@ -126,10 +126,10 @@ function interpolateList(fromList, toList, alpha, width) {
   return toList.map((to, i) => {
     if (!to || typeof to !== 'object') return to
     const clone = { ...to }
-    const target = coords(to, width)
+    const target = coords(to, layout)
     if (!target) return clone
     const from = previous.get(entityKey(to, i))
-    const source = from && continuous(from, to) ? coords(from, width) : null
+    const source = from && continuous(from, to) ? coords(from, layout) : null
     let a = target[0], b = target[1]
     if (source && Math.hypot(target[0] - source[0], target[1] - source[1]) <= MAX_STEP) {
       a = lerp(source[0], target[0], alpha)
@@ -154,13 +154,13 @@ function interpolateList(fromList, toList, alpha, width) {
   })
 }
 
-function interpolateStore(fromStore, toStore, alpha, width, listKeys) {
+function interpolateStore(fromStore, toStore, alpha, layout, listKeys) {
   if (!toStore || typeof toStore !== 'object') return toStore
   const out = { ...toStore }
   let changed = false
   for (const key of listKeys) {
     if (!Array.isArray(toStore[key]) && !Array.isArray(fromStore?.[key])) continue
-    const list = interpolateList(fromStore?.[key], toStore[key], alpha, width)
+    const list = interpolateList(fromStore?.[key], toStore[key], alpha, layout)
     if (list !== toStore[key]) {
       out[key] = list
       changed = true
@@ -182,10 +182,10 @@ export function interpolateSnapshots(from, to, alpha) {
   const t = Math.max(0, Math.min(1, alpha))
   if (t <= 0) return from
   if (t >= 1) return to
-  const width = to.width ?? from.width ?? W
+  const layout = to
   const render = { ...to }
   if (to.range && from.range?.generation === to.range.generation) {
-    render.range = interpolateStore(from.range, to.range, t, width, ['rockets', 'grenades'])
+    render.range = interpolateStore(from.range, to.range, t, layout, ['rockets', 'grenades'])
     const delay = to.range.time - render.range.time
     if (delay > 0) {
       for (const key of ['rocketBursts', 'grenadeBursts']) {
@@ -196,7 +196,7 @@ export function interpolateSnapshots(from, to, alpha) {
   if (to.range && to.structureState) {
     Object.defineProperty(render, 'structureState', { value: to.structureState, configurable: true })
   }
-  const party = interpolateList(from.party, to.party, t, width)
+  const party = interpolateList(from.party, to.party, t, layout)
   if (party !== to.party) {
     render.party = party
     if (to.hero && Number.isInteger(to.hero.player)) {
@@ -206,14 +206,14 @@ export function interpolateSnapshots(from, to, alpha) {
       render.hero = hero ?? to.hero
     }
   }
-  render.units = interpolateList(from.units, to.units, t, width)
-  render.allies = interpolateList(from.allies, to.allies, t, width)
-  const camp = interpolateStore(from.camp, to.camp, t, width, ['bots'])
+  render.units = interpolateList(from.units, to.units, t, layout)
+  render.allies = interpolateList(from.allies, to.allies, t, layout)
+  const camp = interpolateStore(from.camp, to.camp, t, layout, ['bots'])
   if (camp !== to.camp) render.camp = camp
-  const light = interpolateStore(from.light, to.light, t, width, ['fillers'])
+  const light = interpolateStore(from.light, to.light, t, layout, ['fillers'])
   if (light !== to.light) render.light = light
   if (to.greatwood?.rifle) {
-    const rifle = interpolateStore(from.greatwood?.rifle, to.greatwood.rifle, t, width, ['fillers'])
+    const rifle = interpolateStore(from.greatwood?.rifle, to.greatwood.rifle, t, layout, ['fillers'])
     if (rifle !== to.greatwood.rifle) render.greatwood = { ...to.greatwood, rifle }
   }
   if (finite(from.tick) && finite(to.tick) && Math.abs(to.tick - from.tick) <= MAX_TICK_GAP)

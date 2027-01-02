@@ -11,7 +11,7 @@ import {
   skill, enemy, item, buffTotal, attackTiming,
 } from './config.js'
 import { characterDamage, near, absorb, hurtHeroWithTower, applySlow, friendlyHeroes, hostileMarcher } from './combat.js'
-import { x, y, fieldCell, position, sectorStart, specialAt, boardTiles, boardHeight, isForestBoard, isGreatwood } from './world.js'
+import { x, boardRow, fieldCell, position, sectorStart, specialAt, boardTiles, boardHeight, isForestBoard, isGreatwood } from './world.js'
 import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath, refreshRaiderRoute, towerAt } from './pathing.js'
 import { blueprintOrder, ghostBlocked, inBuildRange, preview, placeTower, castSkill, castOutOfRange, attackError, waitingError, dropItemAt, busyEngineerRobots, heroDown, relocatePreview } from './actions.js'
@@ -52,12 +52,12 @@ import { characterChoicePending } from './expedition.js'
 function buildGoal(g, h, i, previous, stepAside = false) {
   const paths = walkRoute(g, defenseGoal(g, h.side))
   const valid = j => (!stepAside || j !== i) && paths[j] >= 0 &&
-    distance(i, j, g.width) <= rules.wave.buildRange
+    distance(i, j, g.width, g.height) <= rules.wave.buildRange
   if (previous != null && valid(previous)) return previous
   let best = null, nearest = Infinity
   for (let j = 0; j < paths.length; j++) {
     if (!valid(j)) continue
-    const d = Math.hypot(h.a - x(j, g.width), h.b - y(j, g.width))
+    const d = Math.hypot(h.a - x(j, g.width), h.b - boardRow(g, j))
     if (d < nearest) {
       nearest = d
       best = j
@@ -67,7 +67,7 @@ function buildGoal(g, h, i, previous, stepAside = false) {
 }
 
 function onBuildSite(g, h, i) {
-  return i === h.i || i === h.to || overlapsSite(h, i, g.width)
+  return i === h.i || i === h.to || overlapsSite(h, i, g.width, g.height)
 }
 
 function runOrder(g, h, match) {
@@ -87,11 +87,11 @@ function runOrder(g, h, match) {
     }
   } else if (kind === 'cast') {
     const point = [order.a, order.b]
-    if (castOutOfRange(h, order.slot, point, order.self, g.width)) {
+    if (castOutOfRange(h, order.slot, point, order.self, g)) {
       const spell = skill(h, order.slot)
       const paths = walkRoute(g, defenseGoal(g, h.side))
       if (spell.shape === 'dash') {
-        const landing = fieldCell(order.a, order.b, g.width)
+        const landing = fieldCell(order.a, order.b, g.width, g.height)
         if (landing == null || paths[landing] < 0 || !pointOpen(g, paths, ...point)) error = 'Cannot leap there'
       }
       if (!error) {
@@ -133,7 +133,7 @@ function runOrder(g, h, match) {
   } else if (order.planned && onBuildSite(g, h, i)) {
     const best = buildGoal(g, h, i, null, true)
     if (best != null) {
-      const goal = [x(best, g.width), y(best, g.width)]
+      const goal = [x(best, g.width), boardRow(g, best)]
       h.destination = goal
       travel(g, h, goal, heroSpeed(h))
       return
@@ -162,7 +162,7 @@ function runOrder(g, h, match) {
   } else {
     order.goal = buildGoal(g, h, i, order.goal)
     if (order.goal != null) {
-      travel(g, h, [x(order.goal, g.width), y(order.goal, g.width)], heroSpeed(h))
+      travel(g, h, [x(order.goal, g.width), boardRow(g, order.goal)], heroSpeed(h))
       return
     }
     error = 'No route to build site'
@@ -177,14 +177,14 @@ function runOrder(g, h, match) {
 
 function travel(g, u, point, speed) {
   const width = g.width
-  let goal = fieldCell(...point, width)
+  let goal = fieldCell(...point, width, g.height)
   const destination = point === u.destination
   const paths = walkRoute(g, defenseGoal(g, u.side))
   if (paths[u.i] < 0) return halt(u)
   if (goal == null || !(paths[goal] >= 0) || !reachablePoint(g, paths, ...point)) {
     // Approach the nearest reachable ground, e.g. when targeting a structure.
     point = closestGround(paths, u, point[0], point[1], g)
-    goal = fieldCell(...point, width)
+    goal = fieldCell(...point, width, g.height)
     if (destination) u.destination = point
   }
   // Follow the furthest visible waypoint when the direct path is blocked.
@@ -192,9 +192,9 @@ function travel(g, u, point, speed) {
     const next = walkRoute(g, goal)
     // An off-centre unit may need to return to the tile centre before
     // turning into a corridor or crossing the gap between rune posts.
-    point = [x(u.i, width), y(u.i, width)]
+    point = [x(u.i, width), boardRow(g, u.i)]
     for (let i = next[u.i]; i >= 0; i = next[i]) {
-      const waypoint = [x(i, width), y(i, width)]
+      const waypoint = [x(i, width), boardRow(g, i)]
       if (!clearPath(u, waypoint, paths, g)) break
       point = waypoint
       if (i === goal) break
@@ -207,9 +207,9 @@ function travel(g, u, point, speed) {
   u.moving = d > 0
   slide(g, paths, u, d <= speed ? point[0] : u.a + speed * dx / d,
     d <= speed ? point[1] : u.b + speed * dy / d)
-  u.i = fieldCell(u.a, u.b, width)
+  u.i = fieldCell(u.a, u.b, width, g.height)
   const ahead = d <= speed ? 0 : Math.min(speed, d - speed) / d
-  u.to = fieldCell(u.a + dx * ahead, u.b + dy * ahead, width)
+  u.to = fieldCell(u.a + dx * ahead, u.b + dy * ahead, width, g.height)
   if (destination && u.a === u.destination[0] && u.b === u.destination[1]) halt(u)
 }
 
@@ -235,7 +235,7 @@ function acquireInReach(g, h) {
     if (h.side != null && !hostileMarcher(h.side, u)) continue
     if (!targetableUnit(g, u)) continue
     if (attackError(g, u.id)) continue
-    const [a, b] = position(u, g.width)
+    const [a, b] = position(u, g)
     if (Math.hypot(a - h.a, b - h.b) > reach) continue
     if (!attackRay(g, h, u).clear) continue
     candidates.push({ id: u.id, a, b, ref: u })
@@ -289,13 +289,13 @@ function tickRush(g, h) {
     const goal = buildGoal(g, h, tower.i, order?.goal, false)
     if (goal == null) return finish('No route to build site')
     if (order) order.goal = goal
-    h.destination = [x(goal, g.width), y(goal, g.width)]
+    h.destination = [x(goal, g.width), boardRow(g, goal)]
     travel(g, h, h.destination, heroSpeed(h))
     return true
   }
   halt(h)
   if (order) order.working = true
-  h.facing = Math.atan2(x(tower.i, g.width) - h.a, y(tower.i, g.width) - h.b)
+  h.facing = Math.atan2(x(tower.i, g.width) - h.a, boardRow(g, tower.i) - h.b)
   const other = (g.party ?? []).find(p => p !== h && p.active && !p.respawn && p.rush === id && p.player < h.player)
   if (!other && tower.building > 0) tower.building = Math.max(0, tower.building - 1)
   if (tower.building > 0) return true
@@ -312,7 +312,7 @@ function syncUnitsToRoute(g, side) {
     if (u.task || u.structure || !Number.isInteger(u.i)) continue
     if (towerAt(g, u.i) || !(next[u.i] >= 0)) {
       const [na, nb] = closestGround(next, { a: u.a, b: u.b }, u.a, u.b, g)
-      u.i = fieldCell(na, nb, width)
+      u.i = fieldCell(na, nb, width, g.height)
       const step = next[u.i]
       u.to = step >= 0 && !towerAt(g, step) ? step : u.i
       u.p = 0
@@ -360,12 +360,12 @@ function tickRelocate(g, h, order) {
       return false
     }
     order.goal = goal
-    h.destination = [x(goal, g.width), y(goal, g.width)]
+    h.destination = [x(goal, g.width), boardRow(g, goal)]
     travel(g, h, h.destination, heroSpeed(h))
     return true
   }
   const dest = move.to
-  if (inBuildRange(g, h, dest) && h.i !== dest && !overlapsSite(h, dest, g.width)) {
+  if (inBuildRange(g, h, dest) && h.i !== dest && !overlapsSite(h, dest, g.width, g.height)) {
     halt(h)
     const check = relocatePreview(g, h, tower.id, dest, { arrival: true })
     if (check.error) {
@@ -412,7 +412,7 @@ function tickRelocate(g, h, order) {
     return false
   }
   order.goal2 = goal
-  h.destination = [x(goal, g.width), y(goal, g.width)]
+  h.destination = [x(goal, g.width), boardRow(g, goal)]
   travel(g, h, h.destination, heroSpeed(h))
   return true
 }
@@ -425,7 +425,7 @@ export function walk(g, match) {
       const speed = heroSpeed(h)
       const { a, b } = h
       slide(g, walkRoute(g, defenseGoal(g, h.side)), h, a + input.a * speed, b + input.b * speed)
-      h.i = h.to = fieldCell(h.a, h.b, g.width)
+      h.i = h.to = fieldCell(h.a, h.b, g.width, g.height)
       h.facing = Math.atan2(input.a, input.b)
       h.moving = h.a !== a || h.b !== b
       if (--input.ticks <= 0) delete h.blueprintMove
@@ -465,7 +465,7 @@ export function walk(g, match) {
         halt(h)
         continue
       }
-      const point = position(target, g.width)
+      const point = position(target, g)
       const d = Math.hypot(point[0] - h.a, point[1] - h.b)
       const spacing = target.structure ? 1.6 : 1.05
       if (d <= spacing) {
@@ -489,14 +489,14 @@ export function walk(g, match) {
           continue
         }
       } else {
-        if (near(target, h.a, h.b, heroStats(h).range, g.width)) {
-          const [a, b] = position(target, g.width)
+        if (near(target, h.a, h.b, heroStats(h).range, g.width, g.height)) {
+          const [a, b] = position(target, g)
           h.facing = Math.atan2(a - h.a, b - h.b)
           h.moving = false
           h.to = h.i
           continue
         }
-        travel(g, h, position(target, g.width), heroSpeed(h))
+        travel(g, h, position(target, g), heroSpeed(h))
         continue
       }
     }
@@ -548,8 +548,8 @@ function hitTower(g, u, tower) {
   const damage = Math.max(1, Math.round(attack * rules.wave.breachTowerMultiplier))
   tower.hp = Math.max(0, tower.hp - damage)
   g.shots.push({
-    from: [x(u.i, g.width), y(u.i, g.width)],
-    target: [x(tower.i, g.width), y(tower.i, g.width)],
+    from: [x(u.i, g.width), boardRow(g, u.i)],
+    target: [x(tower.i, g.width), boardRow(g, tower.i)],
     targetHeight: 0.9,
     color: '#ffb36b',
     life: 4,
@@ -568,7 +568,7 @@ function engage(g, u) {
   const firing = g.depth === 6 && winchCrew(u) && !u.warded
   if (u.task && !firing || g.light && u.type === 'runner') return
   const reach = firing ? 5 : 1.25
-  const [a, b] = position(u, g.width)
+  const [a, b] = position(u, g)
   let target = null, best = Infinity
   for (const h of g.party) {
     if (!h.active || h.respawn || h.hp <= 0) continue
@@ -594,7 +594,7 @@ function fight(g, h, down = h.respawn > 0) {
   }
   if (h.respawn || !h.active) return
   if (h.suspendTicks > 0 || h.rush != null || orderQueue(g, h)?.[0]?.kind === 'relocate') return
-  const [a, b] = position(h, g.width)
+  const [a, b] = position(h, g)
   let target
   if (h.hold) {
     target = acquireInReach(g, h)
@@ -602,7 +602,7 @@ function fight(g, h, down = h.respawn > 0) {
   } else {
     for (const u of g.units) {
       if (u.hp <= 0) continue
-      const [px, py] = position(u, g.width)
+      const [px, py] = position(u, g)
       const d = Math.hypot(px - a, py - b)
       if (isForestBoard(g) && !isVisible(g, u.i)) continue
       if (!targetableUnit(g, u)) continue
@@ -616,7 +616,7 @@ function fight(g, h, down = h.respawn > 0) {
     if (!woundTarget || h.target !== wound.target) {
       h.windup = null
     } else if (g.tick >= wound.at) {
-      if (!near(woundTarget, h.a, h.b, heroStats(h).range, g.width)) return
+      if (!near(woundTarget, h.a, h.b, heroStats(h).range, g.width, g.height)) return
       // Suspension or a chase can postpone release beyond the ready tick.
       // Shift recovery by the same delay instead of banking another attack.
       h.ready += g.tick - wound.at
@@ -653,7 +653,7 @@ function approachBlueprint(g, h) {
     return halt(h)
   }
   job.goal = goal
-  travel(g, h, [x(goal, g.width), y(goal, g.width)], heroSpeed(h))
+  travel(g, h, [x(goal, g.width), boardRow(g, goal)], heroSpeed(h))
 }
 
 // Each Engineer's robots start funded, clear sites within their owner's reach,
@@ -1147,7 +1147,7 @@ function towerFriendlyFire(g, target, stats, ray) {
   const origin = stats.radius ? aimPoint(g, target) : null
   for (const h of friendlyHeroes(g)) {
     const caught = (stats.radius && exposed(g, origin, h, stats.radius)) ||
-      segmentHit(...position(h, g.width), ray.from, ray.end, 0.35)
+      segmentHit(...position(h, g), ray.from, ray.end, 0.35)
     if (caught) hurtHeroByTower(g, h, stats)
   }
 }

@@ -4,7 +4,7 @@ import { fresh, step, START, END, W, x, depart, snapshotState, restoreState, sec
 import { plannedBuilds, ghostBlocked } from './public/actions.js'
 import { retreat } from './public/state.js'
 import { rules, waveSize, heroStats, configure } from './public/config.js'
-import { treeAt, y } from './public/world.js'
+import { treeAt, boardRow } from './public/world.js'
 import { validate } from './catalog.mjs'
 import { start, heroWorld, act as play } from './tests/helpers.mjs'
 import { move } from './tests/journey.mjs'
@@ -127,13 +127,13 @@ test('idle characters retreat to the nearest spawn point and clear orders', () =
   const h = g.party[0]
   const at = START + 5
   Object.assign(h, {
-    i: at, to: at, a: x(at, g.width), b: y(at, g.width), hp: 10, respawn: 50,
-    destination: [x(START + 8, g.width), y(START + 8, g.width)], target: 7,
+    i: at, to: at, a: x(at, g.width), b: boardRow(g, at), hp: 10, respawn: 50,
+    destination: [x(START + 8, g.width), boardRow(g, START + 8)], target: 7,
     orders: [{ kind: 'move', i: START + 8 }], stun: 4, slow: 30, slowTicks: 20,
     vuln: 10, vulnTicks: 20, shield: 20, shieldTicks: 30,
   })
   assert.equal(retreat(g, 1), true)
-  assert.ok(Math.hypot(x(h.i, g.width) - x(END, g.width), y(h.i, g.width) - y(END, g.width)) <= 3)
+  assert.ok(Math.hypot(x(h.i, g.width) - x(END, g.width), boardRow(g, h.i) - boardRow(g, END)) <= 3)
   assert.equal(h.hp, heroStats(h).hp)
   assert.equal(h.respawn, 0)
   assert.equal(h.destination, null)
@@ -257,7 +257,7 @@ test('red planned buildings wait for enemies and characters to clear the site', 
   move(h, START + 8)
   const [first, other] = h.party
   Object.assign(other, {
-    i: site, to: site, a: x(site, h.width), b: y(site, h.width),
+    i: site, to: site, a: x(site, h.width), b: boardRow(h, site),
     destination: null, target: null, moving: false, orders: [],
   })
   assert.equal(play(h, { kind: 'build', i: site, queue: true }, 1), undefined)
@@ -265,7 +265,7 @@ test('red planned buildings wait for enemies and characters to clear the site', 
   for (let n = 0; n < 4; n++) step(h)
   assert.equal(h.towers.length, 0)
   Object.assign(other, {
-    i: site + 1, to: site + 1, a: x(site + 1, h.width), b: y(site + 1, h.width),
+    i: site + 1, to: site + 1, a: x(site + 1, h.width), b: boardRow(h, site + 1),
   })
   step(h)
   assert.equal(h.towers.length, 1)

@@ -41,7 +41,7 @@ export function reap(g) {
       creditKill(g, u, u.killedBy)
       awardBounty(g, stats.reward, u.structure ? null : u.killedBy?.player)
       if (!u.structure && stats.xp) {
-        const [a, b] = position(u, g.width)
+        const [a, b] = position(u, g)
         awardXp(g, stats.xp, a, b)
       }
     }

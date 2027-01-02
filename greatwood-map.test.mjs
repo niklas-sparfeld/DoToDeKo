@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { step, snapshotState, restoreState, act as rawAct } from './public/game.js'
 import { camera } from './public/camera.js'
 import { freshGreatwood } from './public/state.js'
-import { W, H, x, y, cell, fieldCell, worldCell, localTile, sectorOf, mapAt, treeAt, buildableAt, sectorEnd, boardHeight, boardTiles, greatwoodKeepTile, greatwoodEntryTile, GREATWOOD_VERSION, GREATWOOD_ENTRIES } from './public/world.js'
+import { W, H, x, boardRow, cell, fieldCell, worldCell, localTile, sectorOf, mapAt, treeAt, buildableAt, sectorEnd, boardHeight, boardTiles, greatwoodKeepTile, greatwoodEntryTile, GREATWOOD_VERSION, GREATWOOD_ENTRIES } from './public/world.js'
 import { greatwoodMap, validateGreatwoodMap, GREATWOOD_TILES } from './public/greatwood-map.js'
 import { isVisible, isHidden } from './public/explore.js'
 import { walkRoute, routeFor } from './public/pathing.js'
@@ -58,7 +58,7 @@ test('Greatwood flat terrain and collision work across every board seam', () => 
       }
     }
     assert.ok(t != null)
-    assert.equal(topAt(g, x(t, g.width), y(t, g.width)), 0)
+    assert.equal(topAt(g, x(t, g.width), boardRow(g, t)), 0)
   }
   // a shot along an open corridor crosses every seam without wrapping
   for (const seam of [20, 30, 40]) {
@@ -76,7 +76,7 @@ test('Greatwood scouting reaches western fog and the camera follows the full boa
   const g = freshGreatwood(51)
   assert.equal(act(g, { kind: 'deploy', type: 0 }), undefined)
   const i = greatwoodEntryTile(g, GREATWOOD_ENTRIES[0])
-  const a = x(i, g.width), b = y(i, g.width)
+  const a = x(i, g.width), b = boardRow(g, i)
   assert.ok(isHidden(g, i))
   assert.equal(act(g, { kind: 'move', i, a, b }), undefined)
   for (let n = 0; n < 900 && g.party[0].destination; n++) step(g)

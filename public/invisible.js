@@ -2,7 +2,7 @@ import { isResonatorDetector, towerAuraActive, watchTowerAura, isWatchWorld, wat
 import { FOREST_EYE_RANGE } from './forest-layout.js'
 // Invisible creep rounds and eye-tower detection shared by simulation, UI and chat.
 import { rules, range, waves } from './config.js'
-import { W, x, y, position } from './world.js'
+import { W, x, boardRow, position } from './world.js'
 
 export const INVISIBLE_INTERVAL = 8
 export const INVISIBLE_ENEMY = 'shade'
@@ -74,12 +74,12 @@ export function revealedByEye(g, unit) {
   if (!isInvisibleUnit(unit)) return true
   if (!g || !Array.isArray(g.towers) || !g.towers.length) return false
   const width = g.width ?? W
-  const point = position(unit, width)
+  const point = position(unit, g)
   const ua = point[0], ub = point[1]
   for (const tower of g.towers) {
     const radius = detectorRange(g, tower)
     if (!radius) continue
-    const tx = x(tower.i, width), ty = y(tower.i, width)
+    const tx = x(tower.i, width), ty = boardRow(g, tower.i)
     if (Math.hypot(ua - tx, ub - ty) <= radius) return true
   }
   return false

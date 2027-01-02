@@ -1,5 +1,5 @@
 import {
-  H, W, x, y, cell, fieldCell, forestMargin, WOODS, position, treeAt, laneAt,
+  H, W, x, boardRow, y, cell, fieldCell, forestMargin, WOODS, position, treeAt, laneAt,
   pads, areaOf, areaAt, globalTile, sectorStart, sectorEnd, sectorMap, yardBarricades,
   fieldTile, isRouteBoard, routeRevision,
 } from './world.js'
@@ -32,7 +32,7 @@ function terrainColor(g, i, boardMap = null) {
   if (boardMap ? boardMap.tree[i] : treeAt(g, i)) return wooded
   const area = areaOf(g, i)
   const col = x(i, g.width)
-  const row = y(i, g.width)
+  const row = boardRow(g, i)
   if (area === 'ruins') {
     return row < 0 || row >= H ? meadow : ruinsEarth
   }
@@ -54,18 +54,18 @@ function markerDiamond(c, a, b, color, r) {
 function inRegion(region, u, v, g = null) {
   if (!region) return true
   const rows = g ? boardHeight(g) : H
-  const extra = g && isForestBoard(g) ? 0 : WOODS
+  const extra = g?.height != null ? 0 : WOODS
   return u >= region.x - 0.5 && u <= region.x + region.width - 0.5 && v >= -0.5 - extra && v <= rows - 0.5 + extra
 }
 
 function drawMinimapMarkers(c, g, t) {
   const region = t.region
   const unit = Math.max(4, Math.min(14, 20 * t.scale))
-  const pointOf = u => t.point(...position(u, g.width))
-  const tileCenter = i => t.point(x(i, g.width), y(i, g.width))
-  const tileIn = i => inRegion(region, x(i, g.width), y(i, g.width), g)
+  const pointOf = u => t.point(...position(u, g))
+  const tileCenter = i => t.point(x(i, g.width), boardRow(g, i))
+  const tileIn = i => inRegion(region, x(i, g.width), boardRow(g, i), g)
   const posIn = u => {
-    const [a, b] = position(u, g.width)
+    const [a, b] = position(u, g)
     return inRegion(region, a, b, g)
   }
 
@@ -230,14 +230,14 @@ function drawMinimapMarkers(c, g, t) {
   }
   for (const u of g.allies) {
     if (!posIn(u)) continue
-    const i = cell(...position(u, g.width), g.width)
+    const i = cell(...position(u, g), g.width, g.height)
     if (isHidden(g, i)) continue
     const [a, b] = pointOf(u)
     markerBox(c, a, b, unit * 1.5, '#57ffdf')
   }
   for (const u of g.units) {
     if (u.structure || !posIn(u)) continue
-    const i = cell(...position(u, g.width), g.width)
+    const i = cell(...position(u, g), g.width, g.height)
     if (!targetableUnit(g, u) || !isVisible(g, i)) continue
     const [a, b] = pointOf(u)
     markerBox(c, a, b, unit * 1.5, g.maul ? (u.side === (g.maul.viewerSide ?? 0) ? mint : '#ff785f') : enemy(u).color)
@@ -245,7 +245,7 @@ function drawMinimapMarkers(c, g, t) {
   for (const pile of g.groundItems ?? []) {
     if (!inRegion(region, pile.a, pile.b, g)) continue
     const entry = rules.loadouts.items[pile.item]
-    const i = fieldCell(pile.a, pile.b, g.width)
+    const i = fieldCell(pile.a, pile.b, g.width, g.height)
     if (!entry || i == null || !isVisible(g, i)) continue
     const [a, b] = t.point(pile.a, pile.b)
     markerDiamond(c, a, b, itemTint(entry), Math.max(2.5, unit * 0.55))
@@ -253,7 +253,7 @@ function drawMinimapMarkers(c, g, t) {
   if (g.camp && (!region || region.area === 'camp')) {
     const offset = region?.x ?? 0
     for (const f of g.camp.bots) if (f.hp) {
-      const [fa, fb] = position(f, g.width)
+      const [fa, fb] = position(f, g)
       if (!inRegion(region, fa, fb)) continue
       const [a, b] = t.point(fa, fb)
       markerDiamond(c, a, b, f.team ? '#ff5142' : mint, Math.max(2.5, unit * 0.55))
@@ -277,7 +277,7 @@ function drawMinimapMarkers(c, g, t) {
     }
   }
   for (const u of g.units) if (enemy(u).heroFinish && posIn(u)) {
-    const i = cell(...position(u, g.width), g.width)
+    const i = cell(...position(u, g), g.width, g.height)
     if (!targetableUnit(g, u) || !isVisible(g, i)) continue
     const [a, b] = pointOf(u)
     diamond(c, a, b, ink, Math.max(4, unit * 1.9))
@@ -287,7 +287,7 @@ function drawMinimapMarkers(c, g, t) {
   for (const p of g.pings ?? []) {
     if (!inRegion(region, p.a, p.b, g)) continue
     if (isForestBoard(g)) {
-      const i = fieldCell(p.a, p.b, g.width)
+      const i = fieldCell(p.a, p.b, g.width, g.height)
       if (i == null || !isVisible(g, i)) continue
     }
     const [a, b] = t.point(p.a, p.b)
@@ -329,11 +329,11 @@ export function minimap(canvas, g, focus = null, view = null) {
   const hvx = (vxPoint - ax) * 0.5 * expand,
     hvy = (vyPoint - ay) * 0.5 * expand
   const forest = isForestBoard(g)
-  const extra = forest ? 0 : forestMargin(g, region.depth)
+  const extra = forestMargin(g, region.depth)
   const rows = boardHeight(g)
   const boardMap = forest ? mapAt(g, 0) : null
   for (let v = -extra; v < rows + extra; v++) for (let u = region.x; u < region.x + region.width; u++) {
-    const i = fieldCell(u, v, g.width, rows)
+    const i = fieldCell(u, v, g.width, g.height)
     if (i == null || !fieldTile(g, i)) continue
     const hidden = isHidden(g, i)
     if (hidden && !boardMap?.camp?.north) continue

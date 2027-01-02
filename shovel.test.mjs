@@ -124,9 +124,9 @@ test('rifle tracing keeps moving raiders on their route coordinates', () => {
   const u = g.units[0]
   assert.ok(u)
   step(g)
-  const before = position(u, g.width)
+  const before = position(u, g)
   ticks(g, 5)
-  assert.notDeepEqual(position(u, g.width), before)
+  assert.notDeepEqual(position(u, g), before)
   assert.equal(u.a, undefined)
   assert.equal(u.b, undefined)
 })

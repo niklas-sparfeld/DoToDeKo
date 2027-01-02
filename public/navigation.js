@@ -1,4 +1,4 @@
-import { x, y, fieldCell, localTile, mapAt, sectorWidth, isRouteBoard } from './world.js'
+import { x, boardRow, y, fieldCell, localTile, mapAt, sectorWidth, isRouteBoard } from './world.js'
 import { maskAt } from './voxel-grid.js'
 import { resolve, coverVolume, towerVolume, roadsideAt, traceMovement } from './voxel-world.js'
 import { profileSignature } from './movement.js'
@@ -150,9 +150,9 @@ function contact(x, z, dx, dz, left, right, near, far) {
 
 // Tiles with partially occupied centres or edges (rails, rune posts,
 // roadside fences) also need clearance along the actual graph segment.
-export function edgeOpen(edges, i, n, width) {
+export function edgeOpen(edges, i, n, width, height) {
   if (!edges.has(i) && !edges.has(n)) return true
-  const dx = x(n,width) - x(i,width), dz = y(n,width) - y(i,width)
+  const dx = x(n,width) - x(i,width), dz = y(n,width, height) - y(i,width, height)
   const r = walker.radius
   for (const tile of [i,n]) {
     const boxes = edges.get(tile)
@@ -175,7 +175,7 @@ export function sweep(g, paths, a, b, u, v, profileArg) {
       const px = a-col+0.5, pz = b-row+0.5
       const t = contact(px,pz,dx,dz,-r,1+r,-r,1+r)
       if (t >= hit) continue
-      const i = fieldCell(col,row,g.width)
+      const i = fieldCell(col,row,g.width, g.height)
       if (i == null || !(paths[i] >= 0)) hit = t
       else for (const o of volumes(g, paths, col, row, i, profile)) {
         hit = Math.min(hit, contact(px,pz,dx,dz,o.left/32-r,o.right/32+r,o.near/32-r,o.far/32+r))
@@ -192,8 +192,8 @@ export const pointOpen = (g, paths, a, b, profile) => sweep(g, paths, a,b,a,b, p
 export const reachablePoint = (g, paths, a, b, profile) =>
   pointOpen(g, paths, a, b, profile) && sweep(g, paths, Math.round(a), Math.round(b), a, b, profile) === 1
 
-export const overlapsSite = (u, i, width) =>
-  Math.abs(u.a - x(i, width)) < 0.5 + walker.radius && Math.abs(u.b - y(i, width)) < 0.5 + walker.radius
+export const overlapsSite = (u, i, width, height) =>
+  Math.abs(u.a - x(i, width)) < 0.5 + walker.radius && Math.abs(u.b - y(i, width, height)) < 0.5 + walker.radius
 
 export function slide(g, paths, u, a, b, profile) {
   const t = sweep(g, paths, u.a,u.b,a,b, profile)
@@ -213,19 +213,19 @@ export function slide(g, paths, u, a, b, profile) {
 export function directedEdge(g, from, to, profile, options = {}) {
   if (!profile || !Number.isInteger(from) || !Number.isInteger(to) || from === to) return null
   const width = g.width ?? 31
-  const fromA = x(from, width), fromB = y(from, width)
-  const toA = x(to, width), toB = y(to, width)
+  const fromA = x(from, width), fromB = boardRow(g, from)
+  const toA = x(to, width), toB = boardRow(g, to)
   const dx = toA - fromA, dy = toB - fromB
   if (Math.abs(dx) > 1 || Math.abs(dy) > 1 || !dx && !dy) return null
   if (dx && dy) {
     const sideA = from + dx, sideB = from + dy * width
     if (options.open && (!options.open(sideA) || !options.open(sideB))) return null
     if (options.edges) {
-      if (!edgeOpen(options.edges, from, sideA, width) || !edgeOpen(options.edges, from, sideB, width))
+      if (!edgeOpen(options.edges, from, sideA, width, g.height) || !edgeOpen(options.edges, from, sideB, width, g.height))
         return null
     }
   }
-  if (options.edges && !edgeOpen(options.edges, from, to, width)) return null
+  if (options.edges && !edgeOpen(options.edges, from, to, width, g.height)) return null
   if (options.open && !options.open(to)) return null
   const body = options.body ?? walker
   const trace = traceMovement(g, fromA, fromB, toA, toB, body.radius, body.height, profile)

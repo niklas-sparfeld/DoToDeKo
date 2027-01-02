@@ -4,7 +4,7 @@ import { orderQueue } from './command-groups.js'
 // building slots through these helpers. Previews never mutate state.
 import { availableGold } from './gold.js'
 import { rules, heroStats } from './config.js'
-import { boardTiles, buildableAt, laneAt, isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, x, y, isForestBoard, greatwoodEntryTile, mapAt, worldCell } from './world.js'
+import { boardTiles, buildableAt, laneAt, isGreatwood, isThreeWatches, isForkedPath, isIronwood, isGatheringStorm, x, boardRow, isForestBoard, greatwoodEntryTile, mapAt, worldCell } from './world.js'
 import { isAct1, act1Battlefield, act1TeamUsage } from './act1.js'
 import { usesBuildingShares, hasBuildingSlot } from './building-slots.js'
 import { builtBuilds, buildingCap } from './state.js'
@@ -87,16 +87,16 @@ export function constructionSlotError(g, player, count = 1, { ignore = null, cou
 
 export function crossingError(g, i) {
   for (const u of g.units) {
-    if (u.i === i || u.to === i || overlapsSite(u, i, g.width)) return 'Enemy crossing'
+    if (u.i === i || u.to === i || overlapsSite(u, i, g.width, g.height)) return 'Enemy crossing'
     if (stepLength(u.i, u.to, g.width) > 1) {
       const side = Math.sign(u.to - u.i) * g.width
       if (i === u.i + side || i === u.to - side) return 'Enemy crossing'
     }
   }
   for (const u of g.allies ?? [])
-    if (!u.structure && (u.i === i || u.to === i || overlapsSite(u, i, g.width))) return 'Ally crossing'
+    if (!u.structure && (u.i === i || u.to === i || overlapsSite(u, i, g.width, g.height))) return 'Ally crossing'
   for (const h of g.party)
-    if (h.active && !h.respawn && (i === h.i || i === h.to || overlapsSite(h, i, g.width))) return heroStats(h).name + ' crossing'
+    if (h.active && !h.respawn && (i === h.i || i === h.to || overlapsSite(h, i, g.width, g.height))) return heroStats(h).name + ' crossing'
   return
 }
 
@@ -113,7 +113,7 @@ export function waitingError(error) {
 }
 
 export function inBuildRange(g, h, i) {
-  return near(h, x(i, g.width), y(i, g.width), rules.wave.buildRange, g.width)
+  return near(h, x(i, g.width), boardRow(g, i), rules.wave.buildRange, g.width, g.height)
 }
 
 // All construction paths test the same proposed terrain and tower layout.

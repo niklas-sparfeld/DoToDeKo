@@ -15,7 +15,7 @@ function builderArena() {
   start(g)
   g.spawned = waveSize(g)
   g.units = [{
-    id: 999, type: 'guard', i: cell(1, 10, g.width), to: cell(1, 10, g.width),
+    id: 999, type: 'guard', i: cell(1, 10, g.width, g.height), to: cell(1, 10, g.width, g.height),
     p: 0, hp: 100, max: 100, attack: 1, task: 'officer',
   }]
   return g
@@ -83,7 +83,7 @@ test('dealing damage keeps the builder in combat', () => {
   for (let n = 0; n < 40; n++) step(g)
   const a = h.a + 2
   const target = {
-    id: 902, type: 'raider', i: cell(a, h.b, g.width), to: cell(a, h.b, g.width),
+    id: 902, type: 'raider', i: cell(a, h.b, g.width, g.height), to: cell(a, h.b, g.width, g.height),
     a, b: h.b, p: 0, hp: 500, max: 500, attack: 1, task: 'officer',
   }
   g.units.push(target)
@@ -111,7 +111,7 @@ test('named heroes keep their existing health behavior', () => {
   start(g)
   g.spawned = waveSize(g)
   g.units = [{
-    id: 999, type: 'guard', i: cell(1, 10, g.width), to: cell(1, 10, g.width),
+    id: 999, type: 'guard', i: cell(1, 10, g.width, g.height), to: cell(1, 10, g.width, g.height),
     p: 0, hp: 100, max: 100, attack: 1, task: 'officer',
   }]
   const h = g.party[0]

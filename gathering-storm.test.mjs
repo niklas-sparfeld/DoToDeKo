@@ -4,7 +4,7 @@ import { step, snapshotState, restoreState } from './public/game.js'
 import { freshGatheringStorm } from './public/state.js'
 import { rules } from './public/config.js'
 import {
-  x, y, boardTiles, mapAt, buildableAt, GATHERING_STORM_ROADS, greatwoodEntryTile, sectorEnd,
+  x, boardRow, boardTiles, mapAt, buildableAt, GATHERING_STORM_ROADS, greatwoodEntryTile, sectorEnd,
   formationPosition,
 } from './public/world.js'
 import {
@@ -93,7 +93,7 @@ test('the visible starting army and seeded secret reinforcements stay separate a
   const neighbor = neighbors.find(tile => !map.pathMask[tile]) ?? neighbors[0]
   assert.ok(neighbor != null, 'a stand tile exists beside the route')
   const h = g.party[0]
-  Object.assign(h, { i: neighbor, to: neighbor, a: x(neighbor, g.width), b: y(neighbor, g.width), destination: null })
+  Object.assign(h, { i: neighbor, to: neighbor, a: x(neighbor, g.width), b: boardRow(g, neighbor), destination: null })
   assert.equal(act(g, { kind: 'build', i: site, type: 0 }, 1), undefined)
   for (let n = 0; n < 800 && !(g.towers.some(tower => tower.i === site) && !g.towers.find(tower => tower.i === site).building); n++) step(g)
   assert.ok(g.towers.some(tower => tower.i === site), 'route-blocking tower completes in planning')
@@ -274,7 +274,7 @@ test('boss leaks are fatal, escorts must be cleared, and shield aura protects wi
   assert.ok(boss)
   assert.equal(boss.boss, true)
   const escort = g.units.find(unit => unit !== boss && unit.type !== 'shield-bearer' &&
-    Math.hypot(x(unit.i, g.width) - x(boss.i, g.width), y(unit.i, g.width) - y(boss.i, g.width)) < 40)
+    Math.hypot(x(unit.i, g.width) - x(boss.i, g.width), boardRow(g, unit.i) - boardRow(g, boss.i)) < 40)
   assert.ok(escort)
   // Place a shielded ally in reach and apply the shared shield rule. Remove
   // other field bearers first so the boss is the chosen source.

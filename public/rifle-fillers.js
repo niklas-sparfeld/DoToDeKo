@@ -1,4 +1,4 @@
-import { x, y, fieldCell, boardHeight, isGreatwood, sectorStart, sectorEnd, greatwoodKeepTile, greatwoodEntryTile, GREATWOOD_ENTRIES } from './world.js'
+import { x, boardRow, fieldCell, boardHeight, isGreatwood, sectorStart, sectorEnd, greatwoodKeepTile, greatwoodEntryTile, GREATWOOD_ENTRIES } from './world.js'
 import { GREATWOOD_MIDPOINT } from './greatwood-map.js'
 import { topAt } from './voxel-world.js'
 import { walkRoute, closestGround } from './pathing.js'
@@ -70,7 +70,7 @@ export function mixedSpawnPosition(g, team, slot, store, ignore) {
   const goal = anchorTile(g, team)
   const paths = walkRoute(g, goal, g.towers ?? [], true)
   const bodies = allMixedBodies(g, store)
-  const ga = x(goal, width), gb = y(goal, width)
+  const ga = x(goal, width), gb = boardRow(g, goal)
   const base = Number.isInteger(slot) && slot >= 0 ? slot : 0
   const offsets = []
   // The first ring keeps slots legible around the keep/entry.
@@ -89,7 +89,7 @@ export function mixedSpawnPosition(g, team, slot, store, ignore) {
     const [da, db] = offsets[offsetIndex % offsets.length]
     const a = ga + da, b = gb + db
     if (a < 0.5 || a > g.width - 1.5 || b < 0.5 || b > boardHeight(g) - 1.5) return null
-    const tile = fieldCell(a, b, width, boardHeight(g))
+    const tile = fieldCell(a, b, width, g.height)
     if (tile == null || !(paths[tile] >= 0) || !pointOpen(g, paths, a, b)) return null
     if (occupiedBy(bodies, a, b, 0.34, ignore)) return null
     const ground = topAt(g, a, b, rifleRadius)
@@ -103,7 +103,7 @@ export function mixedSpawnPosition(g, team, slot, store, ignore) {
   }
   // Fallback to the nearest reachable ground to the anchor.
   const [a, b] = closestGround(paths, { a: ga, b: gb }, ga, gb, g)
-  const tile = fieldCell(a, b, width, boardHeight(g)) ?? goal
+  const tile = fieldCell(a, b, width, g.height) ?? goal
   const z = topAt(g, a, b, rifleRadius)
   return { a, b, z: Number.isFinite(z) ? z : 0, i: tile, to: tile }
 }
@@ -149,7 +149,7 @@ export function ensureFiller(g, f, store) {
   }
   if (!Number.isFinite(f.yaw)) f.yaw = f.team === 0 ? -Math.PI / 2 : Math.PI / 2
   if (!Number.isFinite(f.pitch)) f.pitch = 0
-  if (!Number.isInteger(f.i)) f.i = fieldCell(f.a, f.b, widthOf(g), boardHeight(g)) ?? 0
+  if (!Number.isInteger(f.i)) f.i = fieldCell(f.a, f.b, widthOf(g), g.height) ?? 0
   if (!Number.isInteger(f.to)) f.to = f.i
   if (!Number.isFinite(f.blindTicks)) f.blindTicks = Number.isFinite(f.blind) ? Math.max(0, Math.floor(f.blind)) : 0
   if (!Number.isFinite(f.blind)) f.blind = f.blindTicks
@@ -369,7 +369,7 @@ export function isNearFriendlySpawn(g, h) {
   }
   const store = g.light ?? g.greatwood?.rifle
   const goal = anchorTile(g, team)
-  const ga = x(goal, widthOf(g)), gb = y(goal, widthOf(g))
+  const ga = x(goal, widthOf(g)), gb = boardRow(g, goal)
   return Math.hypot((h.a ?? 0) - ga, (h.b ?? 0) - gb) <= 7
 }
 

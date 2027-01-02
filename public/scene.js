@@ -30,7 +30,7 @@ import {
   W, H,
   START, END,
   x,
-  y,
+  boardRow, y,
   position,
 } from './world.js'
 import { rules, heroStats, enemy, itemTint } from './config.js'
@@ -78,7 +78,7 @@ const shade = new T.MeshBasicMaterial({
 })
 // Isolated worlds have one render sector at their frontier. Area-practice
 // boards can advance the map depth while retaining its original frontier.
-export const renderSector = (g, i) => isForestBoard(g) ? 1 : sectorOf(g, i)
+export const renderSector = (g, i) => sectorOf(g, i)
 export const sectorMapDepth = (g, depth = g.frontier) => g.mode === 'journey' ? depth : g.depth ?? 1
 
 function sameLane(a, b) {
@@ -282,7 +282,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
   const sectorArea = (g, depth) => g.mode === 'journey' ? areaAt(depth, g) : g.area
   const towerDepth = (g, t) => renderSector(g, t.i)
   const localIndex = (g, i, depth) =>
-    y(i, g.width) * W + (x(i, g.width) - regionX(depth, g.frontier, g))
+    boardRow(g, i) * W + (x(i, g.width) - regionX(depth, g.frontier, g))
 
   function disposeGroup(group) {
     if (group.low) disposeGroup(group.low)
@@ -407,7 +407,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     if (layout !== group.layout || group.fortStyle !== clay) {
       group.forts.clear()
       for (const t of towers) {
-        const mesh = fixed(group.forts, fort(t.type, t.level, t.branch), x(t.i, g.width) - regionX(depth, g.frontier, g), y(t.i, g.width), lit, false)
+        const mesh = fixed(group.forts, fort(t.type, t.level, t.branch), x(t.i, g.width) - regionX(depth, g.frontier, g), boardRow(g, t.i), lit, false)
         mesh.position.y = elevationAt(g, t.i)
         mesh.scale.y = towerScale(t)
       }
@@ -424,7 +424,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
         mesh.position.set(
           x(o.i, g.width) - regionX(depth, g.frontier, g),
           elevationAt(g, o.i),
-          y(o.i, g.width),
+          boardRow(g, o.i),
         )
         group.ghosts.add(mesh)
       }
@@ -772,7 +772,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
   }
 
   function sync(g, depths, showGrid, focus, scale, pov) {
-    const worldDepth = isForestBoard(g) ? g.branch + ':' + g.width
+    const worldDepth = isForestBoard(g) ? g.branch + ':' + g.width + ':' + g.height
       : isSprengplatz(g) || isTrenchworks(g) ? g.area + ':' + (g.run?.id ?? '') : sectorMapDepth(g, 1)
     const reset = catalog !== rules || mode !== g.mode || seed !== g.seed ||
       mapDepthKey !== worldDepth || routeVersion !== routeRevision(g)
@@ -1093,7 +1093,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     const skinId = ally ? skinForSeat(g, u.player) : 'classic'
     const id = style + color + ally + skinId
     const width = g.width
-    const [a, b] = position(u, width)
+    const [a, b] = position(u, g)
     const depth = depthAtX(g, a)
     const group = terrainGroups.get(depth)
     const localA = g.maul || g.mode === 'journey' ? a - regionX(depth, g.frontier, g) : a
@@ -1103,7 +1103,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       ? Math.atan2(shot.target[0] - a, shot.target[1] - b)
       : u.facing ?? (u.i === u.to
         ? Math.PI * 0.25
-        : Math.atan2(x(u.to, width) - x(u.i, width), y(u.to, width) - y(u.i, width)))
+        : Math.atan2(x(u.to, width) - x(u.i, width), boardRow(g, u.to) - boardRow(g, u.i)))
     const swing = (u.moving ?? (u.i !== u.to)) ? Math.sin(time * 12 + a + b) : 0
     const crossing = ally && isRouteBoard(g) && depth === 7 ? yardBarricadeCrossing(localA, b) : null
     const step = crossing
@@ -1183,13 +1183,13 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     for (const pile of g.groundItems ?? []) {
       const entry = rules.loadouts.items[pile.item]
       if (!entry) continue
-      const tile = fieldCell(pile.a, pile.b, g.width)
+      const tile = fieldCell(pile.a, pile.b, g.width, g.height)
       if (tile == null || !isVisible(g, tile)) continue
       const depth = depthAtX(g, pile.a)
       const group = terrainGroups.get(depth)
       if (!group) continue
       const localA = g.mode === 'journey' ? pile.a - regionX(depth, g.frontier, g) : pile.a
-      const i = cell(pile.a, pile.b, g.width)
+      const i = cell(pile.a, pile.b, g.width, g.height)
       const floor = group.ground?.(localA, pile.b) ?? (i != null ? elevationAt(g, i) : 0)
       const color = itemTint(entry)
       const phase = time * 2.1 + pile.id * 1.7
@@ -1230,7 +1230,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       const depth = depthAtX(g, p.a)
       const group = terrainGroups.get(depth)
       const localA = g.mode === 'journey' ? p.a - regionX(depth, g.frontier, g) : p.a
-      const i = cell(p.a, p.b, g.width)
+      const i = cell(p.a, p.b, g.width, g.height)
       const base = group?.ground?.(localA, p.b) ?? (i != null ? elevationAt(g, i) : 0)
       for (let k = 0; k < 2; k++) {
         const phase = (time * 0.85 + k * 0.5 + p.player * 0.13) % 1
@@ -1285,7 +1285,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     for (const [i, s] of (l.sites ?? []).entries()) {
       const owner = s.progress >= 60 ? 0 : s.progress <= -60 ? 1 : null
       const color = owner === 0 ? '#63f7d7' : owner === 1 ? '#ff5d52' : '#8c7b5a'
-      const base = elevationAt(g, cell(s.a, s.b, g.width)) || 0
+      const base = elevationAt(g, cell(s.a, s.b, g.width, g.height)) || 0
       put(model('rookPost/' + color, b => {
         b(0, 0, 0, 6, 24, 6, '#303641')
         b(0, 2, 0, 8, 3, 8, color)
@@ -1350,7 +1350,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       ferryGun(block)
     }
     for (const s of l.sites) {
-      const base = elevationAt(g,cell(s.a,s.b,g.width))
+      const base = elevationAt(g,cell(s.a,s.b,g.width, g.height))
       if (s.progress != null) put(pingModel(s.powered ? '#5ff1cd' : s.progress < 0 ? '#ff5346' : brass),lit,s.a,base,s.b)
       if (s.name === 'Winch') {
         winchModel(block, s, base)
@@ -1439,7 +1439,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       if (!isResonatorDetector(g, tower.type)) continue
       const radius = detectorRange(g, tower)
       if (!radius) continue
-      const col = x(tower.i, g.width), row = y(tower.i, g.width), base = elevationAt(g, tower.i)
+      const col = x(tower.i, g.width), row = boardRow(g, tower.i), base = elevationAt(g, tower.i)
       circle(col, row, radius, paint('#527d83'), ring, base + 0.016)
       const phase = ((g.tick + tower.i) % 46) / 46
       if (phase > 0.12) circle(col, row, radius * phase, paint('#7be4e9'), ring, base + 0.025)
@@ -1473,7 +1473,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       for (const unit of gatheringStormPendingUnits(g)) {
         character(unit, false, time, g)
         if (unit.newcomer) {
-          const i = cell(unit.a, unit.b, g.width)
+          const i = cell(unit.a, unit.b, g.width, g.height)
           const base = i != null ? elevationAt(g, i) : 0
           circle(unit.a, unit.b, 0.42, paint('#ffd778'), ring, base + 0.035)
         }
@@ -1486,7 +1486,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
         continue
       }
       if (u.task !== 'bearer' || u.team == null) character(u, false, time, g, friendly)
-      const [a,b] = position(u,g.width)
+      const [a,b] = position(u, g)
       const base = elevationAt(g,u.i)
       const field = rules.wave.enemies?.[u.type]?.shieldField
       if (field) circle(a, b, field.radius, paint(u.boss ? '#b28cff' : '#63c9de'), ring, base + 0.03)
@@ -1524,7 +1524,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
     drawEffects(g, time, (a, b) => {
       const depth = depthAtX(g, a)
       const local = g.maul || g.mode === 'journey' ? a - regionX(depth, g.frontier, g) : a
-      return terrainGroups.get(depth)?.ground?.(local, b) ?? elevationAt(g, cell(a, b, g.width))
+      return terrainGroups.get(depth)?.ground?.(local, b) ?? elevationAt(g, cell(a, b, g.width, g.height))
     })
     const front = terrainGroups.get(g.frontier)
     if (front?.portal?.visible) {
@@ -1683,7 +1683,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       drawCamp(g, regionX(depth, g.frontier, g), sectorWidth(g, depth), depth === g.frontier, pov, time)
     if (preview) {
       const { i, type, valid } = preview
-      if (valid) put(fort(type, 0, null, false), ghost, x(i, g.width), elevationAt(g, i), y(i, g.width))
+      if (valid) put(fort(type, 0, null, false), ghost, x(i, g.width), elevationAt(g, i), boardRow(g, i))
     }
     if (g.maul) {
       for (let row = 0; row < H; row++) {

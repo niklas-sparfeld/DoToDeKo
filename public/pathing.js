@@ -8,7 +8,7 @@ import { traceMovement } from './voxel-world.js'
 import { soilStateSignature } from './soil-ground.js'
 import { rules, structure } from './config.js'
 import {
-  position, sectorStart, sectorOf, W, H, WOODS, END, x, y, fieldCell, fieldMargin, fieldTile, areaAt,
+  position, sectorStart, sectorOf, W, H, FIELD_H, END, x, y, fieldCell, fieldMargin, fieldTile, areaAt,
   mapAt, localTile, treeAt, localTree, sectorEnd, yardBarricadeAt, worldRevision,
   boardHeight, boardTiles, boardRow, isGreatwood, isThreeWatches, isForestBoard, isRouteBoard, routeRevision,
 } from './world.js'
@@ -25,17 +25,17 @@ function routeGeometry(g, profile = null) {
   if (!cache || cache.revision !== worldRevision() || cache.seed !== g.seed ||
       cache.mode !== g.mode || cache.area !== g.area || cache.depth !== g.depth ||
       cache.routeBoard !== isRouteBoard(g) || cache.frontier !== g.frontier ||
-      cache.width !== g.width || cache.blocks !== g.blocks ||
+      cache.width !== g.width || cache.height !== g.height || cache.blocks !== g.blocks ||
       cache.blocksLength !== g.blocks?.length || cache.savedLanes !== g.savedLanes ||
       cache.branch !== g.branch ||
       cache.light !== g.light || cache.profileSig !== sig ||
       cache.soilSig !== soilSig ||
       cache.geometryRevision !== geometryRev) {
     const width = g.width ?? W
-    const size = isForestBoard(g) ? boardTiles(g) : width * (H + 2 * WOODS)
+    const size = width * (g.height ?? FIELD_H)
     cache = {
       revision: worldRevision(), seed: g.seed, mode: g.mode, area: g.area, depth: g.depth,
-      routeBoard: isRouteBoard(g), frontier: g.frontier, width, blocks: g.blocks,
+      routeBoard: isRouteBoard(g), frontier: g.frontier, width, height: g.height, blocks: g.blocks,
       blocksLength: g.blocks?.length, savedLanes: g.savedLanes, branch: g.branch,
       light: g.light, profile, profileSig: sig, geometryRevision: geometryRev, soilSig,
       playerOpen: new Uint8Array(size),
@@ -69,7 +69,7 @@ function buildTileGeometry(g, cache, i) {
   const area = g.mode === 'journey' ? areaAt(sector, g) : g.area
   const depth = g.mode === 'journey' ? sector : g.depth ?? sector
   const localA = x(i, width) - x(sectorStart(g, sector), width)
-  const row = y(i, width)
+  const row = boardRow(g, i)
   const tree = g.maul ? treeAt(g, i) : localTree(map, local)
   const obstacles = tree ? null : staticTileObstacles(g, i, area, sector, localA, row, map, local, cache.profile)
   const blocked = obstacles === null
@@ -132,7 +132,7 @@ function buildRoute(g, towers, goal, player, barricades, ignoreTowers = false, i
   cost[goal] = 0
   const geometry = routeGeometry(g, profile)
   const openStatus = player ? geometry.playerOpen : geometry.raiderOpen
-  const outerStart = width * (isForestBoard(g) ? height : H)
+  const outerStart = width * height
   function open(i) {
     if (i >= outerStart && (!fieldTile(g, i) || (player && !ignoreFog && isHidden(g, i)))) return false
     if (i < outerStart && player && !ignoreFog && isHidden(g, i)) return false
@@ -177,7 +177,7 @@ function buildRoute(g, towers, goal, player, barricades, ignoreTowers = false, i
       extra = cached
     }
     const d = cost[i] + length + extra
-    if (d >= cost[n] || edges.size && !edgeOpen(edges, i, n, width)) return
+    if (d >= cost[n] || edges.size && !edgeOpen(edges, i, n, width, g.height)) return
     cost[n] = d
     next[n] = i
     queue.push(n)
@@ -235,9 +235,9 @@ function syncRouteUnits(g, next) {
       u.p = 0
       continue
     }
-    const a = x(u.i, g.width), b = y(u.i, g.width)
+    const a = x(u.i, g.width), b = boardRow(g, u.i)
     const [na, nb] = closestGround(next, { a, b }, a, b, g)
-    u.i = fieldCell(na, nb, g.width)
+    u.i = fieldCell(na, nb, g.width, g.height)
     const step = next[u.i]
     u.to = step >= 0 && !towerAt(g, step) ? step : u.i
     u.p = 0
@@ -282,7 +282,7 @@ function routeSignature(g, goal, towers, ignoreFog = false, profile = null) {
   }
   blocked.sort()
   return [
-    goal, g.width ?? W, g.mode ?? '', g.seed ?? 0, g.frontier ?? 1, g.depth ?? 1,
+    goal, g.width ?? W, g.height, g.mode ?? '', g.seed ?? 0, g.frontier ?? 1, g.depth ?? 1,
     g.area ?? '', isRouteBoard(g), g.light?.location,
     g.branch ?? '', ignoreFog ? 1 : 0,
     geometryRevision(g), soilStateSignature(g), profileSignature(profile),
@@ -322,7 +322,7 @@ export function closestGround(paths, h, a, b, g) {
   const candidates = []
   for (let i = 0; i < paths.length; i++) {
     if (paths[i] < 0) continue
-    const cx = x(i, width), cy = y(i, width)
+    const cx = x(i, width), cy = boardRow(g, i)
     const u = Math.max(cx - 0.49, Math.min(a, cx + 0.49))
     const v = Math.max(cy - 0.49, Math.min(b, cy + 0.49))
     candidates.push({ cx, cy, u, v, d: Math.hypot(u-a,v-b) })
@@ -363,15 +363,15 @@ export function clearPath(u, [a, b], paths, g, profileMode) {
   const sx = Math.sign(dx),
     sy = Math.sign(dy)
   let i = u.i
-  const end = fieldCell(a, b, width)
+  const end = fieldCell(a, b, width, g.height)
   if (end == null) return false
   while (i !== end) {
-    const cx = x(i, width), cy = y(i, width)
+    const cx = x(i, width), cy = boardRow(g, i)
     const tx = cx === x(end, width) ? Infinity : (cx + sx * 0.5 - u.a) / dx
-    const ty = cy === y(end, width) ? Infinity : (cy + sy * 0.5 - u.b) / dy
+    const ty = cy === boardRow(g, end) ? Infinity : (cy + sy * 0.5 - u.b) / dy
     if (tx <= ty && paths[i + sx] < 0) return false
-    if (ty <= tx && !(paths[fieldCell(cx, cy + sy, width)] >= 0)) return false
-    i = fieldCell(cx + (tx <= ty ? sx : 0), cy + (ty <= tx ? sy : 0), width)
+    if (ty <= tx && !(paths[fieldCell(cx, cy + sy, width, g.height)] >= 0)) return false
+    i = fieldCell(cx + (tx <= ty ? sx : 0), cy + (ty <= tx ? sy : 0), width, g.height)
     if (!(paths[i] >= 0)) return false
   }
   if (profile) {
@@ -403,7 +403,7 @@ export function displaceMarcher(g, u, tiles, point) {
   const last = route.length - 2
   let target = 0, best = Infinity
   for (let k = 0; point && k <= last; k++) {
-    const d = Math.hypot(x(route[k], g.width) - point[0], y(route[k], g.width) - point[1])
+    const d = Math.hypot(x(route[k], g.width) - point[0], boardRow(g, route[k]) - point[1])
     if (d < best) {
       best = d
       target = k
@@ -418,14 +418,14 @@ export function displaceMarcher(g, u, tiles, point) {
   // Check each traversed segment in order, including the fractional first
   // and last ones. A chord between endpoints would cut across maze corners.
   const direction = Math.sign(q - current)
-  let [a,b] = position(u, g.width)
+  let [a,b] = position(u, g)
   let at = current
   for (let k = idx; direction && k >= 0 && k < route.length-1; k += direction) {
     const next = direction > 0 ? Math.min(q, distance[k+1]) : Math.max(q, distance[k])
     const f = (next-distance[k]) / (distance[k+1]-distance[k])
-    const col = x(route[k], g.width), row = y(route[k], g.width)
+    const col = x(route[k], g.width), row = boardRow(g, route[k])
     const endA = col + (x(route[k+1], g.width)-col)*f
-    const endB = row + (y(route[k+1], g.width)-row)*f
+    const endB = row + (boardRow(g, route[k+1])-row)*f
     const hit = sweep(g, g.next, a, b, endA, endB)
     if (hit < 1) {
       q = at + (next-at)*Math.max(0, hit-1e-7)

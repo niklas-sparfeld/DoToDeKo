@@ -2,7 +2,7 @@
 // Pure data and logic are separated from the shared AudioContext in
 // combat-audio.js so desktop browsers, hidden tabs and tests can stay safe.
 import { combatAudio, listenerFor, panFor } from './combat-audio.js'
-import { x, y } from './world.js'
+import { x, boardRow } from './world.js'
 import { RIFLE } from './rifle.js'
 
 export const AUDIO_STORAGE = Object.freeze({
@@ -691,7 +691,7 @@ export function createSoundEffectTracker(options = {}) {
         finished.push({
           ...tower,
           a: Number.isInteger(width) && Number.isFinite(tower.i) ? x(tower.i, width) : 0,
-          b: Number.isInteger(width) && Number.isFinite(tower.i) ? y(tower.i, width) : 0,
+          b: Number.isInteger(width) && Number.isFinite(tower.i) ? boardRow(g, tower.i) : 0,
           own: currentSeat != null && tower.owner === currentSeat,
         })
       }

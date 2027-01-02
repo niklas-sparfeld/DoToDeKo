@@ -2,7 +2,7 @@ import { moveBody, topAt, campOpen } from './voxel-world.js'
 import { worldPolicy, isTrenchworks, shovelAllowed } from './world-policy.js'
 import { resolveMovementProfile, rifleBlastStride } from './movement.js'
 import { botMove } from './camp-ai.js'
-import { cell, worldCell, isGreatwood, boardHeight, fieldCell, x, y, position } from './world.js'
+import { cell, worldCell, isGreatwood, fieldCell, x, boardRow, position } from './world.js'
 import { greatwoodDeath } from './greatwood.js'
 import { creditKill } from './stats.js'
 import { pushNotice } from './notices.js'
@@ -496,7 +496,7 @@ export function stepRifles(g) {
     // Raiders move by route progress. Only rifle tracing needs a fixed pose.
     delete u.a
     delete u.b
-    const [a, b] = position(u, g.width)
+    const [a, b] = position(u, g)
     u.a = a; u.b = b
     const floor = topAt(g, a, b, rifleRadius)
     u.z = Number.isFinite(floor) ? floor : 0
@@ -629,7 +629,7 @@ function fillerTargetSites(g) {
 }
 
 function siteTile(g, site) {
-  return fieldCell(site.a, site.b, g.width, boardHeight(g))
+  return fieldCell(site.a, site.b, g.width, g.height)
 }
 
 function chooseFillerSite(g, f, sites) {
@@ -711,13 +711,13 @@ function stepMixedFillers(g, store, tealTargets, redTargets, structures) {
       if (!(next >= 0)) {
         const [a, b] = closestGround(paths, f, f.a, f.b, g)
         f.a = a; f.b = b
-        f.i = fieldCell(a, b, g.width, boardHeight(g)) ?? f.i
+        f.i = fieldCell(a, b, g.width, g.height) ?? f.i
         next = paths[f.i]
       }
       const near = Math.hypot(f.a - site.a, f.b - site.b) <= radius - 0.35
       if (!near) {
         let point
-        if (next >= 0 && next !== f.i) point = [x(next, g.width), y(next, g.width)]
+        if (next >= 0 && next !== f.i) point = [x(next, g.width), boardRow(g, next)]
         else point = [site.a, site.b]
         const dx = point[0] - f.a, dy = point[1] - f.b
         const d = Math.hypot(dx, dy)
@@ -726,7 +726,7 @@ function stepMixedFillers(g, store, tealTargets, redTargets, structures) {
           const a0 = f.a, b0 = f.b
           slide(g, paths, f, f.a + dx / d * speed, f.b + dy / d * speed)
           moved = Math.hypot(f.a - a0, f.b - b0) > 1e-4
-          f.i = fieldCell(f.a, f.b, g.width, boardHeight(g)) ?? f.i
+          f.i = fieldCell(f.a, f.b, g.width, g.height) ?? f.i
           f.to = Number.isInteger(next) && next >= 0 ? next : f.i
           const ground = topAt(g, f.a, f.b, rifleRadius)
           if (Number.isFinite(ground)) f.z = ground

@@ -10,7 +10,7 @@ import { step } from '../public/sim.js'
 import { rules, waves, currentWave, waveScale, waveSize, heroStats } from '../public/config.js'
 import { availableCharacters, towerLimit } from '../public/expedition.js'
 import {
-  x, y, position, sectorEnd, sectorStart, boardTiles, boardHeight, greatwoodKeepTile,
+  x, boardRow, position, sectorEnd, sectorStart, boardTiles, boardHeight, greatwoodKeepTile,
   GREATWOOD_ENTRIES, GREATWOOD_RINGS, isGreatwood, worldCell, mapAt, buildableAt,
 } from '../public/world.js'
 import { capture as ringCapture, radius as ringRadius } from '../public/camp-map.js'
@@ -197,7 +197,7 @@ function originBandForUnit(u, g) {
   let best = null, bestD = Infinity
   const width = g.width
   const [ua, ub] = Number.isFinite(u.a) && Number.isFinite(u.b)
-    ? [u.a, u.b] : [x(u.i, width), y(u.i, width)]
+    ? [u.a, u.b] : [x(u.i, width), boardRow(g, u.i)]
   for (const entry of mapAt(g, 0).entries) {
     const d = Math.hypot(ua - entry.a, ub - entry.b)
     if (d < bestD) { bestD = d; best = entry.id }
@@ -344,13 +344,13 @@ function makeTelemetry(g, config) {
 
   function bandsForTower(g, tile) {
     const bands = []
-    const tx = x(tile, g.width), ty = y(tile, g.width)
+    const tx = x(tile, g.width), ty = boardRow(g, tile)
     const range = 5.5
     for (const item of config?.coverage || []) {
       // config.coverage is built lazily from paths; see coveragePaths below.
       for (const pt of item.path) {
-        if (Math.abs(x(pt, g.width) - tx) <= range && Math.abs(y(pt, g.width) - ty) <= range &&
-            Math.hypot(x(pt, g.width) - tx, y(pt, g.width) - ty) <= range) {
+        if (Math.abs(x(pt, g.width) - tx) <= range && Math.abs(boardRow(g, pt) - ty) <= range &&
+            Math.hypot(x(pt, g.width) - tx, boardRow(g, pt) - ty) <= range) {
           if (!bands.includes(item.band)) bands.push(item.band)
           break
         }
@@ -385,11 +385,11 @@ function makeTelemetry(g, config) {
   function coverageBandsForTower(g, tile, stats) {
     const paths = ensureCoveragePaths(g)
     const range = (stats?.range ?? 4) + 1.5
-    const tx = x(tile, g.width), ty = y(tile, g.width)
+    const tx = x(tile, g.width), ty = boardRow(g, tile)
     const bands = []
     for (const item of paths) {
       for (const pt of item.path) {
-        if (Math.hypot(x(pt, g.width) - tx, y(pt, g.width) - ty) <= range) {
+        if (Math.hypot(x(pt, g.width) - tx, boardRow(g, pt) - ty) <= range) {
           bands.push(item.band)
           break
         }
@@ -634,7 +634,7 @@ function makeTelemetry(g, config) {
       const ring = greatwoodRingAt(g, now.ring)
       if (ring && record.radiusEntry == null) {
         const [ua, ub] = Number.isFinite(now.a) && Number.isFinite(now.b)
-          ? [now.a, now.b] : [x(now.i, g.width), y(now.i, g.width)]
+          ? [now.a, now.b] : [x(now.i, g.width), boardRow(g, now.i)]
         if (Math.hypot(ua - ring.a, ub - ring.b) <= ringRadius) {
           record.radiusEntry = g.tick
           event('bearer-radius-entry', { id, wave: record.wave, band: record.band, ring: record.ring })
@@ -654,7 +654,7 @@ function makeTelemetry(g, config) {
         const ring = greatwoodRingAt(g, record.ring)
         if (cur && ring) {
           const [ua, ub] = Number.isFinite(cur.a) && Number.isFinite(cur.b)
-            ? [cur.a, cur.b] : [x(cur.i, g.width), y(cur.i, g.width)]
+            ? [cur.a, cur.b] : [x(cur.i, g.width), boardRow(g, cur.i)]
           if (Math.hypot(ua - ring.a, ub - ring.b) <= ringRadius) record.radiusEntry = g.tick
         }
       }
@@ -797,10 +797,10 @@ function makeTelemetry(g, config) {
         if (shot && g.tick === (shot.time ?? -1)) exchange = loopTick
       }
       const keep = greatwoodKeepTile(g)
-      const kx = x(keep, g.width), ky = y(keep, g.width)
+      const kx = x(keep, g.width), ky = boardRow(g, keep)
       for (const u of g.units ?? []) {
         if (!(u.hp > 0) || u.task === 'bearer') continue
-        const [ua, ub] = position(u, g.width)
+        const [ua, ub] = position(u, g)
         if (Math.hypot(ua - kx, ub - ky) < 10) { approach = loopTick; break }
       }
       const contactWave = state.activeWave?.wave ?? null
@@ -972,10 +972,10 @@ function makeTelemetry(g, config) {
         event('first-exchange', { wave: contactWave })
       }
       const keep = greatwoodKeepTile(g)
-      const kx = x(keep, g.width), ky = y(keep, g.width)
+      const kx = x(keep, g.width), ky = boardRow(g, keep)
       for (const u of g.units ?? []) {
         if (!(u.hp > 0) || u.task === 'bearer') continue
-        const [ua, ub] = position(u, g.width)
+        const [ua, ub] = position(u, g)
         if (Math.hypot(ua - kx, ub - ky) < 10) {
           if (bucket.keepApproach == null) {
             bucket.keepApproach = loopTick
@@ -1083,7 +1083,7 @@ function makeTelemetry(g, config) {
           const targetRing = h.target != null
             ? null
             : rings.find(r => ringKnown(g, r) && Number.isInteger(destTile) &&
-                Math.abs(r.a - x(destTile, g.width)) <= 2 && Math.abs(r.b - y(destTile, g.width)) <= 2) ?? null
+                Math.abs(r.a - x(destTile, g.width)) <= 2 && Math.abs(r.b - boardRow(g, destTile)) <= 2) ?? null
           if (targetRing || h.type === 'ranger') {
             state.ringTravelActive.set(key, {
               seat: key, role, wave: g.wave,

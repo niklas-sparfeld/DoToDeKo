@@ -381,6 +381,7 @@ export function storedGame(state) {
       state.forestRevision !== undefined || state.buildingShares !== undefined ||
       state.act1Economy !== undefined || state.discovered !== undefined) return false
   const branch = state.branch !== undefined
+  if (!branch && state.height !== undefined) return false
   if (branch && (state.area !== 'forest' || state.width !== FOREST_WIDTH || state.height !== FOREST_HEIGHT ||
       state.depth !== 5 || state.frontier !== 10 || typeof state.standalone !== 'string' ||
       state.light !== undefined || state.camp !== undefined || state.savedLanes !== undefined ||
@@ -417,7 +418,7 @@ export function storedGame(state) {
   if (!['plan', 'play', 'lost'].includes(state.phase)) return false
   if (!branch && state.mode === 'endless' && hasCampaignEconomy(state) &&
       state.frontier !== state.depth) return false
-  const tiles = state.width * (branch ? boardHeight(state) : H)
+  const tiles = state.width * boardHeight(state)
   if (![state.frontier, state.depth, state.tick, state.wave].every(Number.isInteger)) return false
   if (state.frontier < 1 || state.depth < 1 || state.tick < 0 || state.wave < 0) return false
   if (state.personalGold !== undefined && (!isRecord(state.personalGold) ||

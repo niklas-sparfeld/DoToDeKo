@@ -209,7 +209,7 @@ export function createBuilderControls(app, {
     if (selection.kind === SELECTION.INSPECT) {
       const unit = g.units?.find(u => u.id === selection.inspectId)
       if (unit) {
-        const [a, b] = position(unit, g.width)
+        const [a, b] = position(unit, g)
         view.focus(a, b)
       }
     }
@@ -286,10 +286,10 @@ export function createBuilderControls(app, {
       ? (mini ? friendlyAtWorld(g, point) : friendlyAtScreen(g, e.clientX, e.clientY))
       : null
     const ally = g.allies?.find(u => u.structure && (mini ? (() => {
-      const [a, b] = position(u, g.width)
+      const [a, b] = position(u, g)
       return Math.hypot(a - point[0], b - point[1]) < 0.9
     })() : u.i === i))
-    if (unit) { sendOrder('attack', null, { id: unit.id, queue }); markLocalOrder('attack', position(unit, g.width)) }
+    if (unit) { sendOrder('attack', null, { id: unit.id, queue }); markLocalOrder('attack', position(unit, g)) }
     else if (ally && ally.hp < ally.max) { sendOrder('repair', null, { id: ally.id }); markLocalOrder('repair', point) }
     else if (friendly) { sendFollow(friendly, queue); markLocalOrder('follow', point) }
     else if (i != null || !mini) { sendOrder('move', i, { a: point[0], b: point[1], nearest: true, queue }); markLocalOrder('move', point) }

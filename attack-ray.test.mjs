@@ -47,7 +47,7 @@ test('Watchtower and Spire ignore themselves, skip blocked targets and hold fire
     assert.deepEqual(g.shots[0].target, [7,10])
   }
   const g = fresh('camp', 1, 7)
-  const gun = { ...tower(8, 0), i: cell(8, 5, g.width) }
+  const gun = { ...tower(8, 0), i: cell(8, 5, g.width, g.height) }
   g.towers.push(gun)
   assert.equal(attackRay(g, gun, { a: 12, b: 5 }).clear, false)
 })
@@ -105,7 +105,7 @@ test('friendly tower fire applies armor, shields and vulnerability only to activ
   const builder = g.party.find(p => p.player === 2)
   const inactive = g.party.find(p => p.player === 3)
   inactive.active = false
-  for (const h of [builder, inactive]) Object.assign(h, station(cell(8, 10, g.width), g.width))
+  for (const h of [builder, inactive]) Object.assign(h, station(cell(8, 10, g.width, g.height), g.width, g.height))
   hero.shield = 1
   hero.shieldTicks = 20
   hero.vuln = 25
@@ -151,8 +151,8 @@ test('friendly blasts behind cover stay safe and Frost line hits chill for the t
     const hidden = g.party.find(p => p.player === 2)
     g.towers.push({ ...tower(7, type), level: 1 })
     const stats = rules.towers[type].levels[1]
-    Object.assign(visible, station(cell(8.5, 10, g.width), g.width), { a: 8.5, b: 10 })
-    Object.assign(hidden, station(cell(10.75, 10, g.width), g.width), { a: 10.75, b: 10 })
+    Object.assign(visible, station(cell(8.5, 10, g.width, g.height), g.width, g.height), { a: 8.5, b: 10 })
+    Object.assign(hidden, station(cell(10.75, 10, g.width, g.height), g.width, g.height), { a: 10.75, b: 10 })
     target(g, 9.25).stun = 10
     const hiddenHp = hidden.hp
     step(g)
@@ -184,7 +184,7 @@ test('Ember and Frost blasts also hit exposed friendly heroes and chill them', (
     const start = hero.hp, baseSpeed = heroSpeed(hero)
     const stats = rules.towers[type].levels[0]
     g.towers = [{ ...tower(11, type), ready: 0 }]
-    Object.assign(hero, { a: 9.8, b: 10.9, i: cell(9.8, 10.9, g.width), to: cell(9.8, 10.9, g.width) })
+    Object.assign(hero, { a: 9.8, b: 10.9, i: cell(9.8, 10.9, g.width, g.height), to: cell(9.8, 10.9, g.width, g.height) })
     target(g, 9, 10).stun = 10
     step(g)
     const expected = Math.max(1, Math.round(stats.magic))
