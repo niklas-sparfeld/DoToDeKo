@@ -18,11 +18,10 @@ import { blueprintOrder, ghostBlocked, inBuildRange, preview, placeTower, castSk
 import { halt, clearOrders, revive, distance, clearBuffs, clearStatus, tickStatus } from './units.js'
 import { reap } from './rewards.js'
 import { stepCamp, stepRifles } from './camp.js'
-import { stepRange } from './range.js'
 import { resolveRifleEffects } from './rifle-field.js'
-import { isTrenchworks } from './world-policy.js'
+import { canUseRifle } from './rifle-skills.js'
 import { tickTowerSoilLeveling, soilLeveling, commitLevelSite, snapshotGround, restoreGroundSnapshot } from './construction.js'
-import { winchCrew, flagBattle, captureLight, movePatrols, resolveLight, waveStep } from './light.js'
+import { winchCrew, captureLight, movePatrols, resolveLight, waveStep } from './light.js'
 import { isRookArena, stepRook, spawnRookStream, rookDefeated } from './rook.js'
 import { updateExploration, isVisible } from './explore.js'
 import { invisibleRoundFor, targetableUnit, waveSpawnType } from './invisible.js'
@@ -583,7 +582,7 @@ function engage(g, u) {
 }
 
 function fight(g, h, down = h.respawn > 0) {
-  h.cool = h.cool.map((n) => Math.max(0, n - 1))
+  if (h.cool) h.cool = h.cool.map((n) => Math.max(0, n - 1))
   if (down) {
     if (isGreatwood(g)) return
     if (h.respawn > 0 && !--h.respawn) revive(g, h)
@@ -712,7 +711,6 @@ export function step(g) {
   if (isMaulMatch(g)) return stepMaul(g, walk)
   if (finishDefeatedRook(g, true)) return
   tickPings(g)
-  if (g.range) return stepRange(g)
   if (g.camp) return stepCamp(g)
   const defense = watchDefense(g)
   if (defense?.reveal?.(g)) return
@@ -724,11 +722,15 @@ export function step(g) {
   dispatchBlueprintJobs(g)
   if (g.light && g.phase === 'play') movePatrols(g, travel)
   if (isGreatwood(g) && g.phase === 'play') moveGreatwoodPatrols(g)
-  const rifles = flagBattle(g) || isGreatwood(g) || isTrenchworks(g) ? stepRifles(g) : null
+  // Unscheduled fields stamp shots and terrain edits with the incoming tick.
+  const wave = defense || g.phase !== 'play' ? null : currentWave(g)
+  const scheduled = !!(defense || wave)
+  if (!scheduled && g.phase === 'play') g.tick++
+  const rifles = stepRifles(g)
   updateExploration(g)
   updateGroundItems(g)
   if (g.phase === 'plan') {
-    if (isTrenchworks(g)) resolveRifleEffects(g, g.trench)
+    if (rifles && canUseRifle(g)) resolveRifleEffects(g, rifles)
     if (!defense) return tickPlanPhase(g)
     if (defense.ready(g)) beginWave(g)
     return
@@ -737,8 +739,8 @@ export function step(g) {
   g.shots = g.shots.filter((s) => --s.life > 0)
   if (g.area === 'ruins') return stepRuins(g, rifles)
   if (defense) defense.beforeMovement?.(g)
-  else spawnWave(g, currentWave(g), sectorStart(g))
-  resolveBreaches(g, defense, marchRaiders(g))
+  else if (wave) spawnWave(g, wave, sectorStart(g))
+  if (g.units.length) resolveBreaches(g, defense, marchRaiders(g))
   if (rifles) resolveRifleEffects(g, rifles)
   fireTowers(g, defense?.weapons)
   if (isGreatwood(g)) fireGreatwoodSiege(g)
@@ -752,6 +754,7 @@ export function step(g) {
   if (finishDefeatedRook(g)) return
   reap(g, defense)
   tickTimers(g)
+  if (!scheduled) return
   if (finishDefeatedRook(g)) return
   if (stepLight(g)) return
   if (stepRookEncounter(g)) return

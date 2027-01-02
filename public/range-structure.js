@@ -223,9 +223,7 @@ export function applyRangeStructureBatch(g, batch) {
   return result
 }
 
-export function expireRangeStructureEvents(g) {
-  const r = g?.range
-  if (!r) return []
+export function expireStructureEvents(r) {
   const events = Array.isArray(r.structureEvents) ? r.structureEvents : []
   const time = Number.isInteger(r.time) ? r.time : 0
   r.structureEvents = events.filter(event =>

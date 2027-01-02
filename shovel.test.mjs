@@ -266,6 +266,18 @@ test('blasts cut soil with TD route validation and preserve the last valid terra
   })
   assert.equal(result.terrain.changed, true)
   assert.ok(trenchDepthAt(g, tile(10, 10)) > 0)
+  // This open patch overlaps a building foundation on the practice layout.
+  // Its central columns must all be cut on this board.
+  applyRangeWorldBatch(g, {
+    generation: g.trench.generation, tick: 2,
+    impacts: [{
+      tick: 2, projectileId: 2, shooterId: 1, role: 'ranger', weapon: 'explosive',
+      origin: { a: 20, b: 3, z: 0.02 }, direction: { a: 0, b: 0, z: -1 },
+      radiusVoxels: 32, energy: 120,
+    }],
+  })
+  for (const dx of [-0.1, 0, 0.1]) for (const dy of [-0.1, 0, 0.1])
+    assert.ok(groundFloor(g, 20 + dx, 3 + dy) < 0, 'no phantom foundation')
   const revision = g.trench.terrain.revision
   // Build a barrier with only a single gap, then seal that gap with a blast.
   g.towers = []

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fresh, step, snapshotState, restoreState, endlessWorlds, resolveMode } from './public/game.js'
 import { act } from './tests/helpers.mjs'
+import { waves, currentWave, waveSize } from './public/config.js'
 import { isAct1 } from './public/building-slots.js'
 import { worldPolicy, resolveWorldPolicy, SPRENGLPATZ_ID } from './public/world-policy.js'
 import { queueRangeImpact, createRangeImpact, RANGE_GRENADE_REFILL_TICKS } from './public/range-impact.js'
@@ -55,6 +56,9 @@ test('Sprengplatz is an Endless-only, non-numbered entry with explicit policy', 
   assert.equal(g.world, 'sprengplatz')
   assert.equal(g.phase, 'play')
   assert.equal(g.camp, undefined)
+  assert.deepEqual(waves(g), [])
+  assert.equal(currentWave(g), null)
+  assert.equal(waveSize(g), 0)
   assert.equal(isAct1(g), false)
   assert.equal(content('world', 'sprengplatz', 'name'), 'Sprengplatz')
   assert.deepEqual(worldPolicy(g), {
@@ -96,6 +100,33 @@ test('the range spawns directly as Rifleman with launcher, pistol and refilling 
   assert.equal(f.grenades.explosive, 0)
   ticks(g, RANGE_GRENADE_REFILL_TICKS + 2)
   assert.equal(f.grenades.explosive, 1)
+})
+
+test('two simultaneous rockets resume in flight and settle in one batch without starting a wave', () => {
+  const g = range()
+  for (const seat of [1, 2]) {
+    deploy(g, seat)
+    fire(g, seat)
+  }
+  step(g)
+  assert.equal(g.range.rockets.length, 2)
+  assert.equal(act(g, { kind: 'pause', paused: true }, 1), undefined)
+  const snapshot = JSON.parse(JSON.stringify(snapshotState(g)))
+  ticks(g, 10)
+  assert.deepEqual(JSON.parse(JSON.stringify(snapshotState(g))), snapshot)
+  const restored = {}
+  assert.equal(restoreState(restored, snapshot), true)
+  for (const board of [g, restored]) {
+    assert.equal(act(board, { kind: 'pause', paused: false }, 1), undefined)
+    ticks(board, 12)
+    assert.equal(board.range.rockets.length, 0)
+    assert.deepEqual(board.range.lastBatch.impacts.map(hit => hit.shooterId), [1, 2])
+    assert.equal(board.range.time, board.tick)
+    assert.equal(board.units.length, 0)
+    assert.equal(board.phase, 'play')
+  }
+  assert.deepEqual(restored.range.lastBatch, g.range.lastBatch)
+  assert.deepEqual(restored.range.edits, g.range.edits)
 })
 
 test('rocket and explosive impacts use the authoritative shape and edit cover', () => {

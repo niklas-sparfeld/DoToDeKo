@@ -14,7 +14,7 @@ import {
   selectWeapon, selectWeaponSlot, cycleWeapon, toggleScope, isGrenade, isPrimary,
   ownedItems, syncAmmo, rifleSpread, itemId, meleeItem,
 } from './rifle.js'
-import { worldPolicy, isSprengplatz, isTrenchworks, shovelAllowed } from './world-policy.js'
+import { worldPolicy, isSprengplatz, isTrenchworks, shovelAllowed, soilStoreOf } from './world-policy.js'
 import { queueRangeImpact, HE_RADIUS_VOXELS, HE_ENERGY, RANGE_GRENADE_REFILL_TICKS } from './range-impact.js'
 import {
   reconcileMixedFillers, isNearFriendlySpawn, hurtMixedRifleTarget,
@@ -195,10 +195,12 @@ export function rangerShotDamage(g, target, base) {
   return rifleDamage(base, target)
 }
 
+export const canUseRifle = g => g.phase === 'play' || (g.phase === 'plan' && isTrenchworks(g))
+
 export function throwGrenade(g, h, kind, yaw, pitch) {
   if (!h || h.type !== 'ranger') return 'Rifleman controls only'
   if (g.camp?.winner != null || g.greatwood?.secured) return 'Battle over'
-  if (g.phase !== 'play' && !(isTrenchworks(g) && g.phase === 'plan'))
+  if (!canUseRifle(g))
     return g.phase === 'lost' ? 'Round over' : 'Wait for the battle'
   if (!(h.hp > 0) || h.respawn) return 'Deploy first'
   const id = itemId(kind)
@@ -474,15 +476,16 @@ function explodeGrenade(g, store, grenade) {
   const kind = grenade.kind === 'flash' ? 'flash' : 'explosive'
   const item = kind === 'flash' ? GRENADE_ITEMS.flash : GRENADE_ITEMS.explosive
   const origin = { a, b, z: z + 0.08 }
+  const terrain = soilStoreOf(g)
   store.grenadeBursts.push({
     a, b, z: origin.z, team, radius: item.radius, kind,
-    ...(g.range || g.trench ? { life: 32, id: grenade.id, player: grenade.player } : { life: 8 }),
+    ...(terrain ? { life: 32, id: grenade.id, player: grenade.player } : { life: 8 }),
   })
   if (kind === 'flash') {
     applyFlashBlast(g, store, grenade, item, origin)
     return
   }
-  if (g.range || g.trench) {
+  if (terrain) {
     queueRangeImpact(g, {
       tick: g.tick,
       projectileId: grenade.id,
@@ -547,7 +550,7 @@ function decayBlind(g, store) {
 }
 
 export function stepRifleSkills(g) {
-  if (!g || g.paused || (g.phase !== 'play' && !isTrenchworks(g))) return
+  if (!g || g.paused || !canUseRifle(g)) return
   const store = rifleBattle(g)
   if (!store) return
   const options = launcherOptions(g)
@@ -637,7 +640,7 @@ function debitTeam(g, team, cost, player) {
 function rangerContext(g, h) {
   if (!h || h.type !== 'ranger') return 'Rifleman controls only'
   if (g.camp?.winner != null || g.greatwood?.secured) return 'Battle over'
-  if (g.phase !== 'play' && !(isTrenchworks(g) && g.phase === 'plan'))
+  if (!canUseRifle(g))
     return g.phase === 'lost' ? 'Round over' : 'Wait for the battle'
   if (!(h.hp > 0) || h.respawn) return 'Deploy first'
   ensureRangerWeapon(h, launcherOptions(g))

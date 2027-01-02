@@ -1,4 +1,5 @@
 import { topAt, campOpen } from './voxel-world.js'
+import { flagBattle } from './light.js'
 import { worldPolicy, isTrenchworks } from './world-policy.js'
 import { moveRifleman, fireRifleman, advanceRifleClock, resolveRifleEffects } from './rifle-field.js'
 import { botMove } from './camp-ai.js'
@@ -18,10 +19,10 @@ import {
   ensureRangerKit, resetRangerKit, refillRangerKit, clearPlayerRangerSkills,
   clearActorRangerSkills, rangerKey, rangerShotDamage,
   normalizeRangerSkills, rangerControl, savePlayerInventory,
-  restorePlayerInventory, throwGrenade, teamPurse, PURSE_PER_SLOT, TEAM_SLOTS, rifleBattle,
+  restorePlayerInventory, throwGrenade, teamPurse, PURSE_PER_SLOT, TEAM_SLOTS, rifleBattle, canUseRifle,
 } from './rifle-skills.js'
 import {
-  RIFLE, WEAPONS, ensureRangerWeapon, starterRangerWeapon, refillRangerWeapons,
+  RIFLE, WEAPONS, LAUNCHER_ID, ensureRangerWeapon, starterRangerWeapon, refillRangerWeapons,
   resetRangerWeapon, startReload, advanceRifle, takeWeaponShot,
   traceRifle, zoneDamageFor, selectWeaponSlot, cycleWeapon, toggleScope,
   isGrenade, rifleSpread, syncAmmo,
@@ -430,18 +431,23 @@ function shoot(g, fighters, f) {
   }
 }
 
-// In mixed battles the road and lane simulations own casualties and rewards.
-// Rifle fire is for duels over flags, leaving the column to towers.
+// Apply field orders before the road or lane resolves movement and casualties.
 export function stepRifles(g) {
+  if (g.light && !flagBattle(g)) return null
+  const store = rifleBattle(g)
+  if (!store) return null
   reconcileMixedFillers(g)
-  const l = rifleBattle(g) ?? (g.greatwood.rifle ??= {
-    time: 0, shots: [], deaths: [], nextRifleId: 1, grenades: [],
-    grenadeBursts: [], fillers: [], nextFillerId: 1, saved: {}, buyOrders: [],
-  })
-  advanceRifleClock(l)
-  const store = l
+  advanceRifleClock(store)
   const trench = isTrenchworks(g)
-  const teal = (g.party ?? []).filter(h => h.type === 'ranger' && !h.respawn && h.hp > 0)
+  const teal = []
+  for (const actor of g.party) {
+    if (actor.type !== 'ranger') continue
+    if (Number.isFinite(actor.grenadeRefillAt) && actor.grenadeRefillAt <= store.time) {
+      actor.grenades.explosive = 1
+      delete actor.grenadeRefillAt
+    }
+    if (!actor.respawn && actor.hp > 0) teal.push(actor)
+  }
   const red = trench
     ? (g.units ?? []).filter(u => u.hp > 0 && !u.structure && !u.task)
     : (g.units ?? []).filter(u => u.task === 'bearer' && u.hp > 0)
@@ -496,9 +502,11 @@ export function stepRifles(g) {
     }
   }
   for (const f of teal) {
-    moveRifleman(g, f, l.time, f.player ? undefined : { order: botMove(g, teal, f) })
-    if (g.phase === 'play' || trench && g.phase === 'plan')
-      fireRifleman(g, l, f, { targets, onHit: hitOpponent })
+    const launcher = f.primary === LAUNCHER_ID && worldPolicy(g).launcher
+    const order = f.player ? undefined : botMove(g, teal, f)
+    moveRifleman(g, f, store.time, { order, launcher })
+    if (canUseRifle(g)) fireRifleman(g, store, f, { targets, onHit: hitOpponent, launcher })
+    else if (!f.trigger && !f.fireQueued) f.spray = 0
   }
   if (!trench) for (const u of red) {
     if (!u.hp || u.stun > 0 || g.phase !== 'play') continue
@@ -517,11 +525,11 @@ export function stepRifles(g) {
     if (u.ready > g.tick) continue
     u.pitch = Math.atan2(foe.z + 0.3 - u.z - eyeOf(u), Math.hypot(u.a - foe.a, u.b - foe.b))
     if (u.cooldown) continue
-    const aim = takeWeaponShot(u, l.time, { bot: true })
+    const aim = takeWeaponShot(u, store.time, { bot: true })
     if (!aim) continue
     for (const pellet of aim.shots) {
       const hit = traceRifle(g, tealTargets, u, pellet.yaw, pellet.pitch,
-        l.shots, l.time, u.player, { range: aim.range, weapon: aim.weapon, melee: aim.melee })
+        store.shots, store.time, u.player, { range: aim.range, weapon: aim.weapon, melee: aim.melee })
       if (!hit) continue
       const dealt = Math.max(1, Math.round(zoneDamageFor(aim.weapon, hit.zone, aim.body) *
         vulnFactor(hit.target)))
@@ -533,7 +541,7 @@ export function stepRifles(g) {
       }
       hit.target.hp = Math.max(0, hit.target.hp - dealt)
       if (!hit.target.hp) {
-        recordDeath(l.deaths, hit.target, l.time, hit.zone)
+        recordDeath(store.deaths, hit.target, store.time, hit.zone)
         if (isGreatwood(g)) {
           hit.target.input = null
           hit.target.destination = null

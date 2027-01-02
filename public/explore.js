@@ -188,7 +188,7 @@ function checkDiscoveries(g, h, depth, map) {
 export function updateExploration(g) {
   if (g.greatwood) return updateGreatwoodVision(g)
   if (boardDiscovery(g) || g.height != null) return
-  if (g.mode === 'camp') return
+  if (g.mode === 'camp' || g.range) return
   ensureExploration(g)
   if (!rules.exploration) return
   const sight = sightRadius(g)

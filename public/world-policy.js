@@ -89,6 +89,12 @@ export function isTrenchworks(value) {
 // Other destinations restart through campaign results.
 export const canResetInPlay = g => isSprengplatz(g) || isTrenchworks(g)
 
+export function soilStoreOf(g) {
+  if (isSprengplatz(g)) return g?.range ?? null
+  if (isTrenchworks(g)) return g?.trench ?? null
+  return null
+}
+
 export function worldPolicy(g) {
   if (isSprengplatz(g) && g.area === 'range') {
     const version = g.range?.version ?? g.layoutVersion
@@ -113,8 +119,7 @@ export const movementProfilesAllowed = g => worldPolicy(g).movementProfiles
 export const excavationEditsAllowed = g => worldPolicy(g).excavation
 export const shovelAllowed = g => {
   const policy = worldPolicy(g)
-  return policy.excavation && policy.movementProfiles &&
-    (isSprengplatz(g) || isTrenchworks(g))
+  return policy.excavation && policy.movementProfiles
 }
 export function soilWorldDefinition(g) {
   if (isSprengplatz(g) && g.area === 'range') return SPRENGLPATZ_DEF

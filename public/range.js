@@ -12,19 +12,15 @@ import {
 } from './rifle-skills.js'
 import { SPRENGLPATZ_ID, SPRENGLPATZ_VERSION, worldPolicy, isSprengplatz } from './world-policy.js'
 import { RANGE_SPAWN_POINTS } from './range-models.js'
-import {
-  beginRangeImpactTick, validRangeImpact,
-  RANGE_GRENADE_REFILL_TICKS,
-} from './range-impact.js'
+import { validRangeImpact, RANGE_GRENADE_REFILL_TICKS } from './range-impact.js'
 import {
   createRangeStructure, attachRangeStructure, normalizeRangeStructure, resetRangeStructure,
-  expireRangeStructureEvents, validateRangeStructureEdits,
+  validateRangeStructureEdits,
 } from './range-structure.js'
 import {
   normalizeRangeGround, resetRangeGround, validateRangeGroundEdits,
 } from './range-ground.js'
 import { validateRangeTerrainExits, RANGE_MOVEMENT_PROFILE } from './range-terrain.js'
-import { advanceRifleClock, moveRifleman, fireRifleman, resolveRifleEffects } from './rifle-field.js'
 import { normalizeMovementDebt } from './movement.js'
 
 const finite = value => typeof value === 'number' && Number.isFinite(value)
@@ -480,40 +476,6 @@ export function normalizeRangeState(g) {
 function prepareRangeExits(g) {
   if (!worldPolicy(g).excavation) return
   validateRangeTerrainExits(g)
-}
-
-function refillGrenade(f, r) {
-  if (!f.grenades) f.grenades = { flash: 0, explosive: 0 }
-  if ((f.grenades.explosive ?? 0) > 0) {
-    delete f.grenadeRefillAt
-    return
-  }
-  if (!finite(f.grenadeRefillAt)) f.grenadeRefillAt = r.time + RANGE_GRENADE_REFILL_TICKS
-  else if (r.time >= f.grenadeRefillAt) {
-    f.grenades.explosive = 1
-    delete f.grenadeRefillAt
-  }
-}
-
-export function stepRange(g) {
-  const r = g.range
-  if (!r || g.paused) return
-  const policy = worldPolicy(g)
-  g.tick++
-  advanceRifleClock(r)
-  beginRangeImpactTick(g)
-  expireRangeStructureEvents(g)
-  for (const f of g.party) {
-    if (f?.type !== 'ranger') continue
-    ensureRangeActorFields(g, f)
-    refillGrenade(f, r)
-  }
-  for (const f of g.party) {
-    if (f?.type !== 'ranger' || f.hp <= 0 || f.respawn) continue
-    moveRifleman(g, f, r.time, policy)
-    if (f.player && g.phase === 'play') fireRifleman(g, r, f, policy)
-  }
-  resolveRifleEffects(g, r)
 }
 
 export { SPRENGLPATZ_ID, SPRENGLPATZ_VERSION, RANGE_MOVEMENT_PROFILE }

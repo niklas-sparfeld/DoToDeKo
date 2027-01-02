@@ -1,3 +1,4 @@
+import { soilStoreOf } from './world-policy.js'
 import { orderQueue } from './command-groups.js'
 // Shared placement rules for both builders. Foreman previews, Engineer batch
 // previews, relocation and execution all validate cells, tower availability and
@@ -17,10 +18,8 @@ import { stepLength, walkRoute } from './pathing.js'
 import { GREATWOOD_MIDPOINT } from './greatwood-map.js'
 import { isVisible } from './explore.js'
 import { near } from './combat.js'
-import { isSprengplatz } from './world-policy.js'
-import { isSoilWorld, soilGroundOf, soilStoreOf, soilGenerationOf, commitSoilProposal } from './range-terrain.js'
-import { createRangeGroundState, attachRangeGround } from './range-ground.js'
-import { createTrenchGroundState, attachTrenchGround } from './trench-ground.js'
+import { isSoilWorld, soilGroundOf, attachWorldGround, commitSoilProposal } from './range-terrain.js'
+
 
 export const ravineHint = 'Ravine floor · Build on the raised banks or grassy approaches'
 
@@ -171,11 +170,6 @@ export function soilLeveling(g, i) {
   return { mode, depth, extraTicks: mode === 'deep' ? SOIL_LEVEL_DEEP_EXTRA_TICKS : 0 }
 }
 
-function attachWorldGround(g, state) {
-  if (isSprengplatz(g)) attachRangeGround(g, state)
-  else attachTrenchGround(g, state)
-}
-
 // Attach a temporary leveled site for preview/preview-route checks, then
 // restore the live ground without publishing any change.
 export function withLeveledSite(g, i, fn) {
@@ -183,17 +177,11 @@ export function withLeveledSite(g, i, fn) {
   if (plan.mode === 'none') return fn(plan)
   const old = soilGroundOf(g)
   if (!old) return fn(plan)
-  const generation = soilGenerationOf(g)
-  const state = isSprengplatz(g)
-    ? createRangeGroundState({ generation, revision: old.revision })
-    : createTrenchGroundState(g, { generation, revision: old.revision })
-  state.depths = new Map(old.depths)
-  state.relief = new Map(old.relief)
+  const state = {
+    ...old, depths: new Map(old.depths), relief: new Map(old.relief), revision: old.revision + 1,
+  }
   state.depths.delete(i)
   state.relief.delete(i)
-  state.revision = (old.revision ?? 0) + 1
-  state.payload = old.payload
-  state.depthsRef = old.depthsRef
   attachWorldGround(g, state)
   try {
     return fn(plan)

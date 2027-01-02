@@ -1,15 +1,15 @@
 // Server-resolved shovel actions. A completed swing carries only the actor and
 // mode; the server derives the soil hit from the actor's current aim,
 // reach and occlusion, then rechecks legality against the committed ground.
-import { W, H, mapAt, localTile, position } from './world.js'
+import { W, H, position } from './world.js'
 import { eyeOf, rifleRadius } from './camp-map.js'
 import { raycast } from './voxel-world.js'
-import { shovelAllowed, isSprengplatz } from './world-policy.js'
+import { shovelAllowed, soilStoreOf } from './world-policy.js'
 import { MAX_SOIL_DEPTH, soilColumnDepth, setSoilColumns } from './soil-ground.js'
 import { valueNoise2 } from './noise.js'
 import {
-  soilStoreOf, soilGroundOf, soilProtected, soilFoundationsOf, soilStaticVolumeOf,
-  soilMaxDepthOf, soilConstructionBlocked, commitSoilProposal, isSoilWorld, applyRangeWorldBatch,
+  soilGroundOf, soilProtected, soilFoundationsOf, soilStaticVolumeOf,
+  soilConstructionBlocked, commitSoilProposal, applyRangeWorldBatch,
 } from './range-terrain.js'
 import { flushRangeImpacts } from './range-impact.js'
 import { pushNotice } from './notices.js'
@@ -105,12 +105,7 @@ function soilTileEditable(g, col, row) {
   if (col < 0 || col >= width || row < 0 || row >= H) return false
   const index = row * width + col
   if (soilProtected(g, col, row) || soilStaticVolumeOf(g).has(index)) return false
-  if (isSprengplatz(g)) {
-    if (soilFoundationsOf(g).has(index) || g.structureState?.partsAt?.(col, row)?.length) return false
-  } else {
-    const map = mapAt(g, index)
-    if (map?.tree?.[localTile(g, index)]) return false
-  }
+  if (soilFoundationsOf(g).has(index) || g.structureState?.partsAt?.(col, row)?.length) return false
   return !soilConstructionBlocked(g, index)
 }
 
@@ -119,7 +114,7 @@ function digSoil(g, state, candidate, target, dirty) {
   const width = g.width ?? W
   const column = Math.floor((hit.b - row + 0.5) * 32) * 32 + Math.floor((hit.a - col + 0.5) * 32)
   const current = soilColumnDepth(state, index, column)
-  const stage = Math.min(soilMaxDepthOf(g), nextDigDepth(current))
+  const stage = nextDigDepth(current)
   if (stage <= current) return false
   // The broad floor lets repeated swings form a trench. A narrow, irregular
   // bank blends one cut into the next across tile seams.

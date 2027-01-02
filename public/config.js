@@ -77,6 +77,7 @@ const columns = {
 const sharedEndless = g =>
   g?.mode === 'endless' && hasCampaignEconomy(g) && !isForestBoard(g)
 function generatedWaves(g) {
+  if (g.range) return []
   const base = rules.wave.forest
   const styles = rules.wave.styles ?? []
   if (!Array.isArray(base) || !base.length || !styles.length) return base
@@ -145,6 +146,7 @@ export const waves = g => isThreeWatches(g)
           : (g?.light && columns[g.depth]) || (g ? generatedWaves(g) : rules.wave.forest)
 export const currentWave = (g) => {
   const list = waves(g)
+  if (!list.length) return null
   if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g)) return list[Math.min(list.length - 1, Math.max(0, Number(g.wave) || 0))]
   if (isGatheringStorm(g)) return list[Math.min(list.length - 1, Math.max(0, Number(g.gatheringStorm?.round ?? g.wave) || 0))]
   if (isGreatwood(g) && list.length >= 3 && g.wave >= list.length) {
@@ -155,6 +157,7 @@ export const currentWave = (g) => {
 }
 export function waveSize(g) {
   const wave = currentWave(g)
+  if (!wave) return 0
   if (isForkedPath(g) || isIronwood(g)) {
     let total = 0
     for (const packet of wave?.packets ?? []) total += packet.count ?? 0
@@ -358,7 +361,7 @@ export function waveScale(g, wave = currentWave(g)) {
   const stage = journey ? g.frontier ?? 1 : g.depth ?? 1
   const chapterIndex = staged ? Math.min(Math.max(1, stage), 3) : 0
   const chapter = staged && stage <= 3 ? rules.progression[chapterIndex - 1] : null
-  if (isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) return { areaScale: 1, cycle: 0, healthScale: 1 }
+  if (!wave || isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)) return { areaScale: 1, cycle: 0, healthScale: 1 }
   const area = areaOf(g)
   const greatwoodCycle = isGreatwood(g) &&
     waves(g).length > 0 && g.wave >= waves(g).length

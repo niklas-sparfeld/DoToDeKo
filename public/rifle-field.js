@@ -5,6 +5,7 @@ import { resolveMovementProfile, rifleBlastStride } from './movement.js'
 import { rifleRadius, rangerHeight, heightOf, eyeOf, deathMemory } from './camp-map.js'
 import { WEAPONS, LAUNCHER_ID, advanceRifle, startReload, takeWeaponShot, traceRifle } from './rifle.js'
 import { queueRangeImpact, ROCKET_SPEED, ROCKET_RADIUS_VOXELS, ROCKET_ENERGY } from './range-impact.js'
+import { expireStructureEvents } from './range-structure.js'
 import { stepRifleSkills } from './rifle-skills.js'
 import { queueShovelSwing, stepSoilWorld } from './shovel.js'
 import { shovelAllowed } from './world-policy.js'
@@ -15,6 +16,7 @@ export function advanceRifleClock(store) {
   store.time = (store.time ?? 0) + 1
   store.shots = (store.shots ?? []).filter(s => store.time - s.time < 3)
   store.deaths = (store.deaths ?? []).filter(d => store.time - d.time < deathMemory)
+  if (store.structureEvents?.length) expireStructureEvents(store)
   if (store.rocketBursts?.length)
     store.rocketBursts = store.rocketBursts.filter(burst => --burst.life > 0)
 }

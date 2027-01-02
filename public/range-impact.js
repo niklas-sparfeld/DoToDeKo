@@ -3,7 +3,7 @@
 // checked before allocating any edit state, so unknown worlds stay unchanged.
 import { GRENADE_ITEMS } from './rifle.js'
 import { MAX_IMPACT_RADIUS, MAX_IMPACT_ENERGY } from './structure-damage.js'
-import { worldPolicy, isSprengplatz, isTrenchworks } from './world-policy.js'
+import { worldPolicy, soilStoreOf } from './world-policy.js'
 
 export const ROCKET_SPEED = 1.35
 export const ROCKET_RADIUS_VOXELS = 32
@@ -69,27 +69,9 @@ export function createRangeImpact(fields) {
   return validRangeImpact(impact) ? impact : null
 }
 
-export function soilEditStore(g) {
-  if (isSprengplatz(g)) return g.range ?? null
-  if (isTrenchworks(g)) return g.trench ?? null
-  return null
-}
-
-export function beginRangeImpactTick(g) {
-  const store = soilEditStore(g)
-  if (!store) return []
-  const pending = store.pendingImpacts ?? []
-  if (!Array.isArray(pending)) {
-    store.pendingImpacts = []
-    return store.pendingImpacts
-  }
-  pending.length = 0
-  return pending
-}
-
 export function queueRangeImpact(g, fields) {
   // Early return before allocating edit state for worlds without permission.
-  const store = soilEditStore(g)
+  const store = soilStoreOf(g)
   if (!store) return false
   const policy = worldPolicy(g)
   if (!policy.structural && !policy.excavation) return false
@@ -104,7 +86,7 @@ export function queueRangeImpact(g, fields) {
 // Flush one ordered batch per tick. Keep only the latest batch so the
 // simulation never retains an unbounded event log.
 export function flushRangeImpacts(g) {
-  const r = soilEditStore(g)
+  const r = soilStoreOf(g)
   if (!r) return null
   const pending = Array.isArray(r.pendingImpacts) ? r.pendingImpacts : []
   const impacts = pending.slice()
@@ -112,7 +94,7 @@ export function flushRangeImpacts(g) {
   else r.pendingImpacts = []
   if (!impacts.length) return null
   const batch = {
-    tick: isSprengplatz(g) ? g.tick : (g.tick ?? r.time ?? 0),
+    tick: g.tick ?? r.time ?? 0,
     generation: Number.isInteger(r.generation) ? r.generation : 1,
     impacts,
   }
