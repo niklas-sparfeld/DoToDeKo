@@ -3,7 +3,8 @@
 This continues [shared RTS](shared-rts.md). Its Maul and group contracts still apply.
 Movement outcomes, coordinates, static placement masks and shared discovery
 queries are implemented. [World-controlled visibility](#world-controlled-visibility)
-is next, followed by death consequences and capability composition.
+works headlessly. Client integration comes next, followed by death
+consequences and capability composition.
 
 ## Authoring goal
 
@@ -85,8 +86,8 @@ Keep one authoritative model and delete displaced branches and tests.
    trails and Greatwood share [line tracing](../../public/discovery.js).
    Greatwood still owns reveal sources and scripted reveals. Live access
    checks, map selection and terrain rendering retain scenario branches.
-2. **Give scenarios control over visibility.** Implement the
-   [observer rules and replay checks below](#world-controlled-visibility).
+2. **Give scenarios control over visibility.** Connect the
+   [observer view below](#world-controlled-visibility) to clients.
    Preserve permanent discovery in existing encounters.
 3. **Make death behavior portable.** Trace [rewards](../../public/rewards.js),
    [splitters](../../public/forked-path.js) and Maul accounting. Capture victim,
@@ -116,11 +117,26 @@ focused and publication checks.
 
 ## World-controlled visibility
 
-**Planned.** A scenario decides what each observer can see and when that
+**Headless proof implemented.** A scenario decides what each observer can see and when that
 changes. Keep the simulation running while an observer's view is frozen.
 Players are trusted friends. Clients may receive full world state. Anti-cheat
 and new server-side secrecy or packet filtering are outside this work.
 Preserve existing command authority and private projections.
+
+[observation.js](../../public/observation.js) supplies the scenario API.
+Keep one `createObserver()` record per independent player or team in scenario
+state. Pass a side to keep its own units live through all transitions.
+Call `setVisibility(g, observer, preset, { tiles, layers })` at the transition.
+Omitting tiles or layers selects the whole field or all layers respectively.
+Use `discovery` to resume ordinary exploration. Read `observe(g, observer)`
+again after changes. Treat the results as read-only. Only the live lists
+supply candidates for interaction.
+
+The [two-team proof](../../observation.test.mjs) covers terrain, lanes,
+trees, towers by tile and units by stable ID across JSON snapshot replay.
+No shipped world opts in yet. The first playable integration still needs
+scenario save validation, client snapshot delivery and reconnect, the
+presentation and input checks below, and two desktop clients.
 
 ### What the observer sees
 

@@ -21,7 +21,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Towers, queues, sales | actions, command-groups, command-construction, construction, sim | state, towerInfo | blueprint, journey-orders, traversal, construction, game |
 | Movement and routes | defense-field, defense-routes, march, pathing, navigation | construction, world, voxel-world, movement | navigation, traversal, crossing, caravan, terrain-movement, construction, maul, journey |
 | Structural destruction | structure-material, structure-blueprint, structure-damage, structure-mesh | voxel-grid, voxel-world, voxel-models, cover-models, land-models | destruction |
-| Terrain and exploration | world, explore, discovery, greatwood-vision, [terrain.json](../config/terrain.json), [exploration.json](../config/exploration.json) | land, terrain | content, worldgen, explore |
+| Terrain and exploration | world, explore, discovery, observation, greatwood-vision, [terrain.json](../config/terrain.json), [exploration.json](../config/exploration.json) | land, terrain | content, worldgen, explore, observation |
 | Endless starts, repeats and retries | state, config | expedition, act1, scene | endless, voxel, roster |
 | Sprengplatz range and weapons | state, modes, range, range-impact, range-ground, range-terrain, range-structure, world-policy, range-models, range-foundation-mesh, range-mesh-worker, range-blast | rifle, rifle-skills, camp, voxel-world, camp-scene, scene, terrain | destruction-range, destruction-excavation, endless, rifle, rifle-skills, camp, server-runs, server-persistence |
 | Campaign entry limits and roles | state, expedition, campaign | command-hero, [progression](../config/README.md#progression) | discovery, journey, journey-playthrough, expedition |
