@@ -2,31 +2,7 @@ import { forestRow, forestColumn } from './forest-layout.js'
 import { rules, buffTotal } from './config.js'
 import { x, worldCell, mapAt, greatwoodKeepTile, greatwoodLocal, greatwoodGlobal, activeForestTile } from './world.js'
 import { isGreatwood, greatwoodMaskBit, setGreatwoodMaskBits, GREATWOOD_CLEARING } from './greatwood-map.js'
-
-
-export function greatwoodExplored(g, i) {
-  const local = greatwoodLocal(g, i)
-  return local >= 0 && greatwoodMaskBit(g?.greatwood?.explored, local)
-}
-// Explored ground stays revealed permanently, including live targets. The
-// sight mask mirrors persistent discovery for renderer snapshots.
-export function greatwoodVisible(g, i) {
-  return greatwoodExplored(g, i)
-}
-
-function traceVisible(cx, cy, a, b, blocked) {
-  const dx = Math.abs(a - cx), dy = Math.abs(b - cy)
-  const sx = Math.sign(a - cx), sy = Math.sign(b - cy)
-  let ix = 0, iy = 0
-  while (ix < dx || iy < dy) {
-    const cross = (2 * ix + 1) * dy - (2 * iy + 1) * dx
-    if (!cross && (blocked(cx + sx, cy) || blocked(cx, cy + sy))) return false
-    if (cross <= 0) { ix++; cx += sx }
-    if (cross >= 0) { iy++; cy += sy }
-    if ((ix < dx || iy < dy) && blocked(cx, cy)) return false
-  }
-  return true
-}
+import { traceVisible } from './discovery.js'
 
 function towerTileSet(g) {
   const set = new Map()

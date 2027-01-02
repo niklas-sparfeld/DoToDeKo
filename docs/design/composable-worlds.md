@@ -1,8 +1,8 @@
 # Composable world simulation
 
 This continues [shared RTS](shared-rts.md). Its Maul and group contracts still apply.
-Movement outcomes, coordinates and static placement masks are implemented. Exploration,
-death consequences and capability composition remain open.
+Movement outcomes, coordinates, static placement masks and shared discovery
+queries are implemented. Death consequences and capability composition remain open.
 
 ## Authoring goal
 
@@ -77,10 +77,13 @@ Keep one authoritative model and delete displaced branches and tests.
    rectangles with different heights through rotated picking and the minimap.
    Static construction now reads the generated local mask across layouts.
    [Forest lifecycle](../../forest-lifecycle.test.mjs) compares the construction
-   grid with placement permissions after compaction. Live access checks,
-   visibility, map selection and terrain rendering still have scenario branches.
-   Next separate permanent discovery from current sight. Exercise different
-   exploration rules on one layout and the same rule on different layouts.
+   grid with placement permissions after compaction and changes discovery on
+   the same terrain. [Exploration](../../public/explore.js) resolves the saved
+   mask owner. Selection, combat, rendering and construction use permanent
+   discovery. A mirrored sight mask never hides discovered ground. Sector
+   trails and Greatwood share [line tracing](../../public/discovery.js).
+   Greatwood still owns reveal sources and scripted reveals. Live access
+   checks, map selection and terrain rendering retain scenario branches.
 2. **Make death behavior portable.** Trace [rewards](../../public/rewards.js),
    [splitters](../../public/forked-path.js) and Maul accounting. Capture victim,
    position, source and launch credit before cleanup. Process a stable casualty

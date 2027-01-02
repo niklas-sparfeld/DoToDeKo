@@ -109,9 +109,9 @@ export function newGreatwoodState(g, { completed = false } = {}) {
 export const greatwoodPhase = g => g?.greatwood?.phase ?? 'field'
 export const greatwoodSlotCap = g => greatwoodSlotTotal(g)
 
-// Visibility lives in its own leaf module so explore.js can refresh it too.
-import { greatwoodExplored, greatwoodVisible, updateGreatwoodVision } from './greatwood-vision.js'
-export { greatwoodExplored, greatwoodVisible, updateGreatwoodVision }
+import { isVisible } from './explore.js'
+import { updateGreatwoodVision } from './greatwood-vision.js'
+export { updateGreatwoodVision }
 
 // ---------- rings / capture ----------
 
@@ -123,7 +123,7 @@ export function ringFriendlyOwned(ring) {
 }
 
 export function ringKnown(g, ring) {
-  return greatwoodExplored(g, ring.b * g.width + ring.a)
+  return isVisible(g, ring.b * g.width + ring.a)
 }
 
 export function captureGreatwood(g) {

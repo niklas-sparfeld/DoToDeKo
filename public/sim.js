@@ -604,7 +604,7 @@ function fight(g, h, down = h.respawn > 0) {
       if (u.hp <= 0) continue
       const [px, py] = position(u, g)
       const d = Math.hypot(px - a, py - b)
-      if (isForestBoard(g) && !isVisible(g, u.i)) continue
+      if (!isVisible(g, u.i)) continue
       if (!targetableUnit(g, u)) continue
       if (h.target != null && u.id === h.target && d <= heroStats(h).range) target = u
     }
@@ -1155,7 +1155,7 @@ function towerFriendlyFire(g, target, stats, ray) {
 const defenseFire = {
   canTarget: (g, u) => !u.warded && !u.locked && !u.arenaBoss &&
     !(isRookArena(g) && u.task === 'bearer') && u.hp > (enemy(u).heroFinish ? 1 : 0) &&
-    (!isForestBoard(g) || isVisible(g, u.i)),
+    isVisible(g, u.i),
   friendlyFire: towerFriendlyFire,
 }
 

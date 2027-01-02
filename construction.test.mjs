@@ -7,7 +7,7 @@ import { evaluateBlueprint, planPreview, plannedBuilds, relocatePreview } from '
 import { freshGreatwood } from './public/state.js'
 import { buildingSlotUsage } from './public/building-slots.js'
 import { buildableAt, boardTiles, fieldTile, laneAt, START, x, y } from './public/world.js'
-import { greatwoodExplored } from './public/greatwood-vision.js'
+import { isVisible } from './public/explore.js'
 
 configure(readCatalog())
 const act = (g, command, player = 1) => rawAct(g, command, undefined, player)
@@ -39,7 +39,7 @@ test('shared cell rules reject the same terrain, visibility and land restriction
   assert.equal(act(fog, { kind: 'deploy', type: -1 }, 1), undefined)
   assert.equal(act(fog, { kind: 'deploy', type: -2 }, 2), undefined)
   const unexplored = [...Array(boardTiles(fog)).keys()]
-    .find(i => buildableAt(fog, i) && !greatwoodExplored(fog, i))
+    .find(i => buildableAt(fog, i) && !isVisible(fog, i))
   assert.ok(unexplored != null, 'found unexplored forest ground')
   rejectEverywhere(fog, unexplored, 'Explore this ground first', requests)
 

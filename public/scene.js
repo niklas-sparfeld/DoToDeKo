@@ -34,7 +34,7 @@ import {
   position,
 } from './world.js'
 import { rules, heroStats, enemy, itemTint } from './config.js'
-import { isHidden, isVisible } from './explore.js'
+import { boardDiscovery, isHidden, isVisible } from './explore.js'
 import { pixels } from './camera.js'
 import { plannedBuilds, ghostBlocked } from './actions.js'
 import { pingColor, PING_TICKS } from './ping.js'
@@ -433,7 +433,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
   }
 
   // The patrol is a single level board. Rebuild only chunks whose discovery
-  // or sight changed. Use the same seeded trees as voxel collision.
+  // changed. Use the same seeded trees as voxel collision.
   function syncPatrol(g, showGrid) {
     let group = terrainGroups.get(1)
     if (!group) {
@@ -450,11 +450,8 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       scene.add(group)
     }
     syncBuildings(g, group, 1, g.towers)
-    const { explored, sight } = isThreeWatches(g) ? g.threeWatches
-      : isForkedPath(g) ? g.forkedPath
-        : isIronwood(g) ? g.ironwood
-          : isGatheringStorm(g) ? g.gatheringStorm : g.greatwood
-    if (group.explored === explored && group.sight === sight && group.grid === showGrid &&
+    const { explored } = boardDiscovery(g)
+    if (group.explored === explored && group.grid === showGrid &&
         group.width === g.width) return
     const map = mapAt(g, 0)
     const size = 8
@@ -465,7 +462,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       let key = ''
       for (let row = b; row < endY; row++) {
         const lo = (row * g.width + a) >> 2, hi = Math.ceil((row * g.width + endX) / 4)
-        key += explored.slice(lo, hi) + sight.slice(lo, hi)
+        key += explored.slice(lo, hi)
       }
       if (previous?.key === key) {
         if (previous.grid) previous.grid.visible = showGrid
@@ -516,7 +513,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
         group.add(chunk.grid)
       }
     }
-    Object.assign(group, { explored, sight, grid: showGrid, width: g.width })
+    Object.assign(group, { explored, grid: showGrid, width: g.width })
     renderer.shadowMap.needsUpdate = true
   }
 
@@ -1444,7 +1441,7 @@ export function battlefield(canvas, { detailBudget, clayEnabled = () => true } =
       const phase = ((g.tick + tower.i) % 46) / 46
       if (phase > 0.12) circle(col, row, radius * phase, paint('#7be4e9'), ring, base + 0.025)
     }
-    const enemies = g.units.filter(u => targetableUnit(g, u) && (!isForestBoard(g) || isVisible(g, u.i)))
+    const enemies = g.units.filter(u => targetableUnit(g, u) && isVisible(g, u.i))
     if (isGreatwood(g)) {
       drawRifles([...g.party, ...enemies, ...(g.greatwood.rifle?.fillers ?? [])], g.greatwood.rifle, pov, g)
       {

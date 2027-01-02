@@ -3,9 +3,9 @@ import { heroesAvailable } from './expedition.js'
 import { spawnGroundItem } from './inventory.js'
 import {
   W, H, FIELD_H, WOODS, fieldCell, fieldTile, localTree, regionX, x, y, localTile, depthAt, areaAt, sectorMap, mapAt, hashSeed, seededRandom,
-  greatwoodLocal, isForestBoard, watchBranchState, routeRevision,
+  boardTiles, routeRevision,
 } from './world.js'
-import { isGreatwood, greatwoodMaskBit, GREATWOOD_TILES } from './greatwood-map.js'
+import { discovered, traceVisible } from './discovery.js'
 import { updateGreatwoodVision } from './greatwood-vision.js'
 
 const TILES = W * FIELD_H
@@ -29,26 +29,19 @@ function validExploredString(value, length = CHARS) {
   return typeof value === 'string' && value.length === length && /^[0-9a-f]+$/.test(value)
 }
 
-function forestMask(g, key) {
-  return g?.branch === 'greatwood' ? g.greatwood?.[key]
-    : g?.branch === 'three-watches' || g?.branch === 'forked-path' || g?.branch === 'ironwood' || g?.branch === 'gathering-storm'
-      ? watchBranchState(g)?.[key] : undefined
-}
-
-function forestBit(g, i, key) {
-  const local = greatwoodLocal(g, i)
-  return local >= 0 && greatwoodMaskBit(forestMask(g, key), local)
+// Resolve the owner once per query from the current attempt. Never cache a
+// mask across a reveal, checkpoint restore or replacement client snapshot.
+export function boardDiscovery(g) {
+  return g.greatwood ?? g.threeWatches ?? g.forkedPath ?? g.ironwood ?? g.gatheringStorm
 }
 
 export function isExplored(g, depth, local) {
-  if (isForestBoard(g)) {
-    return forestBit(g, local, 'explored')
-  }
-  if (!Number.isInteger(local) || local < 0 || local >= TILES) return false
+  const state = boardDiscovery(g)
+  if (state) return discovered(state.explored, local, boardTiles(g))
+  if (!Number.isInteger(local) || local < 0) return false
+  if (g.height != null) return local < boardTiles(g)
   if (local < W * H) return true
-  const bits = g?.exploration?.explored?.[depth]
-  if (!bits) return false
-  return (parseInt(bits[local >> 2], 16) >> (local & 3) & 1) === 1
+  return discovered(g.exploration?.explored?.[depth], local, TILES)
 }
 
 function revealTile(g, depth, local) {
@@ -71,27 +64,9 @@ function mapAtDepth(g, depth) {
   return sectorMap(g.seed ?? 0, g.area, d, g.savedLanes?.[d], routeRevision(g))
 }
 
-// Trace between tile centres. A blocking tile is visible itself. At an
-// exact corner either adjacent trunk blocks the ray, just as for movement.
-function visible(cx, cy, a, b, blocked) {
-  const dx = Math.abs(a - cx), dy = Math.abs(b - cy)
-  const sx = Math.sign(a - cx), sy = Math.sign(b - cy)
-  let ix = 0, iy = 0
-  while (ix < dx || iy < dy) {
-    const cross = (2 * ix + 1) * dy - (2 * iy + 1) * dx
-    if (!cross && (blocked(cx + sx, cy) || blocked(cx, cy + sy))) return false
-    if (cross <= 0) { ix++; cx += sx }
-    if (cross >= 0) { iy++; cy += sy }
-    if ((ix < dx || iy < dy) && blocked(cx, cy)) return false
-  }
-  return true
-}
-
 export function revealAround(g, depth, local, radius) {
-  if (isForestBoard(g)) {
-    if (isGreatwood(g)) updateGreatwoodVision(g)
-    return
-  }
+  if (g.greatwood) return updateGreatwoodVision(g)
+  if (boardDiscovery(g) || g.height != null) return
   const cx = x(local), cy = y(local)
   if (cy - radius > -1 && cy + radius < H) return
   const map = mapAtDepth(g, depth)
@@ -109,13 +84,14 @@ export function revealAround(g, depth, local, radius) {
     for (let a = Math.max(0, cx - r); a <= Math.min(W - 1, cx + r); a++) {
       const tile = fieldCell(a, b)
       if ((a - cx) ** 2 + (b - cy) ** 2 > radius ** 2 || isExplored(g, depth, tile)) continue
-      if (visible(cx, cy, a, b, blocked)) revealTile(g, depth, tile)
+      if (traceVisible(cx, cy, a, b, blocked)) revealTile(g, depth, tile)
     }
   }
 }
 
 export function isHidden(g, i) {
-  if (isForestBoard(g)) return !isExplored(g, 1, i)
+  const state = boardDiscovery(g)
+  if (state) return !discovered(state.explored, i, boardTiles(g))
   return i >= g.width * H && fieldTile(g, i) && !isExplored(g, depthAt(g, i), localTile(g, i))
 }
 // Discovery is permanent: explored ground stays revealed, including live
@@ -124,18 +100,13 @@ export function isVisible(g, i) {
   return !isHidden(g, i)
 }
 
-function revealedCount(mask) {
-  let count = 0
-  for (let i = 0; i < GREATWOOD_TILES; i++) if (greatwoodMaskBit(mask, i)) count++
-  return count
-}
-
 export function revealedTiles(g) {
-  if (g?.branch === 'three-watches' || g?.branch === 'forked-path' || g?.branch === 'ironwood' || g?.branch === 'gathering-storm')
-    return revealedCount(watchBranchState(g)?.explored)
-  const exp = ensureExploration(g)
-  if (isGreatwood(g)) return revealedCount(g.greatwood?.explored)
-  return Object.keys(exp.explored).length
+  const state = boardDiscovery(g)
+  if (!state) return Object.keys(g.exploration?.explored ?? {}).length
+  const tiles = boardTiles(g)
+  let count = 0
+  for (let i = 0; i < tiles; i++) if (discovered(state.explored, i, tiles)) count++
+  return count
 }
 
 export { buffTotal }
@@ -214,10 +185,8 @@ function checkDiscoveries(g, h, depth, map) {
 // Called once per simulation tick. Living members of the party push back
 // the fog, and walking into a hidden glade uncovers its cache.
 export function updateExploration(g) {
-  if (isForestBoard(g)) {
-    if (isGreatwood(g)) updateGreatwoodVision(g)
-    return
-  }
+  if (g.greatwood) return updateGreatwoodVision(g)
+  if (boardDiscovery(g) || g.height != null) return
   if (g.mode === 'camp') return
   ensureExploration(g)
   if (!rules.exploration) return

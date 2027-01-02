@@ -15,7 +15,7 @@ import { defenseObjective, planDefenseRoutes } from './defense-routes.js'
 import { blockedSite } from './light.js'
 import { stepLength, walkRoute } from './pathing.js'
 import { GREATWOOD_MIDPOINT } from './greatwood-map.js'
-import { greatwoodExplored } from './greatwood-vision.js'
+import { isVisible } from './explore.js'
 import { near } from './combat.js'
 import { isSprengplatz } from './world-policy.js'
 import { isSoilWorld, soilGroundOf, soilStoreOf, soilGenerationOf, commitSoilProposal } from './range-terrain.js'
@@ -48,12 +48,12 @@ export function constructionLandError(g, i) {
   return null
 }
 
-// Bounds, terrain, forest visibility and land restrictions in one place.
+// Bounds, terrain, visibility and land restrictions in one place.
 export function constructionCellError(g, i, side) {
   const bounds = constructionBoundsError(g, i)
   if (bounds) return bounds
   if (!buildableAt(g, i, side)) return laneAt(g, i) ? ravineHint : 'No construction here'
-  if (isGreatwood(g) && !greatwoodExplored(g, i)) return 'Explore this ground first'
+  if (!isVisible(g, i)) return 'Explore this ground first'
   return constructionLandError(g, i)
 }
 

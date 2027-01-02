@@ -533,7 +533,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     const hovered = playingHero && tool === 'move' && cursor &&
       pickEnemy(visibleUnits, cursor, z, g.party, g, view)
     for (const u of g.units) {
-      if (isForestBoard(g) && !isVisible(g, u.i)) continue
+      if (!isVisible(g, u.i)) continue
       if (!targetableUnit(g, u)) continue
       const selected = inspected && u.id === inspected.id
       if (u !== hovered && !selected && u.id !== hro.target) continue
@@ -563,7 +563,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     c.font = 'bold 11px system-ui'
     for (const [id, count] of focusCounts) {
       const u = g.units.find(unit => unit.id === id && unit.hp > 0)
-      if (!u || !targetableUnit(g, u) || (isForestBoard(g) && !isVisible(g, u.i))) continue
+      if (!u || !targetableUnit(g, u) || !isVisible(g, u.i)) continue
       const point = pointOf(u)
       ring(point, 9 * modelScale(enemy(u)) / pixels + 0.15, '#ffda8333', elev(u.i))
       c.strokeStyle = '#ffe6a3'
@@ -693,7 +693,7 @@ function overlay(g, view, z, hro, hover, tool, next, type, selected, inspectedId
     }
     for (const u of g.units) {
       const stats = enemy(u)
-      if (isForestBoard(g) && !isVisible(g, u.i)) continue
+      if (!isVisible(g, u.i)) continue
       if (!targetableUnit(g, u)) continue
       if (!stats.heroFinish && !u.structure)
         bar(pointOf(u), u.z ?? elev(u.i), 1.16 * modelScale(stats), u.hp / u.max,

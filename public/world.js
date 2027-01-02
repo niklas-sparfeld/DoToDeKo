@@ -55,9 +55,6 @@ export {
   deploymentSlot, formationPosition,
 }
 export const isWatchBranch = g => isThreeWatches(g) || isForkedPath(g) || isIronwood(g) || isGatheringStorm(g)
-export const watchBranchState = g => isThreeWatches(g) ? g?.threeWatches
-  : isForkedPath(g) ? g?.forkedPath : isIronwood(g) ? g?.ironwood
-    : isGatheringStorm(g) ? g?.gatheringStorm : null
 export const isForestBoard = g => isGreatwood(g) || isWatchBranch(g)
 export const isRouteBoard = g => g?.mode === 'journey'
   ? g.standalone !== undefined

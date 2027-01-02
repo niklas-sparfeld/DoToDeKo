@@ -1,3 +1,4 @@
+import { discovered } from './discovery.js'
 // The Greatwood is one continuous 155 x 63 forest battlefield. This module is
 // deliberately free of other game imports so world.js can generate its map and
 // simulation modules can share the branch predicates without import cycles.
@@ -864,11 +865,8 @@ export function validateGreatwoodMap(map) {
 export const GREATWOOD_TILES = GREATWOOD_WIDTH * GREATWOOD_HEIGHT
 export const GREATWOOD_MASK_CHARS = Math.ceil(GREATWOOD_TILES / 4)
 export const blankGreatwoodMask = () => '0'.repeat(GREATWOOD_MASK_CHARS)
-export function greatwoodMaskBit(mask, tile) {
-  if (typeof mask !== 'string' || mask.length !== GREATWOOD_MASK_CHARS) return false
-  if (!Number.isInteger(tile) || tile < 0 || tile >= GREATWOOD_TILES) return false
-  return (parseInt(mask[tile >> 2], 16) >> (tile & 3) & 1) === 1
-}
+export const greatwoodMaskBit = (mask, tile) =>
+  mask?.length === GREATWOOD_MASK_CHARS && discovered(mask, tile, GREATWOOD_TILES)
 export function setGreatwoodMaskBits(mask, tiles) {
   const bits = typeof mask === 'string' && mask.length === GREATWOOD_MASK_CHARS
     ? mask : blankGreatwoodMask()

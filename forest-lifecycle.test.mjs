@@ -4,7 +4,8 @@ import { step, snapshotState, restoreState } from './public/game.js'
 import { availableCharacters } from './public/expedition.js'
 import { buildingSlotUsage } from './public/building-slots.js'
 import { boardTiles, buildableAt, mapAt, sectorEnd } from './public/world.js'
-import { isExplored, isHidden, isVisible } from './public/explore.js'
+import { constructionCellError } from './public/construction.js'
+import { isExplored, isHidden, isVisible, revealedTiles } from './public/explore.js'
 import {
   FORESTS, freshEncounter, branchEntriesConnected, assertCoordinatesContinuous, assertSharedSlots, play,
 } from './tests/forest.mjs'
@@ -50,6 +51,8 @@ test('Deep Wood keeps explored ground revealed regardless of the sight mask', ()
     const exploredTiles = []
     for (let i = 0; i < boardTiles(g); i++) if (isExplored(g, 1, i)) exploredTiles.push(i)
     assert.ok(exploredTiles.length > 0, spec.id + ' has explored ground')
+    assert.equal(revealedTiles(g), exploredTiles.length)
+    assert.equal(isVisible(g, boardTiles(g)), false, 'unused mask capacity is outside the layout')
     state.sight = '0'.repeat(state.sight.length)
     for (const i of exploredTiles) {
       assert.equal(isHidden(g, i), false, spec.id + ' explored tile is revealed')
@@ -62,6 +65,13 @@ test('Deep Wood keeps explored ground revealed regardless of the sight mask', ()
       assert.equal(isVisible(g, hidden), false)
     } else {
       assert.equal(exploredTiles.length, boardTiles(g), spec.id + ' has no exploration fog')
+      // Change discovery on the same terrain without moving or changing the site.
+      const site = exploredTiles.find(i => buildableAt(g, i))
+      const full = state.explored
+      state.explored = '0'.repeat(full.length)
+      assert.equal(constructionCellError(g, site), 'Explore this ground first')
+      state.explored = full
+      assert.equal(constructionCellError(g, site), null)
     }
   }
 })
