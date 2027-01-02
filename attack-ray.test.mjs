@@ -6,6 +6,7 @@ import { attackRay, endpoints } from './public/attack-ray.js'
 import { controlChampion, spawnChampion } from './public/ai.js'
 import { station } from './public/units.js'
 import { rules, waveSize, heroStats, heroArmor, heroSpeed } from './public/config.js'
+import { emptyBattleStats } from './public/battle-stats.js'
 import { hurtHero, impact } from './public/combat.js'
 import { cell } from './public/world.js'
 import { weaponEffects } from './public/effects.js'
@@ -27,6 +28,30 @@ function arena(type = 0, slot) {
   g.towers.push({ ...tower(10), ready: 10000 })
   return g
 }
+
+test('a holding hero and a tower skip allies and cover and credit the firing seat', () => {
+  for (const mobile of [true, false]) {
+    const g = arena()
+    g.battleStats = emptyBattleStats()
+    const h = g.party[0]
+    const ally = Object.assign(target(g, 9), { side: 0 })
+    const blocked = target(g, 11)
+    const exposed = target(g, 5)
+    if (mobile) {
+      h.side = 0
+      assert.equal(act(g, { kind: 'hold' }), undefined)
+    } else {
+      Object.assign(h, station(cell(8, 8)))
+      g.towers.push({ ...tower(8), owner: 2, focusId: ally.id })
+    }
+    for (let n = 0; n < 15 && exposed.hp === 100; n++) step(g)
+    assert.equal(ally.hp, 100)
+    assert.equal(blocked.hp, 100)
+    assert.ok(exposed.hp < 100)
+    assert.equal(g.battleStats.team.damage, 100 - exposed.hp)
+    assert.equal(g.battleStats.players[mobile ? 1 : 2].damage, 100 - exposed.hp)
+  }
+})
 
 test('Watchtower and Spire ignore themselves, skip blocked targets and hold fire behind cover', () => {
   for (const type of [0, 2]) {

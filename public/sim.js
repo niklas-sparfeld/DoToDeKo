@@ -10,7 +10,7 @@ import {
   rules, currentWave, waves, waveSize, waveScale, difficultyAttack, heroStats, heroSpeed, heroDamageScale,
   skill, enemy, item, buffTotal, attackTiming,
 } from './config.js'
-import { characterDamage, near, absorb, hurtHeroWithTower, applySlow, friendlyHeroes, hostileMarcher } from './combat.js'
+import { characterDamage, near, absorb, hurtHeroWithTower, applySlow, friendlyHeroes, weaponSight } from './combat.js'
 import { x, boardRow, fieldCell, position, sectorStart, specialAt, boardTiles, boardHeight, isForestBoard, isGreatwood } from './world.js'
 import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath, refreshRaiderRoute, towerAt } from './pathing.js'
@@ -228,16 +228,14 @@ function followTarget(g, h) {
 }
 
 function acquireInReach(g, h) {
-  const reach = heroStats(h).range
+  const sight = weaponSight(g, h, {
+    side: h.side, reach: heroStats(h).range,
+    canTarget: (board, u) => !u.reachedKeep && !attackError(board, u.id),
+  })
   const candidates = []
   for (const u of g.units) {
-    if (!(u.hp > 0) || u.reachedKeep) continue
-    if (h.side != null && !hostileMarcher(h.side, u)) continue
-    if (!targetableUnit(g, u)) continue
-    if (attackError(g, u.id)) continue
+    if (!sight(u)) continue
     const [a, b] = position(u, g)
-    if (Math.hypot(a - h.a, b - h.b) > reach) continue
-    if (!attackRay(g, h, u).clear) continue
     candidates.push({ id: u.id, a, b, ref: u })
   }
   const cursorPriority = !!h.attackMove?.cursorPriority

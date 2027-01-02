@@ -4,7 +4,8 @@ This continues [shared RTS](shared-rts.md). Its Maul and group contracts still a
 Movement outcomes, coordinates, static placement masks and shared discovery
 queries are implemented. [World-controlled visibility](#world-controlled-visibility)
 works through the desktop client. Splitters now work across fields.
-Capability composition comes next.
+Heroes and standard towers share targeting checks and damage accounting.
+Gate and nest objectives come next.
 
 ## Authoring goal
 
@@ -99,11 +100,15 @@ Keep one authoritative model and delete displaced branches and tests.
    temporarily puts a splitter in the shop, checks a simultaneous breach
    and death, then restores mid-march. The shipped order list stays unchanged.
    [Rewards](../../public/rewards.js) retains kill credit, caps and XP.
-4. **Compose capabilities.** Start with a concrete pair sharing an operation,
-   such as a moving attacker and a stationary weapon. Keep authority, side,
-   hostility, visibility, range and damage attribution independent. Demonstrate
-   reuse through actual targeting and damage. Keep specialized soil, rifle and
-   movement implementations until they share a real operation.
+4. **Shared weapon operations implemented.** [Combat](../../public/combat.js)
+   supplies one sight check per candidate for hero hold, attack move and
+   standard towers. The caller supplies side, reach and target restrictions.
+   Seat ownership only affects credit. Heroes rank candidates and trace again
+   on release. Towers prefer focus then roster order and fire immediately.
+   Both count actual HP lost after mitigation and finishing rules.
+   [The firing test](../../attack-ray.test.mjs) exercises both with an ally
+   and cover. Keep soil, rifle and movement specialized until another actor
+   needs the same operation.
 5. **Compose objectives and schedules.** Extend the caravan with a gate that
    opens on region entry and a nest whose destruction stops releases. Specify
    ordering for crossing, spawning and destruction before coding. Reuse an

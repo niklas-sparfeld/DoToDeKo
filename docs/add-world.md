@@ -43,8 +43,11 @@ group queues and actor progress. Rebuild transient maps after restore.
 The crossing round-trips a headless snapshot through JSON. Playable boards
 also need strict destination and checkpoint validation.
 
-For a new weapon start with [tower-fire](../public/tower-fire.js) for
-acquisition and [combat](../public/combat.js) for impact. Supply special
+For automatic targeting create one [weaponSight](../public/combat.js)
+per scan with the shooter, side, reach and encounter target rules. It returns
+a clear ray for eligible targets. Choose priority separately. See
+[tower-fire](../public/tower-fire.js) for immediate fire or
+[hero hold](../public/sim.js) for a fresh ray after windup. Supply special
 forest attacks through the defense's weapons. For new movement costs,
 start with [movement profiles](../public/movement.js) and
 [navigation](../public/navigation.js). Check both [route planning](../public/pathing.js)

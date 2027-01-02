@@ -1,5 +1,5 @@
 import { targetableUnit } from './invisible.js'
-import { aimPoint, exposed } from './attack-ray.js'
+import { aimPoint, exposed, muzzle, attackRay } from './attack-ray.js'
 import { enemy, heroArmor, heroStats, item } from './config.js'
 import { isNamedHero } from './inventory.js'
 import { markBuilderCombat } from './builder-health.js'
@@ -96,14 +96,18 @@ export function friendlyHeroes(g, caster = null) {
 
 // Only marching defense waves take reduced Warden damage. Lane troops,
 // structures and objective patrols still need direct hero intervention.
+function creditedDamage(g, u, source, killer, bonus, role, scale) {
+  const before = u.hp
+  damage(u, source, bonus, role, killer, scale)
+  const dealt = before - u.hp
+  if (dealt > 0) recordBattleDamage(g, killer?.player, dealt)
+  return dealt
+}
+
 export function characterDamage(g, h, u, source, bonus) {
   const support = h.type >= 0 && g.area !== 'ruins' && !u.task && !u.structure && !enemy(u).heroFinish
-  const before = u.hp
-  damage(u, source, bonus, 'hero', { player: h.player, source: 'self' }, support ? 0.1 : 1)
-  if (u.hp < before) {
-    markBuilderCombat(h)
-    recordBattleDamage(g, h.player, before - u.hp)
-  }
+  const killer = { player: h.player, source: 'self' }
+  if (creditedDamage(g, u, source, killer, bonus, 'hero', support ? 0.1 : 1) > 0) markBuilderCombat(h)
 }
 
 function immuneTo(u, kind) {
@@ -123,15 +127,27 @@ export function hostileMarcher(side, unit) {
   return (unit.side ?? 1) !== side
 }
 
+// One acquisition pass. The caller chooses priority and when to release.
+// A moving shooter must take a fresh sight line after a windup.
+export function weaponSight(g, actor, { side, reach, canTarget }) {
+  let origin
+  return u => {
+    if (!(u.hp > 0) || (side != null && !hostileMarcher(side, u))) return
+    if (!targetableUnit(g, u) || !canTarget(g, u)) return
+    origin ??= muzzle(g, actor)
+    if (!near(u, origin.a, origin.b, reach, g.width, g.height)) return
+    const ray = attackRay(g, actor, u, origin)
+    if (ray.clear) return ray
+  }
+}
+
 export function impact(g, target, source, width = g.width, killer, statsGame = g) {
   const origin = source.radius && aimPoint(g, target)
   for (const u of g.units) {
     if (u.warded || u.task === 'officer' || !targetableUnit(g, u)) continue
     if (killer?.source === 'tower' && (u.structure || u.arenaBoss || !hostileMarcher(killer.side ?? 0, u))) continue
     if (u === target || (source.radius && exposed(g, origin, u, source.radius))) {
-      const before = u.hp
-      damage(u, source, undefined, undefined, killer)
-      if (u.hp < before) recordBattleDamage(statsGame, killer?.player, before - u.hp)
+      creditedDamage(statsGame, u, source, killer)
       if (source.slow && source.slowTicks) {
         const slowKind = source.slowType ?? 'ice'
         if (!immuneTo(u, slowKind)) {
