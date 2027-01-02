@@ -1,3 +1,4 @@
+import { stormRoundLocked } from './gathering-storm-map.js'
 import { isResonatorDetector } from './watch-trades.js'
 import { watchTowerAura } from './watch-trades.js'
 import { targetableUnit } from './invisible.js'
@@ -536,6 +537,7 @@ function squareState(g, tiles, recipe, player = null) {
 }
 
 export function ironwoodRecipePreview(g, recipeId, anchor, player = null) {
+  if (stormRoundLocked(g)) return { error: 'Round locked' }
   if (!isRecipeWorld(g)) return { error: 'Action unavailable' }
   const tiles = Array.isArray(anchor) && anchor.length === 4
     ? ironwoodSquareTiles(g, Math.min(...anchor))

@@ -125,7 +125,7 @@ const storm = {
   leakCost: u => u.boss || enemy(u)?.boss ? Infinity : leakCost(u),
   reveal: tickGatheringStormReveal,
   ready(g) {
-    if (tickGatheringStormPlan(g)) saveCheckpoint(g)
+    tickGatheringStormPlan(g)
     return false
   },
   beforeMovement(g) {

@@ -10,6 +10,7 @@ import {
   GATHERING_STORM_ROADS, GATHERING_STORM_ENTRIES, GATHERING_STORM_STRIP,
   formationPosition, deploymentSlot,
 } from './world.js'
+import { saveCheckpoint } from './checkpoints.js'
 import { pushNotice } from './notices.js'
 import { stepLength } from './pathing.js'
 import { isVisible } from './explore.js'
@@ -67,7 +68,7 @@ function resolveGroupOption(rng, spec) {
   return { type: spec.type, count: spec.count }
 }
 
-function buildSchedule(g, state, rng, initial = true) {
+function buildSchedule(state, rng) {
   const tuning = state.tuning
   const slotCursor = new Map(ROAD_IDS.map(id => [id, 0]))
   let groupSerial = state.groupSerial ?? 0
@@ -111,14 +112,11 @@ function buildSchedule(g, state, rng, initial = true) {
       const option = resolveGroupOption(rng, spec)
       let roads = []
       if (ROAD_IDS.includes(spec.road)) roads = [spec.road]
-      else if (Array.isArray(spec.roads) && spec.roads.length) {
-        const allowed = spec.roads.filter(id => ROAD_IDS.includes(id))
-        if (!allowed.length) roads = ['center']
-        else roads = chooseRoads(rng, allowed, spec.choose ?? 1)
-      } else if (Number.isInteger(spec.oppositeOf) && spec.oppositeOf >= 0) {
-        const prior = new Set((roundHistory[spec.oppositeOf] ?? []).flat())
-        const opposite = ['left', 'right'].filter(id => !prior.has(id))
-        roads = [opposite.length ? chooseRoads(rng, opposite, 1)[0] : chooseRoads(rng, ['left', 'right'], 1)[0]]
+      else if (Number.isInteger(spec.oppositeOf) || spec.roads?.length) {
+        const prior = new Set(roundHistory[spec.oppositeOf]?.flat())
+        const allowed = (spec.roads ?? ['left', 'right']).filter(id => ROAD_IDS.includes(id) && !prior.has(id))
+        if (!allowed.length) throw new Error('No eligible reinforcement road')
+        roads = chooseRoads(rng, allowed, spec.choose)
       } else if (Number.isInteger(spec.sameRoadAs) && spec.sameRoadAs >= 0) {
         roads = [...(chosenRoadsByRound[spec.sameRoadAs] ?? ['center'])]
       } else {
@@ -142,7 +140,7 @@ function buildSchedule(g, state, rng, initial = true) {
   return { initialArmy, schedule, groupSerial, order, slotCursor }
 }
 
-export function newGatheringStormState(g, { completed = false } = {}) {
+export function newGatheringStormState(g, { completed = false, reinforcementSeed } = {}) {
   const source = rules.wave.gatheringStorm
   const explored = fullMask()
   const trades = rules.wave.threeWatches?.trades ?? []
@@ -169,7 +167,7 @@ export function newGatheringStormState(g, { completed = false } = {}) {
     initialArmy: structuredClone(source.initialArmy ?? []),
     rounds: structuredClone(source.rounds ?? []),
   }
-  const seed = hashSeed((g?.seed ?? 0) >>> 0, 0x15a7e5)
+  const seed = reinforcementSeed ?? hashSeed((g?.seed ?? 0) >>> 0, 0x15a7e5)
   const state = {
     version: GATHERING_STORM_VERSION,
     completed: !!completed,
@@ -207,7 +205,7 @@ export function newGatheringStormState(g, { completed = false } = {}) {
     pulseSerial: 0,
     tuning,
   }
-  const generated = buildSchedule(g, state, seededRandom(seed), !completed)
+  const generated = buildSchedule(state, seededRandom(seed))
   state.army = generated.initialArmy
   state.secret.schedule = generated.schedule
   state.groupSerial = generated.groupSerial
@@ -408,13 +406,12 @@ export function setGatheringStormReady(g, seat, ready = true) {
   const active = gatheringStormActiveSeats(g)
   if (!active.includes(seat)) return 'Builder required'
   state.ready ??= {}
+  const hadReady = state.ready[seat]
   if (ready) state.ready[String(seat)] = true
   else delete state.ready[String(seat)]
-  // Drop readiness for seats that are no longer active.
-  for (const key of Object.keys(state.ready)) {
-    if (!active.includes(Number(key))) delete state.ready[key]
-  }
-  return null
+  const error = tryCommitGatheringStorm(g, active)
+  if (error && !hadReady) delete state.ready[seat]
+  return error
 }
 
 export function gatheringStormSettled(g) {
@@ -432,37 +429,22 @@ export function gatheringStormSettled(g) {
   return true
 }
 
-export function gatheringStormCanCommit(g) {
-  const state = g?.gatheringStorm
-  if (!isGatheringStorm(g) || !state || state.secured || state.phase !== 'plan') return false
-  const seats = gatheringStormActiveSeats(g)
-  if (!seats.length) return false
-  return seats.every(seat => state.ready?.[String(seat)] === true) && gatheringStormSettled(g)
-}
-
-export function tryCommitGatheringStorm(g) {
-  const state = g?.gatheringStorm
-  if (!isGatheringStorm(g) || !state) return 'Action unavailable'
-  if (state.secured) return null
-  if (state.phase !== 'plan') return null
-  const seats = gatheringStormActiveSeats(g)
-  if (!seats.length) return 'Deploy a builder'
-  if (!seats.every(seat => state.ready?.[String(seat)] === true)) return null
-  if (!gatheringStormSettled(g)) return null
+// Both the last vote and the last outstanding job can unlock the same round.
+function tryCommitGatheringStorm(g, seats = gatheringStormActiveSeats(g)) {
+  const state = g.gatheringStorm
+  if (state.secured || state.phase !== 'plan') return
   cleanupIronwoodProposals(g)
-  // Pending proposals must be accepted or declined before the round locks.
-  if ((state.proposals ?? []).some(proposal => proposal.kind !== 'mark')) return 'Resolve proposals'
+  for (const key of Object.keys(state.ready)) {
+    if (!seats.includes(Number(key))) delete state.ready[key]
+  }
+  if (!seats.length || !seats.every(seat => state.ready[seat])) return
+  if (state.proposals.some(proposal => proposal.kind !== 'mark')) return 'Resolve proposals'
+  if (!gatheringStormSettled(g)) return
   state.marks = []
-  return commitGatheringStorm(g)
-}
-
-export function commitGatheringStorm(g) {
-  const state = g?.gatheringStorm
-  if (!isGatheringStorm(g) || !state) return 'Action unavailable'
-  if (state.phase !== 'plan') return 'Round locked'
+  state.ready = {}
+  state.phase = 'reveal'
   if (state.round === 0) lockWatchTrades(g)
-  const roundDef = state.secret?.schedule?.[state.round]
-  const additions = roundDef?.groups ?? []
+  const additions = state.secret.schedule[state.round].groups
   const newcomers = [...state.newcomerIds]
   for (const source of additions) {
     if (newcomers.includes(source.id)) continue
@@ -474,8 +456,6 @@ export function commitGatheringStorm(g) {
   state.newcomerIds = newcomers
   state.revealTicks = Math.max(0, Math.round(state.tuning.revealTicks ?? 50))
   state.highlightUntil = g.tick + state.revealTicks
-  state.ready = {}
-  state.phase = 'reveal'
   g.phase = 'play'
   g.countdown = 0
   g.wave = state.round
@@ -489,7 +469,7 @@ export function commitGatheringStorm(g) {
       (newcomers.length ? '+' + newcomers.length + ' new groups' : 'no new groups'),
     code: 'roundRevealed', params: { round: state.round + 1, groups: newcomers.length },
   })
-  return undefined
+  saveCheckpoint(g)
 }
 
 export function gatheringStormFightReady(g) {
@@ -620,24 +600,8 @@ export function tickGatheringStormPlan(g) {
   const state = g?.gatheringStorm
   if (!isGatheringStorm(g) || !state) return false
   if (state.secured || state.phase === 'completed') return false
-  // Drop readiness for seats that disappeared.
-  setActiveReadyPrune(g)
   tickIronwoodRecipes(g)
-  cleanupIronwoodProposals(g)
-  if (gatheringStormCanCommit(g)) {
-    const result = tryCommitGatheringStorm(g)
-    if (result === undefined) return true
-  }
-  return false
-}
-
-function setActiveReadyPrune(g) {
-  const state = g.gatheringStorm
-  if (!state.ready || !Object.keys(state.ready).length) return
-  const active = new Set(gatheringStormActiveSeats(g))
-  for (const key of Object.keys(state.ready)) {
-    if (!active.has(Number(key))) delete state.ready[key]
-  }
+  tryCommitGatheringStorm(g)
 }
 
 function grantGatheringStormBudget(g) {
@@ -705,11 +669,10 @@ export function resolveGatheringStormRound(g) {
     state.army.push(...scouts.map(group => ({ ...group })))
     state.newcomerIds = scouts.map(group => group.id)
   }
-  const definition = gatheringStormRounds(g)[state.round]
   pushNotice(g, {
     kind: 'bonus',
-    text: 'Round ' + (state.round + 1) + ' planning' + (definition?.name ? ' · ' + definition.name : ''),
-    code: 'roundBegins', params: { round: state.round + 1, name: definition?.name ?? '' },
+    text: 'Round ' + (state.round + 1) + ' planning',
+    code: 'roundBegins', params: { round: state.round + 1 },
   })
 }
 
@@ -776,8 +739,7 @@ export function gatheringStormIsBossRound(g) {
   const state = g?.gatheringStorm
   if (!state) return false
   const rounds = gatheringStormRounds(g)
-  const index = state.phase === 'reveal' || state.phase === 'fight' ? state.round : state.round
-  return !!rounds[index]?.final
+  return !!rounds[state.round]?.final
 }
 
 export function gatheringStormRoundInfo(g) {
@@ -791,8 +753,8 @@ export function gatheringStormRoundInfo(g) {
     round: state.round + 1,
     index: state.round,
     total: rounds.length,
-    id: definition.id ?? '',
-    name: definition.name ?? '',
+    id: state.phase === 'plan' ? '' : definition.id ?? '',
+    name: state.phase === 'plan' ? '' : definition.name ?? '',
     final: !!definition.final || gatheringStormIsBossRound(g),
     phase: state.phase,
     settled: gatheringStormSettled(g),
@@ -806,10 +768,6 @@ export function gatheringStormRoundInfo(g) {
       newcomer: isGatheringStormNewcomer(g, group),
     })),
   }
-}
-
-export function gatheringStormEditable(g) {
-  return isGatheringStorm(g) && g?.gatheringStorm?.phase === 'plan' && !g.gatheringStorm.secured
 }
 
 export function gatheringStormPhaseLabel(g) {

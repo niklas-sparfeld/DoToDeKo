@@ -5,6 +5,7 @@ import http from 'node:http'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { newGatheringStormState } from './public/gathering-storm.js'
 import { START, W } from './public/game.js'
 import { heroStats } from './public/config.js'
 import { x, y } from './public/world.js'
@@ -757,6 +758,13 @@ test('server keeps the Gathering Storm schedule server-side and accepts active r
     assert.equal('schedule' in tab.snapshot.gatheringStorm, false)
     assert.equal(JSON.stringify(tab.snapshot.gatheringStorm).includes('"secret"'), false)
     await waitFor(() => tab.snapshot.party.some(p => p.player === tab.seat && p.type === -1))
+    const rounds = tab.snapshot.gatheringStorm.tuning.rounds
+    assert.ok(rounds.every(round => !round.groups && !round.name && !round.id))
+    assert.ok(rounds.at(-1).final)
+    await waitFor(() => savedRun(stateFile, run.id).game?.gatheringStorm)
+    const secret = savedRun(stateFile, run.id).game.gatheringStorm.secret
+    assert.notEqual(secret.seed, newGatheringStormState(tab.snapshot).secret.seed)
+    assert.deepEqual(secret, newGatheringStormState(tab.snapshot, { reinforcementSeed: secret.seed }).secret)
     const before = tab.snapshot.gatheringStorm.army.length
     assert.equal(await action(server.port, tab, { kind: 'ready' }), 204)
     await waitFor(() => tab.snapshot.gatheringStorm.phase === 'reveal')
@@ -766,7 +774,11 @@ test('server keeps the Gathering Storm schedule server-side and accepts active r
     reconnect = await connect(server.port, { cookie, run: run.id })
     assert.equal('secret' in reconnect.snapshot.gatheringStorm, false)
     assert.equal('schedule' in reconnect.snapshot.gatheringStorm, false)
-    assert.deepEqual(reconnect.snapshot.gatheringStorm.army, tab.snapshot.gatheringStorm.army)
+    const storm = reconnect.snapshot.gatheringStorm
+    assert.deepEqual(storm.army, tab.snapshot.gatheringStorm.army)
+    assert.deepEqual(storm.army.slice(before), secret.schedule[0].groups)
+    assert.equal(storm.tuning.rounds[0].name, secret.schedule[0].name)
+    assert.ok(storm.tuning.rounds.slice(1).every(round => !round.groups && !round.name && !round.id))
     assert.equal(await action(server.port, tab, { kind: 'build', i: 0, type: 0 }), 409)
   } finally {
     tab?.close()

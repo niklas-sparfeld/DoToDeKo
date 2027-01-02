@@ -355,8 +355,8 @@ function validGatheringStormState(state) {
   if (!Array.isArray(gs.army) || !gs.army.every(group => validGatheringStormGroup(group, state))) return false
   if (!isRecord(gs.secret) || !Number.isInteger(gs.secret.seed) || gs.secret.seed < 0 ||
       gs.secret.seed > 0xffffffff) return false
-  if (!Array.isArray(gs.secret.schedule) || !gs.secret.schedule.every(entry =>
-      isRecord(entry) && Number.isInteger(entry.round) && Array.isArray(entry.groups) &&
+  if (!Array.isArray(gs.secret.schedule) || !gs.secret.schedule.every((entry, index) =>
+      isRecord(entry) && entry.round === index && Array.isArray(entry.groups) && entry.groups.length > 0 &&
       entry.groups.every(group => validGatheringStormGroup(group, state)))) return false
   if (!Array.isArray(gs.release ?? []) || !(gs.release ?? []).every(item =>
       isRecord(item) && Number.isFinite(item.at) && Number.isInteger(item.groupId) && item.groupId > 0 &&
@@ -407,7 +407,7 @@ function validGatheringStormState(state) {
     if (!Array.isArray(gs.tuning[key])) return false
   if (gs.tuning.rounds.length !== rules.wave.gatheringStorm.rounds.length ||
       !gs.tuning.rounds.every(isRecord) || gs.round >= gs.tuning.rounds.length) return false
-  if (gs.secret.schedule.length !== 0 && gs.secret.schedule.length !== gs.tuning.rounds.length) return false
+  if (gs.secret.schedule.length !== gs.tuning.rounds.length) return false
   return true
 }
 

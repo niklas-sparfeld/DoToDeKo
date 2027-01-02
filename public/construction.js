@@ -1,3 +1,4 @@
+import { stormRoundLocked } from './gathering-storm-map.js'
 import { soilStoreOf } from './world-policy.js'
 import { orderQueue } from './command-groups.js'
 // Shared placement rules for both builders. Foreman previews, Engineer batch
@@ -49,6 +50,7 @@ export function constructionLandError(g, i) {
 
 // Bounds, terrain, visibility and land restrictions in one place.
 export function constructionCellError(g, i, side) {
+  if (stormRoundLocked(g)) return 'Round locked'
   const bounds = constructionBoundsError(g, i)
   if (bounds) return bounds
   if (!buildableAt(g, i, side)) return laneAt(g, i) ? ravineHint : 'No construction here'

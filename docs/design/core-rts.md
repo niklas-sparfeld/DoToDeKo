@@ -64,17 +64,17 @@ Introduce shared operations when two concrete callers need them.
    and spawns children on the parent's team before scoring. See the [lane
    tests](../../lane.test.mjs), [Rook decisions](../../ai.test.mjs) and
    [Ferry Bell replay](../../last-light.test.mjs).
-4. **Exercise triggers and permissions in Gathering Storm.** First honor
-   opposite-flank constraints within eligible roads. Keep descriptive names
-   until reveal and preserve the deliberate scout and boss warnings. Generate
-   reinforcement choices independently of public terrain seeds and retain
-   them through retry and reconnect. Test the actual wire view and bot inputs.
-   Keep the private schedule separate from frozen observer views.
-   Use the last ready vote and completion of outstanding work to attempt the
-   same atomic commit. Resolve proposals, close editing, then reveal. A timer
-   releases the army. The last release and casualty batch including offspring
-   determine settlement. Grant the budget once. Verify takeover, late edits,
-   pause and replay at each boundary. Keep planning untimed.
+4. **Exercise triggers and permissions in Gathering Storm (implemented).**
+   [Storm](../../public/gathering-storm.js) filters eligible roads before
+   drawing a flank. The server supplies an independent reinforcement seed
+   and withholds the schedule and upcoming labels from match snapshots.
+   Keep the scout and boss warnings. Planning is untimed. The last ready
+   vote and completion of outstanding work use one commit operation that
+   checks proposals, locks edits, reveals and checkpoints. A timer releases
+   the army. Settlement follows the last release and casualty batch including
+   offspring. [Round tests](../../gathering-storm.test.mjs) cover bot input,
+   seat handoff, late edits and pause. Check the [wire](../../server-runs.test.mjs)
+   and [retry and replay](../../gathering-storm-lifecycle.test.mjs) too.
 5. **Validate reuse before adding a game style.** Compare Storm with the
    Three Watches clock and Maul sends. Exercise a timer and a ready vote as
    independent triggers for the same action in a headless test. Reuse an

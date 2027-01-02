@@ -100,40 +100,6 @@ function normalizeArmy(raw, world) {
   return out
 }
 
-function normalizeSecret(raw, world, fallback, rounds) {
-  if (!isRecord(raw)) return fallback
-  const seed = Number.isInteger(raw.seed) && raw.seed >= 0 ? raw.seed >>> 0 : fallback.seed
-  if (!Array.isArray(raw.schedule)) return { seed, schedule: fallback.schedule }
-  const schedule = []
-  const seen = new Set()
-  let order = 0
-  for (let index = 0; index < Math.min(rounds, raw.schedule.length); index++) {
-    const entry = isRecord(raw.schedule[index]) ? raw.schedule[index] : {}
-    const groups = []
-    for (const item of Array.isArray(entry.groups) ? entry.groups : []) {
-      const group = normalizeGroup(item, world)
-      if (!group || seen.has(group.id)) continue
-      seen.add(group.id)
-      group.order = Number.isInteger(item.order) ? item.order : order
-      order = Math.max(order, group.order + 1)
-      groups.push(group)
-    }
-    groups.sort((a, b) => a.order - b.order || a.id - b.id)
-    schedule.push({
-      round: index,
-      id: typeof entry.id === 'string' ? entry.id : '',
-      name: typeof entry.name === 'string' ? entry.name : '',
-      final: entry.final === true,
-      groups,
-    })
-  }
-  while (schedule.length < rounds) {
-    const fallbackRound = fallback.schedule[schedule.length]
-    schedule.push(fallbackRound ?? { round: schedule.length, id: '', name: '', final: false, groups: [] })
-  }
-  return { seed, schedule }
-}
-
 function normalizeRelease(raw, army, world) {
   if (!Array.isArray(raw)) return []
   const ids = new Set(army.map(group => group.id))
@@ -307,7 +273,7 @@ export function restoreGatheringStormWorld(world) {
   if (!Array.isArray(tuning.initialArmy) || !tuning.initialArmy.length) tuning.initialArmy = base.tuning.initialArmy
   const rounds = gatheringStormRounds({ gatheringStorm: { tuning } }).length
   const army = normalizeArmy(saved.army, world)
-  const secret = normalizeSecret(saved.secret, world, base.secret, rounds)
+  const secret = saved.secret
   const maxArmyId = Math.max(0, ...army.map(group => group.id))
   const maxSecretId = Math.max(0, ...secret.schedule.flatMap(round => round.groups.map(group => group.id)))
   const weapons = normalizeWeapons(saved.weapons, world)
@@ -408,9 +374,9 @@ export function restoreGatheringStormWorld(world) {
   return world
 }
 
-export function freshGatheringStorm(seed = randomSeed(), difficulty = 'normal', mode = 'journey', { standalone = null } = {}) {
+export function freshGatheringStorm(seed = randomSeed(), difficulty = 'normal', mode = 'journey', { standalone = null, reinforcementSeed } = {}) {
   const g = freshForestBase(seed, difficulty, mode, GATHERING_STORM_ID, standalone)
-  g.gatheringStorm = newGatheringStormState(g)
+  g.gatheringStorm = newGatheringStormState(g, { reinforcementSeed })
   const tuning = g.gatheringStorm.tuning
   g.gold = tuning.gold
   g.hp = tuning.hearts

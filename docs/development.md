@@ -299,7 +299,11 @@ reuse [hero fixtures](../tests/hero.mjs). The Ironwood adds recipe previews,
   `command-ironwood.js`. The Gathering Storm reuses those toolsets with a
   server-only seeded reinforcement schedule, round readiness, a reserved
   deployment strip and formation inspection in `gathering-storm.js`,
-  `command-gathering-storm.js` and `army-ui.js`.
+  `command-gathering-storm.js` and `army-ui.js`. The server supplies a separate
+  reinforcement seed at launch and restart. Headless runs default to a
+  reproducible draw from the terrain seed. Retry and resume retain the saved
+  deployment schedule. Both the last vote and settled work call the same
+  commit operation before the reveal clock starts.
 
 ## Contracts
 

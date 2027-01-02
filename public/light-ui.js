@@ -280,7 +280,7 @@ function gatheringStormHud(g, start, phase, count, threats) {
     start.disabled ||= g.hero?.respawn || !g.hero?.active
     startLabel(start, tr(mineReady ? 'gs.unready' : 'gs.ready'))
     start.title = tr(mineReady ? 'gs.unreadyTitle' : 'gs.readyTitle')
-    count.textContent = roundText + (roundName ? ' · ' + roundName : '') + ' · ' +
+    count.textContent = roundText + ' · ' +
       tr('gs.readyCount', { ready: readyCount, total: activeCount }) + bossWarn
     const roads = GATHERING_STORM_ROADS.map(road =>
       tr('light.gatheringRoad.' + road.id, undefined, road.short)).join(' · ')
@@ -300,7 +300,7 @@ function gatheringStormHud(g, start, phase, count, threats) {
   }
   start.hidden = true
   if (state.phase === 'reveal') {
-    count.textContent = roundText + ' · ' + tr('gs.reveal', { seconds: Math.ceil((state.revealTicks ?? 0) / 20) })
+    count.textContent = roundText + (roundName ? ' · ' + roundName : '') + ' · ' + tr('gs.reveal', { seconds: Math.ceil((state.revealTicks ?? 0) / 20) })
     threats.textContent = g.paused ? tr('light.paused')
       : tr('gs.revealHint', { count: state.newcomerIds?.length ?? 0 }) +
         (gatheringStormIsBossRound(g) ? ' · ' + tr('gs.bossRound') : '')

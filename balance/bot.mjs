@@ -22,7 +22,7 @@ import { isGatheringStorm, GATHERING_STORM_ENTRIES, GATHERING_STORM_ROADS } from
 import { threeWatchesWavePackets } from '../public/three-watches.js'
 import { forkedPathWavePackets } from '../public/forked-path.js'
 import { ironwoodWavePackets, ironwoodRecipe, ironwoodRecipes, ironwoodRecipePreview, ironwoodSquareTiles, cleanupIronwoodProposals, isRecipeWorld, recipeState } from '../public/ironwood.js'
-import { tradeFor, towerTrade, deriveWatchAuras, isResonatorDetector, watchTowerAura } from '../public/watch-trades.js'
+import { tradeFor, tradeLocked, towerTrade, deriveWatchAuras, isResonatorDetector, watchTowerAura } from '../public/watch-trades.js'
 import { detectorRange } from '../public/invisible.js'
 import { forestColumn, forestRow, FOREST_EYE_RANGE } from '../public/forest-layout.js'
 import { isVisible, isExplored } from '../public/explore.js'
@@ -189,14 +189,14 @@ function gatheringStormArmyPackets(g) {
       intervalTicks: gap, at: start / 20, leak: rules.wave.enemies?.[group.type]?.leak ?? 1,
     })
   }
-  // Public map coverage: every approach can receive secret additions, so keep
-  // at least a small ordinary infantry reserve on an otherwise empty road.
+  // An empty flank can receive fast reinforcements. Plan enough coverage
+  // for runners there until the visible formation fills the road.
   for (const road of GATHERING_STORM_ROADS) {
     const missing = Math.max(0, 4 - (knownByRoad.get(road.id) ?? 0))
     if (!missing) continue
     packets.push({
-      road: road.id, type: 'raider', count: missing,
-      intervalTicks: gap, at: 0, leak: rules.wave.enemies?.raider?.leak ?? 1,
+      road: road.id, type: 'runner', count: missing,
+      intervalTicks: gap, at: 0, leak: rules.wave.enemies?.runner?.leak ?? 1,
     })
   }
   return packets

@@ -21,7 +21,9 @@ function squareAnchor(g) {
 }
 
 test('Gathering Storm retry keeps seed, trade, branches and combinations', () => {
-  const camp = freshGatheringStorm(7)
+  const camp = freshGatheringStorm(7, 'normal', 'journey', { reinforcementSeed: 98432 })
+  const secret = structuredClone(camp.gatheringStorm.secret)
+  assert.equal(secret.seed, 98432)
   deploy(camp, -1, 1)
   const stormSeed = camp.seed
   assert.equal(act(camp, { kind: 'trade', type: 'bowyer' }), undefined)
@@ -46,6 +48,7 @@ test('Gathering Storm retry keeps seed, trade, branches and combinations', () =>
   assert.equal(camp.phase, 'play')
   assert.equal(camp.gatheringStorm.phase, 'reveal')
   assert.equal(camp.seed, stormSeed)
+  assert.deepEqual(camp.gatheringStorm.secret, secret)
   assert.equal(tradeFor(camp, 1), 'bowyer')
   assert.equal(camp.gatheringStorm.weapons.length, 1)
   assert.equal(camp.gatheringStorm.weapons[0].recipe, 'storm-battery')
@@ -64,6 +67,11 @@ test('Gathering Storm resumes reveal and fight, keeps readiness and grants, and 
   assert.equal(g.gatheringStorm.phase, 'reveal')
   // Reload mid-reveal and finish the reveal on both copies.
   const revealSave = JSON.parse(JSON.stringify(snapshotState(g)))
+  for (const board of ['game', 'checkpoint']) {
+    const broken = structuredClone(revealSave)
+    broken[board].gatheringStorm.secret.schedule = []
+    assert.equal(restoreState({}, broken), false)
+  }
   const restored = {}
   assert.equal(restoreState(restored, revealSave), true)
   assert.equal(restored.gatheringStorm.phase, 'reveal')

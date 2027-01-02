@@ -193,7 +193,7 @@ export function fresh(mode = 'journey', depth = 1, seed = randomSeed(), difficul
   mode = resolved.mode
   if (resolved.world === SPRENGLPATZ_ID) return freshRangeState(seed, difficulty)
   const forest = forestBoards.get(resolved.world)
-  if (forest) return forest(seed, difficulty, mode, { standalone: extra.standalone })
+  if (forest) return forest(seed, difficulty, mode, { standalone: extra.standalone, reinforcementSeed: extra.reinforcementSeed })
   if (mode === 'journey' && !extra.local) {
     const destination = findCampaignDestination(resolved.world ?? 'ravine')
     if (destination?.local) return freshCampaignBoard(destination.local, seed, difficulty)

@@ -4,31 +4,23 @@
 import { isGatheringStorm } from './gathering-storm-map.js'
 import { isBuilderType } from './builders.js'
 import { UNHANDLED } from './command-utils.js'
-import { setGatheringStormReady, tryCommitGatheringStorm } from './gathering-storm.js'
-import { saveCheckpoint } from './checkpoints.js'
+import { setGatheringStormReady } from './gathering-storm.js'
 
 const READY_KINDS = new Set(['ready', 'roundReady', 'armyReady', 'commitReady', 'confirmReady', 'startGatheringStorm'])
 const UNREADY_KINDS = new Set(['unready', 'roundUnready', 'armyUnready', 'cancelReady'])
+
+const ALWAYS_ALLOWED = new Set(['pause', 'camera', 'skin', 'ping', 'reset'])
+
+export const allowedDuringStormCombat = kind => ALWAYS_ALLOWED.has(kind)
+export const editsStormPlan = kind => !ALWAYS_ALLOWED.has(kind) && kind !== 'start' &&
+  !READY_KINDS.has(kind) && !UNREADY_KINDS.has(kind)
 
 export function markGatheringStormReady(g, player, ready = true) {
   if (!isGatheringStorm(g)) return 'Action unavailable'
   const h = g.party?.find(p => p.player === player)
   if (!h) return 'Builder required'
   if (!isBuilderType(h.type) || !h.active || h.respawn) return 'Builder required'
-  const state = g.gatheringStorm
-  if (!state) return 'Action unavailable'
-  if (state.secured) return 'Patrol secured'
-  if (state.phase !== 'plan') return 'Round locked'
-  const hadReady = state.ready?.[String(player)] === true
-  const error = setGatheringStormReady(g, player, ready)
-  if (error) return error
-  const result = tryCommitGatheringStorm(g)
-  if (typeof result === 'string') {
-    if (ready && !hadReady) delete state.ready[String(player)]
-    return result
-  }
-  if (result === undefined && state.phase === 'reveal') saveCheckpoint(g)
-  return undefined
+  return setGatheringStormReady(g, player, ready)
 }
 
 export function runGatheringStormCommand(g, command, h, player) {

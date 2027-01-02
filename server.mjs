@@ -2,7 +2,7 @@ import { orderQueue, marchGoal } from './public/command-groups.js'
 import { cancelSwaps, requestFor, partyAction, assignRoles, playCompanions, syncSeats } from './companions.mjs'
 import { configure, rules, ranger, skillRank, skillDef, skillId } from './public/config.js'
 import { readCatalog } from './catalog.mjs'
-import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, randomInt, randomUUID, timingSafeEqual } from 'node:crypto'
 import { createServer as createHttpServer } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
 import { isIP } from 'node:net'
@@ -754,6 +754,13 @@ function reloadCatalog(run) {
   }
 }
 
+// Fresh outings get independent choices. Resume and retry use the saved schedule.
+function prepareOuting(run, destination, seed, difficulty) {
+  return prepareCampaignAttempt(run, destination, {
+    seed, difficulty, id: randomUUID(), reinforcementSeed: randomInt(0x100000000),
+  })
+}
+
 function campaignLifecycleCommand(run, seat, command) {
   const { kind } = command
   const party = run.party
@@ -770,9 +777,7 @@ function campaignLifecycleCommand(run, seat, command) {
     if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) return 'Invalid seed'
     let prepared
     try {
-      prepared = prepareCampaignAttempt(run, destination, {
-        seed, difficulty: party.difficulty, id: randomUUID(),
-      })
+      prepared = prepareOuting(run, destination, seed, party.difficulty)
     } catch {
       return 'Could not prepare destination'
     }
@@ -987,9 +992,7 @@ function campaignLifecycleCommand(run, seat, command) {
     captureCampaignFromBoard(run)
     let prepared
     try {
-      prepared = prepareCampaignAttempt(run, destination, {
-        seed, difficulty, id: randomUUID(),
-      })
+      prepared = prepareOuting(run, destination, seed, difficulty)
     } catch {
       return 'Could not prepare destination'
     }
@@ -1490,6 +1493,9 @@ function snapshotForWire(run, seat = null) {
     const wire = { ...state }
     delete wire.secret
     delete wire.schedule
+    wire.tuning = { ...state.tuning, rounds: state.tuning.rounds.map(({ id, name, final }, index) =>
+      index < state.round || (index === state.round && state.phase !== 'plan')
+        ? { id, name, final } : { final: !!final }) }
     snapshot.gatheringStorm = wire
   }
   for (const branch of ['greatwood', 'threeWatches', 'forkedPath', 'ironwood']) {

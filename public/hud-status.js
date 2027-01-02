@@ -177,7 +177,7 @@ export function createStatusHud(app) {
         (planning ? tr('common.seconds', { count: timer }) : tr('progress.leftCount', { count: left }))
     } else count.textContent = ''
     const showComposition = !maul && !range && !g.camp && g.light?.location !== 'rook' &&
-      (!lane || g.depth === 8) && !g.greatwood?.secured && !g.threeWatches?.secured && !g.forkedPath?.secured && !g.ironwood?.secured && !g.gatheringStorm?.secured
+      (!lane || g.depth === 8) && !g.greatwood?.secured && !g.threeWatches?.secured && !g.forkedPath?.secured && !g.ironwood?.secured && !g.gatheringStorm
     showWaveEnemies(showComposition ? wave : null)
     const start = $('startWave')
     const threeWatches = isThreeWatches(g)

@@ -126,7 +126,7 @@ export function captureCampaignFromBoard(run) {
   }
 }
 
-export function campaignBoardFor(destination, seed, difficulty) {
+export function campaignBoardFor(destination, seed, difficulty, { reinforcementSeed } = {}) {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new Error('Invalid seed')
   if (!rules.wave.difficulties?.[difficulty]) throw new Error('Unknown difficulty')
   let game
@@ -136,7 +136,7 @@ export function campaignBoardFor(destination, seed, difficulty) {
     game = freshCampaignBoard(destination.local, seed, difficulty)
   else if (['forest', 'endless', 'range', 'trench'].includes(destination.board)) {
     const world = destination.worldId ?? destination.id
-    game = fresh(destination.mode, 1, seed, difficulty, undefined, world, { standalone: destination.id })
+    game = fresh(destination.mode, 1, seed, difficulty, undefined, world, { standalone: destination.id, reinforcementSeed })
   } else throw new Error('Unknown destination board')
   if (destination.id && game.standalone == null) game.standalone = destination.id
   ensureBattleStats(game)
@@ -195,8 +195,8 @@ export function reconcileCampaignMaul(party, game, { clearAllOrders = false } = 
   }
 }
 
-export function prepareCampaignAttempt(run, destination, { seed, difficulty, id }) {
-  const game = campaignBoardFor(destination, seed, difficulty)
+export function prepareCampaignAttempt(run, destination, { seed, difficulty, id, reinforcementSeed }) {
+  const game = campaignBoardFor(destination, seed, difficulty, { reinforcementSeed })
   ensureBattleStats(game)
   ensureBattlePlayers(game, run.party.members.map(member => member.seat))
   applyCampaignToBoard(run, game)

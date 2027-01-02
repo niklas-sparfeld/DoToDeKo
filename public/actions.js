@@ -7,8 +7,9 @@ import { runWorldCommand } from './command-world.js'
 import { runBlueprintCommand } from './command-blueprint.js'
 import { runWorkerCommand } from './command-construction.js'
 import { runIronwoodRecipeCommand } from './command-ironwood.js'
-import { runGatheringStormCommand } from './command-gathering-storm.js'
-import { gatheringStormEditable, clearGatheringStormReady } from './gathering-storm.js'
+import { runGatheringStormCommand, allowedDuringStormCombat, editsStormPlan } from './command-gathering-storm.js'
+import { stormRoundLocked } from './gathering-storm-map.js'
+import { clearGatheringStormReady } from './gathering-storm.js'
 import { runHeroSetupCommand, runHeroControlCommand, runHeroActionCommand } from './command-hero.js'
 import { isMaulMatch, runMaulCommand } from './maul.js'
 
@@ -18,28 +19,21 @@ export { preview, planPreview, towerTotals, relocatePreview, placeTower } from '
 export { ironwoodRecipePreview } from './command-ironwood.js'
 export {
   gatheringStormRoundInfo, inspectGatheringStormGroup, gatheringStormGroupRoute,
-  gatheringStormPendingUnits, pickGatheringStormGroup, gatheringStormCanCommit,
+  gatheringStormPendingUnits, pickGatheringStormGroup,
 } from './gathering-storm.js'
 export { blueprintOrder, evaluateBlueprint } from './command-blueprint.js'
 export { attackError, dropItemAt, castOutOfRange, castSkill, aim } from './command-hero.js'
-
-const STORM_LOCKED_ALLOWED = new Set(['pause', 'camera', 'skin', 'ping', 'reset'])
-const STORM_SAFE_KINDS = new Set([
-  'pause', 'camera', 'skin', 'ping', 'reset', 'ready', 'unready',
-  'roundReady', 'roundUnready', 'armyReady', 'armyUnready', 'commitReady', 'cancelReady',
-  'confirmReady', 'start',
-])
 
 // Public command dispatcher. Families own their payload fields and return
 // UNHANDLED when a command belongs to a later family; each successful command
 // keeps returning undefined and failures keep returning their exact error text.
 export function act(g, command, _role, player, receipt) {
   const kind = command?.kind
-  if (isGatheringStorm(g) && !gatheringStormEditable(g) && !STORM_LOCKED_ALLOWED.has(kind))
+  if (stormRoundLocked(g) && !allowedDuringStormCombat(kind))
     return 'Round locked'
   const result = dispatchAct(g, command, _role, player, receipt)
   if (result === undefined && isGatheringStorm(g) && g.gatheringStorm?.phase === 'plan' &&
-      !STORM_SAFE_KINDS.has(kind))
+      editsStormPlan(kind))
     clearGatheringStormReady(g)
   return result
 }

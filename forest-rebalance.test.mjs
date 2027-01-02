@@ -10,11 +10,12 @@ import { greatwoodWaveSchedule, tickGreatwoodReveal } from './public/greatwood.j
 import { tickThreeWatchesClock } from './public/three-watches.js'
 import { forkedPathSchedule } from './public/forked-path.js'
 import { ironwoodSchedule } from './public/ironwood.js'
-import { resolveGatheringStormRound, commitGatheringStorm } from './public/gathering-storm.js'
+import { resolveGatheringStormRound } from './public/gathering-storm.js'
 import { deriveWatchAuras, towerDamageWithAura, supportTowerIndices } from './public/watch-trades.js'
 import { targetableUnit, detectorRange } from './public/invisible.js'
 import { gladeSquareSites } from './public/ironwood-map.js'
 import { towerAllowed } from './public/expedition.js'
+import { deploy, act } from './tests/three-watches.mjs'
 import { FORESTS, play } from './tests/forest.mjs'
 
 const type = id => rules.towers.findIndex(tower => tower.id === id)
@@ -194,11 +195,12 @@ test('Resonator sonar exposes scouts continuously and loses coverage when the co
 
 test('Storm scouts join the visible formation during planning and are counted once on commitment', () => {
   const g = FORESTS[4].fresh(1)
+  deploy(g, -1, 1)
   g.gatheringStorm.round = 8
   resolveGatheringStormRound(g)
   const state = g.gatheringStorm
   const scout = state.army.find(group => group.type === 'shade')
   assert.ok(scout && state.newcomerIds.includes(scout.id))
-  assert.equal(commitGatheringStorm(g), undefined)
+  assert.equal(act(g, { kind: 'ready' }, 1), undefined)
   assert.equal(state.army.filter(group => group.id === scout.id).length, 1)
 })

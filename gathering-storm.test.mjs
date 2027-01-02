@@ -1,3 +1,5 @@
+import { preview, planPreview } from './public/command-construction.js'
+import { createBot } from './balance/bot.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { step, snapshotState, restoreState } from './public/game.js'
@@ -8,7 +10,7 @@ import {
   formationPosition,
 } from './public/world.js'
 import {
-  inspectGatheringStormGroup, gatheringStormGroupRoute, gatheringStormRoundInfo,
+  newGatheringStormState, inspectGatheringStormGroup, gatheringStormGroupRoute, gatheringStormRoundInfo,
   gatheringStormPendingUnits, gatheringStormSettled, isGatheringStormNewcomer,
 } from './public/gathering-storm.js'
 import { gladeSquareSites } from './public/gathering-storm-map.js'
@@ -34,6 +36,44 @@ function enterFight(g) {
   for (let n = 0; n < 120 && g.gatheringStorm.phase === 'reveal'; n++) step(g)
   assert.equal(g.gatheringStorm.phase, 'fight')
 }
+
+test('the splitters reinforce the opposite flank from the runners across both openings', () => {
+  const openings = new Set()
+  for (let seed = 1; seed <= 100; seed++) {
+    const { schedule } = newGatheringStormState({ seed }).secret
+    const runners = schedule[1].groups.find(group => group.type === 'runner')
+    const splitters = schedule[3].groups.find(group => group.type === 'splitter')
+    openings.add(runners.road)
+    assert.equal(splitters.road, runners.road === 'left' ? 'right' : 'left')
+  }
+  assert.deepEqual(openings, new Set(['left', 'right']))
+})
+
+test('a Storm bot can plan from visible groups and hand its pending vote back to a player', () => {
+  const g = freshGatheringStorm(7)
+  deploy(g, -1, 1)
+  deploy(g, -1, 2)
+  const state = g.gatheringStorm
+  const secret = state.secret
+  const bot = createBot({}, { seat: 2 })
+  Object.defineProperty(state, 'secret', { get() { assert.fail('private schedule read before lock') } })
+  for (let n = 0; n < 3000 && !state.ready[2]; n++) {
+    if (n % 10 === 0) bot.act(g)
+    step(g)
+  }
+  assert.ok(g.towers.length)
+  assert.equal(state.ready[2], true)
+  assert.equal(act(g, { kind: 'unready' }, 2), undefined)
+  assert.equal(act(g, { kind: 'startGatheringStorm' }, 1), undefined)
+  assert.deepEqual(state.ready, { 1: true })
+  Object.defineProperty(state, 'secret', { get() {
+    assert.equal(state.phase, 'reveal')
+    return secret
+  } })
+  assert.equal(act(g, { kind: 'ready' }, 2), undefined)
+  assert.equal(state.phase, 'reveal')
+  assert.deepEqual(snapshotState(g).checkpoint.gatheringStorm.secret, secret)
+})
 
 test('the visible starting army and seeded secret reinforcements stay separate and inspectable', () => {
   const g = freshGatheringStorm(7)
@@ -132,6 +172,8 @@ test('readiness, committed edits, reveal, release spacing and round budget follo
   for (let n = 0; n < 200 && state.phase === 'plan'; n++) step(g)
   assert.equal(state.phase, 'reveal')
   assert.equal(g.phase, 'play')
+  assert.equal(gatheringStormRoundInfo(g).name, state.secret.schedule[0].name)
+  assert.deepEqual(snapshotState(g).checkpoint.gatheringStorm.army, state.army)
   const announced = state.army.length
   assert.ok(state.newcomerIds.length > 0)
   assert.ok(state.army.filter(group => state.newcomerIds.includes(group.id))
@@ -139,6 +181,9 @@ test('readiness, committed edits, reveal, release spacing and round budget follo
   assert.equal(gatheringStormPendingUnits(g).filter(unit => unit.newcomer).length,
     state.army.filter(group => state.newcomerIds.includes(group.id)).reduce((sum, group) => sum + group.count, 0))
   assert.equal(state.highlightUntil > g.tick, true)
+  for (const check of [preview, planPreview])
+    assert.equal(check(g, site + 2, 0, g.party[0]), 'Round locked')
+  assert.equal(ironwoodRecipePreview(g, 'thorn-battery', site, 1).error, 'Round locked')
   // Reveal and fight reject build/sale/move/upgrade/targeting/combination edits.
   for (const command of [
     { kind: 'build', i: site + 2, type: 0 },
@@ -194,6 +239,8 @@ test('readiness, committed edits, reveal, release spacing and round budget follo
   assert.equal(g.gold, goldAfterGrant, 'budget is granted once and planning has no passive income')
   assert.equal(g.hp, heartsBefore)
   assert.equal(gatheringStormRoundInfo(g).round, 2)
+  assert.equal(gatheringStormRoundInfo(g).name, '')
+  assert.equal(gatheringStormRoundInfo(g).id, '')
   assert.equal(buildingSlotUsage(g).scope.kind, 'gathering-storm')
 })
 

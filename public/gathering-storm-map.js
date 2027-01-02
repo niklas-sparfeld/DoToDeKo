@@ -71,6 +71,8 @@ export const GATHERING_STORM_DEPLOYMENT = Object.freeze({
 })
 
 export const isGatheringStorm = g => g?.branch === GATHERING_STORM_ID
+export const stormRoundLocked = g => isGatheringStorm(g) &&
+  (g.gatheringStorm?.phase !== 'plan' || !!g.gatheringStorm.secured)
 
 // A recorded win in The Ironwood opens the final trail from Camp.
 export function ironwoodVictoryRecorded(g) {
