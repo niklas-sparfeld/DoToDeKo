@@ -2,7 +2,7 @@
 
 ## Standing design decisions
 
-- [Shared RTS simulation](shared-rts.md) describes the authoring model, current implementation boundary and remaining work toward a single Maul battlefield.
+- [Shared RTS simulation](shared-rts.md) is complete. Maul runs on one battlefield. See the [crossing example](../../crossing.test.mjs) and [world authoring guide](../add-world.md) for shared orders, routes and combat.
 - [Per-player building slots in each world](building-slots.md) requires an even split of each world’s team limit and both counters inside the gold panel. Implemented for campaign and route-selected worlds; area-practice boards keep cumulative rules.
 - [The Greatwood](greatwood.md) owns the continuous forest patrol, encounter contract and forward-respawn rules.
 - [Foreman and Engineer](builder-specialization.md) records the two builder styles and deferred builder work.

@@ -1,6 +1,6 @@
 # Shared RTS simulation
 
-**In progress after the [forward-only cleanup](forward-only.md).** Read [AGENTS.md](../../AGENTS.md), the relevant [development index](../development.md) rows and [world creation guide](../add-world.md). This direction supersedes the two-board implementation instructions in [Maul War](maul-war.md). Keep its gameplay.
+**Implemented after the [forward-only cleanup](forward-only.md).** Read [AGENTS.md](../../AGENTS.md), the relevant [development index](../development.md) rows and [world creation guide](../add-world.md). This direction supersedes the two-board implementation instructions in [Maul War](maul-war.md). Keep its gameplay.
 
 ## Design from the scenario author's perspective
 
@@ -43,7 +43,7 @@ Maul now creates one game. All builders use the same navigation and construction
 
 [Command groups](../../public/command-groups.js) own orders in Maul. Each walking builder has a group of one. Marchers from a send share an order and track progress individually. [Maul tests](../../maul.test.mjs) cover launch, cleanup and restore. [Traversal tests](../../traversal.test.mjs) exercise mixed speeds, stun, splitting and mid-order replay. Other worlds still use their existing builder queues and single-keep routes. Formations and speed matching remain deferred.
 
-**Next** — Prove the authoring path with the phase 7 crossing example. Keep the divider closed in live Maul and check both objectives for edits affecting shared ground in the example.
+[The crossing](../../crossing.test.mjs) opens a passage on ordinary forest terrain. It shares [the field tick](../../public/defense-field.js) with Maul. The scenario supplies layout changes, routes, orders and arrival scoring. Maul supplies builder movement through the simulation caller, launch accounting and victory rules. The example is headless only. Live Maul keeps its closed divider.
 
 ## Outcome
 

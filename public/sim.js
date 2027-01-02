@@ -712,7 +712,7 @@ export function step(g) {
   if (g.paused || g.phase === 'lost') return
   if (g.standalone && g.cleared) return
   if (g.battleStats) g.battleStats.activeTicks++
-  if (isMaulMatch(g)) return stepMaul(g)
+  if (isMaulMatch(g)) return stepMaul(g, walk)
   if (finishDefeatedRook(g, true)) return
   tickPings(g)
   if (g.range) return stepRange(g)

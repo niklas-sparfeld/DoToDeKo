@@ -5,11 +5,48 @@ in [docs/design](design/README.md) before making a branch playable. Start from
 [The Greatwood](design/greatwood.md) for a full encounter and
 [The Three Watches](design/three-watches.md) for a trade-based variation.
 
-Before writing a tick loop, check the [shared RTS operations and their current limits](design/shared-rts.md).
-[Maul](../public/maul.js) uses one game with a shared builder and tower roster.
+## From a destination to its first result
+
+[Campaign creation](../campaign.mjs) resolves each destination in
+`campaignBoardFor`. Keep that board local to the attempt. Choose a clock
+and a result rule before adding state. See the [shared RTS boundaries](design/shared-rts.md).
+
+- **Timed forest.** Follow [Forked Path](../public/forked-path.js). Register
+  its preparation, clock and victory in [watch-defense](../public/watch-defense.js).
+  The clock releases scheduled packets through [watch-waves](../public/watch-waves.js).
+  `spawnForkedUnit` chooses an entry. [Simulation](../public/sim.js) uses
+  `marchRaiders(g)` with `g.next`, charges breaches and resolves combat.
+  The defense finishes after the last scheduled wave and survivor. Keep
+  special weapons and effects local. Gathering Storm reuses these combat
+  passes with its own round sequence.
+- **Several objectives.** Run `node tools/check.mjs crossing.test.mjs` and
+  follow the [executable crossing](../crossing.test.mjs). Its scheduled
+  event opens a gap, spawns two columns and gives each a destination.
+  [Maul](../public/maul.js) uses the same [field tick](../public/defense-field.js)
+  with purchases, walking builders and life loss. It checks both keeps
+  after the pass so simultaneous breaches can draw.
+
+Call `tickDefenseField` once per active 20 Hz tick for a grouped defense.
+Its `prepare` callback runs after construction timers and returns current
+routes. The field marches once, reports arrivals before firing, then
+reports casualties, compacts groups and ages effects. Score in `arrive`
+and `killed`. Leave roster removal to the field. The caller advances
+`g.tick` once. Store plain data, including any pending event tick, goals,
+group queues and actor progress. Rebuild transient maps after restore.
+The crossing round-trips a headless snapshot through JSON. Playable boards
+also need strict destination and checkpoint validation.
+
+For a new weapon start with [tower-fire](../public/tower-fire.js) for
+acquisition and [combat](../public/combat.js) for impact. Supply special
+forest attacks through the defense's weapons. For new movement costs,
+start with [movement profiles](../public/movement.js) and
+[navigation](../public/navigation.js). Check both [route planning](../public/pathing.js)
+and [movement](../public/march.js) against the same edges.
+
+## Orders and layout changes
+
 Use [defenseState and defenseGoal](../public/defense-routes.js) to resolve a
 builder's team route and keep. Selection groups remain client shortcuts.
-For a single keep, use the normal `g.next` and `marchRaiders(g)` path.
 For several keeps, follow [Maul](../public/maul.js) and the
 [traversal example](../traversal.test.mjs). Initialize
 `g.commandGroups = createCommandGroups()` from [command-groups](../public/command-groups.js).
@@ -28,19 +65,9 @@ and each goal with its entrances and incoming marchers. Reject the entire
 proposal on any error. [placementRoutes](../public/construction.js) also
 checks builder access for single-goal edits.
 
-Pass the returned map of goal tiles to route tables to
-`marchRaiders(g, routes)` once per tick. Replan on terrain or layout changes.
-Store the accepted route arrays and rebuild the transient Map after restore.
-The scenario decides how to
-handle arrival. See [opposing routes on one field](../traversal.test.mjs)
-and [protecting both keeps during construction](../maul.test.mjs).
-
-For a timed trade forest, start with the Forked Path entry in
-[watch-defense.js](../public/watch-defense.js). Supply the local state,
-initial preparation, clock, victory notice and weapon rules. Add effects
-only when needed. The shared lifecycle handles planning, horn checkpoints
-and victory after the last survivor. Gathering Storm shows how a different
-round sequence can reuse the same combat passes.
+Replan on terrain or layout changes. Commit the proposed layout and all
+accepted route arrays together. Live Maul's closed divider isolates edits
+to one keep. On shared ground check every affected objective.
 
 ## Data-only or new mechanic?
 

@@ -88,33 +88,6 @@ test('unknown tower structures are rejected', () => {
   assert.throws(() => validate(c))
 })
 
-test('marchers on the same field can pass each other toward opposite goals', () => {
-  const g = fresh('forest', 1, 42)
-  const west = sectorStart(g), east = sectorEnd(g)
-  const a = { type: 'raider', i: west, hp: 1, p: 0 }
-  const b = { type: 'raider', i: east, hp: 1, p: 0 }
-  a.id = 1
-  b.id = 2
-  a.side = 0
-  b.side = 1
-  g.commandGroups = createCommandGroups()
-  g.units = [a, b]
-  const { routes, error } = planDefenseRoutes(g, g.towers, [
-    { goal: east, entrances: [west], marchers: [a] },
-    { goal: west, entrances: [east], marchers: [b] },
-  ])
-  assert.equal(error, null)
-  a.to = west
-  b.to = east
-  assert.ok(orderMarch(g, 0, [a.id], east, routes))
-  assert.ok(orderMarch(g, 1, [b.id], west, routes))
-  for (let tick = 0; tick < 2000 && !(a.reachedKeep && b.reachedKeep); tick++)
-    marchRaiders(g, routes)
-  assert.ok(a.reachedKeep && b.reachedKeep)
-  assert.equal(a.i, east)
-  assert.equal(b.i, west)
-})
-
 test('mixed-speed marchers share intent, advance independently and split without resetting peers', () => {
   const g = fresh('forest', 1, 42)
   const west = sectorStart(g), east = sectorEnd(g)

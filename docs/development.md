@@ -19,7 +19,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Placement rules and shared construction | construction, command-construction, command-blueprint, blueprint-ui, builders, planners, building-slots | state, sim, expedition, input-builder, input-orders | construction, builder-input, blueprint, blueprint-ui, foreman, engineer, journey-orders, roster |
 | HUD and inspection | hud, hud-builds, hud-inventory, hud-status, hud-construction, statView | [building-slots](design/building-slots.md), towerInfo, enemyInfo, draft, [German copy](../public/locales/de.js) | towerInfo, enemyInfo, roster, i18n |
 | Towers, queues, sales | actions, command-groups, command-construction, construction, sim | state, towerInfo | blueprint, journey-orders, traversal, construction, game |
-| Movement and routes | defense-routes, march, pathing, navigation | construction, world, voxel-world, movement | navigation, traversal, terrain-movement, construction, maul, journey |
+| Movement and routes | defense-field, defense-routes, march, pathing, navigation | construction, world, voxel-world, movement | navigation, traversal, crossing, terrain-movement, construction, maul, journey |
 | Structural destruction | structure-material, structure-blueprint, structure-damage, structure-mesh | voxel-grid, voxel-world, voxel-models, cover-models, land-models | destruction |
 | Terrain and exploration | world, explore, [terrain.json](../config/terrain.json), [exploration.json](../config/exploration.json) | land, terrain | content, worldgen, explore |
 | Endless starts, repeats and retries | state, config | expedition, act1, scene | endless, voxel, roster |
@@ -36,7 +36,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Gameplay sound effects | sound-effects, combat-audio | [sound plan](design/sound-effects.md), [sources](audio-sources.md), net, client | sound-effects, camp-overlay, last-light, server, server-runs |
 | Saves and retries | checkpoints, save-validation, save-normalize, state, `server.mjs` | fresh, forest lifecycles, campaign, party-map | journey-checkpoints, journey, server-persistence, server-runs, forked-path-lifecycle |
 | Last Light | light, light-ui | light-models | last-light |
-| Maul War duel and captain | [maul-war](design/maul-war.md), maul, maul-ui, world, sim, actions, state, server | defense-routes, pathing, gold, building-slots, relocate, combat, tower-fire, command-construction, balance/maul.mjs | maul, campaign-slice, campaign-results, roster, server-runs |
+| Maul War duel and captain | [maul-war](design/maul-war.md), maul, maul-ui, world, sim, actions, state, server | defense-field, defense-routes, pathing, gold, building-slots, relocate, combat, tower-fire, command-construction, balance/maul.mjs | maul, campaign-slice, campaign-results, roster, server-runs |
 | Sunken Road, Rook arena | lane, ai, rook, rook-map, rook-ui | config, pathing | lane, ai, rook, journey |
 | Timberwatch and Rifleman | camp, rifle, rifle-skills | camp-map, camp-client, camp-ai | camp, camp-overlay, rifle, rifle-skills |
 | Shots, splash, cover, friendly fire | tower-fire, combat, attack-ray, voxel-world | actions, sim | attack-ray, hero, collision, rifle-skills |

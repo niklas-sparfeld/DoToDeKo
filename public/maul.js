@@ -1,7 +1,6 @@
 import { assignGroup, orderQueue, compactGroups, createCommandGroups, marchGoal, orderMarch, validCommandGroups } from './command-groups.js'
 // Both territories share one battlefield, roster and clock. Each team owns
 // its keep, route, treasury and private orders.
-import { walk } from './sim.js'
 import { runHeroControlCommand, runHeroActionCommand } from './command-hero.js'
 import { buildTime } from './state.js'
 import { preview, runWorkerCommand } from './command-construction.js'
@@ -14,12 +13,10 @@ import {
 import { buildingSlotUsage } from './building-slots.js'
 import { spendGold } from './gold.js'
 import { defenseObjective, planDefenseRoutes } from './defense-routes.js'
-import { marchRaiders } from './march.js'
-import { fireStandardTower } from './tower-fire.js'
+import { tickDefenseField } from './defense-field.js'
 import { WORKER, isBuilderType } from './builders.js'
 import { cancelTowerMove } from './relocate.js'
-import { clearOrders, station, tickStatus } from './units.js'
-import { tickPings } from './ping.js'
+import { clearOrders, station } from './units.js'
 import { freshBase } from './fresh.js'
 import {
   recordBattleFriendlyKill, recordBattleIncome, recordBattleKill,
@@ -370,15 +367,16 @@ function recordGroupResult(g, keep, u, outcome) {
   return group.issuer
 }
 
-function resolveMaulLeaks(g) {
-  // Remove arrivals before firing.
-  let live = 0
-  for (const u of g.units) {
-    if (!(u.hp > 0) || !u.reachedKeep) {
-      g.units[live++] = u
-      continue
-    }
-    const keep = keepForGoal(g, marchGoal(g, u))
+function keepForGoal(g, goal) {
+  const team = g.maul.sides.find(team => team.goal === goal)
+  if (!team) throw new Error('Unknown Maul objective')
+  return team
+}
+
+const maulOutcomes = {
+  statsGame: (g, tower) => tower.side === 0 ? g : null,
+  arrive(g, u, goal) {
+    const keep = keepForGoal(g, goal)
     const loss = Math.max(1, Number.isFinite(u.leak) ? u.leak : (enemy(u).leak ?? 1))
     const taken = Math.min(keep.hp, loss)
     keep.hp -= taken
@@ -386,53 +384,13 @@ function resolveMaulLeaks(g) {
     if (u.side === 0) recordBattleLivesTaken(g, issuer, taken)
     else recordBattleLeak(g)
     u.leaked = true
-  }
-  g.units.length = live
-}
-
-function fireMaulTowers(g, tick) {
-  for (const tower of g.towers) {
-    if (tower.building > 0 || tower.ready > tick) continue
-    fireStandardTower(g, tower, {
-      side: tower.side, canTarget: (_, u) => !u.reachedKeep,
-      statsGame: tower.side === 0 ? g : null,
-    })
-  }
-}
-
-function reapMaulUnits(g) {
-  const survivors = []
-  for (const u of g.units) {
-    if (u.hp > 0) {
-      survivors.push(u)
-      continue
-    }
-    const issuer = recordGroupResult(g, keepForGoal(g, marchGoal(g, u)), u, 'killed')
+  },
+  killed(g, u, goal) {
+    const issuer = recordGroupResult(g, keepForGoal(g, goal), u, 'killed')
     if (u.side === 0) recordBattleFriendlyKill(g, issuer)
     else recordBattleKill(g, u.killedBy?.player, { defended: true })
     u.killed = true
-  }
-  g.units = survivors
-}
-
-function keepForGoal(g, goal) {
-  const team = g.maul.sides.find(team => team.goal === goal)
-  if (!team) throw new Error('Unknown Maul objective')
-  return team
-}
-
-function tickMaulField(g, tick) {
-  g.shots = g.shots.filter(shot => --shot.life > 0)
-  tickPings(g)
-  for (const tower of g.towers) if (tower.building > 0) tower.building--
-  walk(g, g.maul)
-  const routes = new Map(g.maul.sides.map(team => [team.goal, team.next]))
-  marchRaiders(g, routes)
-  resolveMaulLeaks(g)
-  fireMaulTowers(g, tick)
-  reapMaulUnits(g)
-  compactGroups(g)
-  for (const u of g.units) tickStatus(u, tick)
+  },
 }
 
 function maulTimelinePush(g, entry) {
@@ -556,7 +514,7 @@ function finishMaul(g, winner, reason, tick) {
   return m.result
 }
 
-export function stepMaul(g) {
+export function stepMaul(g, walk) {
   const m = g.maul
   const tuning = cfg()
   const tick = g.tick
@@ -578,8 +536,16 @@ export function stepMaul(g) {
 
   if (!m.ordersClosed && tick >= m.finalCutoffTick) closeMaulOrders(g, tick)
 
-  advanceMaulLaunches(g, tick, new Map(m.sides.map(team => [team.goal, team.next])))
-  tickMaulField(g, tick)
+  const routes = () => new Map(m.sides.map(team => [team.goal, team.next]))
+  advanceMaulLaunches(g, tick, routes())
+  tickDefenseField(g, {
+    ...maulOutcomes,
+    prepare() {
+      walk(g, m)
+      // A builder may have changed a route since the release.
+      return routes()
+    },
+  })
 
   if (home.hp <= 0 && opponent.hp <= 0) finishMaul(g, null, 'simultaneous', tick)
   else if (home.hp <= 0) finishMaul(g, 1, 'breach', tick)
