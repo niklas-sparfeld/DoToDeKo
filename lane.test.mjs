@@ -250,3 +250,62 @@ test('Sunken Road kills fund the current purse with lane bounty soft caps and vi
   assert.equal(g.phase, 'plan')
   assert.equal(g.gold, guard * 3)
 })
+
+test('both armies can strike their final objective in one tick and the allied loss wins', () => {
+  const g = fresh('journey', 1, 7, 'normal', undefined, 'sunken-road')
+  assert.equal(play(g, { kind: 'deploy', type: 0 }), undefined)
+  start(g)
+  g.reviveAt = g.tick + 100
+  g.party[0].respawn = 10
+  g.tick++
+  const red = g.units.find(u => u.structure === 'Nexus')
+  const teal = g.allies.find(u => u.structure === 'Nexus')
+  for (const nexus of [red, teal]) Object.assign(nexus, { hp: 1, locked: false })
+  function attacker(a) {
+    const i = cell(a, 10, g.width)
+    return { id: ++g.serial, type: 'raider', a, b: 10, i, to: i, hp: 30, max: 30, ready: 0 }
+  }
+  g.units = [red, attacker(teal.a - 1)]
+  g.allies = [teal, attacker(red.a + 1)]
+  step(g)
+  assert.equal(red.hp, 0)
+  assert.equal(teal.hp, 0)
+  assert.equal(g.phase, 'lost')
+  assert.equal(g.cleared, false)
+})
+
+test('lane casualties split on their own side and cancel a hero windup before release', () => {
+  const g = fresh('ruins', 1, 7)
+  assert.equal(play(g, { kind: 'deploy', type: 0 }), undefined)
+  start(g)
+  step(g)
+  const h = g.party[0]
+  const parents = []
+  for (const [side, a] of [[g.units, 19], [g.allies, 11]]) {
+    const creep = side.find(u => u.type === 'raider' && !u.structure)
+    const i = cell(a, 10, g.width)
+    Object.assign(creep, { type: 'splitter', a, b: 10, i, to: i, hp: 1, ready: g.tick + 100 })
+    parents.push(creep)
+    // Let the hero wind up first. Each outer tower kills the opposing
+    // splitter during the following combat pass, before the hero releases.
+    side.find(u => u.structure === 'Tower').ready = g.tick + 1
+  }
+  const i = cell(18, 10, g.width)
+  Object.assign(h, { a: 18, b: 10, i, to: i, ready: g.tick })
+  assert.equal(play(g, { kind: 'attack', id: parents[0].id }), undefined)
+  step(g)
+  assert.equal(h.windup?.target, parents[0].id)
+  const ready = h.ready
+  step(g)
+  assert.equal(h.target, null)
+  assert.equal(h.windup, null)
+  assert.equal(h.ready, ready)
+  const split = rules.wave.enemies.splitter.split
+  for (const [index, side] of [g.units, g.allies].entries()) {
+    const children = side.filter(u => u.parent === parents[index].id)
+    assert.equal(children.length, split.count)
+    assert.ok(children.every(u => u.type === split.type && u.a === parents[index].a && u.b === 10))
+  }
+  const ids = [...g.units, ...g.allies].map(u => u.id)
+  assert.equal(new Set(ids).size, ids.length)
+})

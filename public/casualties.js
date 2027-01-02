@@ -17,18 +17,22 @@ function spawnMarcher(g, parent, type) {
 // Detach the whole batch before resolving any consequences. The removed
 // actors retain the killing blow, movement progress and launch identity.
 // Their queues remain valid until the field compacts them after scoring.
-export function takeCasualties(g, spawnChild) {
-  const dead = g.units.filter(u => !(u.hp > 0))
+export function takeCasualties(g, spawnChild, roster = g.units) {
+  const dead = []
+  for (let i = 0; i < roster.length; i++) {
+    const u = roster[i]
+    if (!(u.hp > 0)) dead.push(u)
+    else if (dead.length) roster[i - dead.length] = u
+  }
   if (!dead.length) return dead
-  const roster = g.units
-  g.units = roster.filter(u => u.hp > 0)
+  roster.length -= dead.length
   for (const victim of dead) {
     if (victim.structure) continue
     const split = rules.wave.enemies[victim.type]?.split
     if (!split) continue
     if (!spawnChild) {
       // Hand-placed actors and timed waves can have IDs above the serial.
-      g.serial = roster.reduce((id, u) => Math.max(id, u.id), Math.max(g.serial ?? 0, g.tick))
+      g.serial = [...roster, ...dead].reduce((id, u) => Math.max(id, u.id), Math.max(g.serial ?? 0, g.tick))
       spawnChild = spawnMarcher
     }
     for (let n = 0; n < split.count; n++) {

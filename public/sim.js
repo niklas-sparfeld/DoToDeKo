@@ -10,11 +10,12 @@ import {
   rules, currentWave, waves, waveSize, waveScale, difficultyAttack, heroStats, heroSpeed, heroDamageScale,
   skill, enemy, item, buffTotal, attackTiming,
 } from './config.js'
-import { characterDamage, near, absorb, hurtHeroWithTower, applySlow, friendlyHeroes, weaponSight } from './combat.js'
+import { characterDamage, near, absorb, hurtHeroWithTower, applySlow, friendlyHeroes, weaponSight, acquireOpponent } from './combat.js'
 import { x, boardRow, fieldCell, position, sectorStart, specialAt, boardTiles, boardHeight, isForestBoard, isGreatwood } from './world.js'
+import { heroDown } from './combatant.js'
 import { fightLane } from './lane.js'
 import { walkRoute, closestGround, clearPath, refreshRaiderRoute, towerAt } from './pathing.js'
-import { blueprintOrder, ghostBlocked, inBuildRange, preview, placeTower, castSkill, castOutOfRange, attackError, waitingError, dropItemAt, busyEngineerRobots, heroDown, relocatePreview } from './actions.js'
+import { blueprintOrder, ghostBlocked, inBuildRange, preview, placeTower, castSkill, castOutOfRange, attackError, waitingError, dropItemAt, busyEngineerRobots, relocatePreview } from './actions.js'
 import { halt, clearOrders, revive, distance, clearBuffs, clearStatus, tickStatus } from './units.js'
 import { reap } from './rewards.js'
 import { stepCamp, stepRifles } from './camp.js'
@@ -563,22 +564,15 @@ function bite(u, actor, base, scale = 1) {
 function engage(g, u) {
   const firing = g.depth === 6 && winchCrew(u) && !u.warded
   if (u.task && !firing || g.light && u.type === 'runner') return
-  const reach = firing ? 5 : 1.25
-  const [a, b] = position(u, g)
-  let target = null, best = Infinity
-  for (const h of g.party) {
-    if (!h.active || h.respawn || h.hp <= 0) continue
-    const d = Math.hypot(h.a - a, h.b - b)
-    if (d <= reach && d < best && attackRay(g, u, h).clear) {
-      target = h
-      best = d
-    }
-  }
-  if (target && u.task) {
-    u.facing = Math.atan2(target.a - a, target.b - b)
+  const match = acquireOpponent(g, u, g.party, {
+    reach: firing ? 5 : 1.25,
+    canTarget: (_, h) => h.active && !h.respawn,
+  })
+  if (match && u.task) {
+    u.facing = Math.atan2(match.dx, match.dy)
     u.moving = false
   }
-  return target
+  return match
 }
 
 function fight(g, h, down = h.respawn > 0) {
@@ -862,7 +856,8 @@ function resolveBreaches(g, defense, arrivals) {
 function raiderAttacks(g, broken) {
   for (const u of g.units) {
     if (u.hp <= 0 || u.structure) continue
-    const target = engage(g, u)
+    const match = engage(g, u)
+    const target = match?.target
     // A marcher bites once per pass through a defender's reach, then keeps
     // walking. Reset as soon as nobody is in reach so a later pass can bite.
     if (!u.task) {
@@ -872,7 +867,7 @@ function raiderAttacks(g, broken) {
     if (target && (u.task || !u.struck)) {
       if (!u.task) u.struck = true
       u.bite = g.tick + 20
-      if (winchCrew(u)) g.shots.push({ ...endpoints(attackRay(g, u, target)), color: '#ff6038', life: 5 })
+      if (winchCrew(u)) g.shots.push({ ...endpoints(match.ray), color: '#ff6038', life: 5 })
       hitHero(g, target, u)
       continue
     }

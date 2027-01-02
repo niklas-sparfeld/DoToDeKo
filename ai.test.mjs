@@ -98,8 +98,10 @@ test('Rook last-hits a low creep before pushing and earns nearby lane XP', () =>
   rook.skillReady = [1e9, 1e9, 1e9, 1e9]
   const low = creep(g, 13.4, 10, 1)
   const full = creep(g, 13.8, 9.5, rules.wave.lane.creepHP)
-  g.allies.push(low, full)
+  const shielded = { ...creep(g, 13.2, 10, 1), shield: rook.attack * 2 }
+  g.allies.push(shielded, low, full)
   step(g)
+  assert.equal(shielded.shield, rook.attack * 2, 'Rook chooses an actual kill over a closer shielded creep')
   assert.ok(!g.allies.includes(low))
   assert.equal(full.hp, full.max)
   assert.ok(rook.ready > g.tick)
@@ -242,4 +244,26 @@ test('Rook magic skills bypass armor and use resistance against heroes', () => {
   } finally {
     configure(original)
   }
+})
+
+test('lethal Quake cancels standing orders and grants one hero kill', () => {
+  const { g, h, rook } = arena()
+  place(g, h, 14.8, 10)
+  place(g, rook, 12.5, 10)
+  rook.ready = g.tick + 100
+  assert.equal(play(g, { kind: 'hold' }), undefined)
+  step(g)
+  assert.ok(rook.cast)
+  assert.ok(h.hold)
+  h.hp = 1
+  const xp = g.aiXp
+  for (let n = 0; n < 100 && rook.cast; n++) step(g)
+  assert.ok(h.respawn > 0)
+  assert.equal(h.hold, false)
+  assert.equal(h.windup, null)
+  assert.equal(h.target, null)
+  assert.ok(g.aiXp > xp || g.aiLevel > 1)
+  const earned = g.aiXp
+  step(g)
+  assert.equal(g.aiXp, earned)
 })

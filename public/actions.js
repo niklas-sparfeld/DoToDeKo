@@ -21,7 +21,7 @@ export {
   gatheringStormPendingUnits, pickGatheringStormGroup, gatheringStormCanCommit,
 } from './gathering-storm.js'
 export { blueprintOrder, evaluateBlueprint } from './command-blueprint.js'
-export { attackError, dropItemAt, heroDown, castOutOfRange, castSkill, aim } from './command-hero.js'
+export { attackError, dropItemAt, castOutOfRange, castSkill, aim } from './command-hero.js'
 
 const STORM_LOCKED_ALLOWED = new Set(['pause', 'camera', 'skin', 'ping', 'reset'])
 const STORM_SAFE_KINDS = new Set([

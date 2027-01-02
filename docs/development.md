@@ -19,7 +19,7 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Placement rules and shared construction | construction, command-construction, command-blueprint, blueprint-ui, builders, planners, building-slots | state, sim, expedition, input-builder, input-orders | construction, builder-input, blueprint, blueprint-ui, foreman, engineer, journey-orders, roster |
 | HUD and inspection | hud, hud-builds, hud-inventory, hud-status, hud-construction, statView | [building-slots](design/building-slots.md), towerInfo, enemyInfo, draft, [German copy](../public/locales/de.js) | towerInfo, enemyInfo, roster, i18n |
 | Towers, queues, sales | actions, command-groups, command-construction, construction, sim | state, towerInfo | blueprint, journey-orders, traversal, construction, game |
-| Casualties and split children | casualties, defense-field, rewards | watch-waves, watch-defense, maul, sim | gold, forked-path, ironwood, gathering-storm, maul |
+| Casualties and split children | casualties, defense-field, rewards | watch-waves, watch-defense, maul, sim, lane | lane, gold, forked-path, ironwood, gathering-storm, maul |
 | Movement and routes | defense-field, defense-routes, march, pathing, navigation | construction, world, voxel-world, movement | navigation, traversal, crossing, caravan, terrain-movement, construction, maul, journey |
 | Structural destruction | structure-material, structure-blueprint, structure-damage, structure-mesh | voxel-grid, voxel-world, voxel-models, cover-models, land-models | destruction |
 | Terrain and exploration | world, explore, discovery, observation, observer-client, greatwood-vision, [terrain.json](../config/terrain.json), [exploration.json](../config/exploration.json) | land, terrain | content, worldgen, explore, observation, server-streams |
@@ -38,9 +38,9 @@ For adding a world or Camp road, start with [add-world.md](add-world.md).
 | Saves and retries | checkpoints, save-validation, save-normalize, state, `server.mjs` | fresh, forest lifecycles, campaign, party-map | journey-checkpoints, journey, server-persistence, server-runs, forked-path-lifecycle |
 | Last Light | light, light-ui | light-models | last-light |
 | Maul War duel and captain | [maul-war](design/maul-war.md), maul, maul-ui, world, sim, actions, state, server | defense-field, defense-routes, pathing, gold, building-slots, relocate, combat, tower-fire, command-construction, balance/maul.mjs | maul, campaign-slice, campaign-results, roster, server-runs |
-| Sunken Road, Rook arena | lane, ai, rook, rook-map, rook-ui | config, pathing | lane, ai, rook, journey |
+| Sunken Road, Rook arena | lane, ai, rook, rook-map, rook-ui | combat, combatant, casualties, config, pathing | lane, ai, last-light, rook, journey |
 | Timberwatch and Rifleman | camp, rifle, rifle-field, rifle-skills | camp-map, camp-client, camp-ai | camp, camp-overlay, rifle, rifle-skills |
-| Shots, splash, cover, friendly fire | tower-fire, combat, attack-ray, voxel-world | actions, sim, lane | attack-ray, lane, hero, collision, rifle-skills |
+| Shots, splash, cover, friendly fire | tower-fire, combat, combatant, attack-ray, voxel-world | actions, sim, lane | attack-ray, lane, ai, hero, collision, rifle-skills |
 | Heroes, XP, equipment | [loadouts.json](../config/loadouts.json), config, units, inventory | actions, rewards, choices | content, hero, hero-movement, kits, inventory |
 | Hero shortcuts and casts | input, input-hero, input-orders, castmodes, bindings, hero-stats | actions, command-hero, units, config, hud | hero, hero-movement, hero-input, castmodes, bindings, controls, lol-controls |
 | Foreman orders | actions, command-construction, construction, builders, selection, groups, targeting, relocate | state, sim, input-builder, input-orders | foreman, builder-input, groups, selection, towerInfo, journey-orders, journey-checkpoints |

@@ -20,8 +20,7 @@ import { walkRoute, closestGround, displaceMarcher } from './pathing.js'
 import { reachablePoint, pointOpen, sweep } from './navigation.js'
 import { clearOrders, halt, replaceOrders } from './units.js'
 import { characterDamage, hurtHero, applySlow, applyVulnerability, friendlyHeroes, controlTicks, controlScale } from './combat.js'
-import { recordDeath } from './camp-map.js'
-import { greatwoodDeath } from './greatwood.js'
+import { heroDown } from './combatant.js'
 import { clearBlueprintJobs } from './blueprint-jobs.js'
 import {
   aimPoint, endpoints, lineRay, lineContact, circleRay, blastOrigin, exposed,
@@ -279,30 +278,6 @@ function pullLane(g, u, point, tiles) {
 function pullTarget(g, u, point, tiles) {
   if (g.area === 'ruins') pullLane(g, u, point, tiles)
   else displaceMarcher(g, u, tiles, point)
-}
-
-export function heroDown(g, h) {
-  clearOrders(h, g)
-  if (h.type === 'ranger') {
-    h.trigger = false
-    h.triggerSource = null
-    h.fireQueued = false
-    h.semiHeld = false
-    h.pressId = (h.pressId ?? 0) + 1
-    delete h.triggerUntil
-    h.input = null
-  }
-  cancelTowerMove(g, h.player)
-  if (isBlueprintType(h.type)) clearBlueprintJobs(g, h.player)
-  if (isGreatwood(g)) {
-    if (h.type === 'ranger' && g.greatwood?.rifle)
-      recordDeath(g.greatwood.rifle.deaths ??= [], h, g.greatwood.rifle.time ?? g.tick)
-    greatwoodDeath(g, h)
-    return
-  }
-  h.respawn = rules.wave.respawn
-  if (h.type === 'ranger' && g.light)
-    recordDeath(g.light.deaths ??= [], h, g.light.time ?? g.tick)
 }
 
 function hurtFriendlyHero(g, caster, target, spell, bonus) {

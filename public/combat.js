@@ -4,7 +4,7 @@ import { enemy, heroArmor, heroStats, item } from './config.js'
 import { isNamedHero } from './inventory.js'
 import { markBuilderCombat } from './builder-health.js'
 import { recordBattleDamage } from './battle-stats.js'
-import { x, y, W } from './world.js'
+import { x, y, W, position } from './world.js'
 export const vulnFactor = (u) => (u.vulnTicks > 0 ? 1 + (u.vuln ?? 0) / 100 : 1)
 export const slowFactor = (u) => (u.slowTicks > 0 ? 1 - Math.min(95, u.slow ?? 0) / 100 : 1)
 // A colossus or another heavy enemy resists slow, root, stun and freeze.
@@ -29,16 +29,8 @@ function mitigated(source, bonus, armor, resist) {
   const magic = source.magic ? source.magic + (bonus?.magic ?? 0) : 0
   return (attack * (100 - armor) + magic * (100 - resist)) / 100
 }
-// Armor and resistance are percentages. Equipment augments matching damage only.
-export function damage(u, source, bonus, role, killer, scale = 1) {
-  if (u.locked || u.warded) return
-  if (u.tradeShield) {
-    const marks = [...new Set([...(u.tradeMarks ?? []), ...(source.tradeMarks ?? [])])]
-    if (marks.length) u.tradeMarks = marks
-    if (marks.length >= 2) delete u.tradeShield
-    else if (u.tradeShield === 'full') return
-    else scale *= 0.55
-  }
+// Pure so target selection and the eventual hit see the same plate and aura.
+function unitHit(u, source, bonus, scale) {
   const stats = enemy(u)
   const { armor, resist, heroFinish } = stats
   const attack = source.attack ? source.attack + (bonus?.attack ?? 0) : 0
@@ -56,17 +48,40 @@ export function damage(u, source, bonus, role, killer, scale = 1) {
   const shieldField = shieldActive
     ? Math.max(0, Math.min(0.9, Number(u.shieldReduction) || 0)) : 0
   const raw = (physical + magic * (100 - resist) / 100) * vulnFactor(u) * (1 - shieldField)
+  return { amount: Math.max(1, Math.round(raw * scale)), blocked: plate > 0 ? Math.round(blocked) : null, heroFinish }
+}
+
+// Armor and resistance are percentages. Equipment augments matching damage only.
+export function damage(u, source, bonus, role, killer, scale = 1) {
+  if (u.locked || u.warded) return
+  if (u.tradeShield) {
+    const marks = [...new Set([...(u.tradeMarks ?? []), ...(source.tradeMarks ?? [])])]
+    if (marks.length) u.tradeMarks = marks
+    if (marks.length >= 2) delete u.tradeShield
+    else if (u.tradeShield === 'full') return
+    else scale *= 0.55
+  }
+  const { amount, blocked, heroFinish } = unitHit(u, source, bonus, scale)
   const floor = heroFinish && role !== 'hero' ? 1 : 0
   const before = u.hp
-  if (u.hp > floor) u.hp = Math.max(floor, u.hp - Math.max(1, Math.round(raw * scale)))
-  if (plate > 0 && before > 0 && u.hp < before) u.plateBlocked = Math.round(blocked)
+  if (u.hp > floor) u.hp = Math.max(floor, u.hp - amount)
+  if (blocked != null && u.hp < before) u.plateBlocked = blocked
   if (before > 0 && u.hp <= 0 && killer) u.killedBy = killer
 }
+function heroResistance(target) {
+  return Math.min(95, (heroStats(target).resist ?? 0) + (item(target).resist ?? 0))
+}
+
+// Direct strikes and AI estimates use the same mitigation before shields.
+export function strikeDamage(target, source, scale = 1) {
+  if (target.player == null) return unitHit(target, source, null, scale).amount
+  const raw = mitigated(source, null, heroArmor(target), heroResistance(target))
+  return Math.max(1, Math.round(raw * scale * vulnFactor(target)))
+}
+
 // Tower magic bypasses resistance. Hero spells use both defenses.
-// Both apply vulnerability before rounding and spending shields.
 export function hurtHero(target, source, bonus) {
-  const resist = Math.min(95, (heroStats(target).resist ?? 0) + (item(target).resist ?? 0))
-  return applyHeroDamage(target, mitigated(source, bonus, heroArmor(target), resist))
+  return applyHeroDamage(target, mitigated(source, bonus, heroArmor(target), heroResistance(target)))
 }
 export function hurtHeroWithTower(target, source) {
   const raw = (source.attack ?? 0) * (100 - heroArmor(target)) / 100 + (source.magic ?? 0)
@@ -139,6 +154,30 @@ export function weaponSight(g, actor, { side, reach, canTarget }) {
     const ray = attackRay(g, actor, u, origin)
     if (ray.clear) return ray
   }
+}
+
+// A mobile attacker may pursue beyond weapon range. Within reach a blocked
+// shot must yield to the next candidate. Equal scores retain roster order.
+export function acquireOpponent(g, actor, foes, { reach, pursuit = reach, canTarget, priority }) {
+  const [a, b] = position(actor, g)
+  const sight = weaponSight(g, actor, { reach, canTarget })
+  let best = Infinity, chosen = null
+  for (const target of foes) {
+    if (!(target.hp > 0)) continue
+    const [x, y] = position(target, g)
+    const dx = x - a, dy = y - b
+    const distance = Math.hypot(dx, dy)
+    if (distance > pursuit) continue
+    const score = priority ? priority(target, distance) : distance
+    if (score >= best) continue
+    const ray = distance <= reach ? sight(target) : null
+    if (distance <= reach) {
+      if (!ray) continue
+    } else if (!targetableUnit(g, target) || !canTarget(g, target)) continue
+    chosen = { target, ray, dx, dy, distance }
+    best = score
+  }
+  return chosen
 }
 
 export function impact(g, target, source, width = g.width, killer, statsGame = g) {

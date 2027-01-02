@@ -52,12 +52,18 @@ Introduce shared operations when two concrete callers need them.
    Layout adapters still supply protected tiles, terrain storage and exit
    tests. Sprengplatz checks escape to spawn. Feldstellung also preserves
    raider routes. Keep weapon availability in the loadout and command rules.
-3. **Make League a core combat consumer.** In lane and ai, separate the
-   Nexus reinforcement timer and guard growth from pursuit, strike and death.
-   Share those operations with existing hero and tower combat where the rules
-   agree. Keep the lane bounds, escort preference, lock order, ferry crew,
-   XP and Nexus result in scenario code. Verify both sides, a dead target
-   during windup, cover, champion respawn, simultaneous losses and Ferry Bell.
+3. **League combat (implemented).** [Lane](../../public/lane.js) owns
+   reinforcement deadlines, escort priority, corridor movement, Ferry Bell
+   orders, rewards and Nexus results. The allied Nexus takes precedence if
+   both fall together. [Combat](../../public/combat.js) selects opponents for
+   lane troops and road attackers. A pursuer can close beyond weapon reach.
+   A strike in reach requires a clear shot. Rook uses the same mitigation
+   for his last-hit decisions and actual strikes, including shields.
+   [Combatant](../../public/combatant.js) handles hits and player defeat.
+   [Casualties](../../public/casualties.js) detaches each side in roster order
+   and spawns children on the parent's team before scoring. See the [lane
+   tests](../../lane.test.mjs), [Rook decisions](../../ai.test.mjs) and
+   [Ferry Bell replay](../../last-light.test.mjs).
 4. **Exercise triggers and permissions in Gathering Storm.** First honor
    opposite-flank constraints within eligible roads. Keep descriptive names
    until reveal and preserve the deliberate scout and boss warnings. Generate

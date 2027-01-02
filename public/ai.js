@@ -1,11 +1,11 @@
-import { attackRay, torso, endpoints, lineRay, lineContact, circleRay, blastOrigin, exposed } from './attack-ray.js'
+import { torso, endpoints, lineRay, lineContact, circleRay, blastOrigin, exposed } from './attack-ray.js'
 import { walkRoute } from './pathing.js'
 import { slide } from './navigation.js'
-import { rules, enemy, heroStats, heroSpeed, item, rankedSkill, xpForLevel, xpScaleAtLevel, difficultyStats, difficultyAttack, partyHealthScale } from './config.js'
-import { absorb, slowFactor } from './combat.js'
+import { rules, heroStats, heroSpeed, rankedSkill, xpForLevel, xpScaleAtLevel, difficultyStats, difficultyAttack, partyHealthScale } from './config.js'
+import { slowFactor, strikeDamage, weaponSight } from './combat.js'
 import { cell } from './world.js'
 import { isBuilderType } from './builders.js'
-import { markBuilderCombat } from './builder-health.js'
+import { strikeCombatant } from './combatant.js'
 
 // Rook lanes with the bruiser kit. Skill numbers come from loadouts.json so
 // content edits stay authoritative; ranks unlock roughly every few levels.
@@ -111,30 +111,8 @@ function ensureChampion(g, u) {
   u.gcdUntil ??= 0
 }
 
-function hurtTarget(g, u, target, attack, magic) {
-  let raw
-  const scale = difficultyAttack(g)
-  attack *= scale
-  magic *= scale
-  if (target.player != null) {
-    const stats = heroStats(target), bonus = item(target)
-    const armor = Math.min(95, (stats.armor ?? 0) + (bonus.armor ?? 0))
-    const resist = Math.min(95, (stats.resist ?? 0) + (bonus.resist ?? 0))
-    raw = attack * (100 - armor) / 100 + magic * (100 - resist) / 100
-  } else {
-    const stats = enemy(target)
-    raw = (attack * (100 - (stats.armor ?? 0)) + magic * (100 - (stats.resist ?? 0))) / 100
-  }
-  const before = target.hp
-  target.hp = Math.max(0, target.hp - absorb(target, Math.max(1, Math.round(raw))))
-  if (target.player != null && target.hp < before) markBuilderCombat(target)
-  if (target.player != null && !target.hp) {
-    target.orders = []
-    target.respawn = rules.wave.respawn
-    target.target = target.destination = null
-    target.moving = false
-    grantChampionXp(g, 80)
-  }
+export function championHit(g, target, source, scale = 1) {
+  if (strikeCombatant(g, target, source, scale)) grantChampionXp(g, 80)
 }
 
 function castSkill(g, u, slot, aim) {
@@ -193,37 +171,19 @@ function releaseCast(g, u) {
       const contact = lineContact(g, ray, cast.dx, cast.dy, cast.range, cast.radius, t)
       if (contact == null) continue
       contacts.push(contact)
-      hurtTarget(g, u, t, cast.attack, cast.magic)
+      championHit(g, t, cast, difficultyAttack(g))
     }
     g.shots.push({ ...endpoints(ray), contacts, color: BURST_COLOR, pierce: true, life: 5 })
   } else {
     const origin = blastOrigin(ray)
     for (const t of targets)
-      if (exposed(g, origin, t, cast.radius)) hurtTarget(g, u, t, cast.attack, cast.magic)
+      if (exposed(g, origin, t, cast.radius)) championHit(g, t, cast, difficultyAttack(g))
     g.shots.push({ point: [ray.end.a, ray.end.b], targetZ: ray.end.z, radius: cast.radius, color: BURST_COLOR, life: 6 })
   }
 }
 
-function basicDamage(u, target) {
-  if (target.player != null) {
-    const armor = Math.min(95, (heroStats(target).armor ?? 0) + (item(target).armor ?? 0))
-    return Math.max(1, Math.round(u.attack * (100 - armor) / 100))
-  }
-  return Math.max(1, Math.round(u.attack * (100 - (enemy(target).armor ?? 0)) / 100))
-}
-
-function spellDamage(spell, target, scale = 1) {
-  if (target.player != null) {
-    const stats = heroStats(target), bonus = item(target)
-    const armor = Math.min(95, (stats.armor ?? 0) + (bonus.armor ?? 0))
-    const resist = Math.min(95, (stats.resist ?? 0) + (bonus.resist ?? 0))
-    const raw = (spell.attack * (100 - armor) / 100 + spell.magic * (100 - resist) / 100) * scale
-    return Math.max(1, Math.round(raw))
-  }
-  const stats = enemy(target)
-  return Math.max(1, Math.round(
-    ((spell.attack * (100 - (stats.armor ?? 0)) + spell.magic * (100 - (stats.resist ?? 0))) / 100) * scale,
-  ))
+function lethal(source, target, scale = 1) {
+  return strikeDamage(target, source, scale) >= target.hp + (target.shield ?? 0)
 }
 
 function circleCluster(candidates, radius, from, range) {
@@ -296,7 +256,7 @@ function chooseCast(g, u, foe, foeDist, ctx) {
       : foeDist <= spell.range
     const aim = predictPoint(g, foe)
     for (const entry of learned) {
-      if (canHit(entry) && foe.hp <= spellDamage(entry.spell, foe, difficultyAttack(g)))
+      if (canHit(entry) && lethal(entry.spell, foe, difficultyAttack(g)))
         if (start(entry.slot, aim)) return true
     }
     const wantPoke = ctx.wantFight || (foeDist <= 5.6 && ctx.hpFrac > 0.35)
@@ -326,7 +286,7 @@ function chooseCast(g, u, foe, foeDist, ctx) {
         if (cluster && cluster.count >= 2 && start(1, cluster.point)) return true
         const low = creeps.find(c =>
           Math.hypot(c.a - u.a, c.b - u.b) <= line.spell.range &&
-          c.hp <= spellDamage(line.spell, c, difficultyAttack(g)))
+          lethal(line.spell, c, difficultyAttack(g)))
         if (low && start(1, [low.a, low.b])) return true
       }
       const quake = learned.find(e => e.slot === 0)
@@ -377,15 +337,6 @@ function moveToward(g, u, tx, ty, speed) {
   u.moving = u.a !== a || u.b !== b
   u.i = cell(u.a, u.b, g.width) ?? u.i
   u.to = u.i
-}
-
-function attackTarget(g, u, target, basicAttack) {
-  if (!target || !(target.hp > 0) || u.ready > g.tick) return false
-  const ray = attackRay(g, u, target)
-  if (!ray.clear) return false
-  u.facing = Math.atan2(target.a - u.a, target.b - u.b)
-  basicAttack(target, ray)
-  return true
 }
 
 export function controlChampion(g, u, basicAttack) {
@@ -462,6 +413,15 @@ export function controlChampion(g, u, basicAttack) {
     }
   }
 
+  const inBasic = weaponSight(g, u, { reach: BASIC_RANGE, canTarget: (_, target) => !target.locked })
+  function attackTarget(target) {
+    if (u.ready > g.tick) return
+    const ray = inBasic(target)
+    if (!ray) return
+    u.facing = Math.atan2(target.a - u.a, target.b - u.b)
+    basicAttack(target, ray)
+  }
+
   const finisher = !!foe && foeHpFrac <= 0.16 && distFoe <= BASIC_RANGE + 1.2 &&
     !foeUnderTower && safeNow
   if (u.state === 'lane' && hpFrac <= 0.32 && !finisher) u.state = 'retreat'
@@ -474,7 +434,7 @@ export function controlChampion(g, u, basicAttack) {
       u.gcdUntil = g.tick + CAST_WINDUP + 8
       return
     }
-    if (closeFoe) attackTarget(g, u, foe, basicAttack)
+    if (closeFoe) attackTarget(foe)
     if (u.a > 3.6) {
       u.safeTicks = 0
       moveToward(g, u, 2.9, 10, laneSpeed())
@@ -505,14 +465,13 @@ export function controlChampion(g, u, basicAttack) {
   const wantFight = !!foe && safeNow && !foeUnderTower && distFoe <= 4.8 &&
     (ownTowerAdvantage || foeHpFrac <= 0.4 ||
       (hpFrac >= foeHpFrac - 0.12 && ownNearFoe + 1 >= enemyNear))
-  const inBasic = target => Math.hypot(target.a - u.a, target.b - u.b) <= BASIC_RANGE && attackRay(g, u, target).clear
   const foeCanBeHit = !!foe && inBasic(foe) && safeNow &&
     (wantFight || ownTowerAdvantage || foeHpFrac < 0.25)
   let basicTarget = null
-  if (foe && foeCanBeHit && foe.hp <= basicDamage(u, foe)) basicTarget = foe
+  if (foe && foeCanBeHit && lethal(u, foe)) basicTarget = foe
   if (!basicTarget) {
     const lastHits = enemyCreeps.filter(c =>
-      inBasic(c) && c.hp <= basicDamage(u, c) && safeAt(c.a, c.b))
+      inBasic(c) && lethal(u, c) && safeAt(c.a, c.b))
     if (lastHits.length)
       basicTarget = lastHits.sort((a, b) =>
         a.hp - b.hp || Math.hypot(a.a - u.a, a.b - u.b) - Math.hypot(b.a - u.a, b.b - u.b))[0]
@@ -523,7 +482,7 @@ export function controlChampion(g, u, basicAttack) {
     if (creeps.length) basicTarget = creeps.sort((a, b) => a.hp - b.hp)[0]
   }
   if (!basicTarget) basicTarget = foeTargets.find(t => inBasic(t) && safeAt(t.a, t.b)) ?? null
-  if (basicTarget) attackTarget(g, u, basicTarget, basicAttack)
+  if (basicTarget) attackTarget(basicTarget)
 
   if (chooseCast(g, u, foe, distFoe, {
     safeNow, wantFight, hpFrac, foeHpFrac, enemyCreeps,
@@ -537,7 +496,7 @@ export function controlChampion(g, u, basicAttack) {
   let ty = 10 + u.side * 0.28
 
   const lastHits = enemyCreeps.filter(c =>
-    c.hp <= basicDamage(u, c) && Math.abs(c.a - u.a) <= 5.5 &&
+    lethal(u, c) && Math.abs(c.a - u.a) <= 5.5 &&
     safeAt(c.a - 1.65, c.b))
   if (!wantFight && lastHits.length) {
     const target = lastHits.sort((a, b) => a.hp - b.hp)[0]

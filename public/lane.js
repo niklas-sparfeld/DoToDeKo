@@ -2,17 +2,16 @@ import { gunMuzzle } from './light-models.js'
 import { attackRay, endpoints } from './attack-ray.js'
 import { walkRoute } from './pathing.js'
 import { slide, sweep } from './navigation.js'
-import { rules, currentWave, waves, waveSize, heroStats, heroDamageScale, item, enemy, awardXp, awardLaneGold, difficultyStats, difficultyAttack, partyHealthScale } from './config.js'
+import { rules, currentWave, waves, waveSize, heroDamageScale, enemy, awardXp, awardLaneGold, difficultyStats, difficultyAttack, partyHealthScale } from './config.js'
 import { W, cell, position } from './world.js'
-import { isAct1 } from './act1.js'
-import { targetableUnit } from './invisible.js'
-import { slowFactor, vulnFactor, absorb, weaponSight } from './combat.js'
-import { halt, clearOrders } from './units.js'
+import { takeCasualties } from './casualties.js'
+import { slowFactor, acquireOpponent } from './combat.js'
+import { halt } from './units.js'
 import { creditKill } from './stats.js'
 import { pushNotice } from './notices.js'
-import { spawnChampion, controlChampion, grantChampionXp } from './ai.js'
+import { spawnChampion, controlChampion, grantChampionXp, championHit } from './ai.js'
 import { recordDeath } from './camp-map.js'
-import { markBuilderCombat } from './builder-health.js'
+import { strikeCombatant } from './combatant.js'
 
 function fighter(g, a, b, hp, type = 'raider') {
   const i = cell(a, b, g.width)
@@ -27,7 +26,6 @@ function enemyHealth(g, hp) {
 // The current frontier is always the leftmost sector block.
 export function setupLane(g) {
   const l = rules.wave.lane
-  const offset = 0
   if (!Number.isInteger(g.aiLevel)) g.aiLevel = 1
   if (!Number.isFinite(g.aiXp)) g.aiXp = 0
   g.laneGold = 0
@@ -39,7 +37,7 @@ export function setupLane(g) {
       const raw = tower ? l.towerHP : l.nexusHP
       const hp = side === g.units ? enemyHealth(g, raw) : raw
       side.push({
-        ...fighter(g, offset + local, 10, hp),
+        ...fighter(g, local, 10, hp),
         ...(side === g.units ? { baseMax: raw } : {}),
         id: ++g.serial, structure: tower ? 'Tower' : 'Nexus', locked: apart !== 10,
       })
@@ -59,11 +57,20 @@ export function syncLaneScaling(g) {
   }
 }
 
+function removeFallen(g, side) {
+  return takeCasualties(g, (board, parent, type) => {
+    const base = rules.wave.enemies[type].hp
+    const hp = side === board.units ? enemyHealth(board, base) : base
+    const child = { ...fighter(board, parent.a, parent.b, hp, type), id: ++board.serial }
+    side.push(child)
+    return child
+  }, side)
+}
+
 export function cleanLane(g) {
   for (const side of [g.units, g.allies]) {
-    for (let i = side.length - 1; i >= 0; i--) {
-      const u = side[i]
-      if (u.hp > 0) continue
+    const dead = removeFallen(g, side)
+    for (const u of dead) {
       if (u.type === 'champion') g.reviveAt = g.tick + rules.wave.lane.respawn
       if (side === g.units && !u.structure) {
         creditKill(g, u, u.killedBy)
@@ -86,37 +93,28 @@ export function cleanLane(g) {
         if (side === g.units) g.cleared = true
         else g.phase = 'lost'
       }
-      side.splice(i, 1)
-      if (u.structure && side[0]?.structure) side[0].locked = false
+    }
+    if (dead.some(u => u.structure)) {
+      const next = side.find(u => u.structure)
+      if (next) next.locked = false
     }
   }
-  for (const h of g.party)
-    if (h.target != null && !g.units.some(u => u.id === h.target)) halt(h)
+  // Both objectives can fall before cleanup. Losing our own takes priority.
+  if (g.phase === 'lost') g.cleared = false
+  for (const h of g.party) {
+    if (h.target == null || g.units.some(u => u.id === h.target)) continue
+    h.windup = null
+    halt(h)
+  }
 }
 
 function strike(g, u, target, attack, friendly, ray) {
-  if (u.ready > g.tick) return
-  ray ??= attackRay(g, u, target)
-  if (!ray.clear) return
+  if (u.ready > g.tick || !ray?.clear) return
   u.ready = g.tick + (u.structure ? 15 : 20)
-  if (target.active) {
-    const creep = !friendly && !u.structure && u.type !== 'champion'
-    const scale = creep ? heroDamageScale() : 1
-    attack = Math.max(1, Math.round(attack * (100 - heroStats(target).armor - item(target).armor) / 100 * vulnFactor(target) * scale))
-    const before = target.hp
-    target.hp = Math.max(0, target.hp - absorb(target, attack))
-    if (target.hp < before) markBuilderCombat(target)
-    if (!target.hp) {
-      clearOrders(target)
-      target.respawn = rules.wave.respawn
-      if (target.type === 'ranger' && g.light)
-        recordDeath(g.light.deaths ??= [], target, g.light.time ?? g.tick)
-      if (!friendly && u.type === 'champion') grantChampionXp(g, 80)
-    }
-  } else {
-    const armor = enemy(target).armor ?? 0
-    const damage = Math.max(1, Math.round(attack * (100 - armor) / 100 * vulnFactor(target)))
-    target.hp = Math.max(0, target.hp - damage)
+  if (u.type === 'champion') championHit(g, target, { attack })
+  else {
+    const scale = !friendly && !u.structure && target.player != null ? heroDamageScale() : 1
+    strikeCombatant(g, target, { attack }, scale)
   }
   g.shots.push({ ...endpoints(ray),
     color: friendly ? '#64ffe6' : '#ff526e', siege: true, life: 4 })
@@ -161,6 +159,10 @@ function advance(g, paths, u, dx, dy) {
   }
 }
 
+function escortPriority(target, distance) {
+  return distance + (target.active || target.type === 'champion' ? 20 : 0)
+}
+
 function push(g, side, foes, direction, paths) {
   const l = rules.wave.lane
   for (const u of side) {
@@ -173,33 +175,21 @@ function push(g, side, foes, direction, paths) {
     const range = u.structure ? l.towerRange : 1.15
     // Towers draw fire onto escort creeps before targeting heroes.
     if (u.structure && u.ready > g.tick) continue
-    const sight = weaponSight(g, u, { reach: range, canTarget: (_, v) => !v.locked })
-    let target, shot, best = Infinity
-    for (const v of foes) {
-      if (v.hp <= 0 || v.locked) continue
-      const d = Math.hypot(u.a - v.a, u.b - v.b)
-      const score = d + (u.structure && (v.active || v.type === 'champion') ? 20 : 0)
-      if (d <= (u.structure ? range : 4) && score < best) {
-        // A creep may pursue beyond striking distance without firing through cover.
-        const ray = d <= range ? sight(v) : null
-        if (d <= range ? !ray : !targetableUnit(g, v)) continue
-        target = v
-        shot = ray
-        best = score
-      }
-    }
-    const dx = target ? target.a - u.a : direction
-    const dy = target ? target.b - u.b : 0
-    const d = Math.hypot(dx, dy)
+    const match = acquireOpponent(g, u, foes, {
+      reach: range, pursuit: u.structure ? range : 4,
+      canTarget: (_, v) => !v.locked,
+      priority: u.structure ? escortPriority : null,
+    })
+    const { dx, dy, distance } = match ?? { dx: direction, dy: 0, distance: 1 }
     u.facing = Math.atan2(dx, dy)
     u.moving = false
-    if (target && d <= range) {
+    if (match?.ray) {
       const base = u.structure ? l.towerAttack : l.creepAttack
       const attack = direction < 0 ? base : base * difficultyAttack(g)
-      strike(g, u, target, attack, direction < 0, shot)
+      strike(g, u, match.target, attack, direction < 0, match.ray)
     } else if (!u.structure) {
       const speed = 0.065 * slowFactor(u)
-      advance(g, paths, u, speed * dx / d, speed * dy / d)
+      advance(g, paths, u, speed * dx / distance, speed * dy / distance)
       u.i = u.to = cell(u.a, u.b, g.width)
       u.moving = true
     }
@@ -227,9 +217,8 @@ function ferryColumn(g, elapsed) {
   return true
 }
 
-export function fightLane(g) {
+function reinforceLane(g) {
   const l = rules.wave.lane
-  const offset = 0
   const elapsed = laneElapsed(g)
   const championPresent = g.units.some(u => u.type === 'champion')
   if (!championPresent && g.tick >= g.reviveAt) spawnChampion(g)
@@ -241,14 +230,18 @@ export function fightLane(g) {
     if (g.light && wave % 2) g.allies.push({ ...fighter(g, 28.25, 10, l.creepHP), id: ++g.serial, crew: 'approach' })
     if (wave >= l.guardStart) {
       const hp = enemyHealth(g, Math.min(l.guardMax, l.guardHP + (wave - l.guardStart) * l.guardGrowth))
-      g.units.push({ ...fighter(g, offset + 1.75, 10, hp, 'guard'), id: ++g.serial })
+      g.units.push({ ...fighter(g, 1.75, 10, hp, 'guard'), id: ++g.serial })
     }
     // Resume regular reinforcements if both Nexuses survive the last column.
     if (!columns) for (const b of [9.4, 10, 10.6]) {
-      g.units.push({ ...fighter(g, offset + 1.75, b, enemyHealth(g, l.creepHP)), id: ++g.serial })
-      g.allies.push({ ...fighter(g, offset + W - 2.75, b, l.creepHP), id: ++g.serial })
+      g.units.push({ ...fighter(g, 1.75, b, enemyHealth(g, l.creepHP)), id: ++g.serial })
+      g.allies.push({ ...fighter(g, W - 2.75, b, l.creepHP), id: ++g.serial })
     }
   }
+}
+
+export function fightLane(g) {
+  reinforceLane(g)
   const paths = walkRoute(g)
   push(g, g.allies, g.units, -1, paths)
   push(g, g.units, [...g.allies, ...g.party.filter(h => !h.respawn)], 1, paths)
