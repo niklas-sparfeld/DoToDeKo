@@ -1,3 +1,4 @@
+import { createCommandGroups, orderMarch, compactGroups, marchGoal } from './public/command-groups.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { act, fresh, START, step, depart, playerRoute } from './public/game.js'
@@ -92,19 +93,74 @@ test('marchers on the same field can pass each other toward opposite goals', () 
   const west = sectorStart(g), east = sectorEnd(g)
   const a = { type: 'raider', i: west, hp: 1, p: 0 }
   const b = { type: 'raider', i: east, hp: 1, p: 0 }
-  a.goalTile = east
-  b.goalTile = west
+  a.id = 1
+  b.id = 2
+  a.side = 0
+  b.side = 1
+  g.commandGroups = createCommandGroups()
   g.units = [a, b]
   const { routes, error } = planDefenseRoutes(g, g.towers, [
     { goal: east, entrances: [west], marchers: [a] },
     { goal: west, entrances: [east], marchers: [b] },
   ])
   assert.equal(error, null)
-  a.to = routes.get(east)[west]
-  b.to = routes.get(west)[east]
+  a.to = west
+  b.to = east
+  assert.ok(orderMarch(g, 0, [a.id], east, routes))
+  assert.ok(orderMarch(g, 1, [b.id], west, routes))
   for (let tick = 0; tick < 2000 && !(a.reachedKeep && b.reachedKeep); tick++)
     marchRaiders(g, routes)
   assert.ok(a.reachedKeep && b.reachedKeep)
   assert.equal(a.i, east)
   assert.equal(b.i, west)
+})
+
+test('mixed-speed marchers share intent, advance independently and split without resetting peers', () => {
+  const g = fresh('forest', 1, 42)
+  const west = sectorStart(g), east = sectorEnd(g)
+  const { routes, error } = planDefenseRoutes(g, g.towers, [
+    { goal: east, entrances: [west], marchers: [] },
+    { goal: west, entrances: [east], marchers: [] },
+  ])
+  assert.equal(error, null)
+  g.commandGroups = createCommandGroups()
+  g.units = ['runner', 'ox', 'guard', 'raider'].map((type, i) => ({
+    type, id: i + 1, side: i === 3 ? 1 : 0, i: west, to: west, hp: 10, p: 0,
+  }))
+  const [runner, ox, guard] = g.units
+  assert.ok(orderMarch(g, 0, [1, 2, 3], east, routes))
+  assert.ok(orderMarch(g, 1, [4], east, routes))
+  assert.ok(orderMarch(g, 0, [1, 2, 3], west, routes, { append: true }))
+  const before = structuredClone(g)
+  for (const invalid of [[1, 4], [2, 2], [1, 999]]) {
+    assert.equal(orderMarch(g, 0, invalid, west, routes), false)
+    assert.deepEqual(g, before)
+  }
+  guard.stun = 1
+  for (let tick = 0; tick < 1000 && marchGoal(g, runner) === east; tick++) marchRaiders(g, routes)
+  assert.equal(runner.i, east)
+  assert.equal(marchGoal(g, runner), west)
+  assert.equal(marchGoal(g, ox), east)
+  assert.equal(guard.i, west)
+  assert.ok(ox.i !== west && ox.i !== east)
+  assert.equal(runner.commandGroup, ox.commandGroup)
+  const progress = structuredClone([runner, ox])
+  assert.ok(orderMarch(g, 0, [3], null, routes))
+  assert.notEqual(guard.commandGroup, runner.commandGroup)
+  assert.deepEqual([runner, ox], progress)
+  guard.stun = 0
+  marchRaiders(g, routes)
+  assert.equal(guard.p, 0)
+  assert.ok(orderMarch(g, 0, [3], east, routes))
+  const copy = JSON.parse(JSON.stringify(g))
+  for (const game of [g, copy]) {
+    game.units.splice(1, 1)
+    compactGroups(game)
+    assert.equal(marchGoal(game, game.units[0]), west)
+    for (let n = 0; n < 1800 && !game.units.every(u => u.reachedKeep); n++) marchRaiders(game, routes)
+    assert.ok(game.units.every(u => u.reachedKeep))
+    assert.deepEqual(game.units.map(u => u.i), [west, east, east])
+  }
+  assert.deepEqual(copy.units, g.units)
+  assert.deepEqual(copy.commandGroups, g.commandGroups)
 })

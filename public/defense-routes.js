@@ -1,3 +1,4 @@
+import { marchGoal } from './command-groups.js'
 // An objective groups entrances and active marchers by destination. Ownership
 // and spawn position do not determine the destination. Plans are transient.
 import { sectorStart, sectorEnd, forestEntries, greatwoodEntryTile, isGreatwood } from './world.js'
@@ -23,7 +24,8 @@ export function defenseObjective(g, side) {
   const entries = forestEntries(g)
   const entrances = entries ? entries.map(entry => greatwoodEntryTile(g, entry)) : [defenseState(g, side).entrance ?? sectorStart(g)]
   // Patrols follow their own orders. Greatwood's bearer does too.
-  const marchers = !entries ? units.filter(u => !u.task && (u.goalTile == null || u.goalTile === goal))
+  const marchers = !entries ? units.filter(u => !u.task &&
+    (!g.commandGroups ? u.goalTile == null || u.goalTile === goal : marchGoal(g, u) === goal))
     : isGreatwood(g) ? units.filter(u => u.task !== 'bearer') : units
   return { goal, entrances, marchers }
 }

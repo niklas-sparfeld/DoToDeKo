@@ -1,3 +1,4 @@
+import { assignGroup } from './public/command-groups.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -184,14 +185,15 @@ test('Maul counters attribute sends, income, defended kills, friendly losses and
   assert.ok(launch)
   const end = sectorEnd(g)
   const rivalEnd = g.maul.sides[1].goal
-  g.units = [makeUnit(g, 101, 0, 1, { side: 1, goalTile: end })]
+  g.units = [makeUnit(g, 101, 0, 1, { side: 1 })]
   impact(g, g.units[0], { attack: 5 }, g.width, { player: 1, source: 'tower' })
   g.units.push({
-    ...makeUnit(g, 102, 0, 1, { side: 0, goalTile: rivalEnd }),
+    ...makeUnit(g, 102, 0, 1, { side: 0 }),
     launchId: launch.id, groupIndex: 0,
   })
   impact(g, g.units[1], { attack: 5 }, g.width,
     { side: 1, player: g.maul.sides[1].seat, source: 'tower' }, null)
+  for (const u of g.units) assignGroup(g, [u], [{ kind: 'march', goalTile: u.side === 0 ? rivalEnd : end }])
   step(g)
   stats = battleStatsSnapshot(g.battleStats)
   assert.equal(stats.team.kills, 1)
@@ -202,10 +204,11 @@ test('Maul counters attribute sends, income, defended kills, friendly losses and
   assert.equal(stats.team.kills, 1)
 
   g.units = [{
-    ...makeUnit(g, 103, rivalEnd, 10, { side: 0, goalTile: rivalEnd, reachedKeep: true, leak: 2 }),
+    ...makeUnit(g, 103, rivalEnd, 10, { side: 0, reachedKeep: true, leak: 2 }),
     launchId: launch.id, groupIndex: 0,
   }]
   const rivalHp = g.maul.sides[1].hp
+  for (const u of g.units) assignGroup(g, [u], [{ kind: 'march', goalTile: u.side === 0 ? rivalEnd : end }])
   step(g)
   stats = battleStatsSnapshot(g.battleStats)
   assert.equal(stats.team.livesTaken, 2)
@@ -213,8 +216,9 @@ test('Maul counters attribute sends, income, defended kills, friendly losses and
   assert.equal(g.maul.sides[1].hp, rivalHp - 2)
   assert.equal(stats.team.kills, 1)
 
-  g.units = [makeUnit(g, 104, end, 10, { side: 1, goalTile: end, reachedKeep: true, leak: 1 })]
+  g.units = [makeUnit(g, 104, end, 10, { side: 1, reachedKeep: true, leak: 1 })]
   const hp = g.maul.sides[0].hp
+  for (const u of g.units) assignGroup(g, [u], [{ kind: 'march', goalTile: u.side === 0 ? rivalEnd : end }])
   step(g)
   stats = battleStatsSnapshot(g.battleStats)
   assert.equal(stats.team.leaks, 1)
@@ -223,9 +227,10 @@ test('Maul counters attribute sends, income, defended kills, friendly losses and
 
   g.maul.sides[1].hp = 1
   g.units = [{
-    ...makeUnit(g, 105, rivalEnd, 10, { side: 0, goalTile: rivalEnd, reachedKeep: true, leak: 3 }),
+    ...makeUnit(g, 105, rivalEnd, 10, { side: 0, reachedKeep: true, leak: 3 }),
     launchId: launch.id, groupIndex: 0,
   }]
+  for (const u of g.units) assignGroup(g, [u], [{ kind: 'march', goalTile: u.side === 0 ? rivalEnd : end }])
   step(g)
   assert.equal(g.maul.sides[1].hp, 0)
   assert.equal(g.battleStats.team.livesTaken, 3, 'only remaining lives count on a lethal breach')

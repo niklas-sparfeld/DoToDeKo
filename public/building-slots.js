@@ -1,3 +1,4 @@
+import { orderQueue } from './command-groups.js'
 // Per-player building slots in each new-version world. Act I and Greatwood
 // share one configured world total split evenly among deployed seats.
 import { rules } from './config.js'
@@ -175,7 +176,7 @@ export function slotUsageForScope(g, scope, ignore = null) {
   }
   for (const h of g.party ?? []) {
     if (scope.side != null && h.side !== scope.side) continue
-    for (const order of h.orders ?? [])
+    for (const order of orderQueue(g, h) ?? [])
       if (order?.kind === 'build') reserve(order, h.player)
   }
   for (const job of g.blueprintJobs ?? [])

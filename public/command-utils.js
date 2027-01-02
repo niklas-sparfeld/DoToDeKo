@@ -1,15 +1,15 @@
+import { orderQueue, appendOrder } from './command-groups.js'
 // Shared command dispatch helpers. Command families return UNHANDLED when the
 // command kind belongs elsewhere so act can keep its exact ordering and still
 // distinguish a successful undefined result from an unhandled kind.
 export const UNHANDLED = Symbol('unhandled command')
 
-export function busy(h) {
-  return h.destination || h.target != null || h.orders.length
+export function busy(g, h) {
+  return h.destination || h.target != null || orderQueue(g, h).length
 }
 
-export function enqueue(h, order) {
-  if (h.orders.length >= 64) return 'Command queue full'
-  h.orders.push(order)
+export function enqueue(g, h, order) {
+  return appendOrder(orderQueue(g, h), order)
 }
 
 // Camp and Rifleman role handlers read the broad execution details object.

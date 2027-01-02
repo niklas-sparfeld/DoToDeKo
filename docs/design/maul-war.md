@@ -59,7 +59,11 @@ groups and rendering. Builders use their player seat. Shots carry endpoints.
 The counter survives sales and deaths so a stale reference cannot acquire
 another entity after restore.
 
-Each launch records its destination keep in `goalTile`. The two armies share
+Each builder has a one-member command group. Marchers from the same send
+share a march order targeting the opposing keep. Each member tracks its own
+queue position. Payment and credit stay with the launch. The server projects
+the viewer’s builder orders and each marcher's current `goalTile`, keeping
+the group store private. The two armies share
 `g.units` and `g.shots`. March once, resolve all arrivals, fire both teams'
 towers, remove casualties and age survivor statuses. Evaluate victory after
 both keeps have taken damage. Captain views group marchers by destination.

@@ -1,3 +1,4 @@
+import { orderQueue } from './command-groups.js'
 // Shared placement rules for both builders. Foreman previews, Engineer batch
 // previews, relocation and execution all validate cells, tower availability and
 // building slots through these helpers. Previews never mutate state.
@@ -27,7 +28,7 @@ export const ravineHint = 'Ravine floor · Build on the raised banks or grassy a
 export function plannedBuilds(g, ignore) {
   const list = []
   for (const h of g.party)
-    for (const order of h.orders ?? [])
+    for (const order of orderQueue(g, h) ?? [])
       if (order.kind === 'build' && order.planned && order !== ignore)
         list.push({ order, player: h.player, i: order.i, type: order.type })
   for (const job of g.blueprintJobs ?? [])
@@ -103,7 +104,7 @@ export function crossingError(g, i) {
 export function ghostBlocked(g, order) {
   const tower = rules.towers[order?.type]
   if (!tower) return true
-  const player = order.player ?? g.party.find(h => h.orders?.includes(order))?.player
+  const player = order.player ?? g.party.find(h => orderQueue(g, h)?.includes(order))?.player
   return availableGold(g, player) < tower.levels[0].cost || !!crossingError(g, order.i)
 }
 

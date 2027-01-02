@@ -62,7 +62,7 @@ export function runHeroControlCommand(g, command, h) {
   const { kind, suspended, ticks, follow, a, b, i, nearest = false, queue = false, priority } = command
   if (kind === 'redeploy' && (g.phase === 'play' || g.phase === 'plan')) {
     if (isGreatwood(g) && h.respawn > 0) return 'Deploy first'
-    clearOrders(h)
+    clearOrders(h, g)
     cancelTowerMove(g, h.player)
     clearBlueprintJobs(g, h.player)
     h.hp = 0
@@ -71,12 +71,12 @@ export function runHeroControlCommand(g, command, h) {
   }
   if (kind === 'stop') {
     cancelTowerMove(g, h.player)
-    replaceOrders(h)
+    replaceOrders(h, g)
     return
   }
   if (kind === 'hold') {
     cancelTowerMove(g, h.player)
-    replaceOrders(h)
+    replaceOrders(h, g)
     h.hold = true
     return
   }
@@ -101,9 +101,9 @@ export function runHeroControlCommand(g, command, h) {
       if (!target.active || target.respawn || !(target.hp > 0)) return 'Follow target unavailable'
     } else if (!(target.hp > 0)) return 'Follow target gone'
     const ref = Number.isInteger(follow.player) ? { player: follow.player } : { id: follow.id }
-    if (queue && busy(h)) return enqueue(h, { kind, follow: ref })
+    if (queue && busy(g, h)) return enqueue(g, h, { kind, follow: ref })
     cancelTowerMove(g, h.player)
-    replaceOrders(h)
+    replaceOrders(h, g)
     h.follow = ref
     return
   }
@@ -125,15 +125,15 @@ export function runHeroControlCommand(g, command, h) {
       ;[pointA, pointB] = closestGround(paths, h, pointA, pointB, g)
       tile = fieldCell(pointA, pointB, g.width)
     }
-    if (kind === 'attackMove' && queue && busy(h)) {
-      return enqueue(h, { kind, i: tile, a: pointA, b: pointB, nearest: canApproach, priority })
+    if (kind === 'attackMove' && queue && busy(g, h)) {
+      return enqueue(g, h, { kind, i: tile, a: pointA, b: pointB, nearest: canApproach, priority })
     }
-    if (kind === 'patrol' && queue && busy(h)) {
-      return enqueue(h, { kind, i: tile, a: pointA, b: pointB, nearest: canApproach })
+    if (kind === 'patrol' && queue && busy(g, h)) {
+      return enqueue(g, h, { kind, i: tile, a: pointA, b: pointB, nearest: canApproach })
     }
     const from = [h.a, h.b]
     cancelTowerMove(g, h.player)
-    replaceOrders(h)
+    replaceOrders(h, g)
     if (kind === 'attackMove') {
       h.attackMove = { i: tile, a: pointA, b: pointB, nearest: canApproach, cursorPriority: priority === 'cursor' }
     } else {
@@ -217,8 +217,8 @@ function manageInventory(g, h, kind, { slot, to, id, i, a, b }) {
     if (worldCell(g, a, b) !== tile) return 'Invalid point'
     if (!(walkRoute(g)[tile] >= 0)) return 'Choose open ground'
     if (Math.hypot(h.a - a, h.b - b) <= DROP_RANGE) return dropItemAt(g, h, slot, a, b)
-    replaceOrders(h)
-    enqueue(h, { kind: 'drop', slot, i: tile, a, b })
+    replaceOrders(h, g)
+    enqueue(g, h, { kind: 'drop', slot, i: tile, a, b })
     return
   }
   if (kind === 'pickup') {
@@ -282,7 +282,7 @@ function pullTarget(g, u, point, tiles) {
 }
 
 export function heroDown(g, h) {
-  clearOrders(h)
+  clearOrders(h, g)
   if (h.type === 'ranger') {
     h.trigger = false
     h.triggerSource = null
@@ -480,12 +480,12 @@ export function runHeroActionCommand(g, command, h, context = {}) {
     if (g.phase !== 'play') return 'Hero unavailable'
     const error = attackError(g, id)
     if (error) return error
-    if (queue && busy(h)) return enqueue(h, { kind, id })
+    if (queue && busy(g, h)) return enqueue(g, h, { kind, id })
     // Reissuing an attack retargets an in-flight windup without resetting its
     // release tick or next-ready cooldown. A move/stop still cancels it.
     const winding = h.windup
     cancelTowerMove(g, h.player)
-    replaceOrders(h)
+    replaceOrders(h, g)
     h.target = id
     if (winding) h.windup = { ...winding, target: id }
     return
@@ -509,9 +509,9 @@ export function runHeroActionCommand(g, command, h, context = {}) {
         ;[a, b] = closestGround(paths, h, a, b, g)
         i = fieldCell(a, b, g.width)
       }
-      if (queue && busy(h)) return enqueue(h, { kind, i, a, b, nearest: approach })
+      if (queue && busy(g, h)) return enqueue(g, h, { kind, i, a, b, nearest: approach })
       cancelTowerMove(g, h.player)
-      replaceOrders(h)
+      replaceOrders(h, g)
       h.destination = [a, b]
       return
     }
@@ -529,13 +529,13 @@ export function runHeroActionCommand(g, command, h, context = {}) {
       // An explicit approach cast always replaces prior intent, including
       // while paused; the queued order walks into range and revalidates once.
       if (approachCast && castOutOfRange(h, slot, target, selfCast, g.width)) {
-        replaceOrders(h)
-        return enqueue(h, { kind, i, a, b, slot, self: selfCast })
+        replaceOrders(h, g)
+        return enqueue(g, h, { kind, i, a, b, slot, self: selfCast })
       }
-      if (h.suspendTicks > 0 && !queue) replaceOrders(h)
-      if (g.paused || h.suspendTicks > 0) return enqueue(h, { kind, i, a, b, slot, self: selfCast })
-      if (queue && (busy(h) || castOutOfRange(h, slot, target, selfCast, g.width)))
-        return enqueue(h, { kind, i, a, b, slot, self: selfCast })
+      if (h.suspendTicks > 0 && !queue) replaceOrders(h, g)
+      if (g.paused || h.suspendTicks > 0) return enqueue(g, h, { kind, i, a, b, slot, self: selfCast })
+      if (queue && (busy(g, h) || castOutOfRange(h, slot, target, selfCast, g.width)))
+        return enqueue(g, h, { kind, i, a, b, slot, self: selfCast })
       return castSkill(g, h, slot, target, selfCast)
     }
     return 'Action unavailable'

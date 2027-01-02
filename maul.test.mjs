@@ -1,3 +1,4 @@
+import { orderQueue, marchGoal } from './public/command-groups.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { storeGroup, resolveGroup } from './public/groups.js'
@@ -22,8 +23,8 @@ const T = (col, row = 10) => row * W + col
 
 function finishOrder(g, side = 0) {
   const builder = g.party.find(h => h.side === side)
-  for (let i = 0; i < 1000 && builder.orders.length; i++) walk(g, g.maul)
-  assert.equal(builder.orders.length, 0)
+  for (let i = 0; i < 1000 && orderQueue(g, builder).length; i++) walk(g, g.maul)
+  assert.equal(orderQueue(g, builder).length, 0)
 }
 
 function freshDuel(overrides = {}, seed = 42, difficulty = 'normal') {
@@ -218,8 +219,27 @@ test('muster delay, ordered releases with intervals, simultaneous lock and empty
   // Every unit in the first group dispatches before the next group begins.
   advanceTo(g, release + rules.wave.maul.groupIntervalTicks)
   assert.equal(g.units.every(u => u.type === 'raider'), true)
+  assert.ok(g.units.length > 1)
+  assert.equal(new Set(g.units.map(u => u.commandGroup)).size, 1)
+  assert.equal(orderQueue(g, g.units[0]).length, 1)
+  assert.ok(g.units.every(u => marchGoal(g, u) === launch.goalTile))
   advanceTo(g, release + rules.wave.maul.groupIntervalTicks + 1)
   assert.ok(g.units.some(u => u.type === 'skitter'))
+  assert.equal(new Set(g.units.map(u => u.commandGroup)).size, 2)
+  const copy = freshDuel()
+  assert.ok(restoreState(copy, JSON.parse(JSON.stringify(snapshotState(g)))))
+  for (const game of [g, copy]) {
+    const first = game.units[0].commandGroup
+    game.units[0].hp = 0
+    step(game)
+    assert.ok(game.commandGroups.queues[first])
+    for (const u of game.units) if (u.commandGroup === first) u.hp = 0
+    step(game)
+    assert.equal(game.commandGroups.queues[first], undefined)
+    assert.ok(game.units.every(u => u.type === 'skitter'))
+  }
+  assert.deepEqual(copy.commandGroups, g.commandGroups)
+  assert.deepEqual(copy.units, g.units)
   assert.equal(g.maul.sides[0].launches.length, 1)
   assert.equal(g.maul.sides[1].launches.length, 1, 'both sides lock simultaneously even with empty orders')
   assert.equal(g.maul.sides[1].launches[0].orders.length, 0)
@@ -370,7 +390,7 @@ test('one marching roster feeds both keeps and each captain sees its incoming co
   for (const side of [0, 1]) {
     const observation = maulObservation(g, side)
     const goal = g.maul.sides[side].goal
-    const incoming = g.units.filter(u => u.goalTile === goal)
+    const incoming = g.units.filter(u => marchGoal(g, u) === goal)
     assert.ok(incoming.length && incoming.every(u => u.side !== side))
     assert.deepEqual(observation.own.units.map(u => u.id), incoming.map(u => u.id))
   }
@@ -391,7 +411,7 @@ test('relocation only resynchronizes marchers assigned to the edited keep', () =
     step(control)
   }
   assert.equal(tower.i, T(15, 9))
-  const outgoing = game => game.units.filter(u => u.goalTile === game.maul.sides[1].goal)
+  const outgoing = game => game.units.filter(u => marchGoal(game, u) === game.maul.sides[1].goal)
   assert.ok(outgoing(g).length)
   assert.deepEqual(outgoing(g), outgoing(control))
 })
@@ -497,8 +517,19 @@ test('both armies share stable tower and marcher IDs through commands and combat
   assert.ok(ids(copy).some(id => id > Math.max(...live)))
   assert.deepEqual(ids(copy), ids(g))
 
+  for (const corrupt of [
+    game => { game.units[0].orderIndex = 99 },
+    game => { game.units[0].commandGroup = game.party[0].commandGroup },
+    game => { game.party[1].commandGroup = game.party[0].commandGroup },
+    game => { delete game.commandGroups.queues[game.units[0].commandGroup] },
+    game => { game.commandGroups.queues[++game.commandGroups.serial] = [] },
+  ]) {
+    const broken = structuredClone(saved)
+    corrupt(broken.game)
+    assert.equal(restoreState(freshDuel(), broken), false)
+  }
   const redirected = structuredClone(saved)
-  redirected.game.units[0].goalTile = redirected.game.units[1].goalTile
+  redirected.game.commandGroups.queues[redirected.game.units[0].commandGroup][0].goalTile = marchGoal(redirected.game, redirected.game.units[1])
   assert.equal(restoreState(freshDuel(), redirected), false)
   const wrongKeep = structuredClone(saved)
   wrongKeep.game.maul.sides[0].launches[0].goalTile = sectorEnd(g)
@@ -718,9 +749,16 @@ test('queued walking and construction survive a save and stop cancels pending wo
   assert.equal(act(g, { kind: 'move', i: T(20) }), undefined)
   assert.equal(act(g, { kind: 'build', i: T(10), type: 0, queue: true }), undefined)
   advanceTo(g, 9)
+  const before = structuredClone(g.commandGroups)
+  const { groups } = storeGroup({}, 1, createSelection(SELECTION.WORKER), { seat: 1 })
+  assert.equal(resolveGroup(groups[1], g, 1).worker, 1)
+  assert.deepEqual(g.commandGroups, before)
+  assert.equal(buildingSlotUsage(g).team.reserved, 1)
   const copy = freshDuel()
   assert.ok(restoreState(copy, snapshotState(g)))
   assert.equal(act(g, { kind: 'stop' }), undefined)
+  assert.equal(buildingSlotUsage(g).team.reserved, 0)
+  assert.equal(buildingSlotUsage(copy).team.reserved, 1)
   advanceTo(g, 210)
   advanceTo(copy, 210)
   assert.equal(g.towers.length, 0)

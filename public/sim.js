@@ -1,3 +1,4 @@
+import { orderQueue, currentOrder, finishOrder } from './command-groups.js'
 import { grantGreatwoodGold } from './greatwood.js'
 import { attackRay, aimPoint, endpoints, exposed } from './attack-ray.js'
 import { pointOpen, slide, overlapsSite, reachablePoint } from './navigation.js'
@@ -71,7 +72,8 @@ function onBuildSite(g, h, i) {
 
 function runOrder(g, h, match) {
   const account = match ? match.sides[h.side] : g
-  const order = h.orders[0]
+  const orders = orderQueue(g, h)
+  const order = currentOrder(g, h)
   const { i, kind, type } = order
   let error
   if (kind === 'attack') {
@@ -151,8 +153,8 @@ function runOrder(g, h, match) {
         spent: order.spent,
       })
       if (order.rush && tower) {
-        h.orders.shift()
-        h.orders.unshift({ kind: 'rush', id: tower.id })
+        finishOrder(g, h)
+        orders.unshift({ kind: 'rush', id: tower.id })
         h.rush = tower.id
         return
       }
@@ -165,7 +167,7 @@ function runOrder(g, h, match) {
     }
     error = 'No route to build site'
   }
-  h.orders.shift()
+  finishOrder(g, h)
   if (error) {
     halt(h)
     h.skipped = (h.skipped ?? 0) + 1
@@ -252,9 +254,10 @@ function tickRush(g, h) {
     delete h.rush
     return false
   }
+  const orders = orderQueue(g, h) ?? []
   const finish = (reason) => {
     delete h.rush
-    h.orders = (h.orders ?? []).filter(order => !(order.kind === 'rush' && order.id === id))
+    if (order) orders.splice(orders.indexOf(order), 1)
     halt(h)
     if (reason) {
       h.reason = reason
@@ -267,10 +270,10 @@ function tickRush(g, h) {
   if (h.type !== WORKER || !h.active || h.respawn) return finish()
   if (isAct1(g) && !act1TowerActive(g, tower)) return finish()
   if (towerMoving(g, tower)) return finish('Tower is relocating')
-  const order = (h.orders ?? []).find(o => o.kind === 'rush' && o.id === id)
+  const order = orders.find(o => o.kind === 'rush' && o.id === id)
   if (!(tower.building > 0)) {
     delete h.rush
-    if (order) h.orders = h.orders.filter(o => o !== order)
+    if (order) orders.splice(orders.indexOf(order), 1)
     halt(h)
     return false
   }
@@ -297,7 +300,7 @@ function tickRush(g, h) {
   if (!other && tower.building > 0) tower.building = Math.max(0, tower.building - 1)
   if (tower.building > 0) return true
   delete h.rush
-  if (order) h.orders = h.orders.filter(o => o !== order)
+  if (order) orders.splice(orders.indexOf(order), 1)
   halt(h)
   return false
 }
@@ -327,7 +330,7 @@ function tickRelocate(g, h, order) {
   const state = defenseState(g, h.side)
   const move = state.towerMove
   if (!move || move.id !== order.id || move.player !== h.player) {
-    h.orders = (h.orders ?? []).filter(o => o !== order)
+    finishOrder(g, h)
     halt(h)
     return false
   }
@@ -395,7 +398,7 @@ function tickRelocate(g, h, order) {
     tower.epoch = g.epoch
     delete tower.robot
     state.towerMove = null
-    h.orders = (h.orders ?? []).filter(o => o !== order)
+    finishOrder(g, h)
     halt(h)
     refreshDefenseRoute(g, h.side)
     syncUnitsToRoute(g, h.side)
@@ -431,7 +434,7 @@ export function walk(g, match) {
     if (h.rush != null) {
       if (tickRush(g, h)) continue
     }
-    const relocateOrder = h.orders?.[0]
+    const relocateOrder = orderQueue(g, h)?.[0]
     if (relocateOrder?.kind === 'relocate') {
       if (tickRelocate(g, h, relocateOrder)) continue
     }
@@ -445,7 +448,7 @@ export function walk(g, match) {
     }
     // Standing orders have no natural end. Let queued work take over
     // without clearing the queue or its reserved construction sites.
-    if (h.orders?.length && (h.hold || h.patrol || h.follow)) {
+    if (orderQueue(g, h)?.length && (h.hold || h.patrol || h.follow)) {
       h.hold = false
       h.patrol = h.follow = h.windup = null
       halt(h)
@@ -522,7 +525,7 @@ export function walk(g, match) {
       continue
     }
     if (h.destination) travel(g, h, h.destination, heroSpeed(h))
-    else if (h.orders?.length) runOrder(g, h, match)
+    else if (orderQueue(g, h)?.length) runOrder(g, h, match)
     else if (isBlueprintType(h.type)) approachBlueprint(g, h)
   }
 }
@@ -590,7 +593,7 @@ function fight(g, h, down = h.respawn > 0) {
     return
   }
   if (h.respawn || !h.active) return
-  if (h.suspendTicks > 0 || h.rush != null || h.orders?.[0]?.kind === 'relocate') return
+  if (h.suspendTicks > 0 || h.rush != null || orderQueue(g, h)?.[0]?.kind === 'relocate') return
   const [a, b] = position(h, g.width)
   let target
   if (h.hold) {

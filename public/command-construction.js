@@ -1,3 +1,4 @@
+import { orderQueue } from './command-groups.js'
 import { defenseState, defenseGoal, refreshDefenseRoute } from './defense-routes.js'
 // Construction command family: Foreman build/repair/rush/relocate previews and
 // execution, tower upgrade/sale quotes and Engineer Focus Fire. act stays the
@@ -373,7 +374,7 @@ function rushTargetError(g, h, id) {
   if (!(tower.building > 0)) return 'Tower is already complete'
   for (const p of g.party) {
     if (p === h || !p.active || p.respawn) continue
-    if (p.rush === id || (p.orders ?? []).some(o => o.kind === 'rush' && o.id === id))
+    if (p.rush === id || (orderQueue(g, p) ?? []).some(o => o.kind === 'rush' && o.id === id))
       return 'Another builder is already rushing this site'
   }
   return null
@@ -457,9 +458,9 @@ export function runWorkerCommand(g, command, h, { account = g } = {}) {
     const check = relocatePreview(g, h, towerId, dest, { pending: null })
     if (check.error) return check.error
     const tower = g.towers.find(t => t.id === towerId)
-    replaceOrders(h)
+    replaceOrders(h, g)
     defenseState(g, h.side).towerMove = { id: tower.id, player: h.player, from: tower.i, to: dest, stage: 'approach' }
-    h.orders.push({ kind: 'relocate', id: tower.id, to: dest })
+    orderQueue(g, h).push({ kind: 'relocate', id: tower.id, to: dest })
     return
   }
   if (kind === 'rush') {
@@ -467,10 +468,10 @@ export function runWorkerCommand(g, command, h, { account = g } = {}) {
     const towerId = Number.isInteger(id) ? id : Number.isInteger(target) ? target : null
     const error = rushTargetError(g, h, towerId)
     if (error) return error
-    if (queue && busy(h)) return enqueue(h, { kind: 'rush', id: towerId })
+    if (queue && busy(g, h)) return enqueue(g, h, { kind: 'rush', id: towerId })
     cancelTowerMove(g, h.player)
-    replaceOrders(h)
-    h.orders.push({ kind: 'rush', id: towerId })
+    replaceOrders(h, g)
+    orderQueue(g, h).push({ kind: 'rush', id: towerId })
     h.rush = towerId
     return
   }
@@ -623,19 +624,19 @@ export function runBuildCommand(g, command, h, { account = g, match } = {}) {
     if (typeof planned === 'string') return planned
     const tradeError = reserveWatchTrade(g, h.player, type)
     if (tradeError) return tradeError
-    return enqueue(h, { kind, i, type, planned: true, ...(rush === true ? { rush: true } : {}) })
+    return enqueue(g, h, { kind, i, type, planned: true, ...(rush === true ? { rush: true } : {}) })
   }
   const next = preview(g, i, type, h, null, account)
   if (typeof next === 'string') return next
   const tradeError = reserveWatchTrade(g, h.player, type)
   if (tradeError) return tradeError
   cancelTowerMove(g, h.player)
-  replaceOrders(h)
+  replaceOrders(h, g)
   if (!inBuildRange(g, h, i))
-    return enqueue(h, { kind, i, type, ...(rush === true ? { rush: true } : {}) })
+    return enqueue(g, h, { kind, i, type, ...(rush === true ? { rush: true } : {}) })
   const tower = placeTower(g, h, i, type, next, { account, match })
   if (rush === true && tower) {
-    h.orders.push({ kind: 'rush', id: tower.id })
+    orderQueue(g, h).push({ kind: 'rush', id: tower.id })
     h.rush = tower.id
   }
 }

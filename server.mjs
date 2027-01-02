@@ -1,3 +1,4 @@
+import { orderQueue, marchGoal } from './public/command-groups.js'
 import { cancelSwaps, requestFor, partyAction, assignRoles, playCompanions, syncSeats } from './companions.mjs'
 import { configure, rules, ranger, skillRank, skillDef, skillId } from './public/config.js'
 import { readCatalog } from './catalog.mjs'
@@ -1394,8 +1395,16 @@ function maulWireFilter(game, seat, snapshot) {
   snapshot.towerMove = home.towerMove
   snapshot.combatMoveUsed = home.combatMoveUsed
   snapshot.towers = game.towers.map(t => t.side === viewerSide ? t : { ...t, fixed: true })
-  snapshot.party = snapshot.party.map(h => h.side === viewerSide ? h :
-    { ...h, maulOpponent: true, orders: [], destination: null, follow: null, patrol: null })
+  delete snapshot.commandGroups
+  snapshot.party = snapshot.party.map(h => {
+    const { commandGroup, orderIndex, ...actor } = h
+    return h.side === viewerSide ? { ...actor, orders: orderQueue(game, h) } :
+      { ...actor, maulOpponent: true, orders: [], destination: null, follow: null, patrol: null }
+  })
+  snapshot.units = game.units.map(u => {
+    const { commandGroup, orderIndex, ...unit } = u
+    return { ...unit, goalTile: marchGoal(game, u) }
+  })
   const sides = m.sides.map(({ gold, next, towerMove, combatMoveUsed, ...state }, side) => ({
     ...state,
     orderSerial: side === viewerSide ? state.orderSerial : 0,

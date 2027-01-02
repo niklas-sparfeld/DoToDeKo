@@ -1,3 +1,4 @@
+import { orderQueue } from './command-groups.js'
 import { surface, rifleRadius } from './camp-map.js'
 import { heroStats } from './config.js'
 import { W, x, y, sectorEnd, elevationAt, isForestBoard } from './world.js'
@@ -19,16 +20,17 @@ export function halt(u) {
 
 // Clear every standing order and transient order mode. Started construction
 // timers on towers are deliberately untouched.
-export function clearOrders(h) {
+export function clearOrders(h, g) {
   h.suspendTicks = 0
-  replaceOrders(h)
+  replaceOrders(h, g)
 }
 
 // Issuing another order while J is held changes what resumes, not when.
-export function replaceOrders(h) {
+export function replaceOrders(h, g) {
   delete h.blueprintMove
   delete h.rush
-  h.orders = []
+  if (g?.commandGroups) orderQueue(g, h).length = 0
+  else h.orders = []
   h.attackMove = null
   h.patrol = null
   h.hold = false

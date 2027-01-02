@@ -492,6 +492,6 @@ export function storedGame(state) {
         Number.isInteger(job.batch) && job.batch > 0 &&
         Number.isInteger(job.player) && job.player > 0 &&
         isTile(job.i, tiles) && Number.isInteger(job.type) && !!rules.towers[job.type]))) return false
-  if (state.mode === 'maul' && !validMaulState(state)) return false
+  if (state.mode === 'maul' ? !validMaulState(state) : 'commandGroups' in state) return false
   return true
 }

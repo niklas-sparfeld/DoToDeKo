@@ -9,12 +9,20 @@ Before writing a tick loop, check the [shared RTS operations and their current l
 [Maul](../public/maul.js) uses one game with a shared builder and tower roster.
 Use [defenseState and defenseGoal](../public/defense-routes.js) to resolve a
 builder's team route and keep. Selection groups remain client shortcuts.
-See the [command group plan](design/shared-rts.md#6-give-command-groups-ownership-of-orders)
-before adding new order queues.
+For a single keep, use the normal `g.next` and `marchRaiders(g)` path.
+For several keeps, follow [Maul](../public/maul.js) and the
+[traversal example](../traversal.test.mjs). Initialize
+`g.commandGroups = createCommandGroups()` from [command-groups](../public/command-groups.js).
+Give each builder a solo queue with `assignGroup(g, [h])` and read it with
+`orderQueue(g, h)`. Put marchers in `g.units` and submit
+`orderMarch(g, side, ids, goalTile, routes)` with the authorized side and
+one or more unit IDs. Check the return value before committing a spawn.
+Pass `{ append: true }` as the last argument to queue another leg, or use
+a null goal without append to stop. Read each destination with
+`marchGoal(g, u)` and call `compactGroups(g)` after removals. Include group
+validation in the scenario's save contract as Maul does.
 
-For a single keep, use the normal `g.next` and `marchRaiders(g)` path. For
-several keeps, put every marcher in `g.units` and assign its destination
-tile as `goalTile` at spawn. Keep allegiance separate from the destination.
+Keep allegiance separate from the destination.
 Give [planDefenseRoutes](../public/defense-routes.js) the proposed layout
 and each goal with its entrances and incoming marchers. Reject the entire
 proposal on any error. [placementRoutes](../public/construction.js) also

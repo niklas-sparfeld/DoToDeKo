@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { orderQueue } from '../public/command-groups.js'
 // Dedicated headless Maul War runner. Drives the live captain and scripted
 // one-note opponents through the same validated act/step contract as the game.
 import { writeFileSync } from 'node:fs'
@@ -105,7 +106,7 @@ function opponentAct(g, side, seat, strategyName, tick, state) {
   // Priority: build the fixed maze unless the strategy is pure economy.
   if (plan.towers && !g.maul.ordersClosed) {
     const budgetTowers = towers.length < (plan.towers === 'one' ? 1 : FIXED_MAZE.length)
-    if (budgetTowers && !g.party.some(h => h.side === side && h.orders?.length)) {
+    if (budgetTowers && !g.party.some(h => h.side === side && orderQueue(g, h).length)) {
       for (const [local, type] of FIXED_MAZE) {
         const tile = local + maulOffset(side)
         if (towers.some(t => t.i === tile)) continue
@@ -119,7 +120,8 @@ function opponentAct(g, side, seat, strategyName, tick, state) {
   }
   if (g.maul.ordersClosed || g.maul.result) return
   // A distant order is charged on arrival. Keep its gold while the worker walks.
-  const pending = g.party.find(h => h.player === seat)?.orders?.find(o => o.kind === 'build')
+  const actor = g.party.find(h => h.player === seat)
+  const pending = actor && orderQueue(g, actor).find(o => o.kind === 'build')
   const reserved = pending ? rules.towers[pending.type].levels[0].cost : 0
   // Fill free queue slots in the strategy's preferred order.
   while (countOrders() < slots) {

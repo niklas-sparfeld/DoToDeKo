@@ -1,3 +1,4 @@
+import { orderQueue } from './command-groups.js'
 import { defenseState } from './defense-routes.js'
 // Shared state helpers for moving one completed tower during a wave.
 import { halt } from './units.js'
@@ -33,10 +34,11 @@ export function cancelTowerMove(g, player = null, { clearOrders: clear = true } 
   if (clear) {
     for (const h of g.party ?? []) {
       if (h.player !== move.player) continue
-      const order = h.orders?.find(o => o.kind === 'relocate')
-      if (!order) continue
-      h.orders = h.orders.filter(o => o.kind !== 'relocate')
-      if (!h.orders.length) halt(h)
+      const orders = orderQueue(g, h)
+      const index = orders?.findIndex(o => o.kind === 'relocate')
+      if (!(index >= 0)) continue
+      orders.splice(index, 1)
+      if (!orders.length) halt(h)
     }
   }
   return true
@@ -45,10 +47,11 @@ export function cancelTowerMove(g, player = null, { clearOrders: clear = true } 
 export function cancelRushForTower(g, towerId) {
   for (const h of g.party ?? []) {
     if (h.rush === towerId) delete h.rush
-    const orders = h.orders ?? []
+    const orders = orderQueue(g, h) ?? []
     if (orders.some(o => o.kind === 'rush' && o.id === towerId)) {
-      h.orders = orders.filter(o => !(o.kind === 'rush' && o.id === towerId))
-      if (!h.orders.length) halt(h)
+      for (let i = orders.length - 1; i >= 0; i--)
+        if (orders[i].kind === 'rush' && orders[i].id === towerId) orders.splice(i, 1)
+      if (!orders.length) halt(h)
     }
   }
 }

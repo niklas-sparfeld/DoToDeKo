@@ -1,3 +1,4 @@
+import { compactGroups } from './public/command-groups.js'
 // Server-side campaign encounter lifecycle: board creation, checkpoint
 // restore, party reconciliation, monotonic campaign rewards and terminal
 // result detection. Wire snapshots and commands stay in server.mjs.
@@ -178,6 +179,7 @@ export function reconcileCampaignMaul(party, game, { clearAllOrders = false } = 
   for (const seat of seats) m.seatSides[String(seat)] = 0
   m.seatSides[String(captainSeat)] = 1
   game.party = game.party.filter(h => h.side === 1 ? h.player === captainSeat : seats.has(h.player))
+  compactGroups(game)
   if (!seats.has(m.sides[0].towerMove?.player)) m.sides[0].towerMove = null
   const choices = availableCharacters(game)
   const builder = choices[0] ?? -1
@@ -187,7 +189,7 @@ export function reconcileCampaignMaul(party, game, { clearAllOrders = false } = 
       act(game, { kind: 'deploy', type: builder }, undefined, member.seat)
   }
   if (clearAllOrders) {
-    for (const h of game.party) clearOrders(h)
+    for (const h of game.party) clearOrders(h, game)
     for (const team of m.sides) team.towerMove = null
     refundMaulDrafts(game)
   }

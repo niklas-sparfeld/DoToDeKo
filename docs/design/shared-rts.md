@@ -41,7 +41,9 @@ Maul now stores marchers and shots once. Each committed launch assigns a goal ti
 
 Maul now creates one game. All builders use the same navigation and construction code on one tower layout. Each team owns an entrance, keep, lives, route and relocation allowance. Team authority follows the acting builder. The server projects local HUD values and hides opposing orders. There is no home-board swap. [The concurrent relocation test](../../maul.test.mjs) exercises save, restore and independent cancellation.
 
-**Next** — Implement command groups in phase 6. The current builders still own their queues and marchers carry their destinations. Preserve the closed divider in live Maul. Use both objectives for all affected edits in the phase 7 crossing example.
+[Command groups](../../public/command-groups.js) own orders in Maul. Each walking builder has a group of one. Marchers from a send share an order and track progress individually. [Maul tests](../../maul.test.mjs) cover launch, cleanup and restore. [Traversal tests](../../traversal.test.mjs) exercise mixed speeds, stun, splitting and mid-order replay. Other worlds still use their existing builder queues and single-keep routes. Formations and speed matching remain deferred.
+
+**Next** — Prove the authoring path with the phase 7 crossing example. Keep the divider closed in live Maul and check both objectives for edits affecting shared ground in the example.
 
 ## Outcome
 
